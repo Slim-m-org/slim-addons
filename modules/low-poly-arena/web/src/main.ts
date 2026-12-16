@@ -256,6 +256,7 @@ function beginPlay(): void {
   audio.start();
   audio.setVolume(settings.volume);
   started = true;
+  session.playing = true;
   input.requestLock();
   if (!input.locked) window.setTimeout(() => settlePlayState(), 250);
 }
@@ -280,6 +281,7 @@ function toggleStress(): void {
 }
 
 function refreshOverlay(): void {
+  if (ui.fatalVisible()) return;
   const connected = session.ready() || netStatus === 'online';
   const text = started ? 'Paused. The match keeps running.' : 'Move, aim, shoot. Bots fill any empty spots.';
   ui.showOverlay(text, started ? 'Click to resume' : connected ? 'Click to play' : 'Connecting...', connected);
@@ -391,7 +393,7 @@ function updateHud(weaponName: string, reload: number): void {
   const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
   const r = renderer!;
   for (const v of views) {
-    if (!v.alive) continue;
+    if (!v.alive || v.watching) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
     if (d > 55) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
@@ -438,6 +440,7 @@ function exposeTestHooks(): void {
     look: (dyaw: number, dpitch: number) => session.me.look(dyaw, dpitch),
     start: () => {
       started = true;
+      session.playing = true;
       ui.hideOverlay();
     },
     perf: () => perf.sample(),

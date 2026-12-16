@@ -8,7 +8,7 @@ import type { NavNode } from './nav.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, shotToWire,
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -41,6 +41,7 @@ export interface HostEnt {
   reloading: boolean;
   brain?: BotBrain;
   fireLeft: number;
+  waiting: boolean;
 }
 
 export interface HostOptions { rnd?: () => number }
@@ -86,7 +87,7 @@ export class Host {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: 0, kills: 0, deaths: 0,
       respawnAt: 0, protectUntil: 0, rc: 1, lastFire: [-1e9, -1e9], mag: [WEAPONS[0].mag, WEAPONS[1].mag], reloadUntil: [0, 0],
-      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, fireLeft: 0,
+      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, fireLeft: 0, waiting: false,
     };
     this.ents.set(slot, ent);
     return ent;
@@ -103,7 +104,8 @@ export class Host {
     const slot = this.freeSlot();
     if (slot < 0) return null;
     const ent = this.makeEnt(0, peer, cleanName(name), slot);
-    this.spawn(ent);
+    ent.waiting = true;
+    ent.alive = false;
     this.rebalanceBots();
     this.rosterDirty = true;
     return ent;
@@ -196,6 +198,13 @@ export class Host {
     if (!ent) return;
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
+    if (ent.waiting) {
+      if ((msg.f & FLAG_PLAYING) === 0) return;
+      ent.waiting = false;
+      this.spawn(ent);
+      this.rosterDirty = true;
+      return;
+    }
     ent.weapon = msg.w;
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
@@ -322,7 +331,7 @@ export class Host {
     for (const e of this.ents.values()) {
       e.kills = 0;
       e.deaths = 0;
-      this.spawn(e);
+      if (!e.waiting) this.spawn(e);
     }
     this.events.push({ k: 'round', phase: 0, winner: -1 });
   }
@@ -338,7 +347,7 @@ export class Host {
     const others: Other[] = list.filter((e) => e.alive).map((e) => ({ slot: e.slot, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }));
     const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
     for (const e of list) {
-      if (!e.alive && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
+      if (!e.alive && !e.waiting && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
       if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot), health);
     }
     this.stepPickups(list);
@@ -390,7 +399,7 @@ export class Host {
   }
 
   private flagsOf(e: HostEnt): number {
-    return (e.alive ? FLAG_ALIVE : 0) | (e.body.crouch ? FLAG_CROUCH : 0) | (e.body.onGround ? FLAG_GROUND : 0)
+    return (e.alive ? FLAG_ALIVE : 0) | (e.waiting ? FLAG_WATCH : 0) | (e.body.crouch ? FLAG_CROUCH : 0) | (e.body.onGround ? FLAG_GROUND : 0)
       | (this.t < e.protectUntil ? FLAG_PROTECT : 0) | (e.kind === 1 ? FLAG_BOT : 0) | (e.reloading ? FLAG_RELOAD : 0);
   }
 
@@ -479,12 +488,16 @@ export class Host {
         ent.yaw = rec.yaw / 1000;
         ent.pitch = rec.pitch / 1000;
         ent.hp = Math.max(1, rec.hp);
-        ent.alive = (rec.flags & FLAG_ALIVE) !== 0;
+        ent.waiting = entry.kind === 0 && (rec.flags & FLAG_WATCH) !== 0;
+        ent.alive = !ent.waiting && (rec.flags & FLAG_ALIVE) !== 0;
         ent.kills = rec.kills;
         ent.deaths = rec.deaths;
         ent.rc = rec.rc;
         ent.weapon = rec.w;
-        ent.respawnAt = this.t + (ent.alive ? 0 : RESPAWN_MS);
+        ent.respawnAt = this.t + (ent.alive || ent.waiting ? 0 : RESPAWN_MS);
+      } else if (ent.kind === 0) {
+        ent.waiting = true;
+        ent.alive = false;
       }
     }
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);

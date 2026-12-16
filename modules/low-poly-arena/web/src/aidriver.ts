@@ -9,6 +9,7 @@ export class AiDriver {
   private readonly brain: BotBrain;
 
   constructor(private readonly session: Session, seed: number, skill = 0.7) {
+    session.playing = true;
     this.brain = new BotBrain(session.world, session.getNavForAi(), mulberry32(seed), skill);
   }
 

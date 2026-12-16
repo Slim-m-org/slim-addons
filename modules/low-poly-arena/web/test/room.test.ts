@@ -136,3 +136,19 @@ test('other players are interpolated, extrapolated briefly, and do not slide on 
   t.push(150, rec(5000, 2));
   assert.equal(t.at(120)!.x, 50);
 });
+
+test('a visitor who has not pressed Play is watching, untouched, and joins when they do', () => {
+  const room = new FakeRoom();
+  room.join('Ada');
+  const v = room.join('Vic', false);
+  room.run(20);
+  const row = () => v.session.scoreboard().find((r) => r.name === 'Vic')!;
+  assert.ok(row().watching && row().deaths === 0, 'listed as joining, never killed');
+  assert.ok(!v.session.ready(), 'not placed in the world');
+  v.session.playing = true;
+  room.run(2);
+  assert.ok(v.session.ready() && !row().watching, 'Play puts them in');
+  room.leave(room.members[0]);
+  room.run(5);
+  assert.ok(v.session.ready() && v.session.isHost, 'a handover keeps a playing player in');
+});

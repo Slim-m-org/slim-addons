@@ -64,6 +64,9 @@ export const FLAG_GROUND = 4;
 export const FLAG_PROTECT = 8;
 export const FLAG_BOT = 16;
 export const FLAG_RELOAD = 32;
+// In a world record: the player has not pressed Play yet. In a state message: the player has.
+export const FLAG_WATCH = 64;
+export const FLAG_PLAYING = 64;
 
 const MAX_COORD = 6000;
 

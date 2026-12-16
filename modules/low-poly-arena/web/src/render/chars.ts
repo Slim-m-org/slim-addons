@@ -71,6 +71,7 @@ export class CharRenderer {
     const list = views.slice(0, CAP);
     let n = 0;
     for (const v of list) {
+      if (v.watching) continue;
       let dead = 0;
       if (!v.alive) {
         if (!this.deadAt.has(v.slot)) this.deadAt.set(v.slot, timeMs);

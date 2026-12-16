@@ -6,7 +6,7 @@ import type { NavNode } from './nav.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_CROUCH, FLAG_GROUND, FLAG_RELOAD, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_RELOAD, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -31,7 +31,7 @@ export interface SessionFx {
 }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number }
-export interface ScoreRow { slot: number; name: string; bot: boolean; kills: number; deaths: number; me: boolean }
+export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; kills: number; deaths: number; me: boolean }
 
 export interface SessionOptions {
   world: World;
@@ -53,6 +53,8 @@ export class Session {
   hp = 100;
   protect = false;
   stress = false;
+  playing = false;
+  watching = true;
   pickupMask = 0xffffffff;
   match = { phase: 0, clockMs: 300000, round: 1, at: 0 };
   hostGeneration = 0;
@@ -217,7 +219,7 @@ export class Session {
 
   private sendState(): void {
     const me = this.me;
-    const flags = (me.alive ? FLAG_ALIVE : 0) | (me.body.crouch ? FLAG_CROUCH : 0) | (me.body.onGround ? FLAG_GROUND : 0) | (me.reloading ? FLAG_RELOAD : 0);
+    const flags = (me.alive ? FLAG_ALIVE : 0) | (me.body.crouch ? FLAG_CROUCH : 0) | (me.body.onGround ? FLAG_GROUND : 0) | (me.reloading ? FLAG_RELOAD : 0) | (this.playing ? FLAG_PLAYING : 0);
     const msg = {
       t: 's', n: ++this.stateN & 0xffffff,
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
@@ -280,6 +282,8 @@ export class Session {
   private applyMine(rec: EntRec): void {
     const me = this.me;
     const alive = (rec.flags & FLAG_ALIVE) !== 0;
+    this.watching = (rec.flags & FLAG_WATCH) !== 0;
+    if (this.watching) return;
     this.hp = rec.hp;
     this.protect = (rec.flags & 8) !== 0;
     if (!me.placed || rec.rc !== me.rc) {
@@ -338,7 +342,7 @@ export class Session {
   scoreboard(): ScoreRow[] {
     const rows: ScoreRow[] = [];
     for (const [slot, track] of this.tracks) {
-      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
     }
     return rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
   }

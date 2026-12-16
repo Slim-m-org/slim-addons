@@ -1,6 +1,6 @@
 export const CSS = `
-:root{--bg:#0b0e18;--panel:rgba(14,17,30,.84);--text:#eef1fb;--muted:#a3abc4;--accent:#3fe0c0;--warm:#f5a04a;--danger:#ff5a4d;--line:rgba(255,255,255,.14);--on-accent:#06241d}
-:root.light{--panel:rgba(255,255,255,.9);--text:#14172b;--muted:#4b5272;--line:rgba(20,23,43,.16);--accent:#0a7f6b;--on-accent:#fff}
+:root{--bg:#0b0e18;--panel:rgba(14,17,30,.84);--text:#eef1fb;--muted:#a3abc4;--accent:#3fe0c0;--warm:#f5a04a;--danger:#ff5a4d;--line:rgba(255,255,255,.14);--on-accent:#06241d;--fatal:rgba(6,8,16,.96)}
+:root.light{--panel:rgba(255,255,255,.9);--text:#14172b;--muted:#4b5272;--line:rgba(20,23,43,.16);--accent:#0a7f6b;--on-accent:#fff;--fatal:rgba(238,242,251,.985)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;color:var(--text);user-select:none;-webkit-user-select:none}
 #app{position:fixed;inset:0;background:#000}
@@ -87,9 +87,9 @@ kbd{display:inline-block;min-width:22px;padding:1px 7px;text-align:center;font:6
 input[type=range]{width:100%;accent-color:var(--accent)}
 select{background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;grid-column:2 / span 2}
 #warn{margin-top:12px;color:var(--warm);font-size:13px;min-height:1em}
-#fatal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,8,16,.92);pointer-events:auto}
+#fatal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--fatal);color:var(--text);pointer-events:auto;z-index:10}
 #fatal div{max-width:520px;padding:24px 28px;text-align:center}
-#fatal h2{margin:0 0 10px;font-size:24px}
+#fatal h2{margin:0 0 10px;font-size:24px;color:var(--text)}
 #fatal p{margin:0;color:var(--muted);font-size:16px;line-height:1.5}
 #perf{position:absolute;left:10px;top:10px;padding:8px 10px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;pointer-events:auto;min-width:250px}
 #perf button{margin-top:6px;font:600 11px ui-monospace,monospace;padding:3px 8px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:var(--text);cursor:pointer}

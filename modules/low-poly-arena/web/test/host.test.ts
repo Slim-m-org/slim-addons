@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Host, type HostEnt } from '../src/host.ts';
 import { MAX_HP, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT } from '../src/consts.ts';
 import { eyeHeight } from '../src/combat.ts';
-import { parseRoster, parseWorld, type ShotClaim, type StateMsg } from '../src/wire.ts';
+import { FLAG_WATCH, parseState, parseRoster, parseWorld, type ShotClaim, type StateMsg } from '../src/wire.ts';
 import { world, getNav } from './room.ts';
 
 function mk(): Host {
@@ -14,11 +14,18 @@ function mk(): Host {
   return h;
 }
 
+const press = (h: Host, peer: string): void => {
+  const e = h.byPeer(peer)!;
+  h.handleState(peer, { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: e.rc, sh: [] });
+};
+
 // Plain host with the bots removed so that only the test's players act.
 function bare(): Host {
   const h = mk();
   h.addHuman('a', 'Ada');
   h.addHuman('b', 'Bea');
+  press(h, 'a');
+  press(h, 'b');
   for (const e of [...h.ents.values()]) if (e.kind === 1) h.ents.delete(e.slot);
   return h;
 }
@@ -276,4 +283,69 @@ test('bots move around the map rather than standing still', () => {
   let moved = 0;
   for (const e of h.ents.values()) if (e.kind === 1 && Math.hypot(e.body.x - start.get(e.slot)![0], e.body.z - start.get(e.slot)![1]) > 4) moved++;
   assert.ok(moved >= 3, `moved ${moved}`);
+});
+
+test('a joined human is not in the arena until they press Play', () => {
+  const h = mk();
+  const e = h.addHuman('a', 'Ada')!;
+  const bots = () => [...h.ents.values()].filter((x) => x.kind === 1).length;
+  assert.ok(e.waiting && !e.alive);
+  assert.equal(bots(), 5, 'bots fill as if the human was coming');
+  advance(h, 6000);
+  assert.ok(!e.alive && e.deaths === 0 && e.hp === MAX_HP, 'bots cannot kill a waiting player');
+  const rec = parseWorld(JSON.parse(h.buildSnapshot()[0]))!.e.find((r) => r.slot === e.slot)!;
+  assert.ok((rec.flags & FLAG_WATCH) !== 0 && (rec.flags & 1) === 0, 'the wire says watching, not alive');
+  h.handleState('a', { n: 2, p: [0, 0, 0, 0, 0], f: 1 | 4, w: 0, rc: e.rc, sh: [] });
+  assert.ok(e.waiting && !e.alive, 'an alive flag from the client is not Play');
+  press(h, 'a');
+  assert.ok(!e.waiting && e.alive && e.hp === MAX_HP && e.protectUntil > h.t, 'Play spawns them with protection');
+});
+
+test('a waiting player cannot shoot, pick up or be a bot target, and a new round leaves them out', () => {
+  const h = bare();
+  const w = h.addHuman('w', 'Wes')!;
+  w.body.x = 28; w.body.y = 0; w.body.z = 9;
+  const a = place(h, 'a', 28, 0, 19);
+  h.buildSnapshot();
+  const hp = a.hp;
+  h.handleState('w', { n: 1, p: [2800, 0, 900, 0, 0], f: 4, w: 0, rc: w.rc, sh: [claim(w, 28, 1, 19, 1)] });
+  assert.equal(a.hp, hp);
+  assert.equal(w.body.x, 28, 'position from a waiting peer is ignored');
+  h.clockMs = 10;
+  advance(h, 500);
+  h.clockMs = 10;
+  advance(h, 6000);
+  assert.ok(w.waiting && !w.alive, 'still waiting after rounds');
+  assert.ok(h.byPeer('a')!.alive);
+});
+
+test('a hostile state from a waiting peer is refused or harmless', () => {
+  const h = mk();
+  const e = h.addHuman('a', 'Ada')!;
+  for (const f of [-1, 256, NaN, '64', null]) assert.equal(parseState({ t: 's', n: 1, p: [0, 0, 0, 0, 0], f, w: 0, rc: 0 }), null);
+  h.handleState('nobody', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: 0, sh: [] });
+  assert.ok(e.waiting);
+  const bad = parseRoster({ t: 'r', k: 1, s: [[0, 0, 'a'], [0, 0, 'b']], m: [0, 1, 1], pt: [], x: 0 });
+  assert.equal(bad, null);
+});
+
+test('a new host keeps a waiting player waiting and a playing one playing', () => {
+  const h = mk();
+  const a = h.addHuman('a', 'Ada')!;
+  const b = h.addHuman('b', 'Bea')!;
+  press(h, 'a');
+  advance(h, 2000);
+  const roster = parseRoster(JSON.parse(h.buildRoster()))!;
+  const recs = new Map(parseWorld(JSON.parse(h.buildSnapshot()[0]))!.e.map((r) => [r.slot, r]));
+  const next = mk();
+  next.adopt(roster, recs, new Map([['a', 'Ada'], ['b', 'Bea']]), 100);
+  assert.ok(next.byPeer('b')!.waiting && !next.byPeer('b')!.alive);
+  assert.ok(!next.byPeer('a')!.waiting && next.byPeer('a')!.alive === a.alive);
+  advance(next, 3000);
+  assert.ok(next.byPeer('b')!.deaths === 0 && b.deaths === 0);
+  press(next, 'b');
+  assert.ok(next.byPeer('b')!.alive);
+  const ghost = mk();
+  ghost.adopt(roster, new Map(), new Map([['a', 'Ada'], ['b', 'Bea']]), 100);
+  assert.ok(ghost.byPeer('a')!.waiting, 'a player with no record waits until their next state says Play');
 });

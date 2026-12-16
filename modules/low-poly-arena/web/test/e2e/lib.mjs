@@ -24,9 +24,9 @@ export async function rig({ port = 9333, size = '1280,720', max = 12 } = {}) {
   const chrome = await launchChrome({ port, size });
   const base = `http://127.0.0.1:${sport}`;
   const pages = [];
-  const open = async (room, user, name, { width = 1280, height = 720, extra = '' } = {}) => {
+  const open = async (room, user, name, { width = 1280, height = 720, extra = '', theme = 'dark' } = {}) => {
     const s = await (await fetch(`${base}/sessions?room=${room}&user=${user}&name=${encodeURIComponent(name)}`)).json();
-    const page = await openPage(chrome.port, `${s.url}&test=1${extra}`, { width, height });
+    const page = await openPage(chrome.port, `${s.url.replace('theme=dark', `theme=${theme}`)}&test=1${extra}`, { width, height });
     page.user = user;
     page.name = name;
     pages.push(page);

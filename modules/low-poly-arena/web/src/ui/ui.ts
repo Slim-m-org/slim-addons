@@ -206,7 +206,12 @@ export class Ui {
     }
   }
 
+  fatalVisible(): boolean {
+    return !this.fatalBox.classList.contains('hidden');
+  }
+
   fatal(title: string, text: string): void {
+    this.hideOverlay();
     this.fatalBox.classList.remove('hidden');
     this.fatalBox.textContent = '';
     const box = el('div');
@@ -293,6 +298,7 @@ export class Ui {
       const tr = el('tr', '', r.me ? 'me' : '');
       const name = el('td', '', '', r.name);
       if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
+      if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
       tr.append(name, el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
       t.appendChild(tr);
     }
