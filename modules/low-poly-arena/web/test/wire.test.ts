@@ -84,10 +84,10 @@ test('random garbage never throws', () => {
 
 test('names are shortened and stripped of control and direction characters', () => {
   assert.equal(cleanName('Ada'), 'Ada');
-  assert.equal(cleanName('  Ada\u0000‮  '), 'Ada');
+  assert.equal(cleanName('  Ada\u0000\u202e  '), 'Ada');
   assert.equal(cleanName('x'.repeat(100)).length, 20);
   assert.equal(cleanName(''), 'Player');
   assert.equal(cleanName(42), 'Player');
-  assert.equal(cleanName('​‏'), 'Player');
+  assert.equal(cleanName('\u200b\u200f'), 'Player');
   assert.equal(Array.from(cleanName('\u{1F600}'.repeat(40))).length, 20);
 });

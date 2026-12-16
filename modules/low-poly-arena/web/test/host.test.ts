@@ -360,7 +360,7 @@ test('a hostile last roster and records cannot break the next host or the client
   const hostile = {
     ...real,
     m: [0, 3600000, 100000] as [number, number, number],
-    s: [...real.s.filter((e) => e.kind === 1).map((e, i) => (i === 0 ? { ...e, ref: 'Bot‮\u0007'.padEnd(64, 'x') } : e)), { slot: 20, kind: 0 as const, ref: 'a' }, { slot: 21, kind: 0 as const, ref: 'a' }, { slot: 22, kind: 0 as const, ref: 'a' }],
+    s: [...real.s.filter((e) => e.kind === 1).map((e, i) => (i === 0 ? { ...e, ref: 'Bot\u202e\u0007'.padEnd(64, 'x') } : e)), { slot: 20, kind: 0 as const, ref: 'a' }, { slot: 21, kind: 0 as const, ref: 'a' }, { slot: 22, kind: 0 as const, ref: 'a' }],
   };
   const peers = new Map([['a', 'Ada']]);
   for (let i = 0; i < 12; i++) peers.set(`p${i}`, `P${i}`);
