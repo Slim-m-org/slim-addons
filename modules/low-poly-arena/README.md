@@ -60,7 +60,7 @@ three.js is pinned by `package-lock.json`, so the build is reproducible.
 ```bash
 scripts/package-module.sh modules/low-poly-arena   # builds module.wasm and app.html, pins both sha256 values
 cd modules/low-poly-arena/web
-npm ci
+npm ci --ignore-scripts
 npm run typecheck
 npm test                                           # simulation, collision, wire validation, host handover, dev server
 node dev/server.mjs <app.html>                     # a local relay with the 0149 CSP and socket contract

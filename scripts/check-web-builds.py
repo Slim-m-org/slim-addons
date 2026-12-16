@@ -40,7 +40,7 @@ for manifest_path in sorted((root / "modules").glob("*/manifest.json")):
         continue
     with tempfile.TemporaryDirectory() as tmp:
         out = pathlib.Path(tmp) / "app.html"
-        steps = [["npm", "ci", "--no-audit", "--no-fund"], ["node", "build/build.mjs", "--out", str(out)]]
+        steps = [["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], ["node", "build/build.mjs", "--out", str(out)]]
         for step in steps:
             done = run(step, web)
             if done.returncode != 0:

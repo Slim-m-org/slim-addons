@@ -95,7 +95,7 @@ jobs:
           for dir in modules/*/web/; do
             [ -f "$dir/package.json" ] || continue
             echo "::group::$dir"
-            (cd "$dir" && npm ci --no-audit --no-fund && npm run typecheck && npm test)
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test)
             echo "::endgroup::"
           done
 

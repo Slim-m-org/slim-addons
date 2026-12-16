@@ -46,7 +46,7 @@ PY
 # A module with a web app also carries one self-contained page, built from its web/ directory.
 if python3 -c "import json,sys;sys.exit(0 if 'web_app' in json.load(open('$manifest')) else 1)"; then
   [[ -f "$dir/web/package.json" ]] || { echo "the manifest has a web_app but $dir/web has no package.json" >&2; exit 1; }
-  (cd "$dir/web" && npm ci --no-audit --no-fund)
+  (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund)
   node "$dir/web/build/build.mjs" --out "modules/$id/$version/app.html" --pin "$manifest"
   web_artifact="modules/$id/$version/app.html"
 fi
