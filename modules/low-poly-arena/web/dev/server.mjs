@@ -113,6 +113,12 @@ export function startServer(opts = {}) {
     broadcast(r, { t: 'host', id: next.id });
   }
 
+  // A live host that yielded is relieved as soon as a live peer that has not is there.
+  function relieve(r) {
+    const host = r.peers.get(r.hostId);
+    if (host?.conn && host.yielded && connected(r).some((x) => !x.yielded)) pickHost(r);
+  }
+
   function removePeer(p) {
     const r = p.room;
     if (!r.peers.delete(p.id)) return;
@@ -176,6 +182,7 @@ export function startServer(opts = {}) {
     if (!r.hostId || !r.peers.has(r.hostId)) r.hostId = p.id;
     welcome(p);
     broadcast(r, { t: 'join', peer: { id: p.id, name: p.name } }, p);
+    relieve(r);
   }
 
   function onText(conn, text) {
@@ -202,7 +209,7 @@ export function startServer(opts = {}) {
     if (msg.t === 'ping') return sendTo(p, { t: 'pong', n: msg.n });
     if (msg.t === 'yield') {
       p.yielded = msg.off !== true;
-      if (p.yielded && p.room.hostId === p.id) pickHost(p.room, p);
+      relieve(p.room);
       return;
     }
     if (msg.t !== 'send') return;
