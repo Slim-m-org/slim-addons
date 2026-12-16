@@ -77,17 +77,19 @@ export class Input {
 
   private key(e: KeyboardEvent, down: boolean): void {
     const code = e.code;
+    const chord = e.altKey || e.ctrlKey || e.metaKey;
     if (code === 'Tab') {
+      if (down && chord) return;
       e.preventDefault();
       this.h.onToggleScore(down);
       return;
     }
-    if (code === 'F3' && down && !e.repeat) {
+    if (code === 'F3' && down && !e.repeat && !chord) {
       e.preventDefault();
       this.h.onTogglePerf();
       return;
     }
-    if (code === 'F4' && down && !e.repeat) {
+    if (code === 'F4' && down && !e.repeat && !chord) {
       e.preventDefault();
       this.h.onToggleStress();
       return;
@@ -97,10 +99,10 @@ export class Input {
     if (down) {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
-      if (code === 'KeyR') this.reload = true;
-      if (code === 'Digit1') this.weapon = 0;
-      if (code === 'Digit2') this.weapon = 1;
-      if (code === 'KeyQ') this.weapon = -2;
+      if (!chord && code === 'KeyR') this.reload = true;
+      if (!chord && code === 'Digit1') this.weapon = 0;
+      if (!chord && code === 'Digit2') this.weapon = 1;
+      if (!chord && code === 'KeyQ') this.weapon = -2;
     } else this.keys.delete(code);
   }
 

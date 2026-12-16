@@ -33,8 +33,8 @@ class Client {
   async quiet(ms = 150): Promise<void> { await new Promise((r) => setTimeout(r, ms)); }
 }
 
-async function rig(max = 12) {
-  const srv = startServer({ app: APP, max });
+async function rig(max = 12, hostDropMs = 150) {
+  const srv = startServer({ app: APP, max, hostDropMs });
   const port = await srv.listen(0);
   const base = `http://127.0.0.1:${port}`;
   const session = async (room: string, user: string, name = user): Promise<{ ticket: string }> => (await fetch(`${base}/sessions?room=${room}&user=${user}&name=${name}`)).json();
@@ -148,7 +148,7 @@ test('a dropped peer can resume with the same id and others see no leave', async
   await r.srv.close();
 });
 
-test('when the host drops, the host role moves at once and the host comes back as a guest', async () => {
+test('when the host drops, the host role moves after a short wait and the host comes back as a guest', async () => {
   const r = await rig();
   const a = await r.join('rm', 'u1');
   const b = await r.join('rm', 'u2');
@@ -159,6 +159,61 @@ test('when the host drops, the host role moves at once and the host comes back a
   await a2.opened();
   a2.send({ t: 'hello', v: 1, resume: a.resume });
   assert.equal((await a2.next((m) => m.t === 'welcome')).host, b.you);
+  await r.srv.close();
+});
+
+test('a host that resumes within the wait keeps the role, and a lone dropped host stays host', async () => {
+  const r = await rig(12, 400);
+  const a = await r.join('rm', 'u1');
+  const b = await r.join('rm', 'u2');
+  await b.next((m) => m.t === 'welcome');
+  await fetch(`${r.base}/admin/drop?user=u1`);
+  const a2 = new Client(`ws://127.0.0.1:${r.port}/web-apps/socket`);
+  await a2.opened();
+  a2.send({ t: 'hello', v: 1, resume: a.resume });
+  assert.equal((await a2.next((m) => m.t === 'welcome')).host, a.you);
+  await b.quiet(600);
+  assert.ok(!b.inbox.some((m) => m.t === 'host'), 'no handover happened');
+  const lone = await rig(12, 100);
+  const x = await lone.join('solo', 'u1');
+  await fetch(`${lone.base}/admin/drop?user=u1`);
+  await x.quiet(300);
+  const x2 = new Client(`ws://127.0.0.1:${lone.port}/web-apps/socket`);
+  await x2.opened();
+  x2.send({ t: 'hello', v: 1, resume: x.resume });
+  assert.equal((await x2.next((m) => m.t === 'welcome')).host, x.you);
+  await r.srv.close();
+  await lone.srv.close();
+});
+
+test('yield hands the role to the longest-present other, passes over yielded peers, and off does not take it back', async () => {
+  const r = await rig();
+  const a = await r.join('rm', 'u1');
+  const b = await r.join('rm', 'u2');
+  const c = await r.join('rm', 'u3');
+  for (const x of [a, b, c]) await x.next((m) => m.t === 'welcome');
+  a.send({ t: 'yield' });
+  assert.equal((await b.next((m) => m.t === 'host')).id, b.you);
+  assert.equal((await c.next((m) => m.t === 'host')).id, b.you);
+  b.send({ t: 'yield' });
+  assert.equal((await c.next((m) => m.t === 'host')).id, c.you, 'a has yielded, so c is next');
+  a.send({ t: 'yield', off: true });
+  await a.quiet(150);
+  assert.ok(!a.inbox.some((m) => m.t === 'host' && m.id === a.you), 'off does not take the role back');
+  c.send({ t: 'yield' });
+  assert.equal((await a.next((m) => m.t === 'host' && m.id === a.you)).id, a.you, 'the one who is not yielded takes over');
+  await r.srv.close();
+});
+
+test('yield with no other live peer changes nothing', async () => {
+  const r = await rig();
+  const a = await r.join('rm', 'u1');
+  await a.next((m) => m.t === 'welcome');
+  a.send({ t: 'yield' });
+  await a.quiet(200);
+  assert.ok(!a.inbox.some((m) => m.t === 'host'));
+  const b = await r.join('rm', 'u2');
+  assert.equal((await b.next((m) => m.t === 'welcome')).host, a.you);
   await r.srv.close();
 });
 

@@ -9,12 +9,14 @@ import { fileURLToPath } from 'node:url';
 
 const MAX_FRAME = 4096;
 const RESUME_MS = 30000;
+const HOST_DROP_MS = 3000;
 const TICKET_MS = 120000;
 
 export function startServer(opts = {}) {
   const here = dirname(fileURLToPath(import.meta.url));
   const appPath = resolve(opts.app ?? resolve(here, '../dist/app.html'));
   const maxPlayers = opts.max ?? 12;
+  const hostDropMs = opts.hostDropMs ?? HOST_DROP_MS;
   const moduleId = 'low-poly-arena';
   const tickets = new Map();
   const rooms = new Map();
@@ -102,24 +104,34 @@ export function startServer(opts = {}) {
     for (const p of connected(r)) if (p !== except) sendTo(p, obj);
   }
 
-  function pickHost(r) {
-    const next = connected(r).sort((a, b) => a.joined - b.joined)[0];
-    r.hostId = next ? next.id : '';
-    if (next) broadcast(r, { t: 'host', id: next.id });
+  // The longest-present live peer that has not yielded; yielded ones only when nobody else is left.
+  function pickHost(r, except) {
+    const live = connected(r).filter((x) => x !== except).sort((a, b) => a.joined - b.joined);
+    const next = live.find((x) => !x.yielded) ?? live[0];
+    if (!next) return;
+    r.hostId = next.id;
+    broadcast(r, { t: 'host', id: next.id });
   }
 
   function removePeer(p) {
     const r = p.room;
     if (!r.peers.delete(p.id)) return;
     clearTimeout(p.dropTimer);
+    clearTimeout(p.hostTimer);
     broadcast(r, { t: 'leave', id: p.id });
     if (r.hostId === p.id) pickHost(r);
+    if (r.hostId === p.id) r.hostId = '';
     if (r.peers.size === 0) rooms.delete(r.key);
   }
 
   function dropPeer(p) {
     p.conn = null;
-    if (p.room.hostId === p.id) pickHost(p.room);
+    const r = p.room;
+    if (r.hostId === p.id) {
+      p.hostTimer = setTimeout(() => {
+        if (!p.conn && r.hostId === p.id) pickHost(r, p);
+      }, hostDropMs);
+    }
     p.dropTimer = setTimeout(() => removePeer(p), RESUME_MS);
   }
 
@@ -138,6 +150,7 @@ export function startServer(opts = {}) {
         const p = [...r.peers.values()].find((x) => x.resume === msg.resume && !x.conn);
         if (p) {
           clearTimeout(p.dropTimer);
+          clearTimeout(p.hostTimer);
           p.conn = conn;
           conn.peer = p;
           if (!r.hostId) r.hostId = p.id;
@@ -157,7 +170,7 @@ export function startServer(opts = {}) {
       else removePeer(old);
     }
     if (r.peers.size >= maxPlayers) return conn.fail('room_full');
-    const p = { id: token().slice(0, 10), user: t.user, name: t.name, room: r, conn, joined: ++r.seq, resume: token(), dropTimer: null };
+    const p = { id: token().slice(0, 10), user: t.user, name: t.name, room: r, conn, joined: ++r.seq, resume: token(), dropTimer: null, hostTimer: null, yielded: false };
     conn.peer = p;
     r.peers.set(p.id, p);
     if (!r.hostId || !r.peers.has(r.hostId)) r.hostId = p.id;
@@ -187,6 +200,11 @@ export function startServer(opts = {}) {
     conn.count++;
     meter(p, 'in', text.length);
     if (msg.t === 'ping') return sendTo(p, { t: 'pong', n: msg.n });
+    if (msg.t === 'yield') {
+      p.yielded = msg.off !== true;
+      if (p.yielded && p.room.hostId === p.id) pickHost(p.room, p);
+      return;
+    }
     if (msg.t !== 'send') return;
     const r = p.room;
     const out = `{"t":"msg","from":${JSON.stringify(p.id)},"d":${JSON.stringify(msg.d)}}`;
@@ -352,7 +370,7 @@ export function startServer(opts = {}) {
     listen: (port = 0) => new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server.address().port))),
     close: () => {
       for (const s of sockets) s.destroy();
-      for (const r of rooms.values()) for (const p of r.peers.values()) clearTimeout(p.dropTimer);
+      for (const r of rooms.values()) for (const p of r.peers.values()) { clearTimeout(p.dropTimer); clearTimeout(p.hostTimer); }
       return new Promise((ok) => server.close(ok));
     },
   };

@@ -20,6 +20,8 @@ export interface Member {
   recv: number;
   manual: PlayerInput | null;
   history: number[];
+  yielded: boolean;
+  worldFramesSent: number;
 }
 
 // An in-process stand-in for the relay: same routing and host rules as the 0149 socket.
@@ -32,7 +34,7 @@ export class FakeRoom {
 
   join(name: string, ai = true, fx?: SessionFx): Member {
     const id = `p${++this.seq}`;
-    const m: Member = { id, name, session: null as unknown as Session, ai: null, sent: 0, sentBytes: 0, maxFrame: 0, recv: 0, manual: null, history: [] };
+    const m: Member = { id, name, session: null as unknown as Session, ai: null, sent: 0, sentBytes: 0, maxFrame: 0, recv: 0, manual: null, history: [], yielded: false, worldFramesSent: 0 };
     const transport: Transport = {
       send: (to, dJson) => {
         const frame = `{"t":"send","to":${JSON.stringify(to)},"d":${dJson}}`;
@@ -41,6 +43,7 @@ export class FakeRoom {
         m.maxFrame = Math.max(m.maxFrame, frame.length);
         m.history.push(this.now);
         const d: unknown = JSON.parse(dJson);
+        if ((d as { t?: string }).t === 'w') m.worldFramesSent++;
         const targets = to === 'all' ? this.members.filter((x) => x !== m) : to === 'host' ? this.members.filter((x) => x.id === this.hostId) : this.members.filter((x) => x.id === to);
         for (const t of targets) this.queue.push({ to: t, from: id, d });
         return true;
@@ -65,6 +68,17 @@ export class FakeRoom {
       this.hostId = this.members[0].id;
       for (const o of this.members) o.session.onHost(this.hostId);
     }
+  }
+
+  // The relay's yield rule: the longest-present other peer that has not yielded, else the longest-present other.
+  yield(m: Member, on = true): void {
+    m.yielded = on;
+    if (!on || this.hostId !== m.id) return;
+    const others = this.members.filter((x) => x !== m);
+    const next = others.find((x) => !x.yielded) ?? others[0];
+    if (!next) return;
+    this.hostId = next.id;
+    for (const o of this.members) o.session.onHost(next.id);
   }
 
   step(dt: number): void {

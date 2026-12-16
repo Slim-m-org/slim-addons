@@ -1,5 +1,6 @@
 import { Audio3 } from './audio.ts';
 import { pelletDirs, rayEntity, raycastWorld, WEAPONS } from './combat.ts';
+import { watchVisibility } from './presence.ts';
 import { BYE_TEXT, INTERP_DELAY_MS, SCORE_LIMIT } from './consts.ts';
 import { Input } from './input.ts';
 import { Net, type NetStatus } from './net.ts';
@@ -218,6 +219,7 @@ function startNet(): void {
     },
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
+  watchVisibility(document, session, net);
 }
 
 function boot(): void {

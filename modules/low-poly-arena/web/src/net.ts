@@ -47,6 +47,8 @@ export class Net implements Transport {
   dropped = 0;
   maxFrameOut = 0;
   private ws: WsLike | null = null;
+  private wantYield = false;
+  private everYielded = false;
   private resume = '';
   private tokens = SEND_BUDGET_PER_SEC;
   private lastRefill = 0;
@@ -189,6 +191,19 @@ export class Net implements Transport {
     const max = typeof o.max_players === 'number' && o.max_players >= 1 && o.max_players <= 64 ? Math.floor(o.max_players) : 12;
     this.set('online', '');
     this.h.onWelcome({ you, host, peers, maxPlayers: max });
+    if (this.wantYield || this.everYielded) this.sendYield();
+  }
+
+  // A hidden page cannot step the match, so it asks the relay to give the host role to somebody who can.
+  setYield(on: boolean): void {
+    if (this.wantYield === on) return;
+    this.wantYield = on;
+    this.sendYield();
+  }
+
+  private sendYield(): void {
+    if (this.wantYield) this.everYielded = true;
+    this.raw(this.wantYield ? '{"t":"yield"}' : '{"t":"yield","off":true}');
   }
 
   private sendPing(): void {

@@ -191,6 +191,26 @@ export class Session {
     }
   }
 
+  // A host about to hand over sends its freshest roster and world so the next host continues from them.
+  flushForYield(): void {
+    const host = this.host;
+    if (!host) return;
+    const roster = host.buildRoster();
+    this.opts.transport.send('all', roster);
+    this.onMsgSelf(roster);
+    for (const frame of host.buildSnapshot()) {
+      this.opts.transport.send('all', frame);
+      this.onMsgSelf(frame);
+    }
+  }
+
+  // After a long time hidden the clocks are far apart: drop the offset estimate and never replay the gap.
+  resync(): void {
+    this.acc = 0;
+    this.offset = null;
+    for (const t of this.tracks.values()) t.samples = [];
+  }
+
   private flushHost(): void {
     const host = this.host;
     if (!host || !host.snapshotDue()) return;
