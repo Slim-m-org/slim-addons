@@ -349,3 +349,44 @@ test('a new host keeps a waiting player waiting and a playing one playing', () =
   ghost.adopt(roster, new Map(), new Map([['a', 'Ada'], ['b', 'Bea']]), 100);
   assert.ok(ghost.byPeer('a')!.waiting, 'a player with no record waits until their next state says Play');
 });
+
+test('a hostile last roster and records cannot break the next host or the clients parsing it', () => {
+  const src = mk();
+  src.addHuman('a', 'Ada');
+  press(src, 'a');
+  advance(src, 1000);
+  const real = parseRoster(JSON.parse(src.buildRoster()))!;
+  const recs = new Map(parseWorld(JSON.parse(src.buildSnapshot()[0]))!.e.map((r) => [r.slot, { ...r, kills: 9999, deaths: 9999 }]));
+  const hostile = {
+    ...real,
+    m: [0, 3600000, 100000] as [number, number, number],
+    s: [...real.s.filter((e) => e.kind === 1).map((e, i) => (i === 0 ? { ...e, ref: 'Bot‮\u0007'.padEnd(64, 'x') } : e)), { slot: 20, kind: 0 as const, ref: 'a' }, { slot: 21, kind: 0 as const, ref: 'a' }, { slot: 22, kind: 0 as const, ref: 'a' }],
+  };
+  const peers = new Map([['a', 'Ada']]);
+  for (let i = 0; i < 12; i++) peers.set(`p${i}`, `P${i}`);
+  const h = mk();
+  h.adopt(hostile, recs, peers, 0);
+  assert.equal(h.humans().filter((e) => e.peer === 'a').length, 1, 'a repeated peer id is one player');
+  assert.ok(h.clockMs <= 300000 && h.round <= 99999);
+  assert.ok(h.humans().length <= 12);
+  const seen = new Set<number>();
+  for (let r = 0; r < 4; r++) {
+    h.clockMs = 10;
+    for (let i = 0; i < 200; i++) {
+      h.step(SIM_DT);
+      if (i % 3 === 0) for (const frame of h.buildSnapshot()) {
+        assert.ok(parseWorld(JSON.parse(frame)), `world frame parses (round ${h.round})`);
+        assert.ok(frame.length <= 4096);
+      }
+      if (i % 30 === 0) assert.ok(parseRoster(JSON.parse(h.buildRoster())), 'roster parses');
+    }
+    seen.add(h.round);
+  }
+  assert.ok(seen.size > 1, 'rounds advance');
+  const h2 = mk();
+  h2.adopt({ ...real, m: [0, 1000, 99999] }, new Map(), new Map([['a', 'Ada']]), 0);
+  h2.clockMs = 10;
+  advance(h2, 500);
+  assert.ok(h2.round >= 1 && h2.round <= 99999, 'the round wraps instead of passing the parser limit');
+  assert.ok(parseWorld(JSON.parse(h2.buildSnapshot()[0])));
+});

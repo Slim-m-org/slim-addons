@@ -248,7 +248,7 @@ export class Session {
   nameOf(slot: number): string {
     const role = this.roles.get(slot);
     if (!role) return '?';
-    return role.kind === 0 ? this.peers.get(role.ref) ?? 'Player' : role.ref;
+    return role.kind === 0 ? this.peers.get(role.ref) ?? 'Player' : cleanName(role.ref, 16);
   }
 
   private applyWorld(w: WorldMsg): void {

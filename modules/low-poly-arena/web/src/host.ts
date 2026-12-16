@@ -1,7 +1,7 @@
 import { BotBrain, type Other } from './bot.ts';
 import { damageAt, eyeHeight, pelletDirs, raycastWorld, rayEntity, WEAPONS } from './combat.ts';
 import {
-  BOT_FILL_TOTAL, BOT_NAMES, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MATCH_MS, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
+  BOT_FILL_TOTAL, BOT_NAMES, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MATCH_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
 import type { NavNode } from './nav.ts';
@@ -325,7 +325,7 @@ export class Host {
 
   private newRound(): void {
     this.phase = 0;
-    this.round++;
+    this.round = this.round >= ROUND_MAX ? 1 : this.round + 1;
     this.clockMs = MATCH_MS;
     this.pkAvail.fill(true);
     for (const e of this.ents.values()) {
@@ -407,7 +407,7 @@ export class Host {
     return {
       slot: e.slot, x: Math.round(e.body.x * 100), y: Math.round(e.body.y * 100), z: Math.round(e.body.z * 100),
       yaw: Math.round(wrapAngle(e.yaw) * 1000), pitch: Math.round(e.pitch * 1000), flags: this.flagsOf(e), hp: Math.round(e.hp), w: e.weapon,
-      kills: e.kills, deaths: e.deaths, rc: e.rc,
+      kills: Math.min(e.kills, COUNT_MAX), deaths: Math.min(e.deaths, COUNT_MAX), rc: e.rc,
     };
   }
 
@@ -445,7 +445,7 @@ export class Host {
       chunks[chunks.length - 1].push(r);
       size += r.length + 1;
     }
-    const m = `[${this.phase},${Math.max(0, Math.round(this.clockMs))},${this.round}]`;
+    const m = `[${this.phase},${Math.min(3600000, Math.max(0, Math.round(this.clockMs)))},${Math.min(this.round, ROUND_MAX)}]`;
     return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'},"pk":${this.pickupMask()},"m":${m}}`);
   }
 
@@ -454,15 +454,15 @@ export class Host {
     this.rosterTimer = 0;
     const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), this.round], pt, x: this.stress ? 1 : 0 });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0 });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
   adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number): void {
     this.ents.clear();
     this.phase = roster.m[0] as 0 | 1;
-    this.clockMs = Math.max(1000, roster.m[1] - elapsedMs);
-    this.round = roster.m[2];
+    this.clockMs = Math.min(this.phase === 0 ? MATCH_MS : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
+    this.round = Math.min(Math.max(1, roster.m[2]), ROUND_MAX);
     this.stress = roster.x === 1;
     roster.pt.forEach((remaining, i) => {
       if (i < this.pkAvail.length) {
@@ -475,7 +475,7 @@ export class Host {
       let ent: HostEnt;
       if (entry.kind === 0) {
         const name = peers.get(entry.ref);
-        if (name === undefined) continue;
+        if (name === undefined || this.byPeer(entry.ref) || this.humans().length >= MAX_HUMANS) continue;
         ent = this.makeEnt(0, entry.ref, cleanName(name), entry.slot);
       } else {
         ent = this.addBotAt(entry.slot, entry.ref);
@@ -490,8 +490,8 @@ export class Host {
         ent.hp = Math.max(1, rec.hp);
         ent.waiting = entry.kind === 0 && (rec.flags & FLAG_WATCH) !== 0;
         ent.alive = !ent.waiting && (rec.flags & FLAG_ALIVE) !== 0;
-        ent.kills = rec.kills;
-        ent.deaths = rec.deaths;
+        ent.kills = Math.min(rec.kills, SCORE_LIMIT);
+        ent.deaths = Math.min(rec.deaths, COUNT_MAX - 1);
         ent.rc = rec.rc;
         ent.weapon = rec.w;
         ent.respawnAt = this.t + (ent.alive || ent.waiting ? 0 : RESPAWN_MS);
