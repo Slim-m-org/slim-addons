@@ -1,0 +1,139 @@
+import type { PlayerInput } from './player.ts';
+
+export interface InputHandlers {
+  onLockChange(locked: boolean): void;
+  onToggleScore(on: boolean): void;
+  onTogglePerf(): void;
+  onToggleStress(): void;
+  lookScale(): number;
+}
+
+// Keyboard and mouse state; the game reads it once per frame.
+export class Input {
+  private readonly keys = new Set<string>();
+  private fire = false;
+  private reload = false;
+  private weapon = -1;
+  private jumpQueued = false;
+  locked = false;
+  lockFailed = false;
+  yawDelta = 0;
+  pitchDelta = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  active = false;
+
+  constructor(private readonly el: HTMLElement, private readonly h: InputHandlers) {
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === el;
+      if (!this.locked) this.releaseAll();
+      h.onLockChange(this.locked);
+    });
+    document.addEventListener('pointerlockerror', () => {
+      this.lockFailed = true;
+      h.onLockChange(false);
+    });
+    window.addEventListener('keydown', (e) => this.key(e, true));
+    window.addEventListener('keyup', (e) => this.key(e, false));
+    window.addEventListener('blur', () => this.releaseAll());
+    el.addEventListener('mousedown', (e) => {
+      if (this.locked && e.button === 0) this.fire = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.fire = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.locked) return;
+      if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+      const s = h.lookScale();
+      this.lookYaw -= e.movementX * s;
+      this.lookPitch -= e.movementY * s;
+    });
+    window.addEventListener('wheel', (e) => {
+      if (this.locked) this.weapon = e.deltaY > 0 ? 1 : 0;
+    }, { passive: true });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  requestLock(): void {
+    this.lockFailed = false;
+    try {
+      const p = (this.el.requestPointerLock() as unknown) as Promise<void> | undefined;
+      p?.catch?.(() => {
+        this.lockFailed = true;
+        this.h.onLockChange(false);
+      });
+    } catch {
+      this.lockFailed = true;
+      this.h.onLockChange(false);
+    }
+  }
+
+  private releaseAll(): void {
+    this.keys.clear();
+    this.fire = false;
+    this.h.onToggleScore(false);
+  }
+
+  private key(e: KeyboardEvent, down: boolean): void {
+    const code = e.code;
+    if (code === 'Tab') {
+      e.preventDefault();
+      this.h.onToggleScore(down);
+      return;
+    }
+    if (code === 'F3' && down && !e.repeat) {
+      e.preventDefault();
+      this.h.onTogglePerf();
+      return;
+    }
+    if (code === 'F4' && down && !e.repeat) {
+      e.preventDefault();
+      this.h.onToggleStress();
+      return;
+    }
+    if (!this.active) return;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
+    if (down) {
+      this.keys.add(code);
+      if (code === 'Space' && !e.repeat) this.jumpQueued = true;
+      if (code === 'KeyR') this.reload = true;
+      if (code === 'Digit1') this.weapon = 0;
+      if (code === 'Digit2') this.weapon = 1;
+      if (code === 'KeyQ') this.weapon = -2;
+    } else this.keys.delete(code);
+  }
+
+  held(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  // Look deltas are applied by the caller per frame; arrow keys cover the case where pointer lock is unavailable.
+  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean } {
+    let dyaw = this.lookYaw;
+    let dpitch = this.lookPitch;
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    if (this.keys.has('ArrowLeft')) dyaw += 2.2 * dt;
+    if (this.keys.has('ArrowRight')) dyaw -= 2.2 * dt;
+    if (this.keys.has('ArrowUp')) dpitch += 1.6 * dt;
+    if (this.keys.has('ArrowDown')) dpitch -= 1.6 * dt;
+    const k = this.keys;
+    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const switchToggle = this.weapon === -2;
+    const input: PlayerInput = {
+      fwd, side,
+      jump: this.jumpQueued || k.has('Space'),
+      sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
+      crouch: k.has('ControlLeft') || k.has('KeyC'),
+      fire: this.fire || k.has('KeyF'),
+      reload: this.reload,
+      weapon: this.weapon >= 0 ? this.weapon : -1,
+    };
+    this.jumpQueued = false;
+    this.reload = false;
+    this.weapon = -1;
+    return { input, dyaw, dpitch, switchToggle };
+  }
+}

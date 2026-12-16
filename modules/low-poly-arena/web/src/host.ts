@@ -1,0 +1,518 @@
+import { BotBrain, type Other } from './bot.ts';
+import { damageAt, eyeHeight, pelletDirs, raycastWorld, rayEntity, WEAPONS } from './combat.ts';
+import {
+  BOT_FILL_TOTAL, BOT_NAMES, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MATCH_MS, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
+  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT, SPRINT, STRESS_BOTS,
+} from './consts.ts';
+import type { NavNode } from './nav.ts';
+import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
+import { dirFrom, mulberry32, cleanName, wrapAngle } from './util.ts';
+import {
+  encode, FLAG_ALIVE, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, shotToWire,
+  type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
+} from './wire.ts';
+import type { World } from './world.ts';
+
+interface Sample { t: number; x: number; y: number; z: number; crouch: boolean }
+
+export interface HostEnt {
+  slot: number;
+  kind: 0 | 1;
+  peer: string;
+  name: string;
+  body: Body;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  alive: boolean;
+  weapon: number;
+  kills: number;
+  deaths: number;
+  respawnAt: number;
+  protectUntil: number;
+  rc: number;
+  lastFire: [number, number];
+  mag: [number, number];
+  reloadUntil: [number, number];
+  hist: Sample[];
+  lastStateT: number;
+  rejects: number;
+  seen: number[];
+  reloading: boolean;
+  brain?: BotBrain;
+  fireLeft: number;
+}
+
+export interface HostOptions { rnd?: () => number }
+
+export class Host {
+  t = 0;
+  readonly ents = new Map<number, HostEnt>();
+  phase: 0 | 1 = 0;
+  round = 1;
+  clockMs = MATCH_MS;
+  stress = false;
+  private readonly pkAvail: boolean[];
+  private readonly pkRespawn: number[];
+  private events: GameEvent[] = [];
+  private shots: ShotRec[] = [];
+  private tick = 0;
+  private rosterDirty = true;
+  private rosterTimer = 0;
+  private snapAcc = 0;
+  private readonly rnd: () => number;
+  readonly stats = { shotsAccepted: 0, shotsRejected: 0, stateRejected: 0 };
+
+  constructor(readonly world: World, readonly nav: NavNode[], opts: HostOptions = {}) {
+    this.rnd = opts.rnd ?? Math.random;
+    this.pkAvail = world.pickups.map(() => true);
+    this.pkRespawn = world.pickups.map(() => 0);
+  }
+
+  humans(): HostEnt[] {
+    return [...this.ents.values()].filter((e) => e.kind === 0);
+  }
+
+  byPeer(peer: string): HostEnt | undefined {
+    return this.humans().find((e) => e.peer === peer);
+  }
+
+  private freeSlot(): number {
+    for (let i = 0; i < MAX_SLOTS; i++) if (!this.ents.has(i)) return i;
+    return -1;
+  }
+
+  private makeEnt(kind: 0 | 1, peer: string, name: string, slot: number): HostEnt {
+    const ent: HostEnt = {
+      slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: 0, kills: 0, deaths: 0,
+      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: [-1e9, -1e9], mag: [WEAPONS[0].mag, WEAPONS[1].mag], reloadUntil: [0, 0],
+      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, fireLeft: 0,
+    };
+    this.ents.set(slot, ent);
+    return ent;
+  }
+
+  addHuman(peer: string, name: string): HostEnt | null {
+    const existing = this.byPeer(peer);
+    if (existing) {
+      existing.name = name;
+      return existing;
+    }
+    if (this.humans().length >= MAX_HUMANS) return null;
+    if (this.humans().length + this.botCount() >= MAX_SLOTS) this.dropBots(1);
+    const slot = this.freeSlot();
+    if (slot < 0) return null;
+    const ent = this.makeEnt(0, peer, cleanName(name), slot);
+    this.spawn(ent);
+    this.rebalanceBots();
+    this.rosterDirty = true;
+    return ent;
+  }
+
+  removeHuman(peer: string): void {
+    const ent = this.byPeer(peer);
+    if (!ent) return;
+    this.ents.delete(ent.slot);
+    this.rebalanceBots();
+    this.rosterDirty = true;
+  }
+
+  private botCount(): number {
+    return [...this.ents.values()].filter((e) => e.kind === 1).length;
+  }
+
+  private dropBots(n: number): void {
+    const bots = [...this.ents.values()].filter((e) => e.kind === 1).sort((a, b) => a.kills - b.kills);
+    for (const b of bots.slice(0, n)) this.ents.delete(b.slot);
+  }
+
+  rebalanceBots(): void {
+    const humans = this.humans().length;
+    const want = Math.max(0, BOT_FILL_TOTAL - humans) + (this.stress ? STRESS_BOTS : 0);
+    let have = this.botCount();
+    while (have > want) {
+      this.dropBots(1);
+      have--;
+    }
+    while (have < want) {
+      const slot = this.freeSlot();
+      if (slot < 0) break;
+      this.addBot(slot);
+      have++;
+    }
+    this.rosterDirty = true;
+  }
+
+  private addBot(slot: number, name?: string): HostEnt {
+    const used = new Set([...this.ents.values()].map((e) => e.name));
+    const free = BOT_NAMES.filter((n) => !used.has(n));
+    const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
+    const ent = this.makeEnt(1, '', nm, slot);
+    const skill = 0.35 + this.rnd() * 0.5;
+    ent.brain = new BotBrain(this.world, this.nav, mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill);
+    this.spawn(ent);
+    return ent;
+  }
+
+  setStress(on: boolean): void {
+    if (this.stress === on) return;
+    this.stress = on;
+    this.rebalanceBots();
+  }
+
+  handleCmd(_peer: string, cmd: CmdMsg): void {
+    if (cmd.c === 'stress') this.setStress(cmd.v === 1);
+  }
+
+  private pickSpawn(ent: HostEnt): number {
+    const others = [...this.ents.values()].filter((e) => e !== ent && e.alive);
+    const scored = this.world.spawns.map((s, i) => {
+      let nearest = 1e9;
+      for (const o of others) nearest = Math.min(nearest, Math.hypot(o.body.x - s.x, o.body.z - s.z, (o.body.y - s.y) * 2));
+      return { i, score: Math.min(nearest, 30) + this.rnd() * 6 };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored[Math.floor(this.rnd() * Math.min(3, scored.length))].i;
+  }
+
+  spawn(ent: HostEnt): void {
+    const s = this.world.spawns[this.pickSpawn(ent)];
+    ent.body = newBody(s.x, s.y, s.z);
+    ent.yaw = s.yaw;
+    ent.pitch = 0;
+    ent.hp = MAX_HP;
+    ent.alive = true;
+    ent.protectUntil = this.t + PROTECT_MS;
+    ent.rc = (ent.rc + 1) & 255;
+    ent.mag = [WEAPONS[0].mag, WEAPONS[1].mag];
+    ent.reloadUntil = [0, 0];
+    ent.hist = [];
+    ent.rejects = 0;
+    if (ent.brain) ent.brain.yaw = s.yaw;
+  }
+
+  handleState(peer: string, msg: StateMsg): void {
+    const ent = this.byPeer(peer);
+    if (!ent) return;
+    const dtMs = Math.max(this.t - ent.lastStateT, 16);
+    ent.lastStateT = this.t;
+    ent.weapon = msg.w;
+    if (msg.rc !== ent.rc) return;
+    const crouch = (msg.f & FLAG_CROUCH) !== 0;
+    const wasReloading = ent.reloading;
+    ent.reloading = (msg.f & FLAG_RELOAD) !== 0;
+    if (ent.reloading && !wasReloading) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8;
+    if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
+    for (const shot of msg.sh) this.handleShot(ent, shot);
+  }
+
+  private applyPosition(ent: HostEnt, msg: StateMsg, crouch: boolean, dtMs: number): void {
+    const x = msg.p[0] / 100;
+    const y = msg.p[1] / 100;
+    const z = msg.p[2] / 100;
+    const maxH = SPRINT * 1.5 * (dtMs / 1000) + 1.2;
+    const maxV = 14 * (dtMs / 1000) + 1.2;
+    const bad = Math.hypot(x - ent.body.x, z - ent.body.z) > maxH || Math.abs(y - ent.body.y) > maxV
+      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1);
+    if (bad) {
+      this.stats.stateRejected++;
+      if (++ent.rejects >= 4) {
+        ent.rc = (ent.rc + 1) & 255;
+        ent.rejects = 0;
+      }
+      return;
+    }
+    ent.rejects = 0;
+    ent.body.x = x;
+    ent.body.y = y;
+    ent.body.z = z;
+    ent.body.crouch = crouch;
+    ent.body.onGround = (msg.f & FLAG_GROUND) !== 0;
+    ent.yaw = msg.p[3] / 1000;
+    ent.pitch = msg.p[4] / 1000;
+  }
+
+  private handleShot(ent: HostEnt, claim: ShotClaim): void {
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n)) return;
+    ent.seen.push(claim.n);
+    if (ent.seen.length > 24) ent.seen.shift();
+    const w = WEAPONS[claim.w];
+    const sinceMs = this.t - ent.lastFire[claim.w];
+    const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
+    const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
+    const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 2.4;
+    if (ent.reloadUntil[claim.w] > 0 && this.t >= ent.reloadUntil[claim.w]) {
+      ent.mag[claim.w] = w.mag;
+      ent.reloadUntil[claim.w] = 0;
+    }
+    if (sinceMs < w.interval * 1000 * 0.7 || tooFar || ent.mag[claim.w] <= 0) {
+      this.stats.shotsRejected++;
+      return;
+    }
+    ent.mag[claim.w] -= 1;
+    ent.lastFire[claim.w] = this.t;
+    this.stats.shotsAccepted++;
+    this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
+    this.resolveShot(ent, o, claim.yaw / 1000, claim.pitch / 1000, claim.seed, claim.w, true);
+  }
+
+  private resolveShot(shooter: HostEnt, o: [number, number, number], yaw: number, pitch: number, seed: number, wi: number, lag: boolean): void {
+    const w = WEAPONS[wi];
+    const pad = lag ? 0.3 : 0.08;
+    const dmg = new Map<number, { dmg: number; head: boolean }>();
+    const targets = [...this.ents.values()].filter((e) => e !== shooter && e.alive && this.t >= e.protectUntil);
+    for (const d of pelletDirs(yaw, pitch, seed, w)) {
+      const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
+      const limit = wall ? wall.t : w.range;
+      let best = limit;
+      let bestEnt: HostEnt | null = null;
+      let bestHead = false;
+      for (const e of targets) {
+        if (Math.hypot(e.body.x - o[0], e.body.z - o[2]) > limit + 2) continue;
+        const poses = lag ? [...e.hist.map((h) => h), { t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }] : [{ t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }];
+        for (const p of poses) {
+          const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], p, pad);
+          if (hit && hit.t < best) {
+            best = hit.t;
+            bestEnt = e;
+            bestHead = hit.head;
+          }
+        }
+      }
+      if (bestEnt) {
+        const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
+        cur.dmg += damageAt(w, best) * (bestHead ? w.headMul : 1);
+        cur.head = cur.head || bestHead;
+        dmg.set(bestEnt.slot, cur);
+      }
+    }
+    for (const [slot, d] of dmg) {
+      const victim = this.ents.get(slot);
+      if (victim) this.damage(victim, d.dmg, shooter, wi, d.head, o);
+    }
+  }
+
+  private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
+    if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil) return;
+    const dmg = Math.max(1, Math.round(amount));
+    victim.hp = Math.max(0, victim.hp - dmg);
+    this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg, head });
+    this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg, ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
+    if (victim.hp > 0) return;
+    victim.alive = false;
+    victim.deaths++;
+    victim.respawnAt = this.t + RESPAWN_MS;
+    attacker.kills++;
+    this.events.push({ k: 'kill', killer: attacker.slot, victim: victim.slot, w: wi, head });
+    if (attacker.kills >= SCORE_LIMIT) this.endRound();
+  }
+
+  private endRound(): void {
+    this.phase = 1;
+    this.clockMs = INTERMISSION_MS;
+    const sorted = [...this.ents.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    this.events.push({ k: 'round', phase: 1, winner: sorted.length ? sorted[0].slot : -1 });
+  }
+
+  private newRound(): void {
+    this.phase = 0;
+    this.round++;
+    this.clockMs = MATCH_MS;
+    this.pkAvail.fill(true);
+    for (const e of this.ents.values()) {
+      e.kills = 0;
+      e.deaths = 0;
+      this.spawn(e);
+    }
+    this.events.push({ k: 'round', phase: 0, winner: -1 });
+  }
+
+  step(dt = SIM_DT): void {
+    this.t += dt * 1000;
+    this.clockMs -= dt * 1000;
+    if (this.clockMs <= 0) {
+      if (this.phase === 0) this.endRound();
+      else this.newRound();
+    }
+    const list = [...this.ents.values()];
+    const others: Other[] = list.filter((e) => e.alive).map((e) => ({ slot: e.slot, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }));
+    const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
+    for (const e of list) {
+      if (!e.alive && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
+      if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot), health);
+    }
+    this.stepPickups(list);
+    this.snapAcc += dt;
+    this.rosterTimer += dt;
+  }
+
+  private stepBot(e: HostEnt, dt: number, others: Other[], health: Array<{ x: number; y: number; z: number }>): void {
+    const brain = e.brain!;
+    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon] }, others, health);
+    stepBody(this.world, e.body, out.input, dt);
+    e.yaw = out.input.yaw;
+    e.pitch = out.pitch;
+    if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300) e.weapon = out.weapon;
+    const w = WEAPONS[e.weapon];
+    if (e.reloadUntil[e.weapon] > 0 && this.t >= e.reloadUntil[e.weapon]) {
+      e.mag[e.weapon] = w.mag;
+      e.reloadUntil[e.weapon] = 0;
+    }
+    if (out.reload && e.reloadUntil[e.weapon] === 0) e.reloadUntil[e.weapon] = this.t + w.reload * 1000;
+    e.reloading = e.reloadUntil[e.weapon] > 0;
+    if (!out.fire || this.phase !== 0 || e.mag[e.weapon] <= 0 || e.reloading) return;
+    if (this.t - e.lastFire[e.weapon] < w.interval * 1000 * (e.weapon === 0 ? 1.8 : 1.2)) return;
+    e.lastFire[e.weapon] = this.t;
+    e.mag[e.weapon]--;
+    const eye: [number, number, number] = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z];
+    const seed = Math.floor(this.rnd() * 0xffffffff);
+    this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * 1000), pitch: Math.round(e.pitch * 1000), seed });
+    this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, false);
+  }
+
+  private stepPickups(list: HostEnt[]): void {
+    this.world.pickups.forEach((p, i) => {
+      if (!this.pkAvail[i]) {
+        if (this.t >= this.pkRespawn[i]) this.pkAvail[i] = true;
+        return;
+      }
+      for (const e of list) {
+        if (!e.alive || Math.hypot(e.body.x - p.x, e.body.z - p.z) > PICKUP_RADIUS || Math.abs(e.body.y - p.y) > 1.2) continue;
+        if (p.kind === 0 && e.hp >= MAX_HP) continue;
+        if (p.kind === 1 && e.kind === 1) continue;
+        if (p.kind === 0) e.hp = Math.min(MAX_HP, e.hp + 50);
+        this.pkAvail[i] = false;
+        this.pkRespawn[i] = this.t + PICKUP_RESPAWN_MS;
+        this.events.push({ k: 'pickup', idx: i, slot: e.slot });
+        break;
+      }
+    });
+  }
+
+  private flagsOf(e: HostEnt): number {
+    return (e.alive ? FLAG_ALIVE : 0) | (e.body.crouch ? FLAG_CROUCH : 0) | (e.body.onGround ? FLAG_GROUND : 0)
+      | (this.t < e.protectUntil ? FLAG_PROTECT : 0) | (e.kind === 1 ? FLAG_BOT : 0) | (e.reloading ? FLAG_RELOAD : 0);
+  }
+
+  private recordOf(e: HostEnt): EntRec {
+    return {
+      slot: e.slot, x: Math.round(e.body.x * 100), y: Math.round(e.body.y * 100), z: Math.round(e.body.z * 100),
+      yaw: Math.round(wrapAngle(e.yaw) * 1000), pitch: Math.round(e.pitch * 1000), flags: this.flagsOf(e), hp: Math.round(e.hp), w: e.weapon,
+      kills: e.kills, deaths: e.deaths, rc: e.rc,
+    };
+  }
+
+  snapshotDue(): boolean {
+    return this.snapAcc >= 0.05 - 1e-9;
+  }
+
+  rosterDue(): boolean {
+    return this.rosterDirty || this.rosterTimer >= 1;
+  }
+
+  pickupMask(): number {
+    return this.pkAvail.reduce((m, a, i) => (a ? m | (1 << i) : m), 0) >>> 0;
+  }
+
+  // Frames are split by size so that a room with many bots stays under the frame limit.
+  buildSnapshot(): string[] {
+    this.snapAcc = 0;
+    this.tick++;
+    for (const e of this.ents.values()) {
+      e.hist.push({ t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch });
+      while (e.hist.length && this.t - e.hist[0].t > HISTORY_MS) e.hist.shift();
+    }
+    const recs = [...this.ents.values()].map((e) => encode(shotlessRec(this.recordOf(e))));
+    const ev = this.events.splice(0, 24).map(eventToWire);
+    const sh = this.shots.splice(0, 30).map((s) => shotToWire({ n: s.slot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }));
+    const extra = encode(ev).length + encode(sh).length;
+    const chunks: string[][] = [[]];
+    let size = extra + 140;
+    for (const r of recs) {
+      if (size + r.length + 1 > FRAME_BUDGET && chunks[chunks.length - 1].length > 0) {
+        chunks.push([]);
+        size = 140;
+      }
+      chunks[chunks.length - 1].push(r);
+      size += r.length + 1;
+    }
+    const m = `[${this.phase},${Math.max(0, Math.round(this.clockMs))},${this.round}]`;
+    return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'},"pk":${this.pickupMask()},"m":${m}}`);
+  }
+
+  buildRoster(): string {
+    this.rosterDirty = false;
+    this.rosterTimer = 0;
+    const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
+    const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), this.round], pt, x: this.stress ? 1 : 0 });
+  }
+
+  // The next host rebuilds the room from the last roster and the last positions it saw.
+  adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number): void {
+    this.ents.clear();
+    this.phase = roster.m[0] as 0 | 1;
+    this.clockMs = Math.max(1000, roster.m[1] - elapsedMs);
+    this.round = roster.m[2];
+    this.stress = roster.x === 1;
+    roster.pt.forEach((remaining, i) => {
+      if (i < this.pkAvail.length) {
+        this.pkAvail[i] = remaining === 0;
+        this.pkRespawn[i] = this.t + remaining;
+      }
+    });
+    for (const entry of roster.s) {
+      const rec = recs.get(entry.slot);
+      let ent: HostEnt;
+      if (entry.kind === 0) {
+        const name = peers.get(entry.ref);
+        if (name === undefined) continue;
+        ent = this.makeEnt(0, entry.ref, cleanName(name), entry.slot);
+      } else {
+        ent = this.addBotAt(entry.slot, entry.ref);
+      }
+      if (rec) {
+        ent.body.x = rec.x / 100;
+        ent.body.y = rec.y / 100;
+        ent.body.z = rec.z / 100;
+        ent.body.crouch = (rec.flags & FLAG_CROUCH) !== 0;
+        ent.yaw = rec.yaw / 1000;
+        ent.pitch = rec.pitch / 1000;
+        ent.hp = Math.max(1, rec.hp);
+        ent.alive = (rec.flags & FLAG_ALIVE) !== 0;
+        ent.kills = rec.kills;
+        ent.deaths = rec.deaths;
+        ent.rc = rec.rc;
+        ent.weapon = rec.w;
+        ent.respawnAt = this.t + (ent.alive ? 0 : RESPAWN_MS);
+      }
+    }
+    for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
+    this.rebalanceBots();
+    this.rosterDirty = true;
+  }
+
+  private addBotAt(slot: number, name: string): HostEnt {
+    const ent = this.makeEnt(1, '', cleanName(name, 16), slot);
+    ent.brain = new BotBrain(this.world, this.nav, mulberry32(Math.floor(this.rnd() * 0xffffffff)), 0.35 + this.rnd() * 0.5);
+    return ent;
+  }
+
+  dirOf(e: HostEnt): [number, number, number] {
+    return dirFrom(e.yaw, e.pitch);
+  }
+}
+
+function shotlessRec(r: EntRec): number[] {
+  return [r.slot, r.x, r.y, r.z, r.yaw, r.pitch, r.flags, r.hp, r.w, r.kills, r.deaths, r.rc];
+}
+
+export function eventToWire(e: GameEvent): number[] {
+  switch (e.k) {
+    case 'kill': return [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
+    case 'hit': return [2, e.shooter, e.victim, e.dmg, e.head ? 1 : 0];
+    case 'hurt': return [3, e.victim, e.attacker, e.dmg, e.ox, e.oz];
+    case 'pickup': return [4, e.idx, e.slot];
+    case 'round': return [5, e.phase, e.winner];
+  }
+}

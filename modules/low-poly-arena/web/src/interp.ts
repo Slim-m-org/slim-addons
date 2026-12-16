@@ -1,0 +1,84 @@
+import { EXTRAPOLATE_MS } from './consts.ts';
+import { FLAG_ALIVE, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, type EntRec } from './wire.ts';
+import { lerp, lerpAngle } from './util.ts';
+
+interface Sample { t: number; x: number; y: number; z: number; yaw: number; pitch: number }
+
+export interface ViewEnt {
+  slot: number;
+  name: string;
+  bot: boolean;
+  x: number; y: number; z: number;
+  yaw: number; pitch: number;
+  speed: number;
+  alive: boolean;
+  crouch: boolean;
+  ground: boolean;
+  protect: boolean;
+  reloading: boolean;
+  hp: number;
+  weapon: number;
+  kills: number;
+  deaths: number;
+  lastShotAt: number;
+}
+
+export class Track {
+  samples: Sample[] = [];
+  rec: EntRec;
+  lastShotAt = -1e9;
+
+  constructor(rec: EntRec) {
+    this.rec = rec;
+  }
+
+  push(t: number, rec: EntRec): void {
+    const teleported = rec.rc !== this.rec.rc;
+    this.rec = rec;
+    // A teleport (respawn) must not slide: start a fresh run of samples there.
+    if (teleported) this.samples = [];
+    const last = this.samples[this.samples.length - 1];
+    if (last && t <= last.t) return;
+    this.samples.push({ t, x: rec.x / 100, y: rec.y / 100, z: rec.z / 100, yaw: rec.yaw / 1000, pitch: rec.pitch / 1000 });
+    while (this.samples.length > 3 && t - this.samples[1].t > 1500) this.samples.shift();
+  }
+
+  at(t: number): Sample & { speed: number } | null {
+    const s = this.samples;
+    if (!s.length) return null;
+    if (t <= s[0].t) return { ...s[0], speed: 0 };
+    const last = s[s.length - 1];
+    if (t >= last.t) {
+      const prev = s.length > 1 ? s[s.length - 2] : last;
+      const span = Math.max(1, last.t - prev.t);
+      const vx = (last.x - prev.x) / span;
+      const vz = (last.z - prev.z) / span;
+      const dt = Math.min(t - last.t, EXTRAPOLATE_MS);
+      const moving = Math.hypot(vx, vz) * 1000;
+      const fade = t - last.t > EXTRAPOLATE_MS ? 0 : 1;
+      return { ...last, x: last.x + vx * dt, z: last.z + vz * dt, speed: moving * fade };
+    }
+    let i = 1;
+    while (s[i].t < t) i++;
+    const a = s[i - 1];
+    const b = s[i];
+    const f = (t - a.t) / Math.max(1, b.t - a.t);
+    return {
+      t, x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), z: lerp(a.z, b.z, f), yaw: lerpAngle(a.yaw, b.yaw, f), pitch: lerp(a.pitch, b.pitch, f),
+      speed: (Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1, b.t - a.t)) * 1000,
+    };
+  }
+
+  view(t: number, name: string): ViewEnt | null {
+    const p = this.at(t);
+    if (!p) return null;
+    const r = this.rec;
+    return {
+      slot: r.slot, name, bot: (r.flags & FLAG_BOT) !== 0,
+      x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, speed: p.speed,
+      alive: (r.flags & FLAG_ALIVE) !== 0, crouch: (r.flags & FLAG_CROUCH) !== 0, ground: (r.flags & FLAG_GROUND) !== 0,
+      protect: (r.flags & FLAG_PROTECT) !== 0, reloading: (r.flags & FLAG_RELOAD) !== 0,
+      hp: r.hp, weapon: r.w, kills: r.kills, deaths: r.deaths, lastShotAt: this.lastShotAt,
+    };
+  }
+}

@@ -1,0 +1,350 @@
+import type { FeedEntry, ScoreRow } from '../session.ts';
+import { CSS } from './styles.ts';
+
+export interface Settings { sens: number; fov: number; volume: number; quality: number }
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (id) e.id = id;
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function setText(e: HTMLElement, text: string): void {
+  if (e.textContent !== text) e.textContent = text;
+}
+
+const CONTROLS: Array<[string, string]> = [
+  ['W A S D', 'Move'],
+  ['Mouse', 'Aim and fire'],
+  ['Shift', 'Sprint'],
+  ['Space', 'Jump'],
+  ['Ctrl or C', 'Crouch'],
+  ['1  2  Wheel', 'Switch weapon'],
+  ['R', 'Reload'],
+  ['Tab', 'Scoreboard'],
+  ['F3', 'Performance readout'],
+  ['F4', 'Stress test'],
+  ['Esc', 'Pause'],
+];
+
+export class Ui {
+  readonly root = el('div', 'app');
+  readonly canvas = el('canvas');
+  readonly names = el('canvas', 'names');
+  private readonly cross = el('div', 'cross');
+  private readonly hitm = el('div', 'hitm');
+  private readonly vig = el('div', 'vig');
+  private readonly prot = el('div', 'prot');
+  private readonly dmg = el('div', 'dmg');
+  private readonly hpnum = el('div', 'hpnum');
+  private readonly hpbar = el('div');
+  private readonly ammonum = el('div', 'ammonum');
+  private readonly wname = el('div', 'wname');
+  private readonly rl = el('div');
+  private readonly clock = el('div', 'clock');
+  private readonly lead = el('div', 'lead');
+  private readonly feed = el('div', 'feed');
+  private readonly notice = el('div', 'notice', 'panel');
+  private readonly death = el('div', 'death', 'panel hidden');
+  private readonly banner = el('div', 'banner', 'hidden');
+  private readonly score = el('div', 'score', 'panel hidden');
+  private readonly end = el('div', 'end', 'panel hidden');
+  private readonly overlay = el('div', 'overlay');
+  private readonly sub = el('div', 'sub');
+  readonly play = el('button', 'play', '', 'Click to play');
+  private readonly who = el('div', 'who');
+  private readonly warn = el('div', 'warn');
+  private readonly fatalBox = el('div', 'fatal', 'hidden');
+  readonly perfBox = el('div', 'perf', 'panel hidden');
+  readonly stressBtn = el('button', '', '', 'Stress: off');
+  private readonly perfText = el('span');
+  private hitTimer = 0;
+  private vigTimer = 0;
+  private noticeTimer = 0;
+  private readonly hud = el('div', '', 'hud');
+  private readonly ctx2d: CanvasRenderingContext2D | null;
+
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void) {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    if (theme === 'light') document.documentElement.classList.add('light');
+    parent.appendChild(this.root);
+    this.root.append(this.canvas, this.names, this.hud);
+    this.ctx2d = this.names.getContext('2d');
+    this.cross.append(el('i'), el('i'), el('i'), el('i'));
+    this.hitm.append(el('i'), el('i'), el('i'), el('i'));
+    const vitals = el('div', 'vitals', 'panel');
+    vitals.append(this.hpnum, Object.assign(el('div', '', 'bar'), {}), el('span'));
+    const bar = vitals.querySelector('.bar') as HTMLElement;
+    bar.appendChild(this.hpbar);
+    const ammo = el('div', 'ammo', 'panel');
+    const rlWrap = el('div', 'rl');
+    rlWrap.appendChild(this.rl);
+    ammo.append(this.wname, this.ammonum, rlWrap);
+    const match = el('div', 'match', 'panel');
+    match.append(this.clock, this.lead);
+    this.hud.append(this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.banner, this.score, this.end);
+    this.buildOverlay(onSettings);
+    this.hud.append(this.overlay, this.fatalBox, this.perfBox);
+    this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
+    this.hpnum.textContent = '100';
+    this.setAmmo(30, 150, 'VX-7 Rifle', 0);
+  }
+
+  private buildOverlay(onSettings: () => void): void {
+    const card = el('div', 'card', 'panel');
+    const h1 = el('h1', '', '', 'Low Poly ');
+    h1.appendChild(el('span', '', '', 'Arena'));
+    const cols = el('div', '', 'cols');
+    const left = el('div');
+    left.appendChild(el('h3', '', '', 'Controls'));
+    const keys = el('div', '', 'keys');
+    for (const [k, v] of CONTROLS) {
+      const kb = el('kbd', '', '', k);
+      keys.append(kb, el('span', '', '', v));
+    }
+    left.appendChild(keys);
+    const right = el('div');
+    right.appendChild(el('h3', '', '', 'In the arena'));
+    right.appendChild(this.who);
+    right.appendChild(el('h3', '', '', 'Settings'));
+    right.style.marginTop = '0';
+    const sets = el('div');
+    sets.style.marginTop = '14px';
+    this.slider(sets, 'Sensitivity', 0.2, 3, 0.05, 'sens', onSettings);
+    this.slider(sets, 'Field of view', 60, 110, 1, 'fov', onSettings);
+    this.slider(sets, 'Volume', 0, 1, 0.01, 'volume', onSettings);
+    const row = el('div', '', 'set');
+    row.appendChild(el('span', '', '', 'Quality'));
+    const sel = el('select');
+    ['Low', 'Medium', 'High', 'Ultra'].forEach((q, i) => {
+      const o = el('option', '', '', q);
+      o.value = String(i);
+      sel.appendChild(o);
+    });
+    sel.value = String(this.settings.quality);
+    sel.addEventListener('change', () => {
+      this.settings.quality = Number(sel.value);
+      onSettings();
+    });
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    row.appendChild(sel);
+    sets.appendChild(row);
+    this.qualitySelect = sel;
+    right.appendChild(sets);
+    cols.append(left, right);
+    card.append(h1, this.sub, this.play, this.warn, cols);
+    card.addEventListener('click', (e) => e.stopPropagation());
+    this.overlay.appendChild(card);
+  }
+
+  qualitySelect: HTMLSelectElement | null = null;
+
+  private slider(parent: HTMLElement, label: string, min: number, max: number, step: number, key: 'sens' | 'fov' | 'volume', onChange: () => void): void {
+    const row = el('div', '', 'set');
+    const input = el('input');
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(this.settings[key]);
+    const out = el('output', '', '', this.fmt(key, this.settings[key]));
+    input.addEventListener('input', () => {
+      this.settings[key] = Number(input.value);
+      out.textContent = this.fmt(key, this.settings[key]);
+      onChange();
+    });
+    input.addEventListener('click', (e) => e.stopPropagation());
+    row.append(el('span', '', '', label), input, out);
+    parent.appendChild(row);
+  }
+
+  private fmt(key: string, v: number): string {
+    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' ? `${Math.round(v * 100)}%` : v.toFixed(2);
+  }
+
+  onOverlayClick(fn: () => void): void {
+    this.overlay.addEventListener('click', fn);
+    this.play.addEventListener('click', fn);
+  }
+
+  showOverlay(sub: string, button: string, enabled: boolean, warning = ''): void {
+    this.overlay.classList.remove('hidden');
+    setText(this.sub, sub);
+    setText(this.play, button);
+    this.play.disabled = !enabled;
+    setText(this.warn, warning);
+  }
+
+  hideOverlay(): void {
+    this.overlay.classList.add('hidden');
+  }
+
+  overlayVisible(): boolean {
+    return !this.overlay.classList.contains('hidden');
+  }
+
+  setWho(rows: Array<{ name: string; bot: boolean; color: string }>): void {
+    const key = rows.map((r) => r.name + r.bot).join('|');
+    if (this.who.dataset.key === key) return;
+    this.who.dataset.key = key;
+    this.who.textContent = '';
+    if (rows.length === 0) {
+      this.who.textContent = 'Waiting for the arena...';
+      return;
+    }
+    for (const r of rows) {
+      const d = el('div');
+      const sw = el('i');
+      sw.style.background = r.color;
+      d.append(sw, document.createTextNode(r.name));
+      if (r.bot) d.appendChild(el('span', '', 'tag', 'BOT'));
+      this.who.appendChild(d);
+    }
+  }
+
+  fatal(title: string, text: string): void {
+    this.fatalBox.classList.remove('hidden');
+    this.fatalBox.textContent = '';
+    const box = el('div');
+    box.append(el('h2', '', '', title), el('p', '', '', text));
+    this.fatalBox.appendChild(box);
+  }
+
+  setBanner(text: string | null): void {
+    if (text === null) this.banner.classList.add('hidden');
+    else {
+      this.banner.classList.remove('hidden');
+      setText(this.banner, text);
+    }
+  }
+
+  setHealth(hp: number, protect: boolean): void {
+    setText(this.hpnum, String(Math.max(0, Math.round(hp))));
+    this.hpbar.style.width = `${Math.max(0, Math.min(100, hp))}%`;
+    this.hpbar.className = hp <= 30 ? 'low' : '';
+    this.prot.classList.toggle('on', protect);
+  }
+
+  setAmmo(mag: number, reserve: number, name: string, reloadFrac: number): void {
+    this.ammonum.textContent = '';
+    this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
+    setText(this.wname, name);
+    this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
+  }
+
+  setMatch(clockMs: number, leader: string, myKills: number, limit: number): void {
+    const s = Math.ceil(clockMs / 1000);
+    setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+    setText(this.lead, `${leader}  -  you ${myKills}  -  first to ${limit}`);
+  }
+
+  addFeed(f: FeedEntry): void {
+    const row = el('div', '', f.mine ? 'fi mine' : 'fi');
+    row.append(document.createTextNode(f.killer), el('em', '', '', f.head ? 'HEADSHOT' : 'ELIMINATED'), document.createTextNode(f.victim));
+    this.feed.appendChild(row);
+    while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
+    window.setTimeout(() => row.remove(), 7000);
+  }
+
+  hitMarker(head: boolean, kill: boolean): void {
+    this.hitm.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`;
+    window.clearTimeout(this.hitTimer);
+    this.hitTimer = window.setTimeout(() => (this.hitm.className = ''), 70);
+  }
+
+  damageFlash(bearing: number): void {
+    this.vig.classList.add('on');
+    window.clearTimeout(this.vigTimer);
+    this.vigTimer = window.setTimeout(() => this.vig.classList.remove('on'), 80);
+    const b = el('b');
+    b.style.transform = `rotate(${(-bearing * 180) / Math.PI}deg)`;
+    this.dmg.appendChild(b);
+    window.setTimeout(() => b.remove(), 900);
+    while (this.dmg.children.length > 4) this.dmg.removeChild(this.dmg.firstChild!);
+  }
+
+  showNotice(text: string): void {
+    setText(this.notice, text);
+    this.notice.classList.add('on');
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => this.notice.classList.remove('on'), 2600);
+  }
+
+  setDeath(by: string | null, secs: number): void {
+    if (by === null) {
+      this.death.classList.add('hidden');
+      return;
+    }
+    this.death.classList.remove('hidden');
+    this.death.textContent = '';
+    this.death.append(el('h2', '', '', 'Eliminated'), el('p', '', '', by ? `by ${by}. Respawning in ${secs}` : `Respawning in ${secs}`));
+  }
+
+  private table(rows: ScoreRow[], into: HTMLElement): void {
+    const t = el('table');
+    const head = el('tr');
+    for (const h of ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
+    t.appendChild(head);
+    for (const r of rows) {
+      const tr = el('tr', '', r.me ? 'me' : '');
+      const name = el('td', '', '', r.name);
+      if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
+      tr.append(name, el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
+      t.appendChild(tr);
+    }
+    into.textContent = '';
+    into.appendChild(t);
+  }
+
+  setScoreboard(rows: ScoreRow[], visible: boolean): void {
+    this.score.classList.toggle('hidden', !visible);
+    if (visible) this.table(rows.slice(0, 16), this.score);
+  }
+
+  setEnd(show: boolean, winner: string, rows: ScoreRow[], secs: number): void {
+    this.end.classList.toggle('hidden', !show);
+    if (!show) return;
+    this.end.textContent = '';
+    const body = el('div');
+    this.end.append(el('h2', '', '', winner ? `${winner} wins` : 'Round over'), el('p', '', '', `Next round in ${secs}`), body);
+    this.table(rows.slice(0, 12), body);
+  }
+
+  setPerf(text: string, visible: boolean, stress: boolean): void {
+    this.perfBox.classList.toggle('hidden', !visible);
+    if (visible) {
+      setText(this.perfText, text);
+      this.stressBtn.textContent = stress ? 'Stress: on (F4)' : 'Stress: off (F4)';
+      this.stressBtn.classList.toggle('on', stress);
+    }
+  }
+
+  drawNames(items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }>, w: number, h: number): void {
+    const c = this.ctx2d;
+    if (!c) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (this.names.width !== Math.round(w * dpr) || this.names.height !== Math.round(h * dpr)) {
+      this.names.width = Math.round(w * dpr);
+      this.names.height = Math.round(h * dpr);
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.font = '600 13px system-ui, sans-serif';
+    c.textAlign = 'center';
+    for (const it of items) {
+      const tw = c.measureText(it.text).width + 14;
+      c.fillStyle = 'rgba(8,10,20,.62)';
+      c.fillRect(it.x - tw / 2, it.y - 20, tw, 18);
+      c.fillStyle = it.bot ? '#b9c2e0' : '#ffffff';
+      c.fillText(it.text, it.x, it.y - 6);
+      c.fillStyle = 'rgba(255,255,255,.2)';
+      c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
+      c.fillStyle = it.hp > 30 ? '#3fe0c0' : '#ff5a4d';
+      c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
+    }
+  }
+}

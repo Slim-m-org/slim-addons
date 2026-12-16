@@ -1,0 +1,102 @@
+import { overlapping, newBody, stepBody } from './physics.ts';
+import { SIM_DT, STAND_H } from './consts.ts';
+import type { World } from './world.ts';
+
+export interface NavNode { x: number; y: number; z: number; links: number[] }
+
+const SPACING = 2;
+
+function candidateHeights(w: World, x: number, z: number): number[] {
+  const hs = new Set<number>([0]);
+  for (const b of w.query(x, z, x, z)) {
+    if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 < 4) hs.add(Math.round(b.y1 * 1000) / 1000);
+  }
+  return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));
+}
+
+// Nodes sit on every standable spot of a coarse grid; a link exists only when the real movement code can walk it.
+export function buildNav(w: World): NavNode[] {
+  const nodes: NavNode[] = [];
+  const byXZ = new Map<string, number[]>();
+  const half = w.half - 1.5;
+  for (let x = -half; x <= half + 0.01; x += SPACING) {
+    for (let z = -half; z <= half + 0.01; z += SPACING) {
+      for (const h of candidateHeights(w, x, z)) {
+        const key = `${x},${z}`;
+        byXZ.set(key, [...(byXZ.get(key) ?? []), nodes.length]);
+        nodes.push({ x, y: h, z, links: [] });
+      }
+    }
+  }
+  const walk = (a: NavNode, b: NavNode): boolean => {
+    if (Math.abs(a.y - b.y) > 0.75) return false;
+    const body = newBody(a.x, a.y, a.z);
+    const yaw = Math.atan2(a.x - b.x, a.z - b.z);
+    for (let i = 0; i < 90; i++) {
+      stepBody(w, body, { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false }, SIM_DT);
+      if (Math.hypot(body.x - b.x, body.z - b.z) < 0.35) return Math.abs(body.y - b.y) < 0.35 && body.onGround;
+    }
+    return false;
+  };
+  for (const a of nodes) {
+    for (const dx of [-SPACING, 0, SPACING]) {
+      for (const dz of [-SPACING, 0, SPACING]) {
+        if (dx === 0 && dz === 0) continue;
+        for (const j of byXZ.get(`${a.x + dx},${a.z + dz}`) ?? []) {
+          if (Math.abs(nodes[j].y - a.y) <= 0.75 && walk(a, nodes[j])) a.links.push(j);
+        }
+      }
+    }
+  }
+  return nodes;
+}
+
+export function nearestNode(nodes: NavNode[], x: number, y: number, z: number): number {
+  let best = -1;
+  let bd = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.links.length === 0) continue;
+    const d = (n.x - x) ** 2 + (n.z - z) ** 2 + ((n.y - y) * 3) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export function findPath(nodes: NavNode[], from: number, to: number): number[] {
+  if (from < 0 || to < 0) return [];
+  if (from === to) return [to];
+  const g = new Map<number, number>([[from, 0]]);
+  const prev = new Map<number, number>();
+  const open: Array<[number, number]> = [[0, from]];
+  const closed = new Set<number>();
+  const h = (i: number): number => Math.hypot(nodes[i].x - nodes[to].x, nodes[i].z - nodes[to].z, nodes[i].y - nodes[to].y);
+  while (open.length) {
+    open.sort((a, b) => a[0] - b[0]);
+    const [, cur] = open.shift()!;
+    if (cur === to) {
+      const path = [cur];
+      let c = cur;
+      while (prev.has(c)) {
+        c = prev.get(c)!;
+        path.push(c);
+      }
+      return path.reverse();
+    }
+    if (closed.has(cur)) continue;
+    closed.add(cur);
+    for (const nb of nodes[cur].links) {
+      const step = Math.hypot(nodes[cur].x - nodes[nb].x, nodes[cur].z - nodes[nb].z, nodes[cur].y - nodes[nb].y);
+      const ng = g.get(cur)! + step;
+      if (ng < (g.get(nb) ?? Infinity)) {
+        g.set(nb, ng);
+        prev.set(nb, cur);
+        open.push([ng + h(nb), nb]);
+      }
+    }
+  }
+  return [];
+}

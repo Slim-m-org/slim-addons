@@ -1,0 +1,279 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Host, type HostEnt } from '../src/host.ts';
+import { MAX_HP, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT } from '../src/consts.ts';
+import { eyeHeight } from '../src/combat.ts';
+import { parseRoster, parseWorld, type ShotClaim, type StateMsg } from '../src/wire.ts';
+import { world, getNav } from './room.ts';
+
+function mk(): Host {
+  let s = 7;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const h = new Host(world, getNav(), { rnd });
+  h.stress = false;
+  return h;
+}
+
+// Plain host with the bots removed so that only the test's players act.
+function bare(): Host {
+  const h = mk();
+  h.addHuman('a', 'Ada');
+  h.addHuman('b', 'Bea');
+  for (const e of [...h.ents.values()]) if (e.kind === 1) h.ents.delete(e.slot);
+  return h;
+}
+
+const place = (h: Host, peer: string, x: number, y: number, z: number, crouch = false): HostEnt => {
+  const e = h.byPeer(peer)!;
+  e.body.x = x; e.body.y = y; e.body.z = z; e.body.crouch = crouch;
+  e.protectUntil = 0;
+  return e;
+};
+
+function claim(shooter: HostEnt, tx: number, ty: number, tz: number, n: number, w = 0, seed = 1): ShotClaim {
+  const o = [shooter.body.x, shooter.body.y + eyeHeight(shooter.body.crouch), shooter.body.z];
+  const dx = tx - o[0]; const dy = ty - o[1]; const dz = tz - o[2];
+  return { n, w, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * 1000), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * 1000), seed };
+}
+
+function send(h: Host, peer: string, shots: ShotClaim[], extra: Partial<StateMsg> = {}): void {
+  const e = h.byPeer(peer)!;
+  h.handleState(peer, { n: 1, p: [Math.round(e.body.x * 100), Math.round(e.body.y * 100), Math.round(e.body.z * 100), 0, 0], f: 4 | (e.body.crouch ? 2 : 0), w: 0, rc: e.rc, sh: shots, ...extra });
+}
+
+const advance = (h: Host, ms: number): void => { for (let i = 0; i < ms / 1000 / SIM_DT; i++) { h.step(SIM_DT); if (i % 3 === 0) h.buildSnapshot(); } };
+
+test('a valid claim hurts the target, a head shot hurts more', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 28, 1.0, 19, 1)]);
+  assert.equal(b.hp, MAX_HP - 14);
+  advance(h, 200);
+  send(h, 'a', [claim(a, 28, 1.62, 19, 2)]);
+  assert.equal(b.hp, MAX_HP - 14 - 28);
+});
+
+test('shots faster than the weapon allows are dropped', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 28, 1, 19, 1), claim(a, 28, 1, 19, 2), claim(a, 28, 1, 19, 3)]);
+  assert.equal(b.hp, MAX_HP - 14);
+  assert.equal(h.stats.shotsRejected, 2);
+});
+
+test('a repeated shot number is ignored', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  advance(h, 300);
+  send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  assert.equal(b.hp, MAX_HP - 14);
+});
+
+test('cover stops a claimed shot', () => {
+  const h = bare();
+  const a = place(h, 'a', 15, 0, 0, true);
+  const b = place(h, 'b', 29, 0, 0);
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 29, 1.0, 0, 1)]);
+  assert.equal(b.hp, MAX_HP);
+});
+
+test('a claim from far away from the shooter or aimed at nothing does no damage', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  const far = claim(a, 28, 1, 19, 1);
+  far.o = [far.o[0], far.o[1], far.o[2] + 600];
+  send(h, 'a', [far]);
+  assert.equal(b.hp, MAX_HP);
+  advance(h, 200);
+  const off = claim(a, 24, 1, 19, 2);
+  send(h, 'a', [off]);
+  assert.equal(b.hp, MAX_HP);
+});
+
+test('a target that just moved is still hit where it was a moment ago', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  advance(h, 100);
+  b.body.x = 29.2;
+  send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  assert.equal(b.hp, MAX_HP - 14);
+});
+
+test('a dead shooter and a target under spawn protection are harmless and unharmed', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  b.protectUntil = h.t + PROTECT_MS;
+  send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  assert.equal(b.hp, MAX_HP);
+  b.protectUntil = 0;
+  a.alive = false;
+  advance(h, 200);
+  send(h, 'a', [claim(a, 28, 1, 19, 2)]);
+  assert.equal(b.hp, MAX_HP);
+});
+
+test('the shotgun hurts at close range and barely at long range', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 12);
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 28, 1.0, 12, 1, 1, 5)]);
+  const near = MAX_HP - b.hp;
+  assert.ok(near >= 40, `close range ${near}`);
+  const h2 = bare();
+  const a2 = place(h2, 'a', 28, 0, -28);
+  const b2 = place(h2, 'b', 28, 0, 8);
+  h2.buildSnapshot();
+  send(h2, 'a', [claim(a2, 28, 1.0, 8, 1, 1, 5)]);
+  assert.ok(MAX_HP - b2.hp < 30, `long range ${MAX_HP - b2.hp}`);
+});
+
+test('a kill is scored, the victim respawns with protection and a new teleport count', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  const b = place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  for (let i = 1; i <= 4; i++) {
+    send(h, 'a', [claim(a, 28, 1.62, 19, i)]);
+    advance(h, 130);
+  }
+  assert.equal(b.alive, false);
+  assert.equal(a.kills, 1);
+  assert.equal(b.deaths, 1);
+  const rc = b.rc;
+  advance(h, RESPAWN_MS + 200);
+  assert.equal(b.alive, true);
+  assert.equal(b.hp, MAX_HP);
+  assert.notEqual(b.rc, rc);
+  assert.ok(b.protectUntil > h.t);
+});
+
+test('the round ends at the score limit, then restarts with fresh scores', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  place(h, 'b', 28, 0, 19);
+  a.kills = SCORE_LIMIT - 1;
+  const b = h.byPeer('b')!;
+  b.hp = 1;
+  h.buildSnapshot();
+  send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  assert.equal(h.phase, 1);
+  const frames = h.buildSnapshot().map((f) => parseWorld(JSON.parse(f))!);
+  assert.ok(frames[0].ev.some((e) => e.k === 'round' && e.phase === 1 && e.winner === a.slot));
+  advance(h, 13000);
+  assert.equal(h.phase, 0);
+  assert.equal(a.kills, 0);
+  assert.equal(h.round, 2);
+});
+
+test('the clock ends the round too', () => {
+  const h = bare();
+  h.clockMs = 500;
+  advance(h, 600);
+  assert.equal(h.phase, 1);
+});
+
+test('a teleporting client is rejected and then corrected', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  advance(h, 100);
+  const rc = a.rc;
+  for (let i = 0; i < 5; i++) {
+    advance(h, 50);
+    h.handleState('a', { n: i, p: [-2000, 0, -2000, 0, 0], f: 4, w: 0, rc: a.rc, sh: [] });
+  }
+  assert.ok(a.body.x > 27);
+  assert.notEqual(a.rc, rc);
+  const frozen = a.body.x;
+  h.handleState('a', { n: 9, p: [0, 0, 0, 0, 0], f: 4, w: 0, rc, sh: [] });
+  assert.equal(a.body.x, frozen);
+});
+
+test('a client inside a wall is refused', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  advance(h, 50);
+  h.handleState('a', { n: 1, p: [2800, 0, 940, 0, 0], f: 4, w: 0, rc: a.rc, sh: [] });
+  assert.ok(Math.abs(a.body.x - 28) < 0.01);
+  h.handleState('a', { n: 2, p: [2850, 0, 900, 0, 0], f: 4, w: 0, rc: a.rc, sh: [] });
+  advance(h, 60);
+  h.handleState('a', { n: 3, p: [2830, 0, 920, 0, 0], f: 4, w: 0, rc: a.rc, sh: [] });
+  assert.ok(a.body.x >= 28);
+});
+
+test('bots fill the arena alone and leave as people join', () => {
+  const h = mk();
+  h.addHuman('a', 'Ada');
+  const bots = () => [...h.ents.values()].filter((e) => e.kind === 1).length;
+  assert.equal(bots(), 5);
+  h.addHuman('b', 'Bea');
+  assert.equal(bots(), 4);
+  for (const p of ['c', 'd', 'e', 'f']) h.addHuman(p, p);
+  assert.equal(bots(), 0);
+  h.removeHuman('f');
+  assert.equal(bots(), 1);
+});
+
+test('the arena is full at twelve people', () => {
+  const h = mk();
+  for (let i = 0; i < 12; i++) assert.ok(h.addHuman(`p${i}`, `P${i}`));
+  assert.equal(h.addHuman('late', 'Late'), null);
+});
+
+test('stress adds bots and turning it off removes them', () => {
+  const h = mk();
+  h.addHuman('a', 'Ada');
+  h.handleCmd('a', { c: 'stress', v: 1 });
+  assert.equal(h.ents.size, 1 + 5 + 24);
+  h.handleCmd('a', { c: 'stress', v: 0 });
+  assert.equal(h.ents.size, 6);
+});
+
+test('a snapshot of a full arena stays under the frame limit and parses', () => {
+  const h = mk();
+  for (let i = 0; i < 12; i++) h.addHuman(`p${i}`, `P${i}`);
+  h.setStress(true);
+  advance(h, 2000);
+  for (let i = 0; i < 20; i++) {
+    h.buildSnapshot().forEach((f) => {
+      assert.ok(f.length + 60 < 4096, `frame ${f.length}`);
+      assert.ok(parseWorld(JSON.parse(f)));
+    });
+  }
+  const r = h.buildRoster();
+  assert.ok(r.length < 4000, `roster ${r.length}`);
+  assert.ok(parseRoster(JSON.parse(r)));
+  assert.ok(h.ents.size >= 36);
+});
+
+test('bots shoot, hit and kill each other', () => {
+  const h = mk();
+  h.addHuman('a', 'Ada');
+  advance(h, 60000);
+  const bots = [...h.ents.values()].filter((e) => e.kind === 1);
+  assert.ok(bots.reduce((s, b) => s + b.kills, 0) > 3, 'bots score kills');
+  assert.ok(h.stats.shotsAccepted === 0);
+});
+
+test('bots move around the map rather than standing still', () => {
+  const h = mk();
+  h.addHuman('a', 'Ada');
+  const start = new Map([...h.ents.values()].map((e) => [e.slot, [e.body.x, e.body.z]]));
+  advance(h, 20000);
+  let moved = 0;
+  for (const e of h.ents.values()) if (e.kind === 1 && Math.hypot(e.body.x - start.get(e.slot)![0], e.body.z - start.get(e.slot)![1]) > 4) moved++;
+  assert.ok(moved >= 3, `moved ${moved}`);
+});
