@@ -34,7 +34,7 @@ export function dirFrom(yaw: number, pitch: number): [number, number, number] {
 export function cleanName(raw: unknown, max = 20): string {
   if (typeof raw !== 'string') return 'Player';
   // eslint-disable-next-line no-control-regex
-  const stripped = raw.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, '').trim();
+  const stripped = raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
   const chars = Array.from(stripped);
   const name = chars.length > max ? chars.slice(0, max - 1).join('') + '.' : stripped;
   return name || 'Player';
