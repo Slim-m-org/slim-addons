@@ -18,7 +18,28 @@ export function startServer(opts = {}) {
   const moduleId = 'low-poly-arena';
   const tickets = new Map();
   const rooms = new Map();
-  const stats = { rateKicks: 0, sizeKicks: 0, msgsRelayed: 0, bytesRelayed: 0 };
+  const stats = { rateKicks: 0, sizeKicks: 0, msgsRelayed: 0, bytesRelayed: 0, peakIn: 0, peakOut: 0, maxFrameIn: 0, maxFrameOut: 0, peakBytesOut: 0 };
+  const windows = new WeakMap();
+  // Per-peer messages and bytes in the current second; the peaks are what the real relay's limits are measured against.
+  function meter(peer, dir, bytes) {
+    const now = Math.floor(Date.now() / 1000);
+    let w = windows.get(peer);
+    if (!w || w.sec !== now) {
+      w = { sec: now, in: 0, out: 0, bytesOut: 0 };
+      windows.set(peer, w);
+    }
+    if (dir === 'in') {
+      w.in++;
+      stats.peakIn = Math.max(stats.peakIn, w.in);
+      stats.maxFrameIn = Math.max(stats.maxFrameIn, bytes);
+    } else {
+      w.out++;
+      w.bytesOut += bytes;
+      stats.peakOut = Math.max(stats.peakOut, w.out);
+      stats.peakBytesOut = Math.max(stats.peakBytesOut, w.bytesOut);
+      stats.maxFrameOut = Math.max(stats.maxFrameOut, bytes);
+    }
+  }
   const sockets = new Set();
 
   const sha = () => createHash('sha256').update(readFileSync(appPath)).digest('hex');
@@ -164,6 +185,7 @@ export function startServer(opts = {}) {
     }
     conn.tokens--;
     conn.count++;
+    meter(p, 'in', text.length);
     if (msg.t === 'ping') return sendTo(p, { t: 'pong', n: msg.n });
     if (msg.t !== 'send') return;
     const r = p.room;
@@ -175,6 +197,7 @@ export function startServer(opts = {}) {
     for (const x of targets) {
       stats.msgsRelayed++;
       stats.bytesRelayed += out.length;
+      meter(x, 'out', out.length);
       sendTo(x, out);
     }
   }

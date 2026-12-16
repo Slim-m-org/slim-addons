@@ -33,8 +33,30 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
   };
 }
 
+let browser = null;
+async function browserCall(port, method, params) {
+  if (!browser) {
+    const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const ws = new WebSocket(v.webSocketDebuggerUrl);
+    await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
+    browser = { ws, id: 0, pending: new Map() };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && browser.pending.has(m.id)) { browser.pending.get(m.id)(m); browser.pending.delete(m.id); }
+    };
+  }
+  return new Promise((ok) => {
+    const n = ++browser.id;
+    browser.pending.set(n, ok);
+    browser.ws.send(JSON.stringify({ id: n, method, params }));
+  });
+}
+
+// Every page gets a window of its own, so that none of them is hidden and throttled.
 export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })).json();
+  const made = await browserCall(port, 'Target.createTarget', { url: 'about:blank', newWindow: true, width, height });
+  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const target = list.find((t) => t.id === made.result.targetId);
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
   let id = 0;
@@ -64,6 +86,7 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Page.navigate', { url });
   const api = {
     send, logs, target,

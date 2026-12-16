@@ -76,6 +76,28 @@ function details(g: GeoBuilder, world: World): void {
       g.box(b.x0 - 0.03, b.y1 - 0.12, b.z0 - 0.03, b.x1 + 0.03, b.y1, b.z1 + 0.03, 0xd5cfc0, 0.05);
     }
   }
+  for (const b of world.boxes) {
+    if (b.y1 !== 7) continue;
+    const alongX = b.x1 - b.x0 > b.z1 - b.z0;
+    const len = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
+    const zIn = alongX ? ((b.z0 + b.z1) / 2 > 0 ? b.z0 : b.z1) : 0;
+    const xIn = alongX ? 0 : ((b.x0 + b.x1) / 2 > 0 ? b.x0 : b.x1);
+    const side = alongX ? Math.sign(-(b.z0 + b.z1)) : Math.sign(-(b.x0 + b.x1));
+    const lo = alongX ? b.x0 + 1.5 : b.z0 + 1.5;
+    const span = len - 3;
+    const strip = (y0: number, y1: number, hex: number, shade: number): void => {
+      if (alongX) g.box(lo, y0, Math.min(zIn, zIn + side * 0.08), lo + span, y1, Math.max(zIn, zIn + side * 0.08), hex, shade);
+      else g.box(Math.min(xIn, xIn + side * 0.08), y0, lo, Math.max(xIn, xIn + side * 0.08), y1, lo + span, hex, shade);
+    };
+    strip(0, 1.1, 0x59638a, 0);
+    strip(3.3, 3.75, 0xe8c34d, 0);
+    strip(6.55, 7, 0xb6bcdc, 0.05);
+    for (let t = 4; t < span; t += 8) {
+      const o = lo + t;
+      if (alongX) g.box(o - 0.08, 1.1, Math.min(zIn, zIn + side * 0.12), o + 0.08, 6.55, Math.max(zIn, zIn + side * 0.12), 0x6f78a0, -0.1);
+      else g.box(Math.min(xIn, xIn + side * 0.12), 1.1, o - 0.08, Math.max(xIn, xIn + side * 0.12), 6.55, o + 0.08, 0x6f78a0, -0.1);
+    }
+  }
   for (const s of world.spawns) {
     const c = new Color(0x3fae9d);
     const r = 1.1;
@@ -127,8 +149,8 @@ export function buildBackdrop(): { sky: BufferGeometry; land: BufferGeometry; cl
     for (let k = 0; k < sides; k++) {
       const a0 = ring[k];
       const a1 = ring[(k + 1) % sides];
-      const lerp3 = (p: number[]): number[] => [cx + (p[0] - cx) * (1 - cap), h * cap, cz + (p[2] - cz) * (1 - cap)];
-      land.tri(lerp3(a0), lerp3(a1), [cx, h + 0.05, cz], snow.clone().multiplyScalar(0.9 + (k & 1) * 0.1));
+      const lerp3 = (p: number[]): number[] => [cx + (p[0] - cx) * (1 - cap) * 1.04, h * cap, cz + (p[2] - cz) * (1 - cap) * 1.04];
+      land.tri(lerp3(a0), lerp3(a1), [cx, h + 0.4, cz], snow.clone().multiplyScalar(0.9 + (k & 1) * 0.1));
     }
   }
   const sky = new GeoBuilder();
@@ -144,8 +166,7 @@ export function buildBackdrop(): { sky: BufferGeometry; land: BufferGeometry; cl
       const az1 = ((s + 1) / seg) * Math.PI * 2;
       const P = (el: number, az: number): number[] => [Math.cos(az) * Math.cos(el) * 700, Math.sin(el) * 700 - 20, Math.sin(az) * Math.cos(el) * 700];
       const col = (el: number): Color => hor.clone().lerp(zen, Math.pow(el / (Math.PI / 2), 0.7));
-      const jitter = 0.985 + rnd() * 0.03;
-      sky.quad(P(el0, az0), P(el0, az1), P(el1, az1), P(el1, az0), col((el0 + el1) / 2).multiplyScalar(jitter));
+      sky.quadBlend(P(el0, az0), P(el0, az1), P(el1, az1), P(el1, az0), col(el0), col(el0), col(el1), col(el1));
     }
   }
   const clouds = new GeoBuilder();

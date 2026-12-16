@@ -95,6 +95,52 @@ def check_connector(mid, m):
         fail(mid, "has no README.md; an admin reads it before approving what the connector asks for")
 
 
+WEB_APP_API = 8
+WEB_APP_MAX_BYTES = 8 * 1024 * 1024
+WEB_APP_TITLE_MAX = 40
+WEB_APP_PLAYERS = range(1, 33)
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+def check_web_app(mid, m):
+    """A web app page is pinned and sized like the wasm, and the web.app capability and block come as a pair."""
+    block = m.get("web_app")
+    has_capability = "web.app" in m.get("capabilities", [])
+    if block is None:
+        if has_capability:
+            fail(mid, "declares web.app but has no web_app block")
+        return
+    if not has_capability:
+        fail(mid, "has a web_app block but does not declare the web.app capability")
+    if m.get("addon_api", 0) < WEB_APP_API:
+        fail(mid, f"a web app needs \"addon_api\": {WEB_APP_API} or higher, or a server refuses the install")
+    title = block.get("title")
+    if not (isinstance(title, str) and 0 < len(title) <= WEB_APP_TITLE_MAX):
+        fail(mid, f"web_app.title must be 1 to {WEB_APP_TITLE_MAX} characters")
+    if block.get("permission") not in {p["key"] for p in m.get("permissions", [])}:
+        fail(mid, "web_app.permission is not a declared permission")
+    players = block.get("max_players")
+    if not (isinstance(players, int) and not isinstance(players, bool) and players in WEB_APP_PLAYERS):
+        fail(mid, f"web_app.max_players must be a whole number from {WEB_APP_PLAYERS.start} to {WEB_APP_PLAYERS.stop - 1}")
+    artifact = block.get("artifact")
+    if not isinstance(artifact, dict):
+        fail(mid, "web_app.artifact is missing")
+        return
+    expected = f"modules/{mid}/{m['version']}/app.html"
+    if artifact.get("path") != expected:
+        fail(mid, f"web_app artifact path {artifact.get('path')!r} is not {expected}, so version {m['version']} would ship another version's page")
+        return
+    if not (isinstance(artifact.get("sha256"), str) and SHA256_HEX.fullmatch(artifact["sha256"])):
+        fail(mid, "web_app.artifact.sha256 is not 64 lowercase hex characters")
+    page = root / expected
+    if not page.is_file():
+        fail(mid, f"web_app artifact {expected} is missing")
+    elif page.stat().st_size > WEB_APP_MAX_BYTES:
+        fail(mid, f"web_app artifact {expected} is over {WEB_APP_MAX_BYTES} bytes")
+    elif hashlib.sha256(page.read_bytes()).hexdigest() != artifact.get("sha256"):
+        fail(mid, "web_app artifact sha256 does not match the pinned value")
+
+
 def without_changelog(manifest):
     return {k: v for k, v in manifest.items() if k != "changelog"}
 
@@ -142,6 +188,7 @@ for mid in sorted(on_disk & listed.keys()):
             fail(mid, f"artifact {m['artifact']['path']} is missing")
         elif hashlib.sha256(wasm.read_bytes()).hexdigest() != m["artifact"]["sha256"]:
             fail(mid, "artifact sha256 does not match the pinned value")
+    check_web_app(mid, m)
     keys = {p["key"] for p in m.get("permissions", [])}
     names = {e["name"] for e in m["extension_points"] if e["kind"] == "command"}
     for e in m["extension_points"]:
@@ -162,7 +209,7 @@ def check_against_base(ref):
     listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "modules/"], cwd=root, capture_output=True, text=True, check=True)
     for path in listing.stdout.split():
         parts = path.split("/")
-        if len(parts) == 4 and parts[3] == "module.wasm" and parts[1] != "_template":
+        if len(parts) == 4 and parts[3] in ("module.wasm", "app.html") and parts[1] != "_template":
             now = root / path
             if not now.is_file():
                 fail(parts[1], f"{path} was published and is now gone")

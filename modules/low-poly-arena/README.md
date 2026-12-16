@@ -1,0 +1,76 @@
+# Low Poly Arena
+
+A low poly multiplayer shooter for up to 12 people, shipped as one module with a web app.
+Launch it from the apps menu in a channel, press Play, and everyone who presses Play joins the same arena.
+The host's page runs bots so the arena is never empty; they leave as people join.
+
+## What is in the box
+
+- One flat shaded arena with two levels, ramps, cover and 16 spawn points.
+- A VX-7 rifle (hitscan, 30 round magazine) and a Scatter shotgun (8 pellets, close range).
+- Health and ammo pickups, a kill feed, a Tab scoreboard, five minute matches to 25 kills, an end screen and an automatic restart.
+- Everything is generated in code: the geometry, the colours, and the sounds (WebAudio). No third party art or audio.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Click | Start, and lock the mouse |
+| W A S D | Move |
+| Shift | Sprint |
+| Ctrl or C | Crouch |
+| Space | Jump |
+| Mouse | Look |
+| Left button | Fire |
+| R | Reload |
+| 1, 2 or Q | Rifle, shotgun, or the other weapon |
+| Tab (hold) | Scoreboard |
+| Esc | Release the mouse and pause |
+| F3 | Performance readout |
+| F4 | Stress test: many extra bots and objects |
+
+Sensitivity, field of view, volume and quality are on the start screen.
+They live in memory only: the page runs in an opaque origin with no storage.
+
+## How it works
+
+The page is a single `app.html` with everything inlined, under 1 MiB.
+It makes no request except the realtime socket the slim-m server hands it (`docs/decisions/0149-module-web-apps.md`).
+
+- Every player's page simulates their own movement at a fixed 60 Hz and sends its state about 20 times a second.
+- The player who was in the room first is the host.
+  The host page owns health, kills, pickups, bots, score and the clock, checks every shot claim, and broadcasts a world snapshot about 20 times a second.
+- Everyone interpolates other players about 100 ms behind, and extrapolates briefly when a packet is late.
+- When the host leaves, the next peer takes over from the roster the host broadcasts every second, with the scores and the clock kept.
+- A dropped connection resumes with the server's resume token and shows "Reconnecting" meanwhile.
+- Every message from another peer is validated for type, range and size before it is used, and names are only ever shown with `textContent`.
+- The traffic stays well under the relay's limits of 60 messages a second and 4096 bytes a frame: about 21 messages a second and a largest frame near 2 KB with 12 people and the stress bots.
+
+### Trust
+
+The host peer is trusted.
+Shots are checked for plausibility (alive, fire rate, range, line of sight, near a recent position), but a modified page can still cheat, most of all the one that hosts.
+This is a game for friends in one space, not a ranked mode.
+
+## Building
+
+The source is TypeScript in `web/`, bundled with esbuild.
+three.js is pinned by `package-lock.json`, so the build is reproducible.
+
+```bash
+scripts/package-module.sh modules/low-poly-arena   # builds module.wasm and app.html, pins both sha256 values
+cd modules/low-poly-arena/web
+npm ci
+npm run typecheck
+npm test                                           # simulation, collision, wire validation, host handover, dev server
+node dev/server.mjs <app.html>                     # a local relay with the 0149 CSP and socket contract
+```
+
+`scripts/check-web-builds.py` rebuilds the page in CI and fails if it differs from the pinned one.
+
+The wasm side is only the cover picture: a `cover` command that answers a static `scene/1` frame.
+
+## Licence
+
+three.js is MIT licensed, Copyright (c) 2010-2026 three.js authors.
+The full licence text is kept at the top of `app.html`.

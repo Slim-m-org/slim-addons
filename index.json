@@ -192,6 +192,12 @@
       "name": "Pelican",
       "version": "1.0.0",
       "summary": "Lists and controls game servers on a Pelican panel, and keeps a status message up to date."
+    },
+    {
+      "id": "low-poly-arena",
+      "name": "Low Poly Arena",
+      "version": "0.1.0",
+      "summary": "A low poly multiplayer shooter for up to 12 players, with bots to fill the arena."
     }
   ]
 }

@@ -80,6 +80,8 @@ let testInput: Partial<PlayerInput> | null = null;
 let lastDyaw = 0;
 let lastDpitch = 0;
 let sprinting = false;
+let autoQuality = true;
+let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
 
 const ui = new Ui(document.body, settings, params.theme, () => applySettings());
 
@@ -331,7 +333,7 @@ function frame(nowMs: number): void {
   lastFrame = nowMs;
   const dt = dtMs / 1000;
   perf.push(dtMs);
-  if (perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
+  if (autoQuality && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
     settings.quality--;
     r.setQuality(settings.quality);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
@@ -355,7 +357,7 @@ function frame(nowMs: number): void {
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
 
-  const cam = cameraState(session.alpha());
+  const cam = cameraOverride ? { ...cameraOverride, roll: 0 } : cameraState(session.alpha());
   const speed = Math.hypot(me.body.vx, me.body.vz);
   audio.footstep(dt, speed, me.body.onGround && me.alive && input.active);
   const w = WEAPONS[me.weapon];
@@ -443,6 +445,13 @@ function exposeTestHooks(): void {
     showPerf: (on: boolean) => (showPerf = on),
     showScore: (on: boolean) => (showScore = on),
     stress: toggleStress,
+    setQuality: (q: number) => {
+      autoQuality = false;
+      settings.quality = q;
+      applySettings();
+    },
+    camera: (c: typeof cameraOverride) => (cameraOverride = c),
+    overlay: (on: boolean) => (on ? refreshOverlay() : ui.hideOverlay()),
     clamp,
   };
 }

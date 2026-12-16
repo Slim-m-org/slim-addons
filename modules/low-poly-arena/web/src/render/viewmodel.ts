@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry,
-  PerspectiveCamera, Scene,
+  PerspectiveCamera, Scene, Vector3,
 } from 'three';
 import { GeoBuilder } from './geo.ts';
 import { clamp } from '../util.ts';
@@ -18,11 +18,11 @@ export interface VmState {
 
 function rifle(): Group {
   const g = new GeoBuilder();
-  g.box(-0.03, -0.045, -0.31, 0.03, 0.045, 0.11, 0x3b4258);
-  g.box(-0.02, -0.01, -0.36, 0.02, 0.03, -0.31, 0x5c6685);
-  g.box(-0.012, 0.0, -0.74, 0.012, 0.025, -0.36, 0x1b1e2b);
-  g.box(-0.028, -0.02, -0.52, 0.028, 0.03, -0.34, 0x5c6685);
-  g.box(-0.022, -0.04, 0.11, 0.022, 0.05, 0.34, 0x2c3145);
+  g.box(-0.03, -0.045, -0.31, 0.03, 0.045, 0.11, 0x7480a6);
+  g.box(-0.02, -0.01, -0.36, 0.02, 0.03, -0.31, 0x9aa4c6);
+  g.box(-0.012, 0.0, -0.74, 0.012, 0.025, -0.36, 0x2a2e40);
+  g.box(-0.028, -0.02, -0.52, 0.028, 0.03, -0.34, 0xd9823b);
+  g.box(-0.022, -0.04, 0.11, 0.022, 0.05, 0.34, 0x4a5272);
   g.box(-0.02, -0.17, -0.12, 0.02, -0.045, -0.04, 0x1b1e2b);
   g.box(-0.012, 0.045, -0.22, 0.012, 0.075, -0.17, 0x1b1e2b);
   g.box(-0.012, 0.045, -0.02, 0.012, 0.07, 0.02, 0x1b1e2b);
@@ -73,32 +73,35 @@ export class ViewModel {
     this.guns[1].position.set(0.015, -0.01, 0);
     this.holder.add(...this.guns);
     this.arms = new Group();
-    const sleeve = new MeshLambertMaterial({ color: 0xd9823b, flatShading: true });
-    const glove = new MeshLambertMaterial({ color: 0x2c3145, flatShading: true });
-    const right = new Mesh(new BoxGeometry(0.075, 0.075, 0.34), sleeve);
-    right.position.set(0.07, -0.19, 0.22);
-    right.rotation.set(0.62, -0.28, 0);
-    const rightHand = new Mesh(new BoxGeometry(0.07, 0.08, 0.1), glove);
-    rightHand.position.set(0.0, -0.095, 0.03);
-    const left = new Mesh(new BoxGeometry(0.075, 0.075, 0.5), sleeve);
-    left.position.set(-0.17, -0.2, -0.15);
-    left.rotation.set(0.3, 0.55, 0);
-    const leftHand = new Mesh(new BoxGeometry(0.075, 0.075, 0.1), glove);
-    leftHand.position.set(-0.045, -0.04, -0.4);
-    this.arms.add(right, rightHand, left, leftHand);
+    const sleeve = new MeshLambertMaterial({ color: 0x3a4466, flatShading: true });
+    const glove = new MeshLambertMaterial({ color: 0x20243a, flatShading: true });
+    const limb = (from: [number, number, number], to: [number, number, number], t: number, mat: MeshLambertMaterial): Mesh => {
+      const a = new Vector3(...from);
+      const b = new Vector3(...to);
+      const m = new Mesh(new BoxGeometry(t, t, a.distanceTo(b)), mat);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.lookAt(b);
+      return m;
+    };
+    this.arms.add(
+      limb([0.12, -0.42, 0.5], [0.012, -0.11, 0.02], 0.085, sleeve),
+      limb([0.012, -0.095, 0.045], [0.012, -0.07, -0.02], 0.07, glove),
+      limb([-0.3, -0.45, 0.25], [-0.03, -0.075, -0.3], 0.085, sleeve),
+      limb([-0.03, -0.07, -0.26], [-0.03, -0.06, -0.36], 0.07, glove),
+    );
     this.holder.add(this.arms);
     this.flash = new Mesh(new OctahedronGeometry(0.07, 0), new MeshBasicMaterial({ color: 0xffd36a, blending: AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.visible = false;
     this.holder.add(this.flash);
-    this.holder.scale.setScalar(0.62);
-    this.holder.position.set(0.17, -0.17, -0.3);
+    this.holder.scale.setScalar(0.42);
+    this.holder.position.set(0.13, -0.12, -0.27);
     this.scene.add(this.holder);
     this.selectGun(0);
   }
 
   private selectGun(w: number): void {
     this.guns.forEach((g, i) => (g.visible = i === w));
-    this.flash.position.set(0.015, 0.012, w === 0 ? -0.78 : -0.96);
+    this.flash.position.set(0.015, 0.012, w === 0 ? -0.8 : -0.98);
   }
 
   kick(weapon: number): void {
@@ -128,11 +131,11 @@ export class ViewModel {
     const reload = s.reloadFrac > 0 ? Math.sin(s.reloadFrac * Math.PI) : 0;
     const sprintTilt = s.sprinting ? 0.5 : 0;
     this.holder.position.set(
-      0.17 + Math.cos(bobT * 0.5) * 0.012 * moving + this.swayX,
-      -0.17 + Math.abs(Math.sin(bobT * 0.5)) * 0.014 * moving + this.swayY - (1 - this.raise) * 0.3 - reload * 0.16 - sprintTilt * 0.03,
-      -0.3 + this.kickZ,
+      0.13 + Math.cos(bobT * 0.5) * 0.01 * moving + this.swayX,
+      -0.12 + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * moving + this.swayY - (1 - this.raise) * 0.3 - reload * 0.16 - sprintTilt * 0.03,
+      -0.27 + this.kickZ,
     );
-    this.holder.rotation.set(this.kickP - reload * 0.55 + sprintTilt * 0.2, sprintTilt * -0.35 + reload * 0.2, reload * 0.25);
+    this.holder.rotation.set(0.05 + this.kickP - reload * 0.55 + sprintTilt * 0.2, 0.05 + sprintTilt * -0.35 + reload * 0.2, reload * 0.25);
   }
 
   resize(aspect: number, fov: number): void {

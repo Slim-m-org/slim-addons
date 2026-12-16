@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { BYE_TEXT } from '../src/consts.ts';
 import { Net, type NetStatus, type WsLike } from '../src/net.ts';
@@ -17,7 +17,7 @@ class FakeWs implements WsLike {
 }
 
 let timersOn = false;
-function setup(t: test.TestContext) {
+function setup(t: TestContext) {
   if (!timersOn) t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   timersOn = true;
   t.after(() => { timersOn = false; });

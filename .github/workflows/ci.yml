@@ -77,6 +77,28 @@ jobs:
       - name: Play every game through its script
         run: python3 scripts/play-modules.py target/release/run-module
 
+  web-apps:
+    # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Require a node that runs the TypeScript tests
+        run: |
+          node --version
+          node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=7)?0:1)'
+      - name: Check the pinned page was built from this source
+        run: python3 scripts/check-web-builds.py
+      - name: Typecheck and test every module's web app
+        run: |
+          set -euo pipefail
+          for dir in modules/*/web/; do
+            [ -f "$dir/package.json" ] || continue
+            echo "::group::$dir"
+            (cd "$dir" && npm ci --no-audit --no-fund && npm run typecheck && npm test)
+            echo "::endgroup::"
+          done
+
   engine-version:
     # Reads slim-m's Cargo.lock from its main, so it needs the network.
     runs-on: ubuntu-latest

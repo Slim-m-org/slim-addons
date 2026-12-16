@@ -152,6 +152,58 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("hidden characters", done.stderr)
 
+    # A web app page is pinned by sha256 like the wasm.
+    def refused_arena(self, change, message):
+        self.edit_manifest("low-poly-arena", change)
+        done = self.run_check()
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn(message, done.stderr)
+
+    def test_a_pinned_web_app_passes(self):
+        manifest = json.loads((self.tmp / "modules" / "low-poly-arena" / "manifest.json").read_text())
+        self.assertIn("web_app", manifest)
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_a_web_app_page_that_does_not_match_its_pin_is_refused(self):
+        self.refused_arena(lambda m: m["web_app"]["artifact"].update(sha256="0" * 64), "web_app artifact sha256 does not match")
+
+    def test_a_web_app_page_that_changed_on_disk_is_refused(self):
+        page = self.tmp / "modules" / "low-poly-arena" / "0.1.0" / "app.html"
+        real = page.resolve()
+        (self.tmp / "modules" / "low-poly-arena" / "0.1.0").unlink()
+        copy = self.tmp / "modules" / "low-poly-arena" / "0.1.0"
+        copy.mkdir()
+        shutil.copy(real.parent / "module.wasm", copy)
+        (copy / "app.html").write_bytes(real.read_bytes() + b"<!-- x -->")
+        done = self.run_check()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("web_app artifact sha256 does not match", done.stderr)
+
+    def test_a_missing_web_app_page_is_refused(self):
+        (self.tmp / "modules" / "low-poly-arena" / "0.1.0").unlink()
+        done = self.run_check()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("is missing", done.stderr)
+
+    def test_a_web_app_page_must_sit_at_the_versioned_path(self):
+        self.refused_arena(lambda m: m["web_app"]["artifact"].update(path="modules/low-poly-arena/0.0.9/app.html"), "another version's page")
+
+    def test_a_web_app_block_needs_its_capability(self):
+        self.refused_arena(lambda m: m.update(capabilities=["command.register"]), "does not declare the web.app capability")
+
+    def test_the_capability_needs_its_web_app_block(self):
+        self.refused_arena(lambda m: m.pop("web_app"), "declares web.app but has no web_app block")
+
+    def test_a_web_app_needs_level_eight_a_short_title_a_declared_permission_and_sane_players(self):
+        self.refused_arena(lambda m: m.update(addon_api=7), "needs \"addon_api\": 8")
+        self.refused_arena(lambda m: m["web_app"].update(title="x" * 41), "web_app.title")
+        self.refused_arena(lambda m: m["web_app"].update(title=""), "web_app.title")
+        self.refused_arena(lambda m: m["web_app"].update(permission="nope"), "web_app.permission")
+        for bad in (0, 33, True, "12"):
+            self.refused_arena(lambda m, b=bad: m["web_app"].update(max_players=b), "web_app.max_players")
+
+    def test_a_web_app_pin_must_be_lowercase_hex(self):
+        self.refused_arena(lambda m: m["web_app"]["artifact"].update(sha256="ABC"), "not 64 lowercase hex")
 
     # A connector has no wasm to pin, so it is held to what a connector may declare instead.
     def refused(self, change, message):

@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
-    "noUncheckedIndexedAccess": false
+    "allowJs": true, "checkJs": false
   },
   "include": ["src", "test", "dev", "build"]
 }

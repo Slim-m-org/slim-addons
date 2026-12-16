@@ -60,7 +60,8 @@ export class Fx {
     const ag = ammo.build();
     for (const p of world.pickups) {
       const m = new Mesh(p.kind === 0 ? hg : ag, mat);
-      m.position.set(p.x, p.y + 0.55, p.z);
+      m.position.set(p.x, p.y + 0.7, p.z);
+      m.scale.setScalar(1.5);
       m.castShadow = true;
       this.scene.add(m);
       this.pickupMeshes.push(m);

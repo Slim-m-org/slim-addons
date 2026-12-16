@@ -9,11 +9,14 @@ export class GeoBuilder {
   // When set, faces are wound so their normal points away from this interior point.
   inside: number[] | null = null;
 
-  tri(a: number[], b: number[], c: number[], color: Color): void {
+  tri(a: number[], b: number[], c: number[], color: Color, colors?: Color[]): void {
     if (this.inside) {
       const n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
       const out = [a[0] - this.inside[0], a[1] - this.inside[1], a[2] - this.inside[2]];
-      if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) [b, c] = [c, b];
+      if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) {
+        [b, c] = [c, b];
+        if (colors) colors = [colors[0], colors[2], colors[1]];
+      }
     }
     const ux = b[0] - a[0];
     const uy = b[1] - a[1];
@@ -28,11 +31,18 @@ export class GeoBuilder {
     nx /= l;
     ny /= l;
     nz /= l;
-    for (const p of [a, b, c]) {
+    for (const [i, p] of [a, b, c].entries()) {
+      const k = colors ? colors[i] : color;
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(nx, ny, nz);
-      this.col.push(color.r, color.g, color.b);
+      this.col.push(k.r, k.g, k.b);
     }
+  }
+
+  // A quad whose corner colours blend smoothly, for the sky.
+  quadBlend(a: number[], b: number[], c: number[], d: number[], ca: Color, cb: Color, cc: Color, cd: Color): void {
+    this.tri(a, b, c, ca, [ca, cb, cc]);
+    this.tri(a, c, d, ca, [ca, cc, cd]);
   }
 
   quad(a: number[], b: number[], c: number[], d: number[], color: Color): void {
