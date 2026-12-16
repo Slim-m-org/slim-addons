@@ -1,6 +1,6 @@
 export const CSS = `
-:root{--bg:#0b0e18;--panel:rgba(14,17,30,.84);--text:#eef1fb;--muted:#a3abc4;--accent:#3fe0c0;--warm:#f5a04a;--danger:#ff5a4d;--line:rgba(255,255,255,.14)}
-:root.light{--panel:rgba(255,255,255,.9);--text:#14172b;--muted:#4b5272;--line:rgba(20,23,43,.16);--accent:#0a8f78}
+:root{--bg:#0b0e18;--panel:rgba(14,17,30,.84);--text:#eef1fb;--muted:#a3abc4;--accent:#3fe0c0;--warm:#f5a04a;--danger:#ff5a4d;--line:rgba(255,255,255,.14);--on-accent:#06241d}
+:root.light{--panel:rgba(255,255,255,.9);--text:#14172b;--muted:#4b5272;--line:rgba(20,23,43,.16);--accent:#0a7f6b;--on-accent:#fff}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;color:var(--text);user-select:none;-webkit-user-select:none}
 #app{position:fixed;inset:0;background:#000}
@@ -71,7 +71,7 @@ tr.me td{color:var(--accent);font-weight:700}
 #card h1{margin:0;font-size:38px;letter-spacing:.04em}
 #card h1 span{color:var(--accent)}
 #sub{margin:4px 0 16px;color:var(--muted);font-size:15px}
-#play{display:block;width:100%;padding:14px;font-size:20px;font-weight:700;border:0;border-radius:10px;background:var(--accent);color:#06241d;cursor:pointer;letter-spacing:.04em}
+#play{display:block;width:100%;padding:14px;font-size:20px;font-weight:700;border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);cursor:pointer;letter-spacing:.04em}
 #play:disabled{opacity:.55;cursor:default}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px}
 @media(max-width:640px){.cols{grid-template-columns:1fr}}
@@ -79,6 +79,7 @@ tr.me td{color:var(--accent);font-weight:700}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px}
 kbd{display:inline-block;min-width:22px;padding:1px 7px;text-align:center;font:600 12px ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:rgba(255,255,255,.07)}
 #who{font-size:14px;line-height:1.5}
+#who+h3{margin-top:18px}
 #who div{display:flex;align-items:center;gap:8px}
 #who i{width:8px;height:8px;border-radius:2px;display:inline-block}
 .set{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
