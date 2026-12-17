@@ -32,6 +32,8 @@ function setup(t: TestContext) {
     onHost: (id) => events.push(`host:${id}`),
     onMsg: (from, d) => events.push(`msg:${from}:${JSON.stringify(d)}`),
     onStatus: (s, d) => statuses.push([s, d]),
+    onSaved: (d) => events.push(`saved:${JSON.stringify(d)}`),
+    onStored: (ok) => events.push(`stored:${ok}`),
   }, (url) => { const w = new FakeWs(url); sockets.push(w); return w; }, () => now);
   return { net, sockets, events, statuses, tick: (ms: number) => { now += ms; t.mock.timers.tick(ms); }, setNow: (n: number) => { now = n; } };
 }
@@ -63,6 +65,21 @@ test('join, leave, host and msg are passed on, and junk is ignored', (t) => {
   for (const junk of ['not json', '[]', '5', 'null', { t: 'join' }, { t: 'join', peer: { id: 7 } }, { t: 'msg', d: 1 }, { t: 'leave', id: 'x'.repeat(200) }, { t: 'welcome', v: 1 }, { t: 'zzz' }]) ws.feed(junk);
   ws.onmessage?.({ data: new ArrayBuffer(4) });
   assert.deepEqual(s.events, ['join:p3', 'leave:p3', 'host:p2', 'msg:p2:{"a":1}']);
+  s.net.close();
+});
+
+test('load and save go out as frames, and their answers are passed on', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  assert.equal(s.net.save({ sens: 1 }), false);
+  s.sockets[0].feed(welcome);
+  s.events.length = 0;
+  s.net.load();
+  s.net.save({ sens: 1 });
+  assert.deepEqual(s.sockets[0].sent.slice(-2).map((x) => JSON.parse(x)), [{ t: 'load' }, { t: 'save', d: { sens: 1 } }]);
+  for (const m of [{ t: 'saved', d: { sens: 2 } }, { t: 'saved', d: null }, { t: 'stored', ok: true }, { t: 'stored' }]) s.sockets[0].feed(m);
+  assert.deepEqual(s.events, ['saved:{"sens":2}', 'saved:null', 'stored:true', 'stored:false']);
   s.net.close();
 });
 

@@ -40,7 +40,8 @@ Bots are off, only there when you are alone (the default), or filling the empty 
 Sensitivity, scope sensitivity, field of view, volume and quality are on the start screen too.
 Sensitivity uses Counter-Strike's scale, 0.022 degrees per mouse count at 1.0, and the field of view is horizontal.
 Ultra draws twice the screen's resolution in each direction, up to 20 million pixels, and averages it down.
-They live in memory only: the page runs in an opaque origin with no storage.
+The server keeps them for you between visits, up to 2 KB per player (`load` and `save` in decision 0149).
+The page itself runs in an opaque origin with no storage, so on an older server they reset each time.
 
 ## How it works
 

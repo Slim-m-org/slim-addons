@@ -36,7 +36,7 @@ class Ws implements WsLike {
 
 test('the net sends yield when asked, again after a welcome (also a resume), and off when it is over', () => {
   const sockets: Ws[] = [];
-  const net = new Net('ws://x', 't', { onWelcome: () => undefined, onJoin: () => undefined, onLeave: () => undefined, onHost: () => undefined, onMsg: () => undefined, onStatus: () => undefined }, () => { const w = new Ws(); sockets.push(w); return w; }, () => 0);
+  const net = new Net('ws://x', 't', { onWelcome: () => undefined, onJoin: () => undefined, onLeave: () => undefined, onHost: () => undefined, onMsg: () => undefined, onStatus: () => undefined, onSaved: () => undefined, onStored: () => undefined }, () => { const w = new Ws(); sockets.push(w); return w; }, () => 0);
   net.setYield(true);
   net.connect();
   const welcome = { t: 'welcome', v: 1, you: 'a', host: 'a', peers: [{ id: 'a', name: 'A' }], resume: 'r' };

@@ -1,9 +1,8 @@
 import { SNIPER } from '../combat.ts';
 import { MAP_LABELS } from '../maps.ts';
+import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { CSS } from './styles.ts';
-
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; quality: number }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -128,10 +127,10 @@ export class Ui {
     right.append(match, el('h3', '', '', 'Players'), this.who);
     right.appendChild(el('h3', '', '', 'Settings'));
     const sets = el('div');
-    this.slider(sets, 'Sensitivity', 0.1, 8, 0.05, 'sens', onSettings);
-    this.slider(sets, 'Scope sens.', 0.2, 2, 0.05, 'zoomSens', onSettings);
-    this.slider(sets, 'Field of view', 70, 125, 1, 'fov', onSettings);
-    this.slider(sets, 'Volume', 0, 1, 0.01, 'volume', onSettings);
+    this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
+    this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
+    this.slider(sets, 'Field of view', 1, 'fov', onSettings);
+    this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
     this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra'], this.settings.quality, (v) => {
       this.settings.quality = v;
       this.qualityPicked = true;
@@ -145,18 +144,33 @@ export class Ui {
   }
 
   qualitySelect: HTMLSelectElement | null = null;
+  private readonly sliders: Array<() => void> = [];
+
+  // Shows settings that changed underneath the controls.
+  syncSettings(qualityPicked: boolean): void {
+    for (const show of this.sliders) show();
+    if (this.qualitySelect) this.qualitySelect.value = String(this.settings.quality);
+    if (qualityPicked) this.qualityPicked = true;
+  }
+
   // Set once the player chooses, so the game stops choosing for them.
   qualityPicked = false;
 
-  private slider(parent: HTMLElement, label: string, min: number, max: number, step: number, key: keyof Omit<Settings, 'quality'>, onChange: () => void): void {
+  private slider(parent: HTMLElement, label: string, step: number, key: keyof Omit<Settings, 'quality'>, onChange: () => void): void {
     const row = el('div', '', 'set');
     const input = el('input');
     input.type = 'range';
+    const [min, max] = RANGES[key];
     input.min = String(min);
     input.max = String(max);
     input.step = String(step);
-    input.value = String(this.settings[key]);
-    const out = el('output', '', '', this.fmt(key, this.settings[key]));
+    const out = el('output');
+    const show = (): void => {
+      input.value = String(this.settings[key]);
+      out.textContent = this.fmt(key, this.settings[key]);
+    };
+    show();
+    this.sliders.push(show);
     input.addEventListener('input', () => {
       this.settings[key] = Number(input.value);
       out.textContent = this.fmt(key, this.settings[key]);

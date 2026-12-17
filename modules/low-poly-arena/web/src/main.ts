@@ -1,5 +1,6 @@
 import { Audio3 } from './audio.ts';
 import { lineOfSight, pelletDirs, rayEntity, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { Prefs, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { Input } from './input.ts';
@@ -8,7 +9,7 @@ import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type SessionFx, type Transport } from './session.ts';
-import { Ui, type Settings } from './ui/ui.ts';
+import { Ui } from './ui/ui.ts';
 import { clamp, dirFrom } from './util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
@@ -86,7 +87,21 @@ let watchHeld = false;
 let autoQuality = true;
 let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
 
-const ui = new Ui(document.body, settings, params.theme, () => applySettings(), (c, v) => session.setOption(c, v));
+const ui = new Ui(document.body, settings, params.theme, () => {
+  applySettings();
+  prefs.changed();
+}, (c, v) => session.setOption(c, v));
+
+const prefs = new Prefs({
+  // A quality the game chose for itself is not the player's, so only a picked one is kept.
+  read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
+  apply: (saved) => {
+    Object.assign(settings, saved);
+    ui.syncSettings(saved.quality !== undefined);
+    applySettings();
+  },
+  send: (value) => net?.save(value) ?? false,
+});
 
 function applySettings(): void {
   audio.setVolume(settings.volume);
@@ -216,7 +231,13 @@ function startNet(): void {
     return;
   }
   net = new Net(params.socket, params.ticket, {
-    onWelcome: (w) => session.onWelcome(w),
+    onWelcome: (w) => {
+      session.onWelcome(w);
+      net?.load();
+      prefs.flush();
+    },
+    onSaved: (d) => prefs.onSaved(d),
+    onStored: (ok) => prefs.onStored(ok),
     onJoin: (p) => session.onJoin(p),
     onLeave: (id) => session.onLeave(id),
     onHost: (id) => session.onHost(id),
@@ -229,6 +250,8 @@ function startNet(): void {
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
   watchVisibility(document, session, net);
+  document.addEventListener('visibilitychange', () => document.hidden && prefs.flush());
+  window.addEventListener('pagehide', () => prefs.flush());
 }
 
 function boot(): void {
@@ -508,6 +531,7 @@ function exposeTestHooks(): void {
     showPerf: (on: boolean) => (showPerf = on),
     showScore: (on: boolean) => (showScore = on),
     stress: toggleStress,
+    settings: () => ({ ...settings }),
     setQuality: (q: number) => {
       autoQuality = false;
       settings.quality = q;
