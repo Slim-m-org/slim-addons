@@ -98,7 +98,8 @@ export class Input {
   private key(e: KeyboardEvent, down: boolean): void {
     const code = e.code;
     const chord = e.altKey || e.ctrlKey || e.metaKey;
-    if (code === 'Tab') {
+    // On the start screen Tab moves between the buttons.
+    if (code === 'Tab' && this.active) {
       if (down && chord) return;
       e.preventDefault();
       this.h.onToggleScore(down);

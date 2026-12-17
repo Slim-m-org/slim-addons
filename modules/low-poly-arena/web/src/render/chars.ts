@@ -17,7 +17,7 @@ const WHITE = 0xe9e9e9;
 type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
 
 // Parts that belong to one pose only: the arms round a gun, or the arms up on a zipline's handle.
-interface Part { mesh: InstancedMesh; where: Where; tint: boolean; mode?: 'gun' | 'zip' }
+interface Part { mesh: InstancedMesh; where: Where; tint: boolean; mode?: 'gun' | 'zip' | 'fin' | 'bar' }
 
 // One geometry out of a gun's parts, for seeing it in somebody else's hands.
 function whole(gun: Group): BufferGeometry {
@@ -144,7 +144,7 @@ export class CharRenderer {
     const cloth = dress(new MeshLambertMaterial({ vertexColors: true }));
     const shell = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
     const steel = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5 }));
-    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true, mode?: 'gun' | 'zip'): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint, mode });
+    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true, mode?: Part['mode']): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint, mode });
     const l = leg();
     for (const w of ['thighL', 'thighR'] as const) add(l.thigh, cloth, w);
     for (const w of ['shinL', 'shinR'] as const) add(l.shin, cloth, w);
@@ -161,6 +161,13 @@ export class CharRenderer {
     const hang = hangArms();
     add(hang.tinted, cloth, 'aim', true, true, 'zip');
     add(hang.fixed, cloth, 'aim', false, true, 'zip');
+    // A team is also told by its helmet: a fin along the top, or a bar across it.
+    const fin = new GeoBuilder();
+    fin.block(-0.016, 0.27, -0.12, 0.016, 0.4, 0.1, WHITE, 0.012);
+    add(fin.build(), shell, 'head', true, true, 'fin');
+    const bar = new GeoBuilder();
+    bar.block(-0.15, 0.27, -0.1, 0.15, 0.32, 0.1, WHITE, 0.015);
+    add(bar.build(), shell, 'head', true, true, 'bar');
     const mast = new GeoBuilder();
     mast.bar([0.08, 0.24, 0.05], [0.08, 0.46, 0.07], 0.008, 0.005, 5, GEAR);
     mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
@@ -176,6 +183,8 @@ export class CharRenderer {
 
   // A mode where the fallen can be got up again leaves them lying.
   keepBodies = false;
+  // The team a player is on, or -1.
+  team: (slot: number) => number = () => -1;
 
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
@@ -192,8 +201,9 @@ export class CharRenderer {
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
       this.pose(v, dead, dt, timeMs);
       const c = color(v.slot, v.bot);
+      const side = this.team(v.slot);
       for (const p of this.parts) {
-        const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip);
+        const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip) || (p.mode === 'fin' && side !== 0) || (p.mode === 'bar' && side !== 1);
         p.mesh.setMatrixAt(n, hidden ? this.zero : this.joints[p.where]);
         if (p.tint) p.mesh.setColorAt(n, c);
       }

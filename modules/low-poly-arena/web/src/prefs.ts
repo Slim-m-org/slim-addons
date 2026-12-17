@@ -1,3 +1,5 @@
+import { cleanKit } from './loadout.ts';
+
 // What each setting may be. The start screen's sliders and the saved copy both follow this.
 export const RANGES = {
   sens: [0.1, 8],
@@ -7,7 +9,7 @@ export const RANGES = {
   motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number; primary: number; secondary: number }
 
 const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;
@@ -26,6 +28,8 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
   }
   const q = o.quality;
   if (typeof q === 'number' && Number.isInteger(q) && q >= 0 && q < QUALITIES) out.quality = q;
+  const kit = cleanKit(o.primary, o.secondary);
+  if (kit) [out.primary, out.secondary] = kit;
   return out;
 }
 

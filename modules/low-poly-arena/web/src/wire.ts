@@ -24,7 +24,7 @@ export interface StateMsg {
   v?: number;
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number } | { c: 'kit'; p: number; s: number }
 
 export interface EntRec {
   slot: number;
@@ -66,6 +66,8 @@ export interface WorldMsg {
   pk: number;
   m: [number, number, number];
   streaks: StreakFrame;
+  // Each team's score, in a team mode.
+  ts?: number[];
   // What the game mode adds to each frame.
   z?: SvFrame;
 }
@@ -81,6 +83,9 @@ export interface RosterMsg {
   // Map, bot setting and mode, so a new host and every page agree on them.
   o: [number, number, number];
   sv?: SvSave;
+  // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
+  tm?: number[];
+  ts?: number[];
 }
 
 export const FLAG_ALIVE = 1;
@@ -184,6 +189,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
     if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
+    if (d.c === 'kit') return { c: 'kit', p: int(d.p, 0, MAX_WEAPON), s: int(d.s, 0, MAX_WEAPON) };
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c !== 'stress') throw new Error('cmd');
@@ -230,6 +236,10 @@ function parseThrowRec(v: unknown): ThrowRec {
   return { slot: int(a[0], 0, MAX_SLOTS - 1), th: parseThrow(a.slice(1, 9)), t: int(a[9], 0, 0x7fffffff) };
 }
 
+function parseScores(v: unknown): number[] {
+  return arr(v, 2).map((x) => int(x, 0, 9999));
+}
+
 function parseMatch(v: unknown): [number, number, number] {
   const m = tuple(v, 3);
   return [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)];
@@ -253,6 +263,7 @@ export function parseWorld(d: unknown): WorldMsg | null {
       pk: int(d.pk, 0, 0xffffffff),
       m: parseMatch(d.m),
       streaks: parseStreakFrame(d),
+      ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),
       ...(d.z === undefined ? {} : { z: parseFrame(d.z) }),
     };
   });
@@ -279,6 +290,8 @@ export function parseRoster(d: unknown): RosterMsg | null {
       x: int(d.x, 0, 1) as 0 | 1,
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
+      ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
+      ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),
     };
   });
 }

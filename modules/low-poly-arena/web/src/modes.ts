@@ -1,7 +1,9 @@
 import { ARMS_RACE } from './armsrace.ts';
+import { kitAdopted, kitLoadout, kitWeapon } from './loadout.ts';
+import { TEAM_DEATHMATCH } from './teams.ts';
 import type { Host, HostEnt } from './host.ts';
 import { SURVIVAL } from './survival/rules.ts';
-import type { StateMsg } from './wire.ts';
+import type { RosterMsg, StateMsg } from './wire.ts';
 
 // What a game mode may change about a match. Every hook runs on the host only; leave one out for the usual rules.
 export interface GameMode {
@@ -45,6 +47,18 @@ export interface GameMode {
   blast?(host: Host, by: HostEnt, at: [number, number, number]): void;
   shotEnd?(host: Host, shooter: HostEnt, weapon: number): void;
   // Extra state for each world frame, for the roster, and for a page that has just become the host.
+  // Players choose a primary and a secondary weapon, held from their next spawn.
+  kits?: boolean;
+  // The team a player is on, or -1. Players on one team cannot hurt each other.
+  teamOf?(host: Host, ent: HostEnt): number;
+  // Somebody entered the room.
+  joined?(host: Host, ent: HostEnt): void;
+  // Who stands for the winners of a round that ends by the clock or by the score; none is a draw.
+  winnerOf?(host: Host, killer?: HostEnt): HostEnt | undefined;
+  // Each team's side of the roster and its score, for every page and for a host that takes over.
+  teamRoster?(host: Host, list: HostEnt[]): number[];
+  teamScores?(host: Host): number[];
+  adoptedRoster?(host: Host, roster: RosterMsg): void;
   frame?(host: Host): unknown;
   save?(host: Host): unknown;
   adopted?(host: Host, saved: unknown, seen: unknown): void;
@@ -52,7 +66,8 @@ export interface GameMode {
 
 export const MODE_FFA = 0;
 // The order is the number on the wire: add new modes at the end.
-export const MODES: GameMode[] = [{ label: 'Free for all', streaks: true }, ARMS_RACE, SURVIVAL];
+export const MODES: GameMode[] = [{ label: 'Free for all', streaks: true, kits: true, weaponFor: kitWeapon, loadoutFor: kitLoadout, adoptedEnt: kitAdopted }, ARMS_RACE, SURVIVAL, TEAM_DEATHMATCH];
+export const MODE_TDM = 3;
 
 // A weapon's place on the mode's ladder, or -1 when the mode has none.
 export const levelOf = (rules: GameMode, weapon: number): number => (rules.ladder ? Math.max(0, rules.ladder.indexOf(weapon)) : -1);
