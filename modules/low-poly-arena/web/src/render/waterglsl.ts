@@ -136,7 +136,9 @@ void main() {
     float breakup = smoothstep( 0.35, 0.7, drift );
     float line = ( 1.0 - smoothstep( 0.0, 0.02, thick ) ) * smoothstep( 0.0015, 0.01, fwidth( thick ) );
     float second = exp( - pow( ( thick - 0.085 ) / 0.02, 2.0 ) ) * 0.3;
-    foam = ( line * ( 0.45 + 0.55 * breakup ) + second * breakup ) * 0.8 + r.z * 0.6;
+    // Rocks out in the stream sit just under the surface, so away from the bank they get a hint of foam and no more.
+    float bank = 1.0 - smoothstep( 0.06, 0.16, vDepth );
+    foam = ( line * ( 0.45 + 0.55 * breakup ) * mix( 0.12, 1.0, bank ) + second * breakup * bank ) * 0.8 + r.z * 0.6;
   #endif
 
   vec3 sky = rtSky( R );
