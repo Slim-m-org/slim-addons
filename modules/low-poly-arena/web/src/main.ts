@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
 import { lineOfSight, looseness, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { Career } from './career.ts';
 import { Prefs, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
@@ -102,6 +103,8 @@ const ui = new Ui(document.body, settings, params.theme, () => {
   prefs.changed();
 }, (c, v) => session.setOption(c, v));
 
+const career = new Career(() => net, (rows) => ui.board.show(rows));
+
 const prefs = new Prefs({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
   read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
@@ -144,14 +147,23 @@ const fx: SessionFx = {
       deathBy = f.killerSlot === f.victimSlot ? '' : f.killer;
       deathAt = session.time;
       streak = 0;
-    } else if (f.killerSlot === session.mySlot) praise(f.victim, f.head, f.weapon === SNIPER ? f.metres : 0);
+      career.stats.death();
+      career.save(performance.now());
+    } else if (f.killerSlot === session.mySlot) {
+      career.stats.kill(f.bot, f.head, f.metres);
+      praise(f.victim, f.head, f.weapon === SNIPER ? f.metres : 0);
+    }
   },
   pickup: (kind) => {
     audio.own(kind === 0 ? 'health' : 'ammo', 0.4);
     ui.showNotice(kind === 0 ? 'Health +50' : 'Ammo refilled');
   },
-  round: (phase) => {
+  round: (phase, _winner, mine) => {
     if (phase !== 1) return;
+    if (session.me.placed && !session.watching) {
+      career.stats.matchOver(mine);
+      career.save(performance.now(), true);
+    }
     const top = session.scoreboard()[0];
     audio.own(top?.me ? 'win' : 'lose', 0.5);
   },
@@ -311,6 +323,8 @@ function startNet(): void {
       net?.load();
       prefs.flush();
     },
+    onFrame: (o) => career.onFrame(o),
+    onDown: () => career.onDown(),
     onSaved: (d) => prefs.onSaved(d),
     onStored: (ok) => prefs.onStored(ok),
     onJoin: (p) => session.onJoin(p),
@@ -325,8 +339,12 @@ function startNet(): void {
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
   watchVisibility(document, session, net);
-  document.addEventListener('visibilitychange', () => document.hidden && prefs.flush());
-  window.addEventListener('pagehide', () => prefs.flush());
+  const keep = (): void => {
+    prefs.flush();
+    career.save(performance.now(), true);
+  };
+  document.addEventListener('visibilitychange', () => document.hidden && keep());
+  window.addEventListener('pagehide', keep);
 }
 
 function boot(): void {
@@ -527,7 +545,9 @@ function frame(nowMs: number): void {
   checkSun(dt);
   tickClock();
 
+  if (me.alive && me.placed) career.stats.played(dtMs);
   if (!started || ui.overlayVisible()) {
+    career.refresh(nowMs);
     ui.setWho(whoRows());
     if (!started || !input.locked) refreshOverlay();
   }

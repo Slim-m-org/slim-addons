@@ -12,6 +12,9 @@ export interface NetHandlers {
   onStatus(status: NetStatus, detail: string): void;
   onSaved(d: unknown): void;
   onStored(ok: boolean): void;
+  // Every frame from the server, and the moment the socket goes, for the store helper.
+  onFrame?(o: Record<string, unknown>): void;
+  onDown?(): void;
 }
 
 export interface WsLike {
@@ -100,7 +103,9 @@ export class Net implements Transport {
   }
 
   private onClose(ws: WsLike): void {
-    if (ws !== this.ws || this.closedForGood) return;
+    if (ws !== this.ws) return;
+    this.h.onDown?.();
+    if (this.closedForGood) return;
     if (this.status === 'closed') return;
     if (!this.resume) {
       this.fail('Could not reach the game server.');
@@ -139,6 +144,7 @@ export class Net implements Transport {
     }
     if (typeof m !== 'object' || m === null) return;
     const o = m as Record<string, unknown>;
+    this.h.onFrame?.(o);
     switch (o.t) {
       case 'welcome': this.onWelcome(o); break;
       case 'join': {
@@ -246,6 +252,11 @@ export class Net implements Transport {
 
   save(d: unknown): boolean {
     return this.raw(JSON.stringify({ t: 'save', d }));
+  }
+
+  // One frame of the store helper's; throws when it could not go, which the helper turns into an error.
+  store(frame: unknown): void {
+    if (!this.raw(JSON.stringify(frame))) throw new Error('not sent');
   }
 
   send(to: string, dJson: string): boolean {

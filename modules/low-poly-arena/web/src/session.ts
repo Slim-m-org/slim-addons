@@ -24,7 +24,7 @@ export interface SessionFx {
   hurt?(bearing: number, dmg: number): void;
   killFeed?(entry: FeedEntry): void;
   pickup?(kind: number): void;
-  round?(phase: number, winner: string): void;
+  round?(phase: number, winner: string, mine: boolean): void;
   died?(): void;
   respawned?(): void;
   fired?(): void;
@@ -38,7 +38,7 @@ export interface SessionFx {
   mapChanged?(world: World): void;
 }
 
-export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number }
+export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
 export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
 
 export interface SessionOptions {
@@ -371,7 +371,7 @@ export class Session {
   private applyEvents(events: GameEvent[]): void {
     for (const e of events) {
       if (e.k === 'kill') {
-        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time, metres: this.apart(e.killer, e.victim) };
+        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time, metres: this.apart(e.killer, e.victim), bot: this.roles.get(e.victim)?.kind === 1 };
         this.feed.push(entry);
         while (this.feed.length > 6) this.feed.shift();
         this.fx.killFeed?.(entry);
@@ -387,7 +387,7 @@ export class Session {
         if (kind === 1) for (let i = 0; i < WEAPONS.length; i++) this.me.reserve[i] = WEAPONS[i].reserve;
         this.fx.pickup?.(kind);
       } else if (e.k === 'round') {
-        this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '');
+        this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '', e.winner === this.mySlot);
       }
     }
   }

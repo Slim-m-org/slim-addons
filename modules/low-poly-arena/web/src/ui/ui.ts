@@ -1,3 +1,4 @@
+import { Board } from './board.ts';
 import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
 import { MAP_LABELS } from '../maps.ts';
@@ -42,6 +43,7 @@ export class Ui {
   private readonly scope = el('div', 'scope', 'hidden');
   private readonly zoomTag = el('span');
   private mapSelect: HTMLSelectElement | null = null;
+  readonly board = new Board();
   private modeSelect: HTMLSelectElement | null = null;
   private botSelect: HTMLSelectElement | null = null;
   private readonly hitm = el('div', 'hitm');
@@ -143,7 +145,7 @@ export class Ui {
       onSettings();
     });
     cols.append(left, right, sets);
-    card.append(h1, this.sub, this.play, this.warn, cols);
+    card.append(h1, this.sub, this.play, this.warn, cols, this.board.box);
     card.addEventListener('click', (e) => e.stopPropagation());
     this.overlay.appendChild(card);
   }
