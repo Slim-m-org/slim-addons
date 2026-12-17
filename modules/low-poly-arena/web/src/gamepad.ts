@@ -54,7 +54,7 @@ export function hintLines(kind: PadKind): string[] {
   const n = NAMES[kind];
   return [
     `Fire ${n.rt}   Aim ${n.lt}   Jump ${n.a}   Crouch ${n.b}   Reload ${n.x}   Weapon ${n.y}`,
-    `Grenade ${n.lb} (hold)   Zipline ${n.rb}   Sprint left stick (press)   Scores ${n.view}   Pause ${n.menu}`,
+    `Grenade ${n.lb} (hold)   Zipline ${n.rb}   Sprint left stick (press)   Strike right stick (press)   Scores ${n.view}   Pause ${n.menu}`,
   ];
 }
 
@@ -99,11 +99,12 @@ export interface PadFrame {
   score: boolean;
   reload: boolean;
   zip: boolean;
+  melee: boolean;
   switchToggle: boolean;
   streak: number;
 }
 
-const IDLE: PadFrame = { active: false, fwd: 0, side: 0, dyaw: 0, dpitch: 0, fire: false, aim: false, jump: false, crouch: false, sprint: false, grenade: false, use: false, score: false, reload: false, zip: false, switchToggle: false, streak: -1 };
+const IDLE: PadFrame = { active: false, fwd: 0, side: 0, dyaw: 0, dpitch: 0, fire: false, aim: false, jump: false, crouch: false, sprint: false, grenade: false, use: false, score: false, reload: false, zip: false, melee: false, switchToggle: false, streak: -1 };
 
 function browserPads(): ArrayLike<PadLike | null> {
   return navigator.getGamepads?.() ?? [];
@@ -202,6 +203,7 @@ export class Gamepad {
       score: held[B.view] === true && !held[B.r3],
       reload: edge(B.x),
       zip: edge(B.rb),
+      melee: !held[B.view] && edge(B.r3),
       switchToggle: edge(B.y),
       streak,
     };

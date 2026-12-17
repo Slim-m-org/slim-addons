@@ -13,7 +13,7 @@ import { mulberry32 } from '../src/util.ts';
 
 const view = (over: Partial<ViewEnt>): ViewEnt => ({
   slot: 0, name: 'A', bot: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0, phase: 0, alive: true, watching: false, scoped: false, crouch: false, ground: true,
-  protect: false, reloading: false, hp: 100, weapon: 0, kills: 0, deaths: 0, lastShotAt: -1e9, ...over,
+  protect: false, reloading: false, hp: 100, weapon: 0, kills: 0, deaths: 0, lastShotAt: -1e9, meleeAt: -1e9, swings: 0, ...over,
 });
 
 const POSES: Array<[string, Partial<ViewEnt>]> = [

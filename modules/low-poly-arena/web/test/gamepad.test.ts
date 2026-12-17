@@ -71,6 +71,17 @@ test('aim slowdown near an enemy can be switched off with the view button and ri
   assert.ok(slow < fast * 0.7, `${slow} against ${fast}`);
 });
 
+test('the right stick press strikes once, and not while it switches the aim help', () => {
+  let down: number[] = [11];
+  const g = rig(() => pad({ down }));
+  assert.equal(g.poll(0.016).melee, true);
+  assert.equal(g.poll(0.016).melee, false, 'held does not repeat');
+  down = [];
+  g.poll(0.016);
+  down = [8, 11];
+  assert.equal(g.poll(0.016).melee, false);
+});
+
 test('the menu button starts and pauses, and a missing or blocked pad does nothing at all', () => {
   let p: PadLike | null = pad({ down: [9] });
   const g = rig(() => p);
@@ -118,7 +129,7 @@ test('hints name the buttons of the device in use', () => {
   assert.match(g.hint(true)?.[0] ?? '', /Options/);
 });
 
-const view = (x: number, z: number): ViewEnt => ({ slot: 1, name: 'x', bot: false, x, y: 0, z, yaw: 0, pitch: 0, speed: 0, phase: 0, alive: true, watching: false, scoped: false, crouch: false, ground: true, protect: false, reloading: false, hp: 100, weapon: 0, kills: 0, deaths: 0, lastShotAt: 0 });
+const view = (x: number, z: number): ViewEnt => ({ slot: 1, name: 'x', bot: false, x, y: 0, z, yaw: 0, pitch: 0, speed: 0, phase: 0, alive: true, watching: false, scoped: false, crouch: false, ground: true, protect: false, reloading: false, hp: 100, weapon: 0, kills: 0, deaths: 0, lastShotAt: 0, meleeAt: 0, swings: 0 });
 
 test('only an enemy near the middle of the view slows the aim', () => {
   const eye: [number, number, number] = [0, 1.6, 0];

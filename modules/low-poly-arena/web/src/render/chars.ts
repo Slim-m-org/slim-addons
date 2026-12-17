@@ -2,17 +2,22 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
-import { SNIPER, WEAPONS } from '../combat.ts';
+import { BLADE, SNIPER, WEAPONS } from '../combat.ts';
 import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
 import { GUN_MAKERS } from './guns2.ts';
+import { armSwing } from './meleepose.ts';
+import { SWING_SECONDS } from '../melee.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
 const CLOTH = 0x3a3f47;
 const GEAR = 0x23272e;
 const WHITE = 0xe9e9e9;
+const WHITE_FLASH = new Color(1, 1, 1);
+const FLINCH_MS = 230;
+const SWING_MS = SWING_SECONDS * 1000;
 
 type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
 
@@ -121,6 +126,8 @@ export class CharRenderer {
   private readonly deadAt = new Map<number, number>();
   private readonly ease = new Map<number, Stance>();
   private readonly muzzles = new Map<number, Vector3>();
+  private readonly struck = new Map<number, number>();
+  private readonly flash2 = new Color();
   private readonly zero = new Matrix4().makeScale(0, 0, 0);
   private readonly tmp = new Matrix4();
   private readonly q = new Quaternion();
@@ -200,8 +207,9 @@ export class CharRenderer {
       } else this.deadAt.delete(v.slot);
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
       this.pose(v, dead, dt, timeMs);
-      const c = color(v.slot, v.bot);
       const side = this.team(v.slot);
+      const jolt = this.jolt(v.slot, timeMs);
+      const c = jolt > 0 ? this.flash2.copy(color(v.slot, v.bot)).lerp(WHITE_FLASH, jolt) : color(v.slot, v.bot);
       for (const p of this.parts) {
         const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip) || (p.mode === 'fin' && side !== 0) || (p.mode === 'bar' && side !== 1);
         p.mesh.setMatrixAt(n, hidden ? this.zero : this.joints[p.where]);
@@ -269,12 +277,28 @@ export class CharRenderer {
     legPose(-1, j.thighL, j.shinL);
     const lean = leanOf(e, on);
     const breathe = Math.sin(timeMs * 0.0017 + v.slot) * 0.006;
-    j.torso.copy(hips).multiply(rx(lean)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
+    const jolt = this.jolt(v.slot, timeMs);
+    j.torso.copy(hips).multiply(rx(lean + 0.34 * jolt)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
     const pitch = (v.pitch - lean) * (1 - limp);
-    j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp));
+    j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp + 0.45 * jolt));
     j.antenna.copy(j.head);
     const lower = v.reloading ? -0.45 : 0;
     j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(v.zip ? 0 : pitch + lower - 0.9 * limp));
+    const since = timeMs - v.meleeAt;
+    if (!v.zip && v.alive && since >= 0 && since < SWING_MS) {
+      const sw = armSwing(since / SWING_MS, v.swings % 2 === 0 ? 1 : -1, v.weapon === BLADE);
+      j.aim.multiply(new Matrix4().makeRotationY(sw.yaw)).multiply(at(0, 0, -sw.reach)).multiply(rx(sw.tilt));
+    }
+  }
+
+  // The body snaps back and the armour flashes white when a hit is confirmed.
+  flinch(slot: number, timeMs: number): void {
+    this.struck.set(slot, timeMs);
+  }
+
+  private jolt(slot: number, timeMs: number): number {
+    const age = timeMs - (this.struck.get(slot) ?? -1e9);
+    return age >= 0 && age < FLINCH_MS ? (1 - age / FLINCH_MS) ** 2 : 0;
   }
 
   // A scope pointed at you from far away catches the sun, which is the only warning a sniper gives.

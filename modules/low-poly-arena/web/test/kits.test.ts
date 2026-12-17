@@ -189,5 +189,3 @@ test('a blade still gets only one blow in a message', () => {
   h.handleState('a', { n: 9, p: [2800, 0, 900, 0, 0], f: 4, w: BLADE, rc: a.rc, sh: [claimAt(a, b, BLADE, 1), claimAt(a, b, BLADE, 2)] });
   assert.equal(h.stats.shotsAccepted, 1);
 });
-  assert.equal(h.stats.shotsAccepted, 1);
-});

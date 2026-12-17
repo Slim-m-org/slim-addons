@@ -1,4 +1,4 @@
-import { BLADE, LMG, MARKSMAN, PISTOL, SMG, SNIPER } from './combat.ts';
+import { BLADE, LMG, MELEE, MARKSMAN, PISTOL, SMG, SNIPER } from './combat.ts';
 import type { GameMode } from './modes.ts';
 
 // The fixed order every player climbs. The weapon in hand is the whole state: the level is where it sits in this list.
@@ -25,7 +25,9 @@ export const ARMS_RACE: GameMode = {
       e.weapon = ARMS_ORDER[0];
     }
   },
+  // A quick strike with a gun counts on the board but moves nobody on the ladder, so it can neither skip a level nor take one.
   onKill: (_host, killer, victim, weapon) => {
+    if (weapon === MELEE) return;
     killer.level = (killer.level ?? 0) + 1;
     killer.weapon = weaponAt(killer.level);
     if (weapon !== BLADE) return;

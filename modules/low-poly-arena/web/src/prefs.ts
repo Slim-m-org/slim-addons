@@ -6,10 +6,11 @@ export const RANGES = {
   zoomSens: [0.2, 2],
   fov: [70, 125],
   volume: [0, 1],
+  ambience: [0, 1],
   motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number; primary: number; secondary: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; ambience: number; motion: number; quality: number; primary: number; secondary: number }
 
 const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;

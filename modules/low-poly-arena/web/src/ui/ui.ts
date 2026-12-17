@@ -1,4 +1,5 @@
 import { Board } from './board.ts';
+import { HitMarker, type HitShape } from './hitmarker.ts';
 import { SNIPER } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
 import type { Kit } from '../loadout.ts';
@@ -31,6 +32,7 @@ const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
+  ['B or middle button', 'Quick melee with any weapon'],
   ['G', 'Grenade: hold to cook, let go to throw'],
   ['X', 'Grab or let go of a zipline'],
   ['V', 'Use: repair, revive, buy'],
@@ -52,7 +54,6 @@ export class Ui {
   private readonly keysPanel = el('div', 'keysPanel', 'hidden');
   private readonly controlsBtn = el('button', 'controlsBtn', '', 'Controls');
   private readonly cardBody = el('div', '', 'cardbody');
-  private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
   private readonly dmg = el('div', 'dmg');
@@ -82,7 +83,7 @@ export class Ui {
   readonly perfBox = el('div', 'perf', 'panel hidden');
   readonly stressBtn = el('button', '', '', 'Stress: off');
   private readonly perfText = el('span');
-  private hitTimer = 0;
+  private hits!: HitMarker;
   private vigTimer = 0;
   private noticeTimer = 0;
   private readonly hud = el('div', '', 'hud');
@@ -100,7 +101,6 @@ export class Ui {
     this.root.append(this.canvas, this.names, this.hud);
     this.ctx2d = this.names.getContext('2d');
     this.cross.append(el('i'), el('i'), el('i'), el('i'));
-    this.hitm.append(el('i'), el('i'), el('i'), el('i'));
     const vitals = this.vitals;
     vitals.append(this.hpnum, Object.assign(el('div', '', 'bar'), {}), el('span'));
     const bar = vitals.querySelector('.bar') as HTMLElement;
@@ -112,8 +112,9 @@ export class Ui {
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
     this.hud.append(this.extras);
+    this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
     this.hud.append(this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -145,7 +146,8 @@ export class Ui {
     this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
     this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
-    this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
+    this.slider(sets, 'Effects', 0.01, 'volume', onSettings);
+    this.slider(sets, 'Ambience', 0.01, 'ambience', onSettings);
     this.slider(sets, 'Camera motion', 0.05, 'motion', onSettings);
     this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra', 'Ray traced'], this.settings.quality, (v) => {
       this.settings.quality = v;
@@ -210,7 +212,7 @@ export class Ui {
   }
 
   private fmt(key: string, v: number): string {
-    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' || key === 'motion' ? `${Math.round(v * 100)}%` : v.toFixed(2);
+    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' || key === 'ambience' || key === 'motion' ? `${Math.round(v * 100)}%` : v.toFixed(2);
   }
 
   private select(parent: HTMLElement, label: string, options: string[], value: number, onPick: (v: number) => void): HTMLSelectElement {
@@ -238,8 +240,9 @@ export class Ui {
     this.start.syncKit(kit, shown);
   }
 
-  setScope(on: boolean, zoom: number, hideCross: boolean): void {
+  setScope(on: boolean, zoom: number, hideCross: boolean, fade = 1): void {
     this.scope.classList.toggle('hidden', !on);
+    this.scope.style.opacity = String(fade);
     this.cross.classList.toggle('hidden', hideCross);
     if (on) setText(this.zoomTag, `${zoom}x`);
   }
@@ -353,10 +356,8 @@ export class Ui {
     window.setTimeout(() => row.remove(), 7000);
   }
 
-  hitMarker(head: boolean, kill: boolean): void {
-    this.hitm.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`;
-    window.clearTimeout(this.hitTimer);
-    this.hitTimer = window.setTimeout(() => (this.hitm.className = ''), 70);
+  hitMarker(shape: HitShape, guess = false): void {
+    this.hits.show(shape, guess);
   }
 
   praise(title: string, how: string): void {
@@ -382,14 +383,15 @@ export class Ui {
 
   private gap = 6;
 
-  damageFlash(bearing: number): void {
+  damageFlash(bearing: number, dmg = 20): void {
     this.vig.classList.add('on');
     window.clearTimeout(this.vigTimer);
     this.vigTimer = window.setTimeout(() => this.vig.classList.remove('on'), 80);
     const b = el('b');
     b.style.transform = `rotate(${(-bearing * 180) / Math.PI}deg)`;
+    b.style.scale = String(0.8 + Math.min(dmg, 60) / 50);
     this.dmg.appendChild(b);
-    window.setTimeout(() => b.remove(), 900);
+    window.setTimeout(() => b.remove(), 1100);
     while (this.dmg.children.length > 4) this.dmg.removeChild(this.dmg.firstChild!);
   }
 

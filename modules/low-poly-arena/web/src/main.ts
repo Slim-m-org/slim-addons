@@ -1,9 +1,11 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
+import { HitFeel } from './hitfeel.ts';
+import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
 import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
 import { Props } from './render/props.ts';
@@ -69,7 +71,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -88,6 +90,7 @@ let deathBy: string | null = null;
 let deathAt = 0;
 const head = new HeadMotion();
 let gear: GearHud;
+let hitFeel: HitFeel | null = null;
 let zipPassAt = 0;
 let sunlit = 1;
 let sunCheck = 0;
@@ -143,6 +146,7 @@ const prefs = new Prefs({
 function applySettings(): void {
   head.amount = settings.motion;
   audio.setVolume(settings.volume);
+  audio.setAmbience(settings.ambience);
   if (renderer && renderer.setQuality(settings.quality) !== settings.quality) {
     settings.quality = renderer.qualityLevel;
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
@@ -160,13 +164,10 @@ function setStatusUi(): void {
 
 const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
-  hitMarker: (head, kill) => {
-    ui.hitMarker(head, kill);
-    audio.hit(head, kill);
-  },
-  hurt: (bearing) => {
-    ui.damageFlash(bearing);
-    audio.own('hurt', 0.5);
+  hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
+  hurt: (bearing, dmg) => {
+    ui.damageFlash(bearing, dmg);
+    audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
   killFeed: (f) => {
@@ -222,6 +223,7 @@ const fx: SessionFx = {
     deathBy = null;
   },
   fired: () => onFired(),
+  meleed: () => renderer?.vm.strike(session.me.weapon),
   reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -326,39 +328,59 @@ function onShot(rec: ShotRec, mine: boolean): void {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
   }
-  const dirs = pelletDirs(yaw, pitch, rec.seed, w);
+  const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const shown = rec.w === 1 ? 4 : 1;
-  for (let i = 0; i < Math.min(shown, dirs.length); i++) {
-    const d = dirs[i];
-    let best = w.range;
-    let hitEnt = false;
-    const wall = raycastWorld(world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
-    if (wall) best = wall.t;
-    for (const v of views) {
-      if (!v.alive || v.slot === rec.slot || session.teams.allied(rec.slot, v.slot)) continue;
-      const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
-      if (h && h.t < best) {
-        best = h.t;
-        hitEnt = true;
-      }
-    }
-    const foe = survival.hit(o, d, best);
-    if (foe !== null) {
-      best = foe;
-      hitEnt = true;
-    }
-    const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+  const traces = dirs.slice(0, rec.w === 1 ? 4 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
+  // A swing counts once, along whichever of its rays met somebody first.
+  const shown = w.melee ? [traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
+  const first = shown.find((t) => t.hitEnt && !t.shielded);
+  if (mine && first && (first.victim < 0 || !modeOf(session.mode).noPvp)) hitFeel?.predicted(endOf(o, first), first.victim, first.victim < 0);
+  shown.forEach((t, i) => {
+    const { d, best, hitEnt, wall } = t;
+    const end = endOf(o, t);
     if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
       r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
+      if (w.melee && hitEnt) {
+        audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });
+        if (mine) r.vm.struckTarget();
+      }
     }
     if (i === 0 && !mine) passBy(o, d, best);
-  }
+  });
 }
+
+interface Trace { best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
+
+// Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
+function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D): Trace {
+  let best = range;
+  const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(session.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
+  if (out.wall) best = out.wall.t;
+  for (const v of views) {
+    if (!v.alive || v.slot === shooter || session.teams.allied(shooter, v.slot)) continue;
+    const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
+    if (h && h.t < best) {
+      best = h.t;
+      out.hitEnt = true;
+      out.victim = v.slot;
+      out.shielded = v.protect;
+    }
+  }
+  const foe = survival.hit(o, d, best);
+  if (foe !== null) {
+    best = foe;
+    out.hitEnt = true;
+    out.victim = -1;
+  }
+  out.best = best;
+  return out;
+}
+
+const endOf = (o: number[], t: { d: number[]; best: number }): number[] => [o[0] + t.d[0] * t.best, o[1] + t.d[1] * t.best, o[2] + t.d[2] * t.best];
 
 // A bullet that goes close by is heard as it passes.
 function passBy(o: number[], d: number[], far: number): void {
@@ -439,6 +461,17 @@ function boot(): void {
   renderer.teamLookup = (slot) => session.teams.teamOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
+  hitFeel = new HitFeel({
+    marker: (shape, guess) => ui.hitMarker(shape, guess),
+    cue: (name, gain) => audio.own(name, gain),
+    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5),
+    flinch: (slot) => renderer?.chars.flinch(slot, session.time),
+    chest: (slot) => {
+      const v = views.find((q) => q.slot === slot);
+      return v ? [v.x, v.y + (v.crouch ? 0.8 : 1.3), v.z] : null;
+    },
+    now: () => session.time,
+  });
   gear = new GearHud(ui.root);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
@@ -658,14 +691,16 @@ function frame(nowMs: number): void {
   else ui.setBanner(null);
 
   const gun = WEAPONS[me.weapon];
-  const scoped = me.weapon === SNIPER && me.aim > 0.85 && me.alive && me.placed && !cameraOverride;
+  const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const scoped = sniping && me.aim > 0.85;
+  const scopeFade = sniping ? clamp((me.aim - 0.55) / 0.3, 0, 1) : 0;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
   lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
   ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online', session.level);
   ui.setKit(session.kit, session.usesKits);
-  ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
+  ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 
@@ -841,6 +876,7 @@ function exposeTestHooks(): void {
     showScore: (on: boolean) => (showScore = on),
     stress: toggleStress,
     settings: () => ({ ...settings }),
+    setFov: (fov: number) => (settings.fov = fov),
     setQuality: (q: number) => {
       autoQuality = false;
       settings.quality = q;

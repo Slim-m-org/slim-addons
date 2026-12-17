@@ -19,20 +19,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #scope i:nth-child(1){left:calc(50% - 43vmin);top:calc(50% - .5px);width:86vmin;height:1px}
 #scope i:nth-child(2){top:calc(50% - 43vmin);left:calc(50% - .5px);height:86vmin;width:1px}
 #scope span{position:absolute;left:calc(50% + 26vmin);top:calc(50% + 26vmin);font:600 13px ui-monospace,Menlo,Consolas,monospace;color:rgba(0,0,0,.75)}
-#hitm{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .22s}
-#hitm.on{opacity:1;transition:none}
-#hitm i{position:absolute;left:-1.5px;top:-11px;width:3px;height:9px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
-#hitm.head i,#hitm.kill i{background:var(--danger)}
-#hitm i:nth-child(1){transform:rotate(45deg) translateY(-3px)}
-#hitm i:nth-child(2){transform:rotate(135deg) translateY(-3px)}
-#hitm i:nth-child(3){transform:rotate(225deg) translateY(-3px)}
-#hitm i:nth-child(4){transform:rotate(315deg) translateY(-3px)}
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,40,30,0) 45%,rgba(255,40,30,.55) 100%);opacity:0;transition:opacity .5s}
 #vig.on{opacity:1;transition:none}
 #prot{position:absolute;inset:0;box-shadow:inset 0 0 90px 10px rgba(63,224,192,.45);opacity:0;transition:opacity .3s}
 #prot.on{opacity:1}
 #dmg{position:absolute;left:50%;top:50%;width:0;height:0}
-#dmg b{position:absolute;left:-60px;top:-190px;width:120px;height:46px;background:radial-gradient(ellipse at 50% 100%,rgba(255,60,50,.95),rgba(255,60,50,0) 70%);transform-origin:60px 190px;animation:dmgfade .9s forwards}
+#dmg b{position:absolute;left:-60px;top:-190px;width:120px;height:46px;background:radial-gradient(ellipse at 50% 100%,rgba(255,50,40,1),rgba(255,50,40,0) 72%);filter:drop-shadow(0 0 4px rgba(0,0,0,.75));transform-origin:60px 190px;animation:dmgfade 1.1s forwards}
 @keyframes dmgfade{from{opacity:1}to{opacity:0}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px)}
 #vitals{position:absolute;left:22px;bottom:20px;min-width:210px;padding:10px 14px}

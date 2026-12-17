@@ -23,7 +23,7 @@ export function pistol(m: GunMaterials): Gun {
   const magGroup = mag.group(m);
   const action = slide.group(m);
   group.add(magGroup, action);
-  return { group, mag: magGroup, action, travel: 0.035, muzzle: -0.245, sight: 0.05, leftHand: [-0.012, -0.095, 0.02], rightHand: [0.002, -0.09, 0.062], port: [0.02, 0.022, -0.02] };
+  return { group, mag: magGroup, action, travel: 0.035, muzzle: -0.245, sight: 0.0445, sightZ: -0.18, leftHand: [-0.012, -0.095, 0.02], rightHand: [0.002, -0.09, 0.062], port: [0.02, 0.022, -0.02] };
 }
 
 export function smg(m: GunMaterials): Gun {
@@ -36,8 +36,10 @@ export function smg(m: GunMaterials): Gun {
   k.metal.bar([0, 0.0, -0.38], [0, 0.0, -0.5], 0.0095, 0.0095, 8, STEEL);
   k.metal.bar([0, 0.0, -0.49], [0, 0.0, -0.53], 0.0135, 0.0135, 8, BLACK);
   rail(k.metal, 0.03, -0.3, 0.06);
-  k.metal.block(-0.014, 0.04, -0.14, 0.014, 0.062, -0.09, BLACK, 0.004);
-  k.glow.box(-0.0009, 0.05, -0.0925, 0.0009, 0.056, -0.0905, 0xff4a2a, 1.3);
+  k.metal.block(-0.014, 0.04, -0.14, 0.014, 0.046, -0.09, BLACK, 0.002);
+  for (const x of [-0.0145, 0.0115]) k.metal.block(x, 0.044, -0.14, x + 0.003, 0.066, -0.09, BLACK, 0.001);
+  k.metal.block(-0.0145, 0.063, -0.14, 0.0145, 0.067, -0.09, BLACK, 0.001);
+  k.glow.box(-0.0009, 0.0522, -0.1165, 0.0009, 0.0538, -0.1145, 0xff4a2a, 1.3);
   k.dull.bar([0, -0.03, 0.03], [0, -0.13, 0.062], 0.021, 0.018, 7, BLACK);
   k.metal.bar([0, -0.062, -0.04], [0, -0.062, 0.01], 0.0035, 0.0035, 5, BLACK);
   k.metal.bar([0, 0.0, 0.08], [0, 0.0, 0.26], 0.006, 0.006, 5, GREY);
@@ -52,7 +54,7 @@ export function smg(m: GunMaterials): Gun {
   const magGroup = mag.group(m);
   const action = bolt.group(m);
   group.add(magGroup, action);
-  return { group, mag: magGroup, action, travel: 0.04, muzzle: -0.55, sight: 0.066, leftHand: [-0.006, -0.05, -0.27], rightHand: [0.002, -0.08, 0.05], port: [0.03, 0.01, -0.08] };
+  return { group, mag: magGroup, action, travel: 0.04, muzzle: -0.55, sight: 0.053, sightZ: -0.1155, leftHand: [-0.006, -0.05, -0.27], rightHand: [0.002, -0.08, 0.05], port: [0.03, 0.01, -0.08] };
 }
 
 export function marksman(m: GunMaterials): Gun {
@@ -70,11 +72,12 @@ export function marksman(m: GunMaterials): Gun {
   k.dull.bar([0, -0.03, 0.04], [0, -0.13, 0.08], 0.0225, 0.019, 7, BLACK);
   k.metal.bar([0, -0.066, -0.04], [0, -0.066, 0.02], 0.0035, 0.0035, 5, BLACK);
   // A short optic and a bipod folded under the barrel.
-  k.metal.bar([0, 0.058, -0.2], [0, 0.058, -0.02], 0.0155, 0.0155, 12, BLACK);
+  k.metal.bar([0, 0.058, -0.2], [0, 0.058, -0.02], 0.0155, 0.0155, 12, BLACK, false);
   k.metal.bar([0, 0.058, -0.205], [0, 0.058, -0.25], 0.0165, 0.0235, 12, BLACK, false);
-  k.metal.bar([0, 0.058, -0.02], [0, 0.058, 0.03], 0.0165, 0.0215, 12, BLACK);
+  k.metal.bar([0, 0.058, -0.02], [0, 0.058, 0.03], 0.0165, 0.0215, 12, BLACK, false);
   k.metal.block(-0.012, 0.03, -0.17, 0.012, 0.045, -0.06, GREY, 0.003);
-  k.metal.bar([0, 0.058, -0.248], [0, 0.058, -0.246], 0.0225, 0.0225, 12, 0x3aa38a);
+  k.metal.bar([0, 0.058, -0.248], [0, 0.058, -0.246], 0.0225, 0.0225, 12, 0x3aa38a, false);
+  k.glow.box(-0.0009, 0.0571, -0.1205, 0.0009, 0.0589, -0.1195, 0x7fffd8, 1.6);
   k.metal.bar([-0.014, -0.025, -0.7], [-0.014, -0.05, -0.55], 0.004, 0.004, 5, BLACK);
   k.metal.bar([0.014, -0.025, -0.7], [0.014, -0.05, -0.55], 0.004, 0.004, 5, BLACK);
   const mag = new Kit();
@@ -85,7 +88,7 @@ export function marksman(m: GunMaterials): Gun {
   const magGroup = mag.group(m);
   const action = bolt.group(m);
   group.add(magGroup, action);
-  return { group, mag: magGroup, action, travel: 0.05, muzzle: -0.88, sight: 0.092, leftHand: [-0.006, -0.05, -0.4], rightHand: [0.002, -0.085, 0.06], port: [0.03, 0.012, -0.1] };
+  return { group, mag: magGroup, action, travel: 0.05, muzzle: -0.88, sight: 0.058, sightZ: -0.12, leftHand: [-0.006, -0.05, -0.4], rightHand: [0.002, -0.085, 0.06], port: [0.03, 0.012, -0.1] };
 }
 
 export function lmg(m: GunMaterials): Gun {
@@ -108,7 +111,6 @@ export function lmg(m: GunMaterials): Gun {
   k.metal.bar([-0.012, -0.03, -0.7], [-0.03, -0.14, -0.58], 0.004, 0.004, 5, BLACK);
   k.metal.bar([0.012, -0.03, -0.7], [0.03, -0.14, -0.58], 0.004, 0.004, 5, BLACK);
   k.metal.bar([0, 0.034, -0.36], [0, 0.088, -0.36], 0.006, 0.006, 5, BLACK);
-  k.metal.bar([0, 0.088, -0.4], [0, 0.088, -0.28], 0.007, 0.007, 6, STEEL);
   const mag = new Kit();
   mag.dull.block(-0.036, -0.2, -0.18, 0.036, -0.06, -0.06, 0x3c4a34, 0.008);
   mag.dull.block(-0.038, -0.214, -0.184, 0.038, -0.195, -0.056, 0xd9762b, 0.004);
@@ -118,7 +120,7 @@ export function lmg(m: GunMaterials): Gun {
   const magGroup = mag.group(m);
   const action = bolt.group(m);
   group.add(magGroup, action);
-  return { group, mag: magGroup, action, travel: 0.06, muzzle: -0.9, sight: 0.082, leftHand: [-0.008, -0.075, -0.4], rightHand: [0.002, -0.1, 0.09], port: [0.04, 0.02, -0.12] };
+  return { group, mag: magGroup, action, travel: 0.06, muzzle: -0.9, sight: 0.0895, sightZ: -0.36, leftHand: [-0.008, -0.075, -0.4], rightHand: [0.002, -0.1, 0.09], port: [0.04, 0.02, -0.12] };
 }
 
 export function blade(m: GunMaterials): Gun {
@@ -132,7 +134,7 @@ export function blade(m: GunMaterials): Gun {
   k.metal.block(-0.0045, -0.014, -0.4, 0.0045, 0.02, -0.34, 0xc3cbd4, 0.003);
   k.metal.block(-0.0025, 0.002, -0.43, 0.0025, 0.018, -0.4, 0xe8eef4, 0.001);
   k.glow.box(-0.0015, 0.024, -0.33, 0.0015, 0.027, -0.05, 0x7fe6ff, 1.0);
-  return { group: k.group(m), mag: null, action: null, travel: 0, muzzle: -0.42, sight: 0.05, leftHand: [-0.12, -0.2, 0.3], rightHand: [0.0, -0.01, 0.07], port: [0.03, 0.0, 0.0] };
+  return { group: k.group(m), mag: null, action: null, travel: 0, muzzle: -0.42, sight: 0.05, sightZ: -0.2, leftHand: [-0.12, -0.2, 0.3], rightHand: [0.0, -0.01, 0.07], port: [0.03, 0.0, 0.0] };
 }
 
 export const GUN_MAKERS = [rifle, shotgun, sniper, pistol, smg, marksman, lmg, blade];

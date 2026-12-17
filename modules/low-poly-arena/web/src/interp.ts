@@ -26,15 +26,25 @@ export interface ViewEnt {
   kills: number;
   deaths: number;
   lastShotAt: number;
+  // When the last swing began and how many there have been, so a blade can alternate sides.
+  meleeAt: number;
+  swings: number;
 }
 
 export class Track {
   samples: Sample[] = [];
   rec: EntRec;
   lastShotAt = -1e9;
+  meleeAt = -1e9;
+  swings = 0;
 
   constructor(rec: EntRec) {
     this.rec = rec;
+  }
+
+  swung(time: number): void {
+    this.meleeAt = time;
+    this.swings++;
   }
 
   push(t: number, rec: EntRec): void {
@@ -85,7 +95,7 @@ export class Track {
       x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, speed: p.speed, phase: p.phase,
       alive: (r.flags & FLAG_ALIVE) !== 0, watching: (r.flags & (FLAG_WATCH | FLAG_QUEUE)) !== 0, scoped: (f & FLAG_SCOPE) !== 0, crouch: (f & FLAG_CROUCH) !== 0, ground: (f & FLAG_GROUND) !== 0,
       protect: (r.flags & FLAG_PROTECT) !== 0, reloading: (f & FLAG_RELOAD) !== 0, zip: (r.flags & FLAG_ZIP) !== 0,
-      hp: r.hp, weapon: r.w, kills: r.kills, deaths: r.deaths, lastShotAt: this.lastShotAt,
+      hp: r.hp, weapon: r.w, kills: r.kills, deaths: r.deaths, lastShotAt: this.lastShotAt, meleeAt: this.meleeAt, swings: this.swings,
     };
   }
 }

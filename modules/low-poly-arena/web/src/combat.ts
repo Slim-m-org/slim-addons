@@ -40,6 +40,8 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.4, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true },
   // Fired by a sentry; no player can hold it.
   { name: 'Sentry', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
+  // The quick strike on its own key, available whatever is in hand. Never carried: only its shots exist.
+  { name: 'Strike', damage: 40, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 0, reload: 0, range: 2.3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true },
 ];
 
 export const SNIPER = 2;
@@ -49,6 +51,7 @@ export const MARKSMAN = 5;
 export const LMG = 6;
 export const BLADE = 7;
 export const SENTRY_GUN = 8;
+export const MELEE = 9;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 
@@ -119,6 +122,13 @@ export function looseness(w: WeaponDef, aim: number, speed: number, onGround: bo
   const hip = w.hipDeg * (onGround ? 1 - aim : 1);
   const move = w.moveDeg * (Math.min(1, speed / SPRINT) * (1 - 0.7 * aim) + (onGround ? 0 : 1));
   return hip + move;
+}
+
+// A swing lands on whatever is near the line of sight, so it is tested along a small cross of rays and counted once.
+const STRIKE_SPREAD = 0.1;
+
+export function strikeDirs(yaw: number, pitch: number): Array<[number, number, number]> {
+  return [[0, 0], [STRIKE_SPREAD, 0], [-STRIKE_SPREAD, 0], [0, STRIKE_SPREAD], [0, -STRIKE_SPREAD]].map(([dy, dp]) => dirFrom(yaw + dy, pitch + dp));
 }
 
 export function damageAt(w: WeaponDef, dist: number): number {
