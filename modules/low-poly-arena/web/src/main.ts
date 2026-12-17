@@ -649,7 +649,7 @@ function frame(nowMs: number): void {
   r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
   survival.frame(r, views, Math.ceil(session.clockLeftMs() / 1000));
   const w = WEAPONS[me.weapon];
-  r.setNades(session.nades.poses(session.time));
+  r.showNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);
   props?.update(session.streaks.sy, session.streaks.cr, session.time - session.streaksAt, session.time);
   r.render(

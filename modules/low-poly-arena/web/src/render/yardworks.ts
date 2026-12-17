@@ -173,12 +173,7 @@ export function dock(p: Parts, b: Box, r: Rnd): void {
 
 export function salt(p: Parts, b: Box, r: Rnd): void {
   const { x0, x1, y0, y1, z0, z1 } = b;
-  const n = 3;
-  for (let i = 0; i < n; i++) {
-    const t = 0.1 * i;
-    p.dull.block(x0 + t, y0, z0 + t, x1 - t, y1 - (i === 0 ? 0 : 0), z1 - t, tone(i === 0 ? C.salt : mix(C.salt, 0xd9a99a, 0.25), r, 0.1), Math.min(0.25, (y1 - y0) * 0.3), r() * 0.06);
-    if (i === 0) break;
-  }
+  p.dull.block(x0, y0, z0, x1, y1, z1, tone(C.salt, r, 0.1), Math.min(0.25, (y1 - y0) * 0.3), r() * 0.06);
   for (let i = 0; i < 8; i++) {
     const x = x0 + 0.2 + r() * (x1 - x0 - 0.4);
     const z = z0 + 0.2 + r() * (z1 - z0 - 0.4);

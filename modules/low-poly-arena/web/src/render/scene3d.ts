@@ -353,7 +353,7 @@ export class Renderer3D {
     this.post.finish(this.renderer, this.camera);
   }
 
-  setNades(list: NadePose[]): void {
+  showNades(list: NadePose[]): void {
     this.nadeList = list;
   }
 
