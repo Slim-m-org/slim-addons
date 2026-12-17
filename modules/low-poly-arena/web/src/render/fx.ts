@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Points, Quaternion, ShaderMaterial, TetrahedronGeometry, Vector3, type Scene,
+  MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Points, Quaternion, ShaderMaterial, TetrahedronGeometry, Vector3, type Material, type Scene,
 } from 'three';
 import { groundAt, type World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
@@ -218,6 +218,8 @@ export class Fx {
     this.world = world;
     this.setStress(false, 0);
     for (const m of this.pickupMeshes) this.scene.remove(m);
+    for (const g of new Set(this.pickupMeshes.map((m) => m.geometry))) g.dispose();
+    (this.pickupMeshes[0]?.material as Material | undefined)?.dispose();
     this.pickupMeshes = [];
     for (const t of this.tracers) {
       t.life = 0;

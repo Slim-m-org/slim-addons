@@ -89,8 +89,7 @@ test('the quality step-down ignores a single long frame', () => {
   const p = new Perf();
   p.reset(0);
   for (let i = 0; i < 200; i++) p.push(16);
-  p.push(100);
-  p.push(100);
+  for (let i = 0; i < 6; i++) p.push(100);
   assert.equal(p.shouldStepDown(9000), false);
   for (let i = 0; i < 200; i++) p.push(40);
   assert.equal(p.shouldStepDown(9001), true);
