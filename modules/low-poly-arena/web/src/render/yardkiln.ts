@@ -37,11 +37,11 @@ export function kiln(p: Parts, b: Box, r: Rnd): void {
       p.dull.box(fx - (nz !== 0 ? 0.5 : 0.01) + ox * 1.5, ly + 2.35, fz - (nx !== 0 ? 0.5 : 0.01) + oz * 1.5, fx + (nz !== 0 ? 0.5 : 0.01) + ox * 1.5, ly + 2.55, fz + (nx !== 0 ? 0.5 : 0.01) + oz * 1.5, C.hazard);
     }
   }
-  // Pipes that rise up two corners and bend into the drum.
+  // Pipes that rise up two corners and bend into the drum under the top walkway.
   for (const [px, pz] of [[x0 - 0.35, z0 - 0.35], [x1 + 0.35, z1 + 0.35]]) {
-    p.metal.bar([px, y0, pz], [px, y1 - 1.6, pz], 0.22, 0.22, 8, 0x7a6a5c);
+    p.metal.bar([px, y0, pz], [px, y1 - 2.8, pz], 0.22, 0.22, 8, 0x7a6a5c);
     for (const y of [y0 + 1.5, y0 + 4.2, y0 + 7]) p.metal.block(px - 0.28, y, pz - 0.28, px + 0.28, y + 0.14, pz + 0.28, C.dark, 0.05);
-    p.metal.bar([px, y1 - 1.6, pz], [px + (px < cx ? 0.35 : -0.35), y1 - 1.6, pz + (pz < cz ? 0.35 : -0.35)], 0.22, 0.22, 8, 0x7a6a5c);
+    p.metal.bar([px, y1 - 2.8, pz], [px + (px < cx ? 0.35 : -0.35), y1 - 2.8, pz + (pz < cz ? 0.35 : -0.35)], 0.22, 0.22, 8, 0x7a6a5c);
   }
   // Cap and stack, above anything that can be reached.
   p.dull.block(x0 - 0.5, y1, z0 - 0.5, x1 + 0.5, y1 + 0.45, z1 + 0.5, C.concrete, 0.1);
