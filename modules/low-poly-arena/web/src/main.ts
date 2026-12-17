@@ -192,7 +192,6 @@ const fx: SessionFx = {
   boomed: (at, slot) => blastAt(at, slot),
   zipped: (how) => {
     audio.own(how === 'on' ? 'zipOn' : 'zipOff', 0.4);
-    if (how === 'on') ui.showNotice('Space to jump off, X to let go');
   },
   notice: (t) => t && ui.showNotice(t),
   mapChanged: (w) => {

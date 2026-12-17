@@ -21,7 +21,7 @@ export function nadeParts(): NadeParts {
   lever.block(0.0, 0.07, -0.014, 0.034, 0.082, 0.014, STEEL, 0.004);
   const pin = new GeoBuilder();
   pin.bar([-0.02, 0.07, 0.012], [-0.02, 0.07, -0.03], 0.004, 0.004, 5, STEEL);
-  pin.bar([-0.02, 0.07, -0.03], [-0.02, 0.07, -0.03], 0.013, 0.013, 8, STEEL, false);
+  pin.block(-0.03, 0.064, -0.045, -0.01, 0.076, -0.03, STEEL, 0.002);
   pin.block(-0.024, 0.06, -0.044, -0.016, 0.08, -0.03, STEEL, 0.002);
   return { body: b.build(), lever: lever.build(), pin: pin.build() };
 }
