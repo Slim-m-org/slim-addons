@@ -18,10 +18,10 @@ export const AUTOPLAY = `(() => {
   }, 33);
 })()`;
 
-export async function rig({ port = 9333, size = '1280,720', max = 12 } = {}) {
+export async function rig({ port = 9333, size = '1280,720', max = 12, extra = [] } = {}) {
   const srv = startServer({ max });
   const sport = await srv.listen(0);
-  const chrome = await launchChrome({ port, size });
+  const chrome = await launchChrome({ port, size, extra });
   const base = `http://127.0.0.1:${sport}`;
   const pages = [];
   const open = async (room, user, name, { width = 1280, height = 720, extra = '', theme = 'dark' } = {}) => {

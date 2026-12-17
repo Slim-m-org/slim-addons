@@ -1,9 +1,15 @@
+import { MATCH_MS, SCORE_LIMIT } from './consts.ts';
+import type { ForestProps } from './forest.ts';
+import type { Terrain } from './terrain.ts';
+
 export interface Box {
   x0: number; y0: number; z0: number;
   x1: number; y1: number; z1: number;
   color: number;
   // A stair of a ramp: solid for physics, not drawn (the wedge is).
   ramp?: boolean;
+  // Solid, but drawn by something else or not at all.
+  hidden?: boolean;
 }
 
 export interface Ramp {
@@ -12,36 +18,55 @@ export interface Ramp {
   axis: 'x' | 'z';
   hiAt: number;
   yHi: number;
+  yLo: number;
   color: number;
 }
 
 export interface Spawn { x: number; y: number; z: number; yaw: number }
 export interface PickupDef { kind: 0 | 1; x: number; y: number; z: number }
 
-export interface World {
+export interface MapRules {
+  id: number;
+  name: string;
+  // The weapons carried, in key order; the first is the one in hand on spawn.
+  loadout: number[];
+  scoreLimit: number;
+  matchMs: number;
+  // Two play at a time and the rest wait their turn.
+  duel: boolean;
+  // How far a bot sees, and how far apart spawns try to be.
+  sight: number;
+  spawnFar: number;
+  navSpacing: number;
+}
+
+export interface World extends MapRules {
   boxes: Box[];
   ramps: Ramp[];
   spawns: Spawn[];
   pickups: PickupDef[];
   half: number;
+  terrain: Terrain | null;
+  forest: ForestProps | null;
   query(minx: number, minz: number, maxx: number, maxz: number): Box[];
+  queryRay(ox: number, oz: number, dx: number, dz: number, maxT: number): Box[];
 }
+
+export const groundAt = (w: World, x: number, z: number): number => (w.terrain ? w.terrain.height(x, z) : 0);
 
 export const HALF = 32;
 const CELL = 4;
-const GRID_N = Math.ceil(((HALF + 2) * 2) / CELL);
-const GRID_ORIGIN = -(HALF + 2);
 
 export const PALETTE = {
   floor: 0x8d8777, wall: 0x8a90b4, wallTop: 0xa8aed0, concrete: 0xb9b3a4, crate: 0xd9823b, crateTeal: 0x3fae9d,
   deck: 0xc8cfe6, pillar: 0x7a6f8f, container: 0x4d7fa8, containerRed: 0xb8504a, rail: 0xe8c34d, ramp: 0xa7aed0,
 };
 
-function addCentered(boxes: Box[], cx: number, cz: number, w: number, d: number, h: number, color: number, y0 = 0): void {
+export function addCentered(boxes: Box[], cx: number, cz: number, w: number, d: number, h: number, color: number, y0 = 0): void {
   boxes.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, y0, y1: y0 + h, color });
 }
 
-function addRamp(world: { boxes: Box[]; ramps: Ramp[] }, ramp: Ramp): void {
+export function addRamp(world: { boxes: Box[]; ramps: Ramp[] }, ramp: Ramp): void {
   world.ramps.push(ramp);
   const n = 16;
   const lo = ramp.axis === 'z' ? (ramp.hiAt === ramp.z0 ? ramp.z1 : ramp.z0) : ramp.hiAt === ramp.x0 ? ramp.x1 : ramp.x0;
@@ -50,10 +75,11 @@ function addRamp(world: { boxes: Box[]; ramps: Ramp[] }, ramp: Ramp): void {
   for (let i = 0; i < n; i++) {
     const a = ramp.hiAt + sign * (len * i) / n;
     const b = ramp.hiAt + sign * (len * (i + 1)) / n;
-    const top = ramp.yHi * (1 - (i + 0.5) / n);
+    const top = ramp.yLo + (ramp.yHi - ramp.yLo) * (1 - (i + 0.5) / n);
+    const y0 = ramp.yLo === 0 ? 0 : ramp.yLo - 1;
     const [s0, s1] = a < b ? [a, b] : [b, a];
-    if (ramp.axis === 'z') world.boxes.push({ x0: ramp.x0, x1: ramp.x1, z0: s0, z1: s1, y0: 0, y1: top, color: ramp.color, ramp: true });
-    else world.boxes.push({ x0: s0, x1: s1, z0: ramp.z0, z1: ramp.z1, y0: 0, y1: top, color: ramp.color, ramp: true });
+    if (ramp.axis === 'z') world.boxes.push({ x0: ramp.x0, x1: ramp.x1, z0: s0, z1: s1, y0, y1: top, color: ramp.color, ramp: true });
+    else world.boxes.push({ x0: s0, x1: s1, z0: ramp.z0, z1: ramp.z1, y0, y1: top, color: ramp.color, ramp: true });
   }
 }
 
@@ -129,32 +155,65 @@ export function buildWorld(): World {
   cover(boxes);
   const acc = { boxes, ramps };
   const rc = PALETTE.ramp;
-  addRamp(acc, { x0: -2, x1: 2, z0: 8, z1: 18, axis: 'z', hiAt: 8, yHi: 3.2, color: rc });
-  addRamp(acc, { x0: -2, x1: 2, z0: -18, z1: -8, axis: 'z', hiAt: -8, yHi: 3.2, color: rc });
-  addRamp(acc, { x0: 8, x1: 18, z0: -2, z1: 2, axis: 'x', hiAt: 8, yHi: 3.2, color: rc });
-  addRamp(acc, { x0: -18, x1: -8, z0: -2, z1: 2, axis: 'x', hiAt: -8, yHi: 3.2, color: rc });
+  addRamp(acc, { x0: -2, x1: 2, z0: 8, z1: 18, axis: 'z', hiAt: 8, yHi: 3.2, yLo: 0, color: rc });
+  addRamp(acc, { x0: -2, x1: 2, z0: -18, z1: -8, axis: 'z', hiAt: -8, yHi: 3.2, yLo: 0, color: rc });
+  addRamp(acc, { x0: 8, x1: 18, z0: -2, z1: 2, axis: 'x', hiAt: 8, yHi: 3.2, yLo: 0, color: rc });
+  addRamp(acc, { x0: -18, x1: -8, z0: -2, z1: 2, axis: 'x', hiAt: -8, yHi: 3.2, yLo: 0, color: rc });
 
-  const cells: number[][] = Array.from({ length: GRID_N * GRID_N }, () => []);
-  const cellOf = (v: number): number => Math.min(GRID_N - 1, Math.max(0, Math.floor((v - GRID_ORIGIN) / CELL)));
+  return {
+    id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2,
+    boxes, ramps, spawns: spawns(), pickups: pickups(), half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
+  };
+}
+
+// A coarse grid over the boxes, asked either for an area or for the cells a ray crosses.
+export function indexBoxes(boxes: Box[], half: number): Pick<World, 'query' | 'queryRay'> {
+  const origin = -(half + 2);
+  const size = Math.ceil(((half + 2) * 2) / CELL);
+  const cells: number[][] = Array.from({ length: size * size }, () => []);
+  const cellOf = (v: number): number => Math.min(size - 1, Math.max(0, Math.floor((v - origin) / CELL)));
   boxes.forEach((b, i) => {
-    for (let cx = cellOf(b.x0); cx <= cellOf(b.x1); cx++) for (let cz = cellOf(b.z0); cz <= cellOf(b.z1); cz++) cells[cz * GRID_N + cx].push(i);
+    for (let cx = cellOf(b.x0); cx <= cellOf(b.x1); cx++) for (let cz = cellOf(b.z0); cz <= cellOf(b.z1); cz++) cells[cz * size + cx].push(i);
   });
   const stamp = new Int32Array(boxes.length);
   let tick = 0;
+  const collect = (cx: number, cz: number, out: Box[]): void => {
+    for (const i of cells[cz * size + cx]) {
+      if (stamp[i] !== tick) {
+        stamp[i] = tick;
+        out.push(boxes[i]);
+      }
+    }
+  };
   const query = (minx: number, minz: number, maxx: number, maxz: number): Box[] => {
     tick++;
     const out: Box[] = [];
-    for (let cx = cellOf(minx); cx <= cellOf(maxx); cx++) {
-      for (let cz = cellOf(minz); cz <= cellOf(maxz); cz++) {
-        for (const i of cells[cz * GRID_N + cx]) {
-          if (stamp[i] !== tick) {
-            stamp[i] = tick;
-            out.push(boxes[i]);
-          }
-        }
+    for (let cx = cellOf(minx); cx <= cellOf(maxx); cx++) for (let cz = cellOf(minz); cz <= cellOf(maxz); cz++) collect(cx, cz, out);
+    return out;
+  };
+  const queryRay = (ox: number, oz: number, dx: number, dz: number, maxT: number): Box[] => {
+    tick++;
+    const out: Box[] = [];
+    const ex = ox + dx * maxT;
+    const pad = 0.1;
+    for (let cx = cellOf(Math.min(ox, ex) - pad); cx <= cellOf(Math.max(ox, ex) + pad); cx++) {
+      let t0 = 0;
+      let t1 = maxT;
+      if (Math.abs(dx) > 1e-9) {
+        // The border columns also hold everything outside the grid, so they are never clipped on that side.
+        const left = cx === 0 ? -1e9 : origin + cx * CELL - pad;
+        const right = cx === size - 1 ? 1e9 : origin + (cx + 1) * CELL + pad;
+        const a = (left - ox) / dx;
+        const b = (right - ox) / dx;
+        t0 = Math.max(0, Math.min(a, b));
+        t1 = Math.min(maxT, Math.max(a, b));
+        if (t0 > t1) continue;
       }
+      const za = oz + dz * t0;
+      const zb = oz + dz * t1;
+      for (let cz = cellOf(Math.min(za, zb) - pad); cz <= cellOf(Math.max(za, zb) + pad); cz++) collect(cx, cz, out);
     }
     return out;
   };
-  return { boxes, ramps, spawns: spawns(), pickups: pickups(), half: HALF, query };
+  return { query, queryRay };
 }

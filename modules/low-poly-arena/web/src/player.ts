@@ -1,4 +1,4 @@
-import { WEAPONS, eyeHeight } from './combat.ts';
+import { SHOT_ANGLE, WEAPONS, eyeHeight } from './combat.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
@@ -13,9 +13,13 @@ export interface PlayerInput {
   fire: boolean;
   reload: boolean;
   weapon: number;
+  aim: boolean;
 }
 
-export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1 };
+export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
+
+const AIM_SECONDS = 0.16;
+const AIM_SPEED = 0.5;
 
 export interface StepResult { shots: ShotClaim[]; fired: boolean; reloadStarted: boolean; landed: boolean }
 
@@ -27,8 +31,11 @@ export class LocalPlayer {
   punchP = 0;
   punchY = 0;
   weapon = 0;
-  mag = [WEAPONS[0].mag, WEAPONS[1].mag];
-  reserve = [WEAPONS[0].reserve, WEAPONS[1].reserve];
+  loadout = [0, 1];
+  mag = WEAPONS.map((w) => w.mag);
+  reserve = WEAPONS.map((w) => w.reserve);
+  // 0 from the hip, 1 fully aimed.
+  aim = 0;
   reloadLeft = 0;
   switchLeft = 0;
   lastFireMs = -1e9;
@@ -73,9 +80,19 @@ export class LocalPlayer {
     this.stepOffset = 0;
   }
 
+  // A new map: forget the old place and take the weapons that map hands out.
+  equip(loadout: number[]): void {
+    this.loadout = loadout;
+    this.weapon = loadout[0];
+    this.alive = false;
+    this.placed = false;
+    this.aim = 0;
+    this.refill();
+  }
+
   refill(): void {
-    this.mag = [WEAPONS[0].mag, WEAPONS[1].mag];
-    this.reserve = [WEAPONS[0].reserve, WEAPONS[1].reserve];
+    this.mag = WEAPONS.map((w) => w.mag);
+    this.reserve = WEAPONS.map((w) => w.reserve);
     this.reloadLeft = 0;
   }
 
@@ -85,20 +102,27 @@ export class LocalPlayer {
     this.punchP *= Math.exp(-9 * dt);
     this.punchY *= Math.exp(-9 * dt);
     this.stepOffset *= Math.exp(-14 * dt);
-    if (!this.alive || !this.placed) return res;
+    if (!this.alive || !this.placed) {
+      this.aim = 0;
+      return res;
+    }
+    const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0;
+    this.aim = clamp(this.aim + (aiming ? dt : -dt) / AIM_SECONDS, 0, 1);
+    const pace = aiming ? AIM_SPEED : 1;
 
     const yBefore = this.body.y;
     const groundBefore = this.body.onGround;
-    stepBody(world, this.body, { fwd: input.fwd, side: input.side, yaw: this.yaw, jump: input.jump, sprint: input.sprint, crouch: input.crouch }, dt);
+    stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
     if (groundBefore && this.body.onGround && this.body.y - yBefore > 0.04) this.stepOffset -= this.body.y - yBefore;
     res.landed = !this.wasGround && this.body.onGround;
     this.wasGround = this.body.onGround;
 
     this.switchLeft = Math.max(0, this.switchLeft - dt);
-    if (input.weapon >= 0 && input.weapon !== this.weapon && input.weapon < WEAPONS.length) {
+    if (input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
       this.reloadLeft = 0;
       this.switchLeft = 0.35;
+      this.aim = 0;
     }
     const w = WEAPONS[this.weapon];
     if (this.reloadLeft > 0) {
@@ -120,12 +144,15 @@ export class LocalPlayer {
       this.lastFireMs = nowMs;
       this.mag[this.weapon]--;
       const o = this.eye();
+      const loose = ((w.hipDeg * Math.PI) / 180) * (this.body.onGround ? 1 - this.aim : 1);
+      const turn = rnd() * Math.PI * 2;
+      const miss = Math.sqrt(rnd()) * loose;
       res.shots.push({
         n: ++this.shotN & 0xffffff,
         w: this.weapon,
         o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-        yaw: Math.round(wrapAngle(this.viewYaw()) * 1000),
-        pitch: Math.round(this.viewPitch() * 1000),
+        yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
+        pitch: Math.round(clamp(this.viewPitch() + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
         seed: Math.floor(rnd() * 0xffffffff),
       });
       res.fired = true;

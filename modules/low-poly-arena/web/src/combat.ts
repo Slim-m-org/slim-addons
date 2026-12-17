@@ -15,12 +15,23 @@ export interface WeaponDef {
   headMul: number;
   recoil: number;
   auto: boolean;
+  // Vertical magnification steps when aiming; empty means the weapon cannot aim down sights.
+  zoom: number[];
+  // Extra aim error in degrees for a scoped weapon fired from the hip.
+  hipDeg: number;
+  // Slack added to a target's hitbox for network delay.
+  pad: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
-  { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.35, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, recoil: 0.5, auto: true },
-  { name: 'Scatter', damage: 11, pellets: 8, spreadDeg: 4.2, interval: 0.85, mag: 6, reserve: 30, reload: 2.4, range: 45, headMul: 1, recoil: 2.2, auto: false },
+  { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.35, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, recoil: 0.5, auto: true, zoom: [1.35], hipDeg: 0, pad: 0.3 },
+  { name: 'Scatter', damage: 11, pellets: 8, spreadDeg: 4.2, interval: 0.85, mag: 6, reserve: 30, reload: 2.4, range: 45, headMul: 1, recoil: 2.2, auto: false, zoom: [], hipDeg: 0, pad: 0.3 },
+  { name: 'Longbow Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, recoil: 2.6, auto: false, zoom: [4, 8], hipDeg: 4, pad: 0.08 },
 ];
+
+export const SNIPER = 2;
+// Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
+export const SHOT_ANGLE = 100000;
 
 export const BODY_HALF = 0.38;
 export const HEAD_R = 0.27;
@@ -77,18 +88,20 @@ export function raycastWorld(w: World, ox: number, oy: number, oz: number, dx: n
   let nx = 0;
   let ny = 0;
   let nz = 0;
-  if (dy < -1e-9 && oy > 0) {
+  if (w.terrain) {
+    const t = w.terrain.raycast(ox, oy, oz, dx, dy, dz, maxT);
+    if (t < best) {
+      best = t;
+      [nx, ny, nz] = w.terrain.normal(ox + dx * t, oz + dz * t);
+    }
+  } else if (dy < -1e-9 && oy > 0) {
     const t = -oy / dy;
     if (t < best) {
       best = t;
-      nx = 0;
       ny = 1;
-      nz = 0;
     }
   }
-  const ex = ox + dx * maxT;
-  const ez = oz + dz * maxT;
-  for (const b of w.query(Math.min(ox, ex) - 0.1, Math.min(oz, ez) - 0.1, Math.max(ox, ex) + 0.1, Math.max(oz, ez) + 0.1)) {
+  for (const b of w.queryRay(ox, oz, dx, dz, best)) {
     const t = rayBox(ox, oy, oz, dx, dy, dz, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
     if (t < best) {
       best = t;

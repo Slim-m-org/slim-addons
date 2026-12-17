@@ -1,15 +1,14 @@
 import { overlapping, newBody, stepBody } from './physics.ts';
 import { SIM_DT, STAND_H } from './consts.ts';
-import type { World } from './world.ts';
+import { groundAt, type World } from './world.ts';
 
 export interface NavNode { x: number; y: number; z: number; links: number[] }
 
-const SPACING = 2;
-
 function candidateHeights(w: World, x: number, z: number): number[] {
-  const hs = new Set<number>([0]);
+  const g = groundAt(w, x, z);
+  const hs = new Set<number>([g]);
   for (const b of w.query(x, z, x, z)) {
-    if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 < 4) hs.add(Math.round(b.y1 * 1000) / 1000);
+    if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + 4) hs.add(Math.round(b.y1 * 1000) / 1000);
   }
   return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));
 }
@@ -17,6 +16,8 @@ function candidateHeights(w: World, x: number, z: number): number[] {
 // Nodes sit on every standable spot of a coarse grid; a link exists only when the real movement code can walk it.
 export function buildNav(w: World): NavNode[] {
   const nodes: NavNode[] = [];
+  const SPACING = w.navSpacing;
+  const rise = w.terrain ? SPACING * 0.7 : 0.75;
   const byXZ = new Map<string, number[]>();
   const half = w.half - 1.5;
   for (let x = -half; x <= half + 0.01; x += SPACING) {
@@ -29,10 +30,10 @@ export function buildNav(w: World): NavNode[] {
     }
   }
   const walk = (a: NavNode, b: NavNode): boolean => {
-    if (Math.abs(a.y - b.y) > 0.75) return false;
+    if (Math.abs(a.y - b.y) > rise) return false;
     const body = newBody(a.x, a.y, a.z);
     const yaw = Math.atan2(a.x - b.x, a.z - b.z);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 120; i++) {
       stepBody(w, body, { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false }, SIM_DT);
       if (Math.hypot(body.x - b.x, body.z - b.z) < 0.35) return Math.abs(body.y - b.y) < 0.35 && body.onGround;
     }
@@ -43,7 +44,7 @@ export function buildNav(w: World): NavNode[] {
       for (const dz of [-SPACING, 0, SPACING]) {
         if (dx === 0 && dz === 0) continue;
         for (const j of byXZ.get(`${a.x + dx},${a.z + dz}`) ?? []) {
-          if (Math.abs(nodes[j].y - a.y) <= 0.75 && walk(a, nodes[j])) a.links.push(j);
+          if (Math.abs(nodes[j].y - a.y) <= rise && walk(a, nodes[j])) a.links.push(j);
         }
       }
     }
@@ -75,8 +76,7 @@ export function findPath(nodes: NavNode[], from: number, to: number): number[] {
   const closed = new Set<number>();
   const h = (i: number): number => Math.hypot(nodes[i].x - nodes[to].x, nodes[i].z - nodes[to].z, nodes[i].y - nodes[to].y);
   while (open.length) {
-    open.sort((a, b) => a[0] - b[0]);
-    const [, cur] = open.shift()!;
+    const [, cur] = open.pop()!;
     if (cur === to) {
       const path = [cur];
       let c = cur;
@@ -94,7 +94,15 @@ export function findPath(nodes: NavNode[], from: number, to: number): number[] {
       if (ng < (g.get(nb) ?? Infinity)) {
         g.set(nb, ng);
         prev.set(nb, cur);
-        open.push([ng + h(nb), nb]);
+        const f = ng + h(nb);
+        let lo = 0;
+        let hi = open.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (open[mid][0] > f) lo = mid + 1;
+          else hi = mid;
+        }
+        open.splice(lo, 0, [f, nb]);
       }
     }
   }

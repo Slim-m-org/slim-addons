@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host, type HostEnt } from '../src/host.ts';
 import { MAX_HP, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT } from '../src/consts.ts';
-import { eyeHeight } from '../src/combat.ts';
+import { eyeHeight, SHOT_ANGLE } from '../src/combat.ts';
 import { FLAG_WATCH, parseState, parseRoster, parseWorld, type ShotClaim, type StateMsg } from '../src/wire.ts';
-import { world, getNav } from './room.ts';
+import { world } from './room.ts';
 
 function mk(): Host {
   let s = 7;
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const h = new Host(world, getNav(), { rnd });
+  const h = new Host(world, { rnd });
   h.stress = false;
   return h;
 }
@@ -40,7 +40,7 @@ const place = (h: Host, peer: string, x: number, y: number, z: number, crouch = 
 function claim(shooter: HostEnt, tx: number, ty: number, tz: number, n: number, w = 0, seed = 1): ShotClaim {
   const o = [shooter.body.x, shooter.body.y + eyeHeight(shooter.body.crouch), shooter.body.z];
   const dx = tx - o[0]; const dy = ty - o[1]; const dz = tz - o[2];
-  return { n, w, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * 1000), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * 1000), seed };
+  return { n, w, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed };
 }
 
 function send(h: Host, peer: string, shots: ShotClaim[], extra: Partial<StateMsg> = {}): void {
@@ -325,7 +325,7 @@ test('a hostile state from a waiting peer is refused or harmless', () => {
   for (const f of [-1, 256, NaN, '64', null]) assert.equal(parseState({ t: 's', n: 1, p: [0, 0, 0, 0, 0], f, w: 0, rc: 0 }), null);
   h.handleState('nobody', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: 0, sh: [] });
   assert.ok(e.waiting);
-  const bad = parseRoster({ t: 'r', k: 1, s: [[0, 0, 'a'], [0, 0, 'b']], m: [0, 1, 1], pt: [], x: 0 });
+  const bad = parseRoster({ t: 'r', k: 1, s: [[0, 0, 'a'], [0, 0, 'b']], m: [0, 1, 1], pt: [], x: 0, o: [0, 2] });
   assert.equal(bad, null);
 });
 
@@ -369,6 +369,7 @@ test('a hostile last roster and records cannot break the next host or the client
   assert.equal(h.humans().filter((e) => e.peer === 'a').length, 1, 'a repeated peer id is one player');
   assert.ok(h.clockMs <= 300000 && h.round <= 99999);
   assert.ok(h.humans().length <= 12);
+  for (const e of h.humans()) press(h, e.peer);
   const seen = new Set<number>();
   for (let r = 0; r < 4; r++) {
     h.clockMs = 10;

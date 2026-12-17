@@ -1,3 +1,5 @@
+import { SNIPER } from './combat.ts';
+
 // Every sound is synthesised here: noise bursts and short oscillators, so the page needs no audio files.
 
 export class Audio3 {
@@ -86,6 +88,11 @@ export class Audio3 {
   }
 
   shot(weapon: number, dist: number, pan: number): void {
+    if (weapon === SNIPER) {
+      // A rifle heard across the valley arrives after the bullet does.
+      window.setTimeout(() => this.longShot(dist, pan), (dist / 343) * 1000);
+      return;
+    }
     const g = 1 / (1 + dist / 10);
     if (weapon === 0) {
       this.burst(0.16, 5200, 0.8, 0.5 * g, pan, 'lowpass', 0.12);
@@ -94,6 +101,54 @@ export class Audio3 {
       this.burst(0.34, 3200, 0.7, 0.8 * g, pan, 'lowpass', 0.07);
       this.tone(120, 38, 0.3, 0.7 * g, pan, 'sawtooth');
     }
+  }
+
+  private longShot(dist: number, pan: number): void {
+    const g = 1 / (1 + dist / 70);
+    this.burst(0.12, 7000, 0.7, 0.9 * g, pan, 'lowpass', 0.2);
+    this.burst(0.9, 1500, 0.6, 0.5 * g, pan, 'lowpass', 0.08);
+    this.tone(150, 34, 0.35, 0.7 * g, pan, 'triangle');
+    if (dist < 1) window.setTimeout(() => this.bolt(), 420);
+  }
+
+  private bolt(): void {
+    this.burst(0.05, 2600, 3, 0.3, 0.1, 'bandpass', 0.7);
+    window.setTimeout(() => this.burst(0.05, 1900, 3, 0.34, 0.1, 'bandpass', 0.7), 260);
+  }
+
+  // Wind in the trees and a bird now and then.
+  private wind: AudioBufferSourceNode | null = null;
+  private birdLeft = 4;
+
+  ambience(on: boolean, dt: number): void {
+    const c = this.ctx;
+    if (!c || !this.master || !this.noise) return;
+    if (!on) {
+      this.wind?.stop();
+      this.wind = null;
+      return;
+    }
+    if (!this.wind) {
+      const src = c.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 320;
+      const g = c.createGain();
+      g.gain.value = 0.05;
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.master);
+      src.start();
+      this.wind = src;
+    }
+    this.birdLeft -= dt;
+    if (this.birdLeft > 0) return;
+    this.birdLeft = 5 + Math.random() * 9;
+    const pan = Math.random() * 1.6 - 0.8;
+    const pitch = 2300 + Math.random() * 1200;
+    for (let i = 0; i < 3; i++) window.setTimeout(() => this.tone(pitch, pitch * (i & 1 ? 1.25 : 0.82), 0.09, 0.035, pan), i * 130);
   }
 
   hit(head: boolean, kill: boolean): void {

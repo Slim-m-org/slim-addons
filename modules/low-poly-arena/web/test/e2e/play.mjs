@@ -14,6 +14,7 @@ try {
   check(await ada.eval('__arena.session().isHost'), 'the first page is the host');
   check(!(await bea.eval('__arena.session().isHost')), 'the second page is not');
   await ada.shot(`${SHOTS}/start-1280x720.png`);
+  await bea.eval("__arena.session().setOption('bots', 2)");
   for (const p of [ada, bea, cy]) { await p.eval('__arena.start()'); await p.eval(AUTOPLAY); }
   await sleep(25000);
   const score = await bea.eval('JSON.stringify(__arena.session().scoreboard())');

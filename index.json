@@ -196,8 +196,8 @@
     {
       "id": "low-poly-arena",
       "name": "Low Poly Arena",
-      "version": "0.1.1",
-      "summary": "A low poly multiplayer shooter for up to 12 players, with bots to fill the arena."
+      "version": "0.2.0",
+      "summary": "A low poly multiplayer shooter: an arena for up to 12 players and a 1v1 sniper forest, with or without bots."
     }
   ]
 }

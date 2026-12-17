@@ -73,7 +73,7 @@ fn soldier(ops: &mut Vec<Value>) {
 fn title(ops: &mut Vec<Value>) {
     ops.push(text(161.0, 28.0, "LOW POLY ARENA", 19.0, "#14172b", "center"));
     ops.push(text(160.0, 26.0, "LOW POLY ARENA", 19.0, "#ffffff", "center"));
-    ops.push(text(160.0, 40.0, "Up to 12 players. Bots fill the empty spots.", 8.0, "#e6ebff", "center"));
+    ops.push(text(160.0, 40.0, "Two maps. Play with friends, bots or both.", 8.0, "#e6ebff", "center"));
 }
 
 fn cover() -> String {

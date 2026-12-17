@@ -5,6 +5,12 @@ export const MAX_SLOTS = 48;
 export const MAX_HUMANS = 12;
 export const BOT_FILL_TOTAL = 6;
 export const STRESS_BOTS = 24;
+export const DUEL_SEATS = 2;
+// Who the host adds: nobody, opponents only while one person plays, or enough to fill the room.
+export const BOTS_OFF = 0;
+export const BOTS_ALONE = 1;
+export const BOTS_FILL = 2;
+export const MAP_COOLDOWN_MS = 1500;
 export const MAX_FRAME = 4096;
 export const FRAME_BUDGET = 3400;
 export const SEND_BUDGET_PER_SEC = 45;

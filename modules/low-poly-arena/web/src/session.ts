@@ -1,12 +1,13 @@
-import { WEAPONS } from './combat.ts';
-import { INTERP_DELAY_MS, SIM_DT, STATE_HZ } from './consts.ts';
+import { SNIPER, WEAPONS } from './combat.ts';
+import { BOTS_FILL, INTERP_DELAY_MS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { Track, type ViewEnt } from './interp.ts';
+import { navOf, worldOf } from './maps.ts';
 import type { NavNode } from './nav.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_RELOAD, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -28,17 +29,18 @@ export interface SessionFx {
   reloadStarted?(): void;
   landed?(): void;
   notice?(text: string): void;
+  mapChanged?(world: World): void;
 }
 
-export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number }
-export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; kills: number; deaths: number; me: boolean }
+export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number }
+export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
 
 export interface SessionOptions {
-  world: World;
-  getNav: () => NavNode[];
   transport: Transport;
   fx?: SessionFx;
   rnd?: () => number;
+  // The bot setting when this page opens a fresh room.
+  bots?: number;
 }
 
 export class Session {
@@ -53,6 +55,9 @@ export class Session {
   hp = 100;
   protect = false;
   stress = false;
+  bots: number;
+  world: World = worldOf(0);
+  queued = false;
   playing = false;
   watching = true;
   pickupMask = 0xffffffff;
@@ -74,14 +79,11 @@ export class Session {
   constructor(private readonly opts: SessionOptions) {
     this.fx = opts.fx ?? {};
     this.rnd = opts.rnd ?? Math.random;
+    this.bots = opts.bots ?? BOTS_FILL;
   }
 
   get isHost(): boolean {
     return this.host !== null;
-  }
-
-  get world(): World {
-    return this.opts.world;
   }
 
   onWelcome(w: WelcomeInfo): void {
@@ -120,7 +122,7 @@ export class Session {
   }
 
   private becomeHost(): void {
-    const host = new Host(this.world, this.opts.getNav(), { rnd: this.rnd });
+    const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
     this.host = host;
     if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt);
     else for (const [id, name] of this.peers) host.addHuman(id, name);
@@ -148,6 +150,21 @@ export class Session {
         if (c) this.host.handleCmd(from, c);
       }
     }
+  }
+
+  // Anyone in the room may change these; the host applies them for everybody.
+  setOption(c: 'map' | 'bots', v: number): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c, v });
+    else this.opts.transport.send('host', encode({ t: 'c', c, v }));
+  }
+
+  private useMap(id: number): void {
+    this.world = worldOf(id);
+    this.tracks.clear();
+    this.lastRecs.clear();
+    this.pendingShots = [];
+    this.me.equip(this.world.loadout);
+    this.fx.mapChanged?.(this.world);
   }
 
   setStress(on: boolean): void {
@@ -239,7 +256,8 @@ export class Session {
 
   private sendState(): void {
     const me = this.me;
-    const flags = (me.alive ? FLAG_ALIVE : 0) | (me.body.crouch ? FLAG_CROUCH : 0) | (me.body.onGround ? FLAG_GROUND : 0) | (me.reloading ? FLAG_RELOAD : 0) | (this.playing ? FLAG_PLAYING : 0);
+    const flags = (me.alive ? FLAG_ALIVE : 0) | (me.body.crouch ? FLAG_CROUCH : 0) | (me.body.onGround ? FLAG_GROUND : 0) | (me.reloading ? FLAG_RELOAD : 0) | (this.playing ? FLAG_PLAYING : 0)
+      | (me.weapon === SNIPER && me.aim > 0.5 ? FLAG_SCOPE : 0);
     const msg = {
       t: 's', n: ++this.stateN & 0xffffff,
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
@@ -255,6 +273,8 @@ export class Session {
   }
 
   private applyRoster(r: RosterMsg): void {
+    if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
+    this.bots = r.o[1];
     this.roster = r;
     this.rosterAt = this.time;
     this.roles.clear();
@@ -303,7 +323,12 @@ export class Session {
     const me = this.me;
     const alive = (rec.flags & FLAG_ALIVE) !== 0;
     this.watching = (rec.flags & FLAG_WATCH) !== 0;
-    if (this.watching) return;
+    this.queued = (rec.flags & FLAG_QUEUE) !== 0;
+    if (this.queued) {
+      me.alive = false;
+      me.placed = false;
+    }
+    if (this.watching || this.queued) return;
     this.hp = rec.hp;
     this.protect = (rec.flags & 8) !== 0;
     if (!me.placed || rec.rc !== me.rc) {
@@ -320,10 +345,16 @@ export class Session {
     }
   }
 
+  private apart(a: number, b: number): number {
+    const p = this.tracks.get(a)?.rec;
+    const q = this.tracks.get(b)?.rec;
+    return p && q ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / 100 : 0;
+  }
+
   private applyEvents(events: GameEvent[]): void {
     for (const e of events) {
       if (e.k === 'kill') {
-        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time };
+        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time, metres: this.apart(e.killer, e.victim) };
         this.feed.push(entry);
         while (this.feed.length > 6) this.feed.shift();
         this.fx.killFeed?.(entry);
@@ -362,7 +393,7 @@ export class Session {
   scoreboard(): ScoreRow[] {
     const rows: ScoreRow[] = [];
     for (const [slot, track] of this.tracks) {
-      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
     }
     return rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
   }
@@ -384,6 +415,6 @@ export class Session {
   }
 
   getNavForAi(): NavNode[] {
-    return this.opts.getNav();
+    return navOf(this.world.id);
   }
 }
