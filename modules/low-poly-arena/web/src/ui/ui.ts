@@ -1,4 +1,5 @@
 import { Board } from './board.ts';
+import { LEVEL_LABELS } from '../botlevel.ts';
 import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
@@ -50,6 +51,7 @@ export class Ui {
   readonly board = new Board();
   private modeSelect: HTMLSelectElement | null = null;
   private botSelect: HTMLSelectElement | null = null;
+  private levelSelect: HTMLSelectElement | null = null;
   private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
@@ -88,7 +90,7 @@ export class Ui {
   readonly extras = el('div');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots' | 'mode', v: number) => void) {
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots' | 'mode' | 'level', v: number) => void) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -137,6 +139,7 @@ export class Ui {
     this.mapSelect = this.select(match, 'Map', MAP_LABELS, 0, (v) => this.onOption('map', v));
     this.modeSelect = this.select(match, 'Mode', MODES.map((m) => m.label), 0, (v) => this.onOption('mode', v));
     this.botSelect = this.select(match, 'Bots', BOT_LABELS, 1, (v) => this.onOption('bots', v));
+    this.levelSelect = this.select(match, 'Bot skill', LEVEL_LABELS, 1, (v) => this.onOption('level', v));
     match.appendChild(el('p', '', 'hint', 'These apply to everyone in the game.'));
     right.append(match, el('h3', '', '', 'Players'), this.who);
     const sets = el('div');
@@ -215,8 +218,8 @@ export class Ui {
     return sel;
   }
 
-  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean): void {
-    for (const [sel, v] of [[this.mapSelect, map], [this.modeSelect, mode], [this.botSelect, bots]] as const) {
+  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
+    for (const [sel, v] of [[this.mapSelect, map], [this.modeSelect, mode], [this.botSelect, bots], [this.levelSelect, level]] as const) {
       if (!sel) continue;
       sel.disabled = !enabled;
       if (document.activeElement !== sel && sel.value !== String(v)) sel.value = String(v);

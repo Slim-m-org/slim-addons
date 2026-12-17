@@ -636,7 +636,7 @@ function frame(nowMs: number): void {
   lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
-  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online');
+  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online', session.level);
   ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
