@@ -83,7 +83,6 @@ export class StartScreen {
   private readonly kitLine = make('p', 'hint');
   private readonly mapTitle = make('h3', '', 'Map');
   private map = 0;
-  private mode = 0;
   private kit: Kit = [...DEFAULT_KIT];
 
   constructor(private readonly on: StartHandlers) {
@@ -132,7 +131,6 @@ export class StartScreen {
   // Follows what the host says is in play; a game that cannot be changed from here leaves every choice disabled.
   sync(map: number, mode: number, bots: number, enabled: boolean): void {
     this.map = map;
-    this.mode = mode;
     const maps = mapsFor(mode);
     this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line })));
     this.mapTitle.textContent = maps.length > 1 ? 'Map' : 'Map (this mode has one)';
