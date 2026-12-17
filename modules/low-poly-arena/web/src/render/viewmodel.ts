@@ -14,6 +14,7 @@ export interface VmState {
   dpitch: number;
   alive: boolean;
   sprinting: boolean;
+  aim: number;
 }
 
 function rifle(): Group {
@@ -47,6 +48,29 @@ function shotgun(): Group {
   return grp;
 }
 
+function sniper(): Group {
+  const g = new GeoBuilder();
+  g.box(-0.028, -0.045, -0.3, 0.028, 0.035, 0.12, 0x4d5a42);
+  g.box(-0.024, -0.055, 0.12, 0.024, 0.03, 0.42, 0x4d5a42);
+  g.box(-0.026, -0.03, 0.18, 0.026, 0.05, 0.34, 0x39432f);
+  g.box(-0.024, -0.035, -0.58, 0.024, 0.012, -0.3, 0x3f4a36);
+  g.box(-0.011, 0.0, -1.12, 0.011, 0.022, -0.3, 0x22252f);
+  g.box(-0.019, -0.008, -1.22, 0.019, 0.03, -1.1, 0x1a1c25);
+  g.box(-0.018, -0.12, -0.14, 0.018, -0.045, -0.04, 0x1b1e2b);
+  g.box(-0.018, -0.14, 0.03, 0.018, -0.045, 0.1, 0x2b3124);
+  g.box(-0.02, 0.06, -0.24, 0.02, 0.1, 0.1, 0x191b24);
+  g.box(-0.029, 0.052, -0.34, 0.029, 0.11, -0.24, 0x191b24);
+  g.box(-0.025, 0.055, 0.1, 0.025, 0.106, 0.15, 0x191b24);
+  g.box(-0.022, 0.059, -0.344, 0.022, 0.103, -0.34, 0x6fc3e8);
+  for (const z of [-0.16, 0.03]) g.box(-0.012, 0.03, z, 0.012, 0.064, z + 0.03, 0x2a2e3a);
+  g.box(0.028, 0.0, 0.03, 0.07, 0.014, 0.05, 0x9aa0ad);
+  const grp = new Group();
+  grp.add(new Mesh(g.build(), new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  return grp;
+}
+
+const FLASH_Z = [-0.8, -0.98, -1.26];
+
 export class ViewModel {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(58, 1, 0.01, 10);
@@ -68,9 +92,8 @@ export class ViewModel {
     const sun = new DirectionalLight(0xfff0d8, 2.4);
     sun.position.set(1.5, 2, 1);
     this.scene.add(sun);
-    this.guns = [rifle(), shotgun()];
-    this.guns[0].position.set(0.015, -0.01, 0);
-    this.guns[1].position.set(0.015, -0.01, 0);
+    this.guns = [rifle(), shotgun(), sniper()];
+    for (const gun of this.guns) gun.position.set(0.015, -0.01, 0);
     this.holder.add(...this.guns);
     this.arms = new Group();
     const sleeve = new MeshLambertMaterial({ color: 0x3a4466, flatShading: true });
@@ -101,7 +124,7 @@ export class ViewModel {
 
   private selectGun(w: number): void {
     this.guns.forEach((g, i) => (g.visible = i === w));
-    this.flash.position.set(0.015, 0.012, w === 0 ? -0.8 : -0.98);
+    this.flash.position.set(0.015, 0.012, FLASH_Z[w]);
   }
 
   kick(weapon: number): void {
@@ -124,23 +147,24 @@ export class ViewModel {
     this.flash.visible = this.flashLeft > 0 && s.alive;
     this.flash.scale.setScalar(0.8 + Math.random() * 0.7);
     this.flash.rotation.z = Math.random() * 3;
-    const moving = clamp(s.speed / 6, 0, 1.3) * (s.onGround ? 1 : 0.15);
+    const steady = 1 - s.aim * 0.85;
+    const moving = steady * clamp(s.speed / 6, 0, 1.3) * (s.onGround ? 1 : 0.15);
     const bobT = this.t * (s.sprinting ? 12 : 9);
     this.swayX += (clamp(-s.dyaw * 1.5, -0.05, 0.05) - this.swayX) * Math.min(1, dt * 10);
     this.swayY += (clamp(s.dpitch * 1.5, -0.04, 0.04) - this.swayY) * Math.min(1, dt * 10);
     const reload = s.reloadFrac > 0 ? Math.sin(s.reloadFrac * Math.PI) : 0;
     const sprintTilt = s.sprinting ? 0.5 : 0;
     this.holder.position.set(
-      0.13 + Math.cos(bobT * 0.5) * 0.01 * moving + this.swayX,
-      -0.12 + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * moving + this.swayY - (1 - this.raise) * 0.3 - reload * 0.16 - sprintTilt * 0.03,
+      0.13 - s.aim * 0.136 + Math.cos(bobT * 0.5) * 0.01 * moving + this.swayX,
+      -0.12 + s.aim * 0.076 + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * moving + this.swayY - (1 - this.raise) * 0.3 - reload * 0.16 - sprintTilt * 0.03,
       -0.27 + this.kickZ,
     );
-    this.holder.rotation.set(0.05 + this.kickP - reload * 0.55 + sprintTilt * 0.2, 0.05 + sprintTilt * -0.35 + reload * 0.2, reload * 0.25);
+    this.holder.rotation.set(0.05 + this.kickP - reload * 0.55 + sprintTilt * 0.2, 0.05 * (1 - s.aim) + sprintTilt * -0.35 + reload * 0.2, reload * 0.25);
   }
 
   resize(aspect: number, fov: number): void {
     this.camera.aspect = aspect;
-    this.camera.fov = clamp(fov * 0.62, 40, 75);
+    this.camera.fov = clamp(fov * 0.76, 40, 75);
     this.camera.updateProjectionMatrix();
   }
 

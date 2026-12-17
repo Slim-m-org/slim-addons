@@ -131,7 +131,7 @@ test('a long gap is never replayed: one update runs a bounded number of steps an
   const room = new FakeRoom();
   const a = room.join('Ada');
   const t0 = a.session.time;
-  a.session.update(600, { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1 });
+  a.session.update(600, { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false });
   assert.ok(a.session.time - t0 <= 8 * 17, `stepped ${a.session.time - t0} ms`);
   a.session.resync();
   assert.equal(a.session.alpha(), 0);

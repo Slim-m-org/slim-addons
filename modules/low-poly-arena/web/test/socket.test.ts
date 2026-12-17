@@ -4,7 +4,7 @@ import { startServer } from '../dev/server.mjs';
 import { AiDriver } from '../src/aidriver.ts';
 import { Net, type WsLike } from '../src/net.ts';
 import { Session } from '../src/session.ts';
-import { getNav, world } from './room.ts';
+
 import { mulberry32 } from '../src/util.ts';
 
 const APP = new URL('../dist/app.html', import.meta.url).pathname;
@@ -23,7 +23,7 @@ test('twelve peers over real sockets stay inside the relay limits, with stress b
       const s = (await (await fetch(`${base}/sessions?room=big&user=u${i}&name=${name}`)).json()) as { url: string };
       const frag = new URLSearchParams(s.url.split('#')[1]);
       const session = new Session({
-        world, getNav, rnd: mulberry32(i + 1),
+        rnd: mulberry32(i + 1),
         transport: { send: (to, d) => net.send(to, d) },
       });
       const net: Net = new Net(frag.get('s')!, frag.get('t')!, {

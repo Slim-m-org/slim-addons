@@ -1,17 +1,18 @@
 import { Audio3 } from './audio.ts';
-import { pelletDirs, rayEntity, raycastWorld, WEAPONS } from './combat.ts';
+import { lineOfSight, pelletDirs, rayEntity, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { watchVisibility } from './presence.ts';
-import { BYE_TEXT, INTERP_DELAY_MS, SCORE_LIMIT } from './consts.ts';
+import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { Input } from './input.ts';
 import { Net, type NetStatus } from './net.ts';
-import { buildNav, type NavNode } from './nav.ts';
 import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type SessionFx, type Transport } from './session.ts';
 import { Ui, type Settings } from './ui/ui.ts';
 import { clamp, dirFrom } from './util.ts';
-import { buildWorld, HALF } from './world.ts';
+import { groundAt } from './world.ts';
+import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
+import { MAP_LABELS } from './maps.ts';
 import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
 
@@ -50,10 +51,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 1, fov: 90, volume: 0.7, quality: 2 };
-const world = buildWorld();
-let navCache: NavNode[] | null = null;
-const getNav = (): NavNode[] => (navCache ??= buildNav(world));
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, quality: 2 };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -81,10 +79,14 @@ let testInput: Partial<PlayerInput> | null = null;
 let lastDyaw = 0;
 let lastDpitch = 0;
 let sprinting = false;
+let zoomStep = 0;
+let fovNow = 0;
+let watchIdx = 0;
+let watchHeld = false;
 let autoQuality = true;
 let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
 
-const ui = new Ui(document.body, settings, params.theme, () => applySettings());
+const ui = new Ui(document.body, settings, params.theme, () => applySettings(), (c, v) => session.setOption(c, v));
 
 function applySettings(): void {
   audio.setVolume(settings.volume);
@@ -130,6 +132,12 @@ const fx: SessionFx = {
   reloadStarted: () => audio.reload(),
   landed: () => audio.land(),
   notice: (t) => t && ui.showNotice(t),
+  mapChanged: (w) => {
+    renderer?.setWorld(w);
+    stressLocal = false;
+    perf.reset(performance.now());
+    ui.showNotice(`Map: ${MAP_LABELS[w.id]}`);
+  },
 };
 
 function listenerPan(x: number, z: number): number {
@@ -145,8 +153,8 @@ function onShot(rec: ShotRec, mine: boolean): void {
   if (!r) return;
   const w = WEAPONS[rec.w];
   const o = [rec.o[0] / 100, rec.o[1] / 100, rec.o[2] / 100];
-  const yaw = rec.yaw / 1000;
-  const pitch = rec.pitch / 1000;
+  const yaw = rec.yaw / SHOT_ANGLE;
+  const pitch = rec.pitch / SHOT_ANGLE;
   const dist = Math.hypot(o[0] - session.me.body.x, o[2] - session.me.body.z);
   audio.shot(rec.w, mine ? 0 : dist, mine ? 0 : listenerPan(o[0], o[2]));
   let from = o;
@@ -160,7 +168,8 @@ function onShot(rec: ShotRec, mine: boolean): void {
     if (shooter) from = r.chars.muzzle(shooter);
   }
   const dirs = pelletDirs(yaw, pitch, rec.seed, w);
-  const shown = rec.w === 0 ? 1 : 4;
+  const world = session.world;
+  const shown = rec.w === 1 ? 4 : 1;
   for (let i = 0; i < Math.min(shown, dirs.length); i++) {
     const d = dirs[i];
     let best = w.range;
@@ -176,7 +185,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
       }
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    r.fx.tracer(from, end);
+    r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined);
     if (best < w.range) {
       if (hitEnt) r.fx.burst(end, [-d[0], 0.3, -d[2]], 0xd8403a, 5, 3);
       else r.fx.burst(end, wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], 0xe8e0c8, 4, 3);
@@ -223,13 +232,13 @@ function startNet(): void {
 }
 
 function boot(): void {
-  session = new Session({ world, getNav, transport: makeTransport(), fx });
+  session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
   if (!hasWebGl()) {
     ui.fatal('WebGL is not available', 'This game draws in 3D with WebGL, and this browser or device has it turned off or does not support it. Try another browser, or enable hardware acceleration.');
     return;
   }
   try {
-    renderer = new Renderer3D(ui.canvas, world, settings.quality);
+    renderer = new Renderer3D(ui.canvas, session.world, settings.quality);
   } catch {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
@@ -239,7 +248,7 @@ function boot(): void {
     onToggleScore: (on) => (showScore = on),
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
-    lookScale: () => 0.0022 * settings.sens,
+    lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(fovNow || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
   window.addEventListener('resize', onResize);
@@ -248,6 +257,10 @@ function boot(): void {
   startNet();
   if (params.test) exposeTestHooks();
   requestAnimationFrame(frame);
+}
+
+function baseFov(): number {
+  return horizontalToVertical(settings.fov);
 }
 
 function onResize(): void {
@@ -279,13 +292,13 @@ function onLockChange(locked: boolean): void {
 function toggleStress(): void {
   stressLocal = !stressLocal;
   session.setStress(stressLocal);
-  renderer?.fx.setStress(stressLocal, HALF);
+  renderer?.fx.setStress(stressLocal, session.world.half);
 }
 
 function refreshOverlay(): void {
   if (ui.fatalVisible()) return;
   const connected = session.ready() || netStatus === 'online';
-  const text = started ? 'Paused. The match keeps running.' : 'Move, aim, shoot. Bots fill any empty spots.';
+  const text = started ? 'Paused. The match keeps running.' : 'Pick a map, then play with friends or bots.';
   ui.showOverlay(text, started ? 'Click to resume' : connected ? 'Click to play' : 'Connecting...', connected);
 }
 
@@ -306,14 +319,21 @@ function playerInput(dt: number): PlayerInput {
   const active = input.active && me.alive;
   if (active) me.look(polled.dyaw, polled.dpitch);
   if (testInput) return { ...polled.input, ...testInput };
-  if (!active) return { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1 };
+  if (!active) return { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
   const p = polled.input;
-  if (polled.switchToggle) p.weapon = me.weapon === 0 ? 1 : 0;
+  const gun = WEAPONS[me.weapon];
+  if (polled.wheel !== 0) {
+    if (p.aim && gun.zoom.length > 1) zoomStep = clamp(zoomStep - polled.wheel, 0, gun.zoom.length - 1);
+    else p.weapon = polled.wheel > 0 ? 1 : 0;
+  }
+  if (p.weapon >= 0) p.weapon = session.world.loadout[p.weapon] ?? -1;
+  if (polled.switchToggle) p.weapon = session.world.loadout.find((w) => w !== me.weapon) ?? -1;
   return p;
 }
 
 function cameraState(alpha: number): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
   const me = session.me;
+  if (!me.placed) return session.queued && started ? followCamera() : overviewCamera();
   const x = me.prev.x + (me.body.x - me.prev.x) * alpha;
   const z = me.prev.z + (me.body.z - me.prev.z) * alpha;
   const y = me.prev.y + (me.body.y - me.prev.y) * alpha;
@@ -329,6 +349,28 @@ function cameraState(alpha: number): { x: number; y: number; z: number; yaw: num
   return { x, y: y + eye, z, yaw: me.viewYaw(), pitch: me.viewPitch(), roll };
 }
 
+// Before the first spawn: a slow flight around the map.
+function overviewCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
+  const w = session.world;
+  const a = session.time / 24000 + 0.7;
+  const r = w.terrain ? 62 : 25;
+  const x = Math.sin(a) * r;
+  const z = Math.cos(a) * r;
+  return { x, y: w.terrain ? groundAt(w, x, z) + 21 : 13, z, yaw: a, pitch: w.terrain ? -0.28 : -0.45, roll: 0 };
+}
+
+// Waiting for a seat: look over the shoulder of somebody who is playing.
+function followCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
+  const playing = views.filter((v) => v.alive && !v.watching);
+  if (playing.length === 0) return overviewCamera();
+  const v = playing[watchIdx % playing.length];
+  const d = dirFrom(v.yaw, v.pitch * 0.5);
+  const eye = v.y + 2.1;
+  const wall = raycastWorld(session.world, v.x, eye, v.z, -d[0], -d[1], -d[2], 4.5);
+  const back = Math.max(0.3, (wall?.t ?? 4.5) - 0.3);
+  return { x: v.x - d[0] * back, y: eye - d[1] * back, z: v.z - d[2] * back, yaw: v.yaw, pitch: v.pitch * 0.5, roll: 0 };
+}
+
 function frame(nowMs: number): void {
   requestAnimationFrame(frame);
   const r = renderer;
@@ -337,7 +379,7 @@ function frame(nowMs: number): void {
   lastFrame = nowMs;
   const dt = dtMs / 1000;
   perf.push(dtMs);
-  if (autoQuality && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
+  if (autoQuality && !ui.qualityPicked && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
     settings.quality--;
     r.setQuality(settings.quality);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
@@ -346,7 +388,9 @@ function frame(nowMs: number): void {
 
   input.active = started && !ui.overlayVisible();
   const pin = playerInput(dt);
-  sprinting = pin.sprint && pin.fwd > 0;
+  if (pin.fire && !watchHeld && session.queued) watchIdx++;
+  watchHeld = pin.fire;
+  sprinting = pin.sprint && pin.fwd > 0 && !pin.aim;
   const side = pin.side;
   lean += (-side * 0.012 - lean) * Math.min(1, dt * 8);
   session.update(dt, pin);
@@ -358,18 +402,28 @@ function frame(nowMs: number): void {
     if (!started || !input.locked) refreshOverlay();
   }
   if (netStatus === 'reconnecting') ui.setBanner('Reconnecting...');
+  else if (session.queued && started) ui.setBanner('Waiting for your turn. Click to switch player');
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
+
+  const gun = WEAPONS[me.weapon];
+  const scoped = me.weapon === SNIPER && me.aim > 0.85 && me.alive && me.placed && !cameraOverride;
+  const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
+  fovNow = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
+  if (me.aim === 0) zoomStep = 0;
+  ui.setMatchOptions(session.world.id, session.bots, netStatus === 'online');
+  ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
+  audio.ambience(session.world.forest !== null && started, dt);
 
   const cam = cameraOverride ? { ...cameraOverride, roll: 0 } : cameraState(session.alpha());
   const speed = Math.hypot(me.body.vx, me.body.vz);
   audio.footstep(dt, speed, me.body.onGround && me.alive && input.active);
   const w = WEAPONS[me.weapon];
   r.render(
-    { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: settings.fov },
+    { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting },
-    me.alive && me.placed,
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim },
+    me.alive && me.placed && !scoped && !cameraOverride,
   );
   updateHud(w.name, w.reload);
   if (nowMs - perfAt > 250) {
@@ -382,11 +436,12 @@ function frame(nowMs: number): void {
 function updateHud(weaponName: string, reload: number): void {
   const me = session.me;
   const rows = session.scoreboard();
+  ui.setPlaced(me.placed);
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   ui.setAmmo(me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
   const mine = rows.find((r) => r.me);
   const top = rows[0];
-  ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, SCORE_LIMIT);
+  ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2);
   const ended = session.match.phase === 1;
   ui.setScoreboard(rows, showScore && !ended);
   ui.setEnd(ended, rows[0]?.name ?? '', rows, Math.ceil(session.clockLeftMs() / 1000));
@@ -395,9 +450,12 @@ function updateHud(weaponName: string, reload: number): void {
   const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
   const r = renderer!;
   for (const v of views) {
-    if (!v.alive || v.watching) continue;
+    if (!v.alive || v.watching || !me.placed) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
-    if (d > 55) continue;
+    // Names give nobody away: not through walls, and in the forest only up close.
+    if (d > (session.world.duel ? 18 : 55)) continue;
+    const eye = me.eye();
+    if (!lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z)) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
     if (!p.visible) continue;
     items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot });
@@ -428,7 +486,7 @@ function updatePerf(nowMs: number): void {
     `Data in ${(netRates.inB / 1024).toFixed(1)} KB/s  out ${(netRates.outB / 1024).toFixed(1)} KB/s`,
     `Largest frame out ${n?.maxFrameOut ?? 0} B   dropped ${n?.dropped ?? 0}`,
     `Players ${humans}  Bots ${bots}  Host ${session.isHost ? 'you' : 'other'}`,
-    `Quality ${QUALITY[r.qualityLevel].label}  DPR ${r.pixelRatio().toFixed(2)}  Interp ${INTERP_DELAY_MS} ms`,
+    `Quality ${QUALITY[r.qualityLevel].label}  ${r.drawnSize()}  Interp ${INTERP_DELAY_MS} ms`,
     `Stress ${stressLocal ? `on (${r.fx.stressCount()} objects)` : 'off'}`,
   ].join('\n');
 }

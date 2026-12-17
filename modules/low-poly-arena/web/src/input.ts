@@ -19,7 +19,9 @@ export class Input {
   private readonly keys = new Set<string>();
   private fire = false;
   private reload = false;
+  private aim = false;
   private weapon = -1;
+  private wheel = 0;
   private jumpQueued = false;
   locked = false;
   lockFailed = false;
@@ -43,10 +45,13 @@ export class Input {
     window.addEventListener('keyup', (e) => this.key(e, false));
     window.addEventListener('blur', () => this.releaseAll());
     el.addEventListener('mousedown', (e) => {
-      if (this.locked && e.button === 0) this.fire = true;
+      if (!this.locked) return;
+      if (e.button === 0) this.fire = true;
+      if (e.button === 2) this.aim = true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fire = false;
+      if (e.button === 2) this.aim = false;
     });
     const coalesces = dropsCoalescedMovement(navigator.userAgent);
     window.addEventListener(coalesces ? 'pointermove' : 'mousemove', (e) => {
@@ -55,7 +60,7 @@ export class Input {
       for (const m of samples.length > 0 ? samples : [e as MouseEvent]) this.look(m);
     });
     window.addEventListener('wheel', (e) => {
-      if (this.locked) this.weapon = e.deltaY > 0 ? 1 : 0;
+      if (this.locked) this.wheel = e.deltaY > 0 ? 1 : -1;
     }, { passive: true });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -84,6 +89,7 @@ export class Input {
   private releaseAll(): void {
     this.keys.clear();
     this.fire = false;
+    this.aim = false;
     this.h.onToggleScore(false);
   }
 
@@ -123,7 +129,7 @@ export class Input {
   }
 
   // Look deltas are applied by the caller per frame; arrow keys cover the case where pointer lock is unavailable.
-  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean } {
+  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number } {
     let dyaw = this.lookYaw;
     let dpitch = this.lookPitch;
     this.lookYaw = 0;
@@ -144,10 +150,13 @@ export class Input {
       fire: this.fire || k.has('KeyF'),
       reload: this.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
+      aim: this.aim || k.has('KeyE'),
     };
+    const wheel = this.wheel;
+    this.wheel = 0;
     this.jumpQueued = false;
     this.reload = false;
     this.weapon = -1;
-    return { input, dyaw, dpitch, switchToggle };
+    return { input, dyaw, dpitch, switchToggle, wheel };
   }
 }

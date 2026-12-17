@@ -1,4 +1,4 @@
-import { eyeHeight, lineOfSight } from './combat.ts';
+import { eyeHeight, lineOfSight, SNIPER } from './combat.ts';
 import type { MoveInput } from './physics.ts';
 import { findPath, nearestNode, type NavNode } from './nav.ts';
 import { clamp, wrapAngle } from './util.ts';
@@ -64,7 +64,7 @@ export class BotBrain {
     this.errLeft -= dt;
     if (this.errLeft <= 0) {
       this.errLeft = 0.35 + this.rnd() * 0.3;
-      const sigma = ((1 - this.skill) * 4.5 + 0.7) * DEG;
+      const sigma = (me.weapon === SNIPER ? (1 - this.skill) * 1.1 + 0.25 : (1 - this.skill) * 4.5 + 0.7) * DEG;
       this.errYaw = (this.rnd() - 0.5) * 2 * sigma;
       this.errPitch = (this.rnd() - 0.5) * 2 * sigma * 0.7;
     }
@@ -85,20 +85,22 @@ export class BotBrain {
       const aimY = tgt.y + (tgt.crouch ? 0.8 : 1.3);
       wantYaw = Math.atan2(-dx, -dz) + this.errYaw;
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch;
-      weapon = dist < 8.5 ? 1 : 0;
+      const [main, close] = this.world.loadout;
+      const sniping = main === SNIPER && dist >= 14;
+      weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
-      fire = this.reactLeft <= 0 && err < (4 + (1 - this.skill) * 5) * DEG && (weapon === 0 || dist < 16);
+      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
-        this.strafe = this.rnd() < 0.5 ? -1 : 1;
+        this.strafe = sniping && this.rnd() < 0.5 ? 0 : this.rnd() < 0.5 ? -1 : 1;
       }
       const ux = dx / Math.max(dist, 0.01);
       const uz = dz / Math.max(dist, 0.01);
       let along = 0;
-      if (dist > 20) along = 1;
+      if (dist > 20) along = sniping ? 0 : 1;
       else if (dist < 7) along = -1;
-      if (dist > 26) {
+      if (dist > 26 && !sniping) {
         this.followPathTo(me, tgt.x, tgt.y, tgt.z);
         const w = this.waypointDir(me);
         moveX = w[0];
@@ -107,7 +109,7 @@ export class BotBrain {
         moveX = ux * along + -uz * this.strafe * 0.8;
         moveZ = uz * along + ux * this.strafe * 0.8;
       }
-      moving = true;
+      moving = !sniping || this.strafe !== 0;
     } else {
       const wantsHealth = me.hp < 45 ? nearestSpot(health, me) : null;
       const chase = this.lastSeen !== null && this.lastSeenAge < 4 ? this.lastSeen : null;
@@ -140,7 +142,7 @@ export class BotBrain {
       this.stuckZ = me.z;
     }
     this.jumpLeft -= dt;
-    const jump = this.jumpLeft > 0 || (visible && this.rnd() < 0.004);
+    const jump = this.jumpLeft > 0 || (visible && me.weapon !== SNIPER && this.rnd() < 0.004);
 
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
@@ -156,7 +158,7 @@ export class BotBrain {
     const dx = t.x - me.x;
     const dz = t.z - me.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 70) return false;
+    if (dist > this.world.sight * (t.crouch ? 0.6 : 1)) return false;
     const ang = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - this.yaw));
     if (dist > 5 && ang > 75 * DEG) return false;
     return lineOfSight(this.world, me.x, me.y + eyeHeight(me.crouch), me.z, t.x, t.y + 1.2, t.z);
@@ -174,7 +176,7 @@ export class BotBrain {
     }
     if (best !== this.target) {
       this.target = best;
-      this.reactLeft = 0.25 + (1 - this.skill) * 0.55 + this.rnd() * 0.2;
+      this.reactLeft = 0.25 + (1 - this.skill) * 0.55 + this.rnd() * 0.2 + (this.world.loadout[0] === SNIPER ? 0.9 : 0);
     }
   }
 
@@ -202,7 +204,7 @@ export class BotBrain {
     while (this.pathIdx < this.path.length) {
       const n = this.nav[this.path[this.pathIdx]];
       const d = Math.hypot(n.x - me.x, n.z - me.z);
-      if (d < 0.7 && Math.abs(n.y - me.y) < 0.8) this.pathIdx++;
+      if (d < Math.max(0.7, this.world.navSpacing * 0.3) && Math.abs(n.y - me.y) < Math.max(0.8, this.world.navSpacing * 0.4)) this.pathIdx++;
       else return [(n.x - me.x) / d, (n.z - me.z) / d];
     }
     if (this.goal && this.path.length === 0) {

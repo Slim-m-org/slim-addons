@@ -1,3 +1,4 @@
+import { SHOT_ANGLE } from './combat.ts';
 import { MAX_SLOTS } from './consts.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
@@ -13,7 +14,7 @@ export interface StateMsg {
   sh: ShotClaim[];
 }
 
-export interface CmdMsg { c: 'stress'; v: 0 | 1 }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots'; v: number }
 
 export interface EntRec {
   slot: number;
@@ -56,6 +57,8 @@ export interface RosterMsg {
   m: [number, number, number];
   pt: number[];
   x: 0 | 1;
+  // Map and bot setting, so a new host and every page agree on them.
+  o: [number, number];
 }
 
 export const FLAG_ALIVE = 1;
@@ -67,8 +70,15 @@ export const FLAG_RELOAD = 32;
 // In a world record: the player has not pressed Play yet. In a state message: the player has.
 export const FLAG_WATCH = 64;
 export const FLAG_PLAYING = 64;
+export const FLAG_SCOPE = 128;
+// World records only: playing, but waiting for a seat in a duel.
+export const FLAG_QUEUE = 256;
 
-const MAX_COORD = 6000;
+const MAX_COORD = 12000;
+const MAX_WEAPON = 2;
+const MAX_MAP = 1;
+const MAX_YAW = 4 * SHOT_ANGLE;
+const MAX_PITCH = 1.6 * SHOT_ANGLE;
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -103,10 +113,10 @@ export function parseShot(v: unknown): ShotClaim {
   const a = tuple(v, 8);
   return {
     n: int(a[0], 0, 0xffffff),
-    w: int(a[1], 0, 1),
+    w: int(a[1], 0, MAX_WEAPON),
     o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
-    yaw: int(a[5], -20000, 20000),
-    pitch: int(a[6], -1600, 1600),
+    yaw: int(a[5], -MAX_YAW, MAX_YAW),
+    pitch: int(a[6], -MAX_PITCH, MAX_PITCH),
     seed: int(a[7], 0, 0xffffffff),
   };
 }
@@ -120,7 +130,7 @@ export function parseState(d: unknown): StateMsg | null {
       n: int(d.n, 0, 0xffffff),
       p: [int(p[0], -MAX_COORD, MAX_COORD), int(p[1], -2000, 4000), int(p[2], -MAX_COORD, MAX_COORD), int(p[3], -20000, 20000), int(p[4], -1600, 1600)],
       f: int(d.f, 0, 255),
-      w: int(d.w, 0, 1),
+      w: int(d.w, 0, MAX_WEAPON),
       rc: int(d.rc, 0, 255),
       sh,
     };
@@ -129,7 +139,10 @@ export function parseState(d: unknown): StateMsg | null {
 
 export function parseCmd(d: unknown): CmdMsg | null {
   return guard(() => {
-    if (!isObj(d) || d.t !== 'c' || d.c !== 'stress') throw new Error('cmd');
+    if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
+    if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
+    if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
+    if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
   });
 }
@@ -140,7 +153,7 @@ function parseEnt(v: unknown): EntRec {
     slot: int(a[0], 0, MAX_SLOTS - 1),
     x: int(a[1], -MAX_COORD, MAX_COORD), y: int(a[2], -2000, 4000), z: int(a[3], -MAX_COORD, MAX_COORD),
     yaw: int(a[4], -20000, 20000), pitch: int(a[5], -1600, 1600),
-    flags: int(a[6], 0, 255), hp: int(a[7], 0, 100), w: int(a[8], 0, 1),
+    flags: int(a[6], 0, 511), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
     kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255),
   };
 }
@@ -149,7 +162,7 @@ function parseEvent(v: unknown): GameEvent {
   const a = arr(v, 8);
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
-    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, 1), head: a[4] === 1 };
+    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, MAX_WEAPON), head: a[4] === 1 };
     case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 };
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
@@ -161,9 +174,9 @@ function parseEvent(v: unknown): GameEvent {
 function parseShotRec(v: unknown): ShotRec {
   const a = tuple(v, 8);
   return {
-    slot: int(a[0], 0, MAX_SLOTS - 1), w: int(a[1], 0, 1),
+    slot: int(a[0], 0, MAX_SLOTS - 1), w: int(a[1], 0, MAX_WEAPON),
     o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
-    yaw: int(a[5], -20000, 20000), pitch: int(a[6], -1600, 1600), seed: int(a[7], 0, 0xffffffff),
+    yaw: int(a[5], -MAX_YAW, MAX_YAW), pitch: int(a[6], -MAX_PITCH, MAX_PITCH), seed: int(a[7], 0, 0xffffffff),
   };
 }
 
@@ -204,12 +217,14 @@ export function parseRoster(d: unknown): RosterMsg | null {
     const slots = new Set(s.map((e) => e.slot));
     if (slots.size !== s.length) throw new Error('dup');
     const m = tuple(d.m, 3);
+    const o = tuple(d.o, 2);
     return {
       k: int(d.k, 0, 0x7fffffff),
       s,
       m: [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)],
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
+      o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2)],
     };
   });
 }

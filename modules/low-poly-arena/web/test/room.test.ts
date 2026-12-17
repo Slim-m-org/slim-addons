@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeRoom } from './room.ts';
 import { buildNav, findPath, nearestNode } from '../src/nav.ts';
-import { world, getNav } from './room.ts';
+import { navOf } from '../src/maps.ts';
+import { world } from './room.ts';
 import { Track } from '../src/interp.ts';
 
 const rows = (room: FakeRoom) => room.members[0].session.scoreboard().map((r) => `${r.name}:${r.kills}/${r.deaths}`).join(' ');
@@ -110,7 +111,7 @@ test('twelve people and the stress bots stay far inside 60 messages a second and
 });
 
 test('the nav graph connects every spawn to every other, across both levels', () => {
-  const nav = getNav();
+  const nav = navOf(0);
   assert.ok(nav.length > 300);
   const spawn = world.spawns.map((s) => nearestNode(nav, s.x, s.y, s.z));
   for (const s of spawn) {

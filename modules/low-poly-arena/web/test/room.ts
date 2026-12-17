@@ -1,13 +1,10 @@
 import { AiDriver } from '../src/aidriver.ts';
-import { buildNav, type NavNode } from '../src/nav.ts';
 import { Session, type SessionFx, type Transport } from '../src/session.ts';
-import { buildWorld } from '../src/world.ts';
+import { worldOf } from '../src/maps.ts';
 import type { PlayerInput } from '../src/player.ts';
 import { mulberry32 } from '../src/util.ts';
 
-export const world = buildWorld();
-let navCache: NavNode[] | null = null;
-export const getNav = (): NavNode[] => (navCache ??= buildNav(world));
+export const world = worldOf(0);
 
 export interface Member {
   id: string;
@@ -49,7 +46,7 @@ export class FakeRoom {
         return true;
       },
     };
-    m.session = new Session({ world, getNav, transport, fx, rnd: mulberry32(this.seq * 7919) });
+    m.session = new Session({ transport, fx, rnd: mulberry32(this.seq * 7919) });
     if (ai) m.ai = new AiDriver(m.session, this.seq * 31);
     const first = this.members.length === 0;
     this.members.push(m);
@@ -84,7 +81,7 @@ export class FakeRoom {
   step(dt: number): void {
     this.now += dt * 1000;
     for (const m of [...this.members]) {
-      const input = m.manual ?? m.ai?.input(dt) ?? { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1 };
+      const input = m.manual ?? m.ai?.input(dt) ?? { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
       m.session.update(dt, input);
     }
     while (this.queue.length) {

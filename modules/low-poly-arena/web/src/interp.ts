@@ -1,5 +1,5 @@
 import { EXTRAPOLATE_MS } from './consts.ts';
-import { FLAG_ALIVE, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, type EntRec } from './wire.ts';
+import { FLAG_ALIVE, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, type EntRec } from './wire.ts';
 import { lerp, lerpAngle } from './util.ts';
 
 interface Sample { t: number; x: number; y: number; z: number; yaw: number; pitch: number }
@@ -13,6 +13,7 @@ export interface ViewEnt {
   speed: number;
   alive: boolean;
   watching: boolean;
+  scoped: boolean;
   crouch: boolean;
   ground: boolean;
   protect: boolean;
@@ -77,7 +78,7 @@ export class Track {
     return {
       slot: r.slot, name, bot: (r.flags & FLAG_BOT) !== 0,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, speed: p.speed,
-      alive: (r.flags & FLAG_ALIVE) !== 0, watching: (r.flags & FLAG_WATCH) !== 0, crouch: (r.flags & FLAG_CROUCH) !== 0, ground: (r.flags & FLAG_GROUND) !== 0,
+      alive: (r.flags & FLAG_ALIVE) !== 0, watching: (r.flags & (FLAG_WATCH | FLAG_QUEUE)) !== 0, scoped: (r.flags & FLAG_SCOPE) !== 0, crouch: (r.flags & FLAG_CROUCH) !== 0, ground: (r.flags & FLAG_GROUND) !== 0,
       protect: (r.flags & FLAG_PROTECT) !== 0, reloading: (r.flags & FLAG_RELOAD) !== 0,
       hp: r.hp, weapon: r.w, kills: r.kills, deaths: r.deaths, lastShotAt: this.lastShotAt,
     };

@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, Color, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4,
   MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, Quaternion, Vector3, type BufferGeometry, type Material, type Scene,
 } from 'three';
+import { SNIPER } from '../combat.ts';
 import type { ViewEnt } from '../interp.ts';
 
 const CAP = 64;
@@ -26,6 +27,8 @@ export class CharRenderer {
   private readonly parts: Part[] = [];
   private readonly flash: InstancedMesh;
   private readonly antenna: InstancedMesh;
+  private readonly glint: InstancedMesh;
+  private readonly long = new Matrix4().makeScale(1.1, 1, 1.75);
   private readonly phase = new Map<number, number>();
   private readonly deadAt = new Map<number, number>();
   private readonly m = new Matrix4();
@@ -65,11 +68,17 @@ export class CharRenderer {
     this.flash.frustumCulled = false;
     this.flash.count = 0;
     scene.add(this.flash);
+    this.glint = new InstancedMesh(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: 0xfff6d8, blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false }), CAP);
+    this.glint.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.glint.frustumCulled = false;
+    this.glint.count = 0;
+    scene.add(this.glint);
   }
 
-  update(views: ViewEnt[], timeMs: number, dt: number, color: (slot: number, bot: boolean) => Color): void {
+  update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     const list = views.slice(0, CAP);
     let n = 0;
+    let glints = 0;
     for (const v of list) {
       if (v.watching) continue;
       let dead = 0;
@@ -92,8 +101,11 @@ export class CharRenderer {
         this.base.multiply(this.tmp.makeTranslation(0, -0.2 * fall, 0));
       }
       const c = color(v.slot, v.bot);
+      const size = this.glintSize(v, eye);
+      if (size > 0) this.glint.setMatrixAt(glints++, this.m.copy(this.base).multiply(this.tmp.makeTranslation(0.16, 1.5, -0.4)).multiply(this.swingM.makeScale(size, size, size)));
       for (const p of this.parts) {
         this.m.copy(this.base).multiply(p.local);
+        if (p === this.parts[6] && v.weapon === SNIPER) this.m.multiply(this.long);
         if (p.swing !== 0) this.m.multiply(this.swingM.makeRotationX(Math.sin(ph) * amp * p.swing));
         p.mesh.setMatrixAt(n, p === this.parts[8] && !v.bot ? this.zero : this.m);
         if (p.tint) p.mesh.setColorAt(n, c);
@@ -111,9 +123,22 @@ export class CharRenderer {
       p.mesh.instanceMatrix.needsUpdate = true;
       if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
     }
+    this.glint.count = glints;
+    this.glint.instanceMatrix.needsUpdate = true;
     this.flash.count = n;
     this.flash.instanceMatrix.needsUpdate = true;
     void this.color;
+  }
+
+  // A scope pointed at you from far away catches the sun, which is the only warning a sniper gives.
+  private glintSize(v: ViewEnt, eye: { x: number; y: number; z: number }): number {
+    if (!v.scoped || !v.alive) return 0;
+    const dx = eye.x - v.x;
+    const dz = eye.z - v.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 25) return 0;
+    const facing = (-Math.sin(v.yaw) * dx - Math.cos(v.yaw) * dz) / d;
+    return facing > 0.985 ? 0.05 + d * 0.0016 : 0;
   }
 
   muzzle(v: ViewEnt): [number, number, number] {

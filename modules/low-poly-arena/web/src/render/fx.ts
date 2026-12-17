@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, Object3D, Quaternion, TetrahedronGeometry, Vector3, type Scene,
 } from 'three';
-import type { World } from '../world.ts';
+import { groundAt, type World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { mulberry32 } from '../util.ts';
 
@@ -18,7 +18,7 @@ export class Fx {
   private readonly vel = new Float32Array(MAX_PARTICLES * 3);
   private readonly life = new Float32Array(MAX_PARTICLES);
   private cursor = 0;
-  private readonly pickupMeshes: Mesh[] = [];
+  private pickupMeshes: Mesh[] = [];
   private stress: InstancedMesh | null = null;
   private stressSeeds: Float32Array = new Float32Array(0);
   private readonly dummy = new Object3D();
@@ -26,7 +26,7 @@ export class Fx {
   private readonly col = new Color();
   density = 1;
 
-  constructor(private readonly scene: Scene, world: World) {
+  constructor(private readonly scene: Scene, private world: World) {
     const tg = new BoxGeometry(1, 1, 1);
     tg.translate(0, 0, -0.5);
     const tm = new MeshBasicMaterial({ color: 0xffe9a0, blending: AdditiveBlending, depthWrite: false, transparent: true });
@@ -43,6 +43,18 @@ export class Fx {
     this.parts.frustumCulled = false;
     scene.add(this.parts);
     for (let i = 0; i < MAX_PARTICLES; i++) this.parts.setMatrixAt(i, new Matrix4().makeScale(0, 0, 0));
+    this.buildPickups(world);
+  }
+
+  setWorld(world: World): void {
+    this.world = world;
+    this.setStress(false, 0);
+    for (const m of this.pickupMeshes) this.scene.remove(m);
+    this.pickupMeshes = [];
+    for (const t of this.tracers) {
+      t.life = 0;
+      t.mesh.visible = false;
+    }
     this.buildPickups(world);
   }
 
@@ -117,7 +129,7 @@ export class Fx {
       }
       this.vel[i * 3 + 1] -= 14 * dt;
       this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 1] = Math.max(0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
+      this.pos[i * 3 + 1] = Math.max(groundAt(this.world, this.pos[i * 3], this.pos[i * 3 + 2]) + 0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       const s = Math.min(1, this.life[i] * 3);
       this.tmp.compose(new Vector3(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]), q, one.clone().multiplyScalar(s));
@@ -144,13 +156,14 @@ export class Fx {
     if (this.stress) return;
     const n = 1500;
     const mesh = new InstancedMesh(new BoxGeometry(0.5, 0.5, 0.5), new MeshLambertMaterial({ flatShading: true }), n);
+    const floor = this.world.terrain ? 8 : 0;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
     const rnd = mulberry32(99);
     this.stressSeeds = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       this.stressSeeds[i * 4] = (rnd() - 0.5) * extents * 1.8;
-      this.stressSeeds[i * 4 + 1] = 1 + rnd() * 10;
+      this.stressSeeds[i * 4 + 1] = floor + 1 + rnd() * 10;
       this.stressSeeds[i * 4 + 2] = (rnd() - 0.5) * extents * 1.8;
       this.stressSeeds[i * 4 + 3] = rnd() * 6;
       mesh.setColorAt(i, this.col.setHSL(rnd(), 0.6, 0.55));

@@ -2,10 +2,20 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.1.1",
-  "summary": "A low poly multiplayer shooter for up to 12 players, with bots to fill the arena.",
-  "description": "Launch it from the apps menu and a Play button opens a first person arena shooter inside the app: a flat shaded arena with two levels, a rifle and a shotgun, pickups, a kill feed, a scoreboard and timed matches that restart on their own. Up to 12 people in a channel play together, and the host's page runs bots so the arena is playable alone; they leave as people join. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing and can pass messages between them, nothing else. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
+  "version": "0.2.0",
+  "summary": "A low poly multiplayer shooter: an arena for up to 12 players and a 1v1 sniper forest, with or without bots.",
+  "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena is a flat shaded map with two levels, a rifle and a shotgun, pickups and timed matches for up to 12 people. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can change that or the map. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing and can pass messages between them, nothing else. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.2.0",
+      "changes": [
+        "New map: Pine Ridge, a large forest for 1v1 sniper duels with a scoped rifle. Extra players watch and take turns.",
+        "Bots can be turned off. By default they now only play when you are alone.",
+        "Sensitivity uses the same scale as Counter-Strike, so low numbers are usable. The old 1.0 is about 5.7 now. Scope sensitivity has its own slider.",
+        "Ultra draws at twice the screen resolution in each direction, with sharper shadows.",
+        "Right button aims. The field of view slider is now horizontal, and the default is less stretched."
+      ]
+    },
     {
       "version": "0.1.1",
       "changes": [
@@ -33,16 +43,16 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.1.1/module.wasm",
-    "sha256": "bec0042be00fc3dddc26f715ff153bc4fd36ec91ae44e51343b2df31ccaf69fd"
+    "path": "modules/low-poly-arena/0.2.0/module.wasm",
+    "sha256": "0784a1005decc1fdba94073dac41b79e128e169dce9b0540a3a92f6f4a57ed93"
   },
   "web_app": {
     "title": "Low Poly Arena",
     "permission": "play",
     "max_players": 12,
     "artifact": {
-      "path": "modules/low-poly-arena/0.1.1/app.html",
-      "sha256": "f2499899f711e2b5259bb490294efdbac3d009135e8f3cde5d000593c73ed12c"
+      "path": "modules/low-poly-arena/0.2.0/app.html",
+      "sha256": "f6c9a1356f272770de4bf980e3bfaf7d5b87bfe73c8d2d3a5d4d565d3a2c1324"
     }
   },
   "permissions": [

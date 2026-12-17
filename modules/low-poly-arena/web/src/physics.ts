@@ -1,7 +1,7 @@
 import {
   AIR_ACCEL, CROUCH_H, CROUCH_SPEED, GRAVITY, GROUND_ACCEL, JUMP_V, PLAYER_R, SPRINT, STAND_H, STEP_H, WALK,
 } from './consts.ts';
-import type { World } from './world.ts';
+import { groundAt, type World } from './world.ts';
 
 export interface Body {
   x: number; y: number; z: number;
@@ -38,7 +38,8 @@ export function overlapping(w: World, x: number, y: number, z: number, h: number
 
 // Highest top at or below y, within `drop`, that the body could stand on.
 function supportBelow(w: World, x: number, y: number, z: number, drop: number): number {
-  let best = y - drop <= 0 ? 0 : -Infinity;
+  const g = groundAt(w, x, z);
+  let best = y - drop <= g ? g : -Infinity;
   for (const b of w.query(x - PLAYER_R, z - PLAYER_R, x + PLAYER_R, z + PLAYER_R)) {
     if (b.x0 < x + PLAYER_R && b.x1 > x - PLAYER_R && b.z0 < z + PLAYER_R && b.z1 > z - PLAYER_R && b.y1 <= y + EPS && b.y1 >= y - drop && b.y1 > best) best = b.y1;
   }
@@ -119,7 +120,17 @@ function moveVertical(w: World, b: Body, h: number, dt: number): void {
   }
 }
 
+// Uphill the ground rises past the feet, and a body placed from rounded wire numbers can start a hair under it.
+function liftToGround(w: World, b: Body): void {
+  const g = groundAt(w, b.x, b.z);
+  if (b.y >= g) return;
+  b.y = g;
+  b.vy = 0;
+  b.onGround = true;
+}
+
 export function stepBody(w: World, b: Body, inp: MoveInput, dt: number): void {
+  if (w.terrain) liftToGround(w, b);
   if (inp.crouch) b.crouch = true;
   else if (b.crouch && !overlapping(w, b.x, b.y, b.z, STAND_H)) b.crouch = false;
   const h = bodyHeight(b);
@@ -146,6 +157,7 @@ export function stepBody(w: World, b: Body, inp: MoveInput, dt: number): void {
 
   moveHorizontal(w, b, 'x', b.vx * dt, h);
   moveHorizontal(w, b, 'z', b.vz * dt, h);
+  if (w.terrain && b.vy <= 0) liftToGround(w, b);
 
   if (wasGround && !jumped) {
     const s = supportBelow(w, b.x, b.y, b.z, STEP_H + EPS);

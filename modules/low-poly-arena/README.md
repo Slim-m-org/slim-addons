@@ -1,14 +1,17 @@
 # Low Poly Arena
 
-A low poly multiplayer shooter for up to 12 people, shipped as one module with a web app.
-Launch it from the apps menu in a channel, press Play, and everyone who presses Play joins the same arena.
-The host's page runs bots so the arena is never empty; they leave as people join.
+A low poly multiplayer shooter for up to 12 people, with an arena and a 1v1 sniper forest, shipped as one module with a web app.
+Launch it from the apps menu in a channel, press Play, and everyone who presses Play joins the same match.
+The host's page can run bots, so there is something to play alone.
 
 ## What is in the box
 
-- One flat shaded arena with two levels, ramps, cover and 16 spawn points.
+- Arena: two levels, ramps, cover and 16 spawn points, five minute matches to 25 kills.
+- Pine Ridge: a 200 by 200 metre forest with hills, two lookouts and two cabins, for 1v1 sniper duels to 7 kills.
+  Anyone past the first two watches, and the loser of a match swaps out.
 - A VX-7 rifle (hitscan, 30 round magazine) and a Scatter shotgun (8 pellets, close range).
-- Health and ammo pickups, a kill feed, a Tab scoreboard, five minute matches to 25 kills, an end screen and an automatic restart.
+- A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
+- Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
 - Everything is generated in code: the geometry, the colours, and the sounds (WebAudio). No third party art or audio.
 
 ## Controls
@@ -22,14 +25,21 @@ The host's page runs bots so the arena is never empty; they leave as people join
 | Space | Jump |
 | Mouse | Look |
 | Left button | Fire |
+| Right button or E | Aim, or look through the scope |
+| Wheel | Change weapon, or scope zoom |
 | R | Reload |
-| 1, 2 or Q | Rifle, shotgun, or the other weapon |
+| 1, 2 or Q | First weapon, second weapon, or the other one |
 | Tab (hold) | Scoreboard |
 | Esc | Release the mouse and pause |
 | F3 | Performance readout |
 | F4 | Stress test: many extra bots and objects |
 
-Sensitivity, field of view, volume and quality are on the start screen.
+Map and bots are on the start screen, and a change applies to everyone in the game.
+Bots are off, only there when you are alone (the default), or filling the empty spots.
+
+Sensitivity, scope sensitivity, field of view, volume and quality are on the start screen too.
+Sensitivity uses Counter-Strike's scale, 0.022 degrees per mouse count at 1.0, and the field of view is horizontal.
+Ultra draws twice the screen's resolution in each direction, up to 20 million pixels, and averages it down.
 They live in memory only: the page runs in an opaque origin with no storage.
 
 ## How it works

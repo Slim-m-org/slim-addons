@@ -1,17 +1,17 @@
 import { BotBrain, type Other } from './bot.ts';
-import { damageAt, eyeHeight, pelletDirs, raycastWorld, rayEntity, WEAPONS } from './combat.ts';
+import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, rayEntity, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import {
-  BOT_FILL_TOTAL, BOT_NAMES, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MATCH_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
-  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT, SPRINT, STRESS_BOTS,
+  BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
+  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
-import type { NavNode } from './nav.ts';
+import { navOf, worldOf } from './maps.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_RELOAD, shotToWire,
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
-import type { World } from './world.ts';
+import { groundAt, type World } from './world.ts';
 
 interface Sample { t: number; x: number; y: number; z: number; crouch: boolean }
 
@@ -31,30 +31,37 @@ export interface HostEnt {
   respawnAt: number;
   protectUntil: number;
   rc: number;
-  lastFire: [number, number];
-  mag: [number, number];
-  reloadUntil: [number, number];
+  lastFire: number[];
+  mag: number[];
+  reloadUntil: number[];
   hist: Sample[];
   lastStateT: number;
   rejects: number;
   seen: number[];
   reloading: boolean;
+  scoped: boolean;
   brain?: BotBrain;
   fireLeft: number;
   waiting: boolean;
+  // Playing, but both seats of a duel are taken.
+  queued: boolean;
+  seatOrder: number;
 }
 
-export interface HostOptions { rnd?: () => number }
+export interface HostOptions { rnd?: () => number; bots?: number }
 
 export class Host {
   t = 0;
   readonly ents = new Map<number, HostEnt>();
   phase: 0 | 1 = 0;
   round = 1;
-  clockMs = MATCH_MS;
+  clockMs: number;
   stress = false;
-  private readonly pkAvail: boolean[];
-  private readonly pkRespawn: number[];
+  bots: number;
+  private pkAvail: boolean[] = [];
+  private pkRespawn: number[] = [];
+  private seatSeq = 0;
+  private mapChangedAt = -1e9;
   private events: GameEvent[] = [];
   private shots: ShotRec[] = [];
   private tick = 0;
@@ -64,10 +71,16 @@ export class Host {
   private readonly rnd: () => number;
   readonly stats = { shotsAccepted: 0, shotsRejected: 0, stateRejected: 0 };
 
-  constructor(readonly world: World, readonly nav: NavNode[], opts: HostOptions = {}) {
+  constructor(public world: World, opts: HostOptions = {}) {
     this.rnd = opts.rnd ?? Math.random;
-    this.pkAvail = world.pickups.map(() => true);
-    this.pkRespawn = world.pickups.map(() => 0);
+    this.bots = opts.bots ?? BOTS_FILL;
+    this.clockMs = world.matchMs;
+    this.stockPickups();
+  }
+
+  private stockPickups(): void {
+    this.pkAvail = this.world.pickups.map(() => true);
+    this.pkRespawn = this.world.pickups.map(() => 0);
   }
 
   humans(): HostEnt[] {
@@ -85,9 +98,9 @@ export class Host {
 
   private makeEnt(kind: 0 | 1, peer: string, name: string, slot: number): HostEnt {
     const ent: HostEnt = {
-      slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: 0, kills: 0, deaths: 0,
-      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: [-1e9, -1e9], mag: [WEAPONS[0].mag, WEAPONS[1].mag], reloadUntil: [0, 0],
-      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, fireLeft: 0, waiting: false,
+      slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
+      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
+      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
     };
     this.ents.set(slot, ent);
     return ent;
@@ -115,7 +128,7 @@ export class Host {
     const ent = this.byPeer(peer);
     if (!ent) return;
     this.ents.delete(ent.slot);
-    this.rebalanceBots();
+    this.reseat();
     this.rosterDirty = true;
   }
 
@@ -128,9 +141,63 @@ export class Host {
     for (const b of bots.slice(0, n)) this.ents.delete(b.slot);
   }
 
+  private wantedBots(): number {
+    const people = this.humans();
+    const playing = people.filter((e) => !e.waiting).length;
+    const extra = this.stress && !this.world.duel ? STRESS_BOTS : 0;
+    if (this.bots === BOTS_OFF || (this.bots === BOTS_ALONE && playing > 1)) return extra;
+    if (this.world.duel) return Math.max(0, DUEL_SEATS - Math.max(1, playing));
+    return Math.max(0, BOT_FILL_TOTAL - people.length) + extra;
+  }
+
+  // Seats people in the order they pressed Play. A duel that gets a new pair of people starts over for them.
+  private reseat(): void {
+    const playing = this.humans().filter((e) => !e.waiting).sort((a, b) => a.seatOrder - b.seatOrder);
+    const seats = this.world.duel ? DUEL_SEATS : MAX_HUMANS;
+    const seated = playing.filter((e) => !e.queued);
+    for (const e of seated.slice(seats)) {
+      e.queued = true;
+      e.alive = false;
+    }
+    let called = 0;
+    for (const e of playing.filter((p) => p.queued).slice(0, Math.max(0, seats - seated.length))) {
+      e.queued = false;
+      called++;
+      this.spawn(e);
+    }
+    this.rebalanceBots();
+    if (called > 0 && this.world.duel && this.phase === 0) this.newRound();
+  }
+
+  private contenders(): HostEnt[] {
+    return [...this.ents.values()].filter((e) => !e.waiting && !e.queued);
+  }
+
+  setBots(mode: number): void {
+    if (this.bots === mode) return;
+    this.bots = mode;
+    this.rebalanceBots();
+  }
+
+  setMap(id: number): void {
+    if (id === this.world.id || this.t - this.mapChangedAt < MAP_COOLDOWN_MS) return;
+    this.mapChangedAt = this.t;
+    this.phase = 0;
+    this.world = worldOf(id);
+    this.stockPickups();
+    this.shots = [];
+    this.events = [];
+    for (const e of [...this.ents.values()]) if (e.kind === 1) this.ents.delete(e.slot);
+    for (const e of this.ents.values()) e.weapon = this.world.loadout[0];
+    for (const e of this.humans()) e.queued = e.queued && this.world.duel;
+    this.reseat();
+    this.newRound();
+    this.round = 1;
+    this.rosterDirty = true;
+  }
+
   rebalanceBots(): void {
-    const humans = this.humans().length;
-    const want = Math.max(0, BOT_FILL_TOTAL - humans) + (this.stress ? STRESS_BOTS : 0);
+    const want = this.wantedBots();
     let have = this.botCount();
     while (have > want) {
       this.dropBots(1);
@@ -151,7 +218,7 @@ export class Host {
     const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
     const ent = this.makeEnt(1, '', nm, slot);
     const skill = 0.35 + this.rnd() * 0.5;
-    ent.brain = new BotBrain(this.world, this.nav, mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill);
+    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill);
     this.spawn(ent);
     return ent;
   }
@@ -164,6 +231,8 @@ export class Host {
 
   handleCmd(_peer: string, cmd: CmdMsg): void {
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
+    else if (cmd.c === 'map') this.setMap(cmd.v);
+    else this.setBots(cmd.v);
   }
 
   private pickSpawn(ent: HostEnt): number {
@@ -171,7 +240,8 @@ export class Host {
     const scored = this.world.spawns.map((s, i) => {
       let nearest = 1e9;
       for (const o of others) nearest = Math.min(nearest, Math.hypot(o.body.x - s.x, o.body.z - s.z, (o.body.y - s.y) * 2));
-      return { i, score: Math.min(nearest, 30) + this.rnd() * 6 };
+      const seen = this.world.duel && others.some((o) => lineOfSight(this.world, o.body.x, o.body.y + 1.6, o.body.z, s.x, s.y + 1.2, s.z));
+      return { i, score: Math.min(nearest, this.world.spawnFar) + this.rnd() * 6 - (seen ? 60 : 0) };
     });
     scored.sort((a, b) => b.score - a.score);
     return scored[Math.floor(this.rnd() * Math.min(3, scored.length))].i;
@@ -186,8 +256,9 @@ export class Host {
     ent.alive = true;
     ent.protectUntil = this.t + PROTECT_MS;
     ent.rc = (ent.rc + 1) & 255;
-    ent.mag = [WEAPONS[0].mag, WEAPONS[1].mag];
-    ent.reloadUntil = [0, 0];
+    ent.mag = WEAPONS.map((w) => w.mag);
+    ent.reloadUntil = WEAPONS.map(() => 0);
+    ent.scoped = false;
     ent.hist = [];
     ent.rejects = 0;
     if (ent.brain) ent.brain.yaw = s.yaw;
@@ -201,15 +272,20 @@ export class Host {
     if (ent.waiting) {
       if ((msg.f & FLAG_PLAYING) === 0) return;
       ent.waiting = false;
-      this.spawn(ent);
+      ent.seatOrder = ++this.seatSeq;
+      if (this.world.duel) ent.queued = true;
+      else this.spawn(ent);
+      this.reseat();
       this.rosterDirty = true;
       return;
     }
+    if (ent.queued || !this.world.loadout.includes(msg.w)) return;
     ent.weapon = msg.w;
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
     const wasReloading = ent.reloading;
     ent.reloading = (msg.f & FLAG_RELOAD) !== 0;
+    ent.scoped = (msg.f & FLAG_SCOPE) !== 0;
     if (ent.reloading && !wasReloading) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8;
     if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
     for (const shot of msg.sh) this.handleShot(ent, shot);
@@ -222,7 +298,7 @@ export class Host {
     const maxH = SPRINT * 1.5 * (dtMs / 1000) + 1.2;
     const maxV = 14 * (dtMs / 1000) + 1.2;
     const bad = Math.hypot(x - ent.body.x, z - ent.body.z) > maxH || Math.abs(y - ent.body.y) > maxV
-      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1);
+      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1);
     if (bad) {
       this.stats.stateRejected++;
       if (++ent.rejects >= 4) {
@@ -242,7 +318,7 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n)) return;
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || !this.world.loadout.includes(claim.w)) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
@@ -262,12 +338,12 @@ export class Host {
     ent.lastFire[claim.w] = this.t;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
-    this.resolveShot(ent, o, claim.yaw / 1000, claim.pitch / 1000, claim.seed, claim.w, true);
+    this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, true);
   }
 
   private resolveShot(shooter: HostEnt, o: [number, number, number], yaw: number, pitch: number, seed: number, wi: number, lag: boolean): void {
     const w = WEAPONS[wi];
-    const pad = lag ? 0.3 : 0.08;
+    const pad = lag ? w.pad : 0.08;
     const dmg = new Map<number, { dmg: number; head: boolean }>();
     const targets = [...this.ents.values()].filter((e) => e !== shooter && e.alive && this.t >= e.protectUntil);
     for (const d of pelletDirs(yaw, pitch, seed, w)) {
@@ -313,32 +389,49 @@ export class Host {
     victim.respawnAt = this.t + RESPAWN_MS;
     attacker.kills++;
     this.events.push({ k: 'kill', killer: attacker.slot, victim: victim.slot, w: wi, head });
-    if (attacker.kills >= SCORE_LIMIT) this.endRound();
+    if (attacker.kills >= this.world.scoreLimit) this.endRound();
   }
 
   private endRound(): void {
     this.phase = 1;
     this.clockMs = INTERMISSION_MS;
-    const sorted = [...this.ents.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const sorted = this.contenders().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     this.events.push({ k: 'round', phase: 1, winner: sorted.length ? sorted[0].slot : -1 });
   }
 
   private newRound(): void {
+    if (this.phase === 1) this.rotateDuel();
     this.phase = 0;
     this.round = this.round >= ROUND_MAX ? 1 : this.round + 1;
-    this.clockMs = MATCH_MS;
+    this.clockMs = this.world.matchMs;
     this.pkAvail.fill(true);
     for (const e of this.ents.values()) {
       e.kills = 0;
       e.deaths = 0;
-      if (!e.waiting) this.spawn(e);
+      if (!e.waiting && !e.queued) this.spawn(e);
     }
     this.events.push({ k: 'round', phase: 0, winner: -1 });
   }
 
+  // The winner stays on; the loser goes to the back of the queue when somebody is waiting.
+  private rotateDuel(): void {
+    const line = this.humans().filter((e) => e.queued).sort((a, b) => a.seatOrder - b.seatOrder);
+    if (!this.world.duel || line.length === 0) return;
+    const seated = this.contenders().filter((e) => e.kind === 0).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const loser = seated[1];
+    if (loser) {
+      loser.queued = true;
+      loser.alive = false;
+      loser.seatOrder = ++this.seatSeq;
+    }
+    line[0].queued = false;
+    this.rosterDirty = true;
+  }
+
   step(dt = SIM_DT): void {
     this.t += dt * 1000;
-    this.clockMs -= dt * 1000;
+    // One person alone with the bots off is waiting for company, so the match does not run out.
+    if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0) {
       if (this.phase === 0) this.endRound();
       else this.newRound();
@@ -347,7 +440,7 @@ export class Host {
     const others: Other[] = list.filter((e) => e.alive).map((e) => ({ slot: e.slot, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }));
     const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
     for (const e of list) {
-      if (!e.alive && !e.waiting && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
+      if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
       if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot), health);
     }
     this.stepPickups(list);
@@ -370,12 +463,13 @@ export class Host {
     if (out.reload && e.reloadUntil[e.weapon] === 0) e.reloadUntil[e.weapon] = this.t + w.reload * 1000;
     e.reloading = e.reloadUntil[e.weapon] > 0;
     if (!out.fire || this.phase !== 0 || e.mag[e.weapon] <= 0 || e.reloading) return;
-    if (this.t - e.lastFire[e.weapon] < w.interval * 1000 * (e.weapon === 0 ? 1.8 : 1.2)) return;
+    if (this.t - e.lastFire[e.weapon] < w.interval * 1000 * (e.weapon === 1 ? 1.2 : 1.8)) return;
     e.lastFire[e.weapon] = this.t;
     e.mag[e.weapon]--;
     const eye: [number, number, number] = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z];
     const seed = Math.floor(this.rnd() * 0xffffffff);
-    this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * 1000), pitch: Math.round(e.pitch * 1000), seed });
+    e.scoped = e.weapon === SNIPER;
+    this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * SHOT_ANGLE), pitch: Math.round(e.pitch * SHOT_ANGLE), seed });
     this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, false);
   }
 
@@ -400,7 +494,8 @@ export class Host {
 
   private flagsOf(e: HostEnt): number {
     return (e.alive ? FLAG_ALIVE : 0) | (e.waiting ? FLAG_WATCH : 0) | (e.body.crouch ? FLAG_CROUCH : 0) | (e.body.onGround ? FLAG_GROUND : 0)
-      | (this.t < e.protectUntil ? FLAG_PROTECT : 0) | (e.kind === 1 ? FLAG_BOT : 0) | (e.reloading ? FLAG_RELOAD : 0);
+      | (this.t < e.protectUntil ? FLAG_PROTECT : 0) | (e.kind === 1 ? FLAG_BOT : 0) | (e.reloading ? FLAG_RELOAD : 0)
+      | (e.scoped && e.alive ? FLAG_SCOPE : 0) | (e.queued ? FLAG_QUEUE : 0);
   }
 
   private recordOf(e: HostEnt): EntRec {
@@ -454,14 +549,17 @@ export class Host {
     this.rosterTimer = 0;
     const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0 });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots] });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
   adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number): void {
     this.ents.clear();
+    this.world = worldOf(roster.o[0]);
+    this.bots = roster.o[1];
+    this.stockPickups();
     this.phase = roster.m[0] as 0 | 1;
-    this.clockMs = Math.min(this.phase === 0 ? MATCH_MS : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
+    this.clockMs = Math.min(this.phase === 0 ? this.world.matchMs : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
     this.round = Math.min(Math.max(1, roster.m[2]), ROUND_MAX);
     this.stress = roster.x === 1;
     roster.pt.forEach((remaining, i) => {
@@ -489,25 +587,28 @@ export class Host {
         ent.pitch = rec.pitch / 1000;
         ent.hp = Math.max(1, rec.hp);
         ent.waiting = entry.kind === 0 && (rec.flags & FLAG_WATCH) !== 0;
-        ent.alive = !ent.waiting && (rec.flags & FLAG_ALIVE) !== 0;
-        ent.kills = Math.min(rec.kills, SCORE_LIMIT);
+        ent.queued = entry.kind === 0 && !ent.waiting && (rec.flags & FLAG_QUEUE) !== 0;
+        ent.seatOrder = ent.waiting ? 0 : ++this.seatSeq + (ent.queued ? MAX_SLOTS : 0);
+        ent.alive = !ent.waiting && !ent.queued && (rec.flags & FLAG_ALIVE) !== 0;
+        ent.kills = Math.min(rec.kills, this.world.scoreLimit);
         ent.deaths = Math.min(rec.deaths, COUNT_MAX - 1);
         ent.rc = rec.rc;
-        ent.weapon = rec.w;
-        ent.respawnAt = this.t + (ent.alive || ent.waiting ? 0 : RESPAWN_MS);
+        ent.weapon = this.world.loadout.includes(rec.w) ? rec.w : this.world.loadout[0];
+        ent.respawnAt = this.t + (ent.alive || ent.waiting || ent.queued ? 0 : RESPAWN_MS);
       } else if (ent.kind === 0) {
         ent.waiting = true;
         ent.alive = false;
       }
     }
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
-    this.rebalanceBots();
+    this.seatSeq += MAX_SLOTS;
+    this.reseat();
     this.rosterDirty = true;
   }
 
   private addBotAt(slot: number, name: string): HostEnt {
     const ent = this.makeEnt(1, '', cleanName(name, 16), slot);
-    ent.brain = new BotBrain(this.world, this.nav, mulberry32(Math.floor(this.rnd() * 0xffffffff)), 0.35 + this.rnd() * 0.5);
+    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), 0.35 + this.rnd() * 0.5);
     return ent;
   }
 

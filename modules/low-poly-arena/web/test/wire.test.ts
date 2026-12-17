@@ -6,7 +6,7 @@ import { parseCmd, parseRoster, parseShot, parseState, parseWorld } from '../src
 const state = () => ({ t: 's', n: 5, p: [100, 0, -200, 1500, -300], f: 5, w: 1, rc: 3, sh: [[1, 0, 100, 162, -200, 1500, -300, 123456]] });
 const ent = [3, 100, 0, 200, 1000, 0, 5, 80, 0, 4, 2, 1];
 const world = () => ({ t: 'w', k: 7, T: 1000, part: 0, parts: 1, e: [ent], ev: [[1, 0, 3, 0, 1], [2, 1, 3, 14, 0], [3, 3, 1, 14, 100, 100], [4, 2, 3], [5, 1, 2]], sh: [[3, 0, 1, 2, 3, 4, 5, 6]], pk: 1023, m: [0, 250000, 2] });
-const roster = () => ({ t: 'r', k: 1, s: [[0, 0, 'peer1'], [1, 1, 'Bolt']], m: [0, 1000, 1], pt: [0, 5000], x: 0 });
+const roster = () => ({ t: 'r', k: 1, s: [[0, 0, 'peer1'], [1, 1, 'Bolt']], m: [0, 1000, 1], pt: [0, 5000], x: 0, o: [1, 2] });
 
 test('well formed messages parse', () => {
   assert.ok(parseState(state()));
@@ -19,7 +19,7 @@ test('a state with the wrong type, size or range is refused', () => {
   const bad: unknown[] = [
     null, 5, 'x', [], {}, { ...state(), t: 'w' }, { ...state(), n: -1 }, { ...state(), n: 'a' }, { ...state(), p: [1, 2, 3] },
     { ...state(), p: [1e9, 0, 0, 0, 0] }, { ...state(), p: [NaN, 0, 0, 0, 0] }, { ...state(), p: [Infinity, 0, 0, 0, 0] },
-    { ...state(), w: 2 }, { ...state(), f: 999 }, { ...state(), rc: 256 }, { ...state(), sh: new Array(500).fill([1, 0, 0, 0, 0, 0, 0, 0]) },
+    { ...state(), w: 3 }, { ...state(), f: 999 }, { ...state(), rc: 256 }, { ...state(), sh: new Array(500).fill([1, 0, 0, 0, 0, 0, 0, 0]) },
     { ...state(), sh: [[1, 0, 0]] }, { ...state(), sh: 'x' }, { ...state(), p: ['1', '2', '3', '4', '5'] },
   ];
   for (const b of bad) assert.equal(parseState(b), null, JSON.stringify(b)?.slice(0, 80));
@@ -28,7 +28,7 @@ test('a state with the wrong type, size or range is refused', () => {
 test('a shot with an impossible origin or weapon is refused', () => {
   assert.throws(() => parseShot([1, 5, 0, 0, 0, 0, 0, 0]));
   assert.throws(() => parseShot([1, 0, 99999, 0, 0, 0, 0, 0]));
-  assert.throws(() => parseShot([1, 0, 0, 0, 0, 0, 9999, 0]));
+  assert.throws(() => parseShot([1, 0, 0, 0, 0, 0, 999999, 0]));
 });
 
 test('a world snapshot with bad entities, events or sizes is refused', () => {

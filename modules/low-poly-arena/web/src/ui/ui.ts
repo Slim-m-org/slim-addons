@@ -1,7 +1,9 @@
+import { SNIPER } from '../combat.ts';
+import { MAP_LABELS } from '../maps.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { CSS } from './styles.ts';
 
-export interface Settings { sens: number; fov: number; volume: number; quality: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; quality: number }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -17,11 +19,12 @@ function setText(e: HTMLElement, text: string): void {
 
 const CONTROLS: Array<[string, string]> = [
   ['W A S D', 'Move'],
-  ['Mouse', 'Aim and fire'],
+  ['Mouse', 'Look and fire'],
+  ['Right button', 'Aim or scope'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump'],
   ['Ctrl or C', 'Crouch'],
-  ['1  2  Wheel', 'Switch weapon'],
+  ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
@@ -29,15 +32,23 @@ const CONTROLS: Array<[string, string]> = [
   ['Esc', 'Pause'],
 ];
 
+const BOT_LABELS = ['Off', 'Only when you are alone', 'Fill empty spots'];
+
 export class Ui {
   readonly root = el('div', 'app');
   readonly canvas = el('canvas');
   readonly names = el('canvas', 'names');
   private readonly cross = el('div', 'cross');
+  private readonly scope = el('div', 'scope', 'hidden');
+  private readonly zoomTag = el('span');
+  private mapSelect: HTMLSelectElement | null = null;
+  private botSelect: HTMLSelectElement | null = null;
   private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
   private readonly dmg = el('div', 'dmg');
+  private readonly vitals = el('div', 'vitals', 'panel');
+  private readonly ammo = el('div', 'ammo', 'panel');
   private readonly hpnum = el('div', 'hpnum');
   private readonly hpbar = el('div');
   private readonly ammonum = el('div', 'ammonum');
@@ -66,7 +77,7 @@ export class Ui {
   private readonly hud = el('div', '', 'hud');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void) {
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots', v: number) => void) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -76,17 +87,18 @@ export class Ui {
     this.ctx2d = this.names.getContext('2d');
     this.cross.append(el('i'), el('i'), el('i'), el('i'));
     this.hitm.append(el('i'), el('i'), el('i'), el('i'));
-    const vitals = el('div', 'vitals', 'panel');
+    const vitals = this.vitals;
     vitals.append(this.hpnum, Object.assign(el('div', '', 'bar'), {}), el('span'));
     const bar = vitals.querySelector('.bar') as HTMLElement;
     bar.appendChild(this.hpbar);
-    const ammo = el('div', 'ammo', 'panel');
+    const ammo = this.ammo;
     const rlWrap = el('div', 'rl');
     rlWrap.appendChild(this.rl);
     ammo.append(this.wname, this.ammonum, rlWrap);
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
-    this.hud.append(this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.banner, this.score, this.end);
+    this.scope.append(el('i'), el('i'), this.zoomTag);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.banner, this.score, this.end);
     this.buildOverlay(onSettings);
     this.hud.append(this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -108,32 +120,23 @@ export class Ui {
     }
     left.appendChild(keys);
     const right = el('div');
-    right.appendChild(el('h3', '', '', 'In the arena'));
-    right.appendChild(this.who);
+    right.appendChild(el('h3', '', '', 'Match'));
+    const match = el('div', 'matchset');
+    this.mapSelect = this.select(match, 'Map', MAP_LABELS, 0, (v) => this.onOption('map', v));
+    this.botSelect = this.select(match, 'Bots', BOT_LABELS, 1, (v) => this.onOption('bots', v));
+    match.appendChild(el('p', '', 'hint', 'These apply to everyone in the game.'));
+    right.append(match, el('h3', '', '', 'Players'), this.who);
     right.appendChild(el('h3', '', '', 'Settings'));
-    right.style.marginTop = '0';
     const sets = el('div');
-    sets.style.marginTop = '14px';
     this.slider(sets, 'Sensitivity', 0.1, 8, 0.05, 'sens', onSettings);
-    this.slider(sets, 'Field of view', 60, 110, 1, 'fov', onSettings);
+    this.slider(sets, 'Scope sens.', 0.2, 2, 0.05, 'zoomSens', onSettings);
+    this.slider(sets, 'Field of view', 70, 125, 1, 'fov', onSettings);
     this.slider(sets, 'Volume', 0, 1, 0.01, 'volume', onSettings);
-    const row = el('div', '', 'set');
-    row.appendChild(el('span', '', '', 'Quality'));
-    const sel = el('select');
-    ['Low', 'Medium', 'High', 'Ultra'].forEach((q, i) => {
-      const o = el('option', '', '', q);
-      o.value = String(i);
-      sel.appendChild(o);
-    });
-    sel.value = String(this.settings.quality);
-    sel.addEventListener('change', () => {
-      this.settings.quality = Number(sel.value);
+    this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra'], this.settings.quality, (v) => {
+      this.settings.quality = v;
+      this.qualityPicked = true;
       onSettings();
     });
-    sel.addEventListener('click', (e) => e.stopPropagation());
-    row.appendChild(sel);
-    sets.appendChild(row);
-    this.qualitySelect = sel;
     right.appendChild(sets);
     cols.append(left, right);
     card.append(h1, this.sub, this.play, this.warn, cols);
@@ -142,8 +145,10 @@ export class Ui {
   }
 
   qualitySelect: HTMLSelectElement | null = null;
+  // Set once the player chooses, so the game stops choosing for them.
+  qualityPicked = false;
 
-  private slider(parent: HTMLElement, label: string, min: number, max: number, step: number, key: 'sens' | 'fov' | 'volume', onChange: () => void): void {
+  private slider(parent: HTMLElement, label: string, min: number, max: number, step: number, key: keyof Omit<Settings, 'quality'>, onChange: () => void): void {
     const row = el('div', '', 'set');
     const input = el('input');
     input.type = 'range';
@@ -164,6 +169,36 @@ export class Ui {
 
   private fmt(key: string, v: number): string {
     return key === 'fov' ? `${Math.round(v)}` : key === 'volume' ? `${Math.round(v * 100)}%` : v.toFixed(2);
+  }
+
+  private select(parent: HTMLElement, label: string, options: string[], value: number, onPick: (v: number) => void): HTMLSelectElement {
+    const row = el('label', '', 'set');
+    const sel = el('select');
+    options.forEach((text, i) => {
+      const o = el('option', '', '', text);
+      o.value = String(i);
+      sel.appendChild(o);
+    });
+    sel.value = String(value);
+    sel.addEventListener('change', () => onPick(Number(sel.value)));
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    row.append(el('span', '', '', label), sel);
+    parent.appendChild(row);
+    return sel;
+  }
+
+  setMatchOptions(map: number, bots: number, enabled: boolean): void {
+    for (const [sel, v] of [[this.mapSelect, map], [this.botSelect, bots]] as const) {
+      if (!sel) continue;
+      sel.disabled = !enabled;
+      if (document.activeElement !== sel && sel.value !== String(v)) sel.value = String(v);
+    }
+  }
+
+  setScope(on: boolean, zoom: number, hideCross: boolean): void {
+    this.scope.classList.toggle('hidden', !on);
+    this.cross.classList.toggle('hidden', hideCross);
+    if (on) setText(this.zoomTag, `${zoom}x`);
   }
 
   onOverlayClick(fn: () => void): void {
@@ -227,6 +262,12 @@ export class Ui {
     }
   }
 
+  // Health and ammo mean nothing until the player is on the map.
+  setPlaced(on: boolean): void {
+    this.vitals.classList.toggle('hidden', !on);
+    this.ammo.classList.toggle('hidden', !on);
+  }
+
   setHealth(hp: number, protect: boolean): void {
     setText(this.hpnum, String(Math.max(0, Math.round(hp))));
     this.hpbar.style.width = `${Math.max(0, Math.min(100, hp))}%`;
@@ -241,15 +282,16 @@ export class Ui {
     this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
   }
 
-  setMatch(clockMs: number, leader: string, myKills: number, limit: number): void {
+  setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    setText(this.lead, `${leader}  -  you ${myKills}  -  first to ${limit}`);
+    if (alone) setText(this.lead, 'Waiting for another player');
+    else setText(this.lead, `${leader}  -  you ${myKills}  -  first to ${limit}`);
   }
 
   addFeed(f: FeedEntry): void {
     const row = el('div', '', f.mine ? 'fi mine' : 'fi');
-    row.append(document.createTextNode(f.killer), el('em', '', '', f.head ? 'HEADSHOT' : 'ELIMINATED'), document.createTextNode(f.victim));
+    row.append(document.createTextNode(f.killer), el('em', '', '', `${f.head ? 'HEADSHOT' : 'ELIMINATED'}${f.weapon === SNIPER ? ` ${Math.round(f.metres)} m` : ''}`), document.createTextNode(f.victim));
     this.feed.appendChild(row);
     while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
     window.setTimeout(() => row.remove(), 7000);
@@ -299,6 +341,7 @@ export class Ui {
       const name = el('td', '', '', r.name);
       if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
       if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
+      if (r.queued) name.appendChild(el('span', '', 'tag', 'NEXT UP'));
       tr.append(name, el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
       t.appendChild(tr);
     }

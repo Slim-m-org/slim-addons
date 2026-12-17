@@ -16,13 +16,13 @@ const FACE_Z_POS = Math.PI;
 
 function flat(): World {
   return {
-    boxes: [], ramps: [], spawns: [], pickups: [], half: 32,
-    query: () => [],
+    ...buildWorld(), boxes: [], ramps: [], spawns: [], pickups: [],
+    query: () => [], queryRay: () => [],
   };
 }
 
 function withBoxes(boxes: World['boxes']): World {
-  return { ...flat(), boxes, query: () => boxes };
+  return { ...flat(), boxes, query: () => boxes, queryRay: () => boxes };
 }
 
 test('a falling body lands on the floor and stays there', () => {
