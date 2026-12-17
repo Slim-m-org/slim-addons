@@ -149,7 +149,7 @@ export function column(p: Parts, b: Box): void {
   const { x0, x1, y0, y1, z0, z1 } = b;
   const w = x1 - x0;
   p.metal.block(x0, y0, z0, x1, y1, z1, C.tinDark, 0.03);
-  p.metal.block(x0 - 0.1, y0, z0 - 0.1, x1 + 0.1, y0 + 0.14, z1 + 0.1, C.dark, 0.03);
+  p.metal.block(x0 - 0.05, y0, z0 - 0.05, x1 + 0.05, y0 + 0.14, z1 + 0.05, C.dark, 0.03);
   if (y1 - y0 > 1) p.metal.block(x0 - 0.06, y1 - 0.14, z0 - 0.06, x1 + 0.06, y1, z1 + 0.06, C.dark, 0.03);
   for (const [cx, cz] of [[x0 - 0.04, z0 - 0.04], [x1 + 0.04, z0 - 0.04], [x0 - 0.04, z1 + 0.04], [x1 + 0.04, z1 + 0.04]]) p.metal.box(cx - 0.035, y0 + 0.14, cz - 0.035, cx + 0.035, y0 + 0.2, cz + 0.035, C.steel);
   // Flange ribs up the long faces.

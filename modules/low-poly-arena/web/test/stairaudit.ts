@@ -61,8 +61,9 @@ export function climbFlight(w: World, r: Ramp, mode: Mode, offset: number, lead:
   let last = b.y;
   let off = false;
   for (; t < limit; t += dt) {
+    const was = b.onGround;
     stepBody(w, b, move, dt);
-    maxRise = Math.max(maxRise, Math.abs(b.y - last));
+    if (was && b.onGround) maxRise = Math.max(maxRise, Math.abs(b.y - last));
     last = b.y;
     const done = down ? b.y <= goal + 0.13 : b.y >= goal - 0.13;
     if (done) break;

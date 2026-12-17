@@ -92,23 +92,23 @@ export function rim(p: Parts, half: number, r: Rnd): void {
     }
     // Shoring: a post every six metres with a cross beam and a plate.
     for (let u = -half + 3; u < half; u += 6) {
-      put(p.metal, u - 0.14, u + 0.14, 0, h - 0.4, 0, 0.18, 0x6a4b30, 0.02);
-      put(p.metal, u - 0.5, u + 0.5, 2.6, 2.75, 0, 0.14, 0x6a4b30, 0.02);
-      put(p.metal, u - 0.5, u + 0.5, 6.2, 6.35, 0, 0.14, 0x6a4b30, 0.02);
-      put(p.metal, u + 0.3, u + 1.7, 3.2, 5.0, 0, 0.1, tone(C.tin, r, 0.2), 0.02);
-      for (let y = 3.3; y < 5.0; y += 0.28) put(p.metal, u + 0.3, u + 1.7, y, y + 0.1, 0, 0.14, tone(C.rust, r, 0.2), 0.01);
+      put(p.metal, u - 0.14, u + 0.14, 0, h - 0.4, RIM_FACE, RIM_FACE + Math.min(0.18, 0.05), 0x6a4b30, 0.02);
+      put(p.metal, u - 0.5, u + 0.5, 2.6, 2.75, RIM_FACE, RIM_FACE + Math.min(0.14, 0.05), 0x6a4b30, 0.02);
+      put(p.metal, u - 0.5, u + 0.5, 6.2, 6.35, RIM_FACE, RIM_FACE + Math.min(0.14, 0.05), 0x6a4b30, 0.02);
+      put(p.metal, u + 0.3, u + 1.7, 3.2, 5.0, RIM_FACE, RIM_FACE + Math.min(0.1, 0.05), tone(C.tin, r, 0.2), 0.02);
+      for (let y = 3.3; y < 5.0; y += 0.28) put(p.metal, u + 0.3, u + 1.7, y, y + 0.1, RIM_FACE, RIM_FACE + Math.min(0.14, 0.05), tone(C.rust, r, 0.2), 0.01);
     }
     // A pipe run and a strip of lamps along the wall.
-    put(p.metal, -half, half, 4.1, 4.4, 0, 0.35, 0x6d5f52, 0.12);
+    put(p.metal, -half, half, 4.1, 4.4, RIM_FACE, RIM_FACE + Math.min(0.35, 0.05), 0x6d5f52, 0.12);
     for (let u = -half + 1.5; u < half; u += 6) {
-      const at = turn(u, 4.9, 0.3);
+      const at = turn(u, 4.9, RIM_FACE + 0.05);
       const inward = [[1, 0], [-1, 0], [0, 1], [0, -1]][side];
       lamp(p, at[0], 4.9, at[2], inward[0], inward[1]);
     }
     // A ladder up to the lip.
     const lu = [-8, 11, -15, 6][side];
-    for (const dx of [0, 0.5]) put(p.metal, lu + dx, lu + dx + 0.05, 0, h - 0.2, 0, 0.1, C.steel, 0.01);
-    for (let y = 0.3; y < h - 0.3; y += 0.32) put(p.metal, lu, lu + 0.55, y, y + 0.04, 0, 0.12, C.steel, 0.005);
+    for (const dx of [0, 0.5]) put(p.metal, lu + dx, lu + dx + 0.05, 0, h - 0.2, RIM_FACE, RIM_FACE + Math.min(0.1, 0.05), C.steel, 0.01);
+    for (let y = 0.3; y < h - 0.3; y += 0.32) put(p.metal, lu, lu + 0.55, y, y + 0.04, RIM_FACE, RIM_FACE + Math.min(0.12, 0.05), C.steel, 0.005);
   }
   // The lip: a band of sand and warning posts.
   const o = half + 2;
