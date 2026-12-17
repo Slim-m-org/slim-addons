@@ -32,9 +32,9 @@ export interface BotProfile {
 }
 
 const PROFILES: BotProfile[] = [
-  { reactMin: 0.6, reactSpread: 0.45, sigma: 3.4, perRange: 1.2, perTargetSpeed: 0.7, perOwnSpeed: 0.35, burstMin: 1, burstMax: 3, pauseMin: 0.5, pauseMax: 1.1, recoil: 9, recover: 8, turnBase: 150, turnSkill: 160, nades: 0.4, coverHp: 25, skillMin: 0.1, skillMax: 0.5 },
-  { reactMin: 0.32, reactSpread: 0.3, sigma: 1.9, perRange: 0.9, perTargetSpeed: 0.5, perOwnSpeed: 0.25, burstMin: 3, burstMax: 6, pauseMin: 0.25, pauseMax: 0.7, recoil: 6, recover: 11, turnBase: 220, turnSkill: 260, nades: 1, coverHp: 38, skillMin: 0.35, skillMax: 0.85 },
-  { reactMin: 0.17, reactSpread: 0.14, sigma: 0.85, perRange: 0.55, perTargetSpeed: 0.3, perOwnSpeed: 0.15, burstMin: 4, burstMax: 8, pauseMin: 0.15, pauseMax: 0.4, recoil: 4, recover: 16, turnBase: 340, turnSkill: 340, nades: 1.6, coverHp: 45, skillMin: 0.8, skillMax: 1 },
+  { reactMin: 0.6, reactSpread: 0.45, sigma: 4, perRange: 1.4, perTargetSpeed: 0.8, perOwnSpeed: 0.4, burstMin: 1, burstMax: 3, pauseMin: 0.5, pauseMax: 1.1, recoil: 9, recover: 8, turnBase: 150, turnSkill: 160, nades: 0.4, coverHp: 25, skillMin: 0.1, skillMax: 0.5 },
+  { reactMin: 0.32, reactSpread: 0.3, sigma: 1.4, perRange: 0.6, perTargetSpeed: 0.35, perOwnSpeed: 0.2, burstMin: 3, burstMax: 6, pauseMin: 0.25, pauseMax: 0.7, recoil: 6, recover: 11, turnBase: 220, turnSkill: 260, nades: 1, coverHp: 38, skillMin: 0.35, skillMax: 0.85 },
+  { reactMin: 0.17, reactSpread: 0.14, sigma: 0.5, perRange: 0.25, perTargetSpeed: 0.15, perOwnSpeed: 0.08, burstMin: 4, burstMax: 8, pauseMin: 0.15, pauseMax: 0.4, recoil: 4, recover: 16, turnBase: 340, turnSkill: 340, nades: 1.6, coverHp: 45, skillMin: 0.8, skillMax: 1 },
 ];
 
 export function profileOf(level: number): BotProfile {
