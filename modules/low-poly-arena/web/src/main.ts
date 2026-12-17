@@ -206,7 +206,7 @@ const fx: SessionFx = {
       career.save(performance.now(), true);
     }
     const top = session.scoreboard()[0];
-    audio.own(top?.me && !coop ? 'win' : 'lose', 0.5);
+    audio.own((session.teams.on ? mine : top?.me) && !coop ? 'win' : 'lose', 0.5);
   },
   died: () => {
     audio.own('death', 0.6);

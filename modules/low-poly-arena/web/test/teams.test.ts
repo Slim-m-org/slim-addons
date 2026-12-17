@@ -8,7 +8,7 @@ import { worldOf } from '../src/maps.ts';
 import { MODES, MODE_TDM } from '../src/modes.ts';
 import { SENTRY } from '../src/streaks.ts';
 import { PLAYING_BIT, teamOfEnt } from '../src/teams.ts';
-import { TEAM_LIMIT } from '../src/teamdefs.ts';
+import { TEAM_DEFS, TEAM_LIMIT } from '../src/teamdefs.ts';
 import { FLAG_PLAYING, parseRoster, parseWorld, type ShotClaim } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 
@@ -184,6 +184,20 @@ test('a new life starts away from the enemy, not from friends', () => {
   void b;
 });
 
+test('a friend standing on the best spawn does not spoil it', () => {
+  const { h, a, b, c, d } = fourPlayers();
+  const spawns = h.world.spawns;
+  for (const e of [c, d]) { e.body.x = spawns[0].x; e.body.y = spawns[0].y; e.body.z = spawns[0].z; }
+  const far = spawns.map((s, i) => ({ i, d: Math.hypot(s.x - c.body.x, s.z - c.body.z) })).sort((x, y) => y.d - x.d)[0].i;
+  b.body.x = spawns[far].x; b.body.y = spawns[far].y; b.body.z = spawns[far].z;
+  let used = 0;
+  for (let i = 0; i < 80; i++) {
+    h.spawn(a);
+    if (Math.hypot(a.body.x - spawns[far].x, a.body.z - spawns[far].z) < 0.5) used++;
+  }
+  assert.ok(used > 0, 'it is still one of the places to spawn');
+});
+
 test('the first team to the limit wins, and the whole team is named the winner', () => {
   const { h, a, c } = fourPlayers();
   const last = (): void => hurt(h, c, a);
@@ -315,4 +329,28 @@ test('free for all and the other modes know no teams', () => {
   assert.equal(h.allied(a, b), false);
   const r = parseRoster(JSON.parse(h.buildRoster()))!;
   assert.equal(r.tm, undefined);
+});
+
+// Colours as the three common kinds of colour blindness see them (Machado et al., severity 1.0, applied to linear light).
+const SIMULATE: Record<string, number[][]> = {
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const rgb = (hex: number): number[] => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => linear(v / 255));
+const luminance = (c: number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const contrast = (a: number[], b: number[]): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('the two teams differ in brightness as well as hue, for everyone, and in shape', () => {
+  const [a, b] = TEAM_DEFS.map((t) => rgb(t.color));
+  assert.ok(contrast(a, b) >= 2, `normal vision: ${contrast(a, b).toFixed(2)}`);
+  for (const [kind, m] of Object.entries(SIMULATE)) {
+    const seen = (c: number[]): number[] => m.map((row) => row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
+    assert.ok(contrast(seen(a), seen(b)) >= 1.8, `${kind}: ${contrast(seen(a), seen(b)).toFixed(2)}`);
+  }
+  assert.notEqual(TEAM_DEFS[0].shape, TEAM_DEFS[1].shape);
 });
