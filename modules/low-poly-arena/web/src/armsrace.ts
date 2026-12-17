@@ -1,5 +1,5 @@
 import { BLADE, LMG, MARKSMAN, PISTOL, SMG, SNIPER } from './combat.ts';
-import { levelOf as rankOf, type GameMode } from './modes.ts';
+import type { GameMode } from './modes.ts';
 
 // The fixed order every player climbs. The weapon in hand is the whole state: the level is where it sits in this list.
 export const ARMS_ORDER = [PISTOL, SMG, 0, 1, MARKSMAN, LMG, SNIPER, BLADE];
@@ -16,7 +16,7 @@ export const ARMS_RACE: GameMode = {
   weaponFor: (_host, ent) => weaponAt(ent.level ?? 0),
   loadoutFor: (_host, ent) => [weaponAt(ent.level ?? 0)],
   adopted: (_host, ent, weapon) => {
-    ent.level = Math.max(0, rankOf(ARMS_RACE, weapon));
+    ent.level = Math.max(0, ARMS_ORDER.indexOf(weapon));
     ent.weapon = weaponAt(ent.level);
   },
   onRoundStart: (host) => {
