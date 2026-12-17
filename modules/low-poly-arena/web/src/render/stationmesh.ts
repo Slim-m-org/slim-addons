@@ -217,7 +217,7 @@ function stations(p: Parts): void {
 }
 
 function rack(p: Parts, s: Station): void {
-  const out = [Math.sin(s.yaw), Math.cos(s.yaw)];
+  const out = [-Math.sin(s.yaw), -Math.cos(s.yaw)];
   const side = [out[1], -out[0]];
   const at = (u: number, y: number, v: number): number[] => [s.x + side[0] * u + out[0] * v, y, s.z + side[1] * u + out[1] * v];
   const slab = (u0: number, y0: number, v0: number, u1: number, y1: number, v1: number, hex: number, g: GeoBuilder): void => {
@@ -225,13 +225,13 @@ function rack(p: Parts, s: Station): void {
     const b = at(u1, y1, v1);
     g.block(Math.min(a[0], b[0]), y0, Math.min(a[2], b[2]), Math.max(a[0], b[0]), y1, Math.max(a[2], b[2]), hex, 0.01);
   };
-  slab(-0.8, 1.0, -0.05, 0.8, 1.9, 0.05, 0x2f2a26, p.dull);
+  slab(-0.8, 1.0, -0.05, 0.8, 1.9, 0.05, 0x6a5742, p.dull);
   slab(-0.74, 1.04, 0.05, 0.74, 1.08, 0.08, 0xffc46a, p.glow);
   const long = s.item === 2 ? 1.3 : s.item === 1 ? 1.0 : 0.9;
-  slab(-long / 2, 1.38, 0.06, long / 2, 1.5, 0.14, 0x1e2226, p.metal);
-  slab(-long / 2 - 0.25, 1.3, 0.06, -long / 2, 1.46, 0.14, 0x5a4330, p.metal);
-  slab(-0.1, 1.2, 0.06, 0.05, 1.38, 0.14, 0x1e2226, p.metal);
-  if (s.item === 2) slab(-0.2, 1.5, 0.06, 0.25, 1.58, 0.14, 0x1e2226, p.metal);
+  slab(-long / 2, 1.38, 0.06, long / 2, 1.5, 0.14, 0x9aa5b1, p.metal);
+  slab(-long / 2 - 0.25, 1.3, 0.06, -long / 2, 1.46, 0.14, 0xb98a52, p.metal);
+  slab(-0.1, 1.2, 0.06, 0.05, 1.38, 0.14, 0x9aa5b1, p.metal);
+  if (s.item === 2) slab(-0.2, 1.5, 0.06, 0.25, 1.58, 0.14, 0x9aa5b1, p.metal);
   const tag = s.item === 2 ? 0x58d3ff : 0xff9a3a;
   slab(-0.15, 1.7, 0.06, 0.15, 1.78, 0.09, tag, p.glow);
 }

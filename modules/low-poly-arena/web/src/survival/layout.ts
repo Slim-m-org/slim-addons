@@ -59,7 +59,7 @@ export const STATIONS: Station[] = [
   { id: 0, kind: 'wall', x: 6.5, z: -3, yaw: Math.PI / 2, cost: 500, item: 1, label: 'Scatter' },
   { id: 1, kind: 'ammo', x: -5.7, z: -4.3, yaw: 0, cost: 250, item: 0, label: 'Ammo' },
   { id: 2, kind: 'bench', x: 5.6, z: 2.7, yaw: 0, cost: UPGRADES[0].cost, item: 0, label: UPGRADES[0].name },
-  { id: 3, kind: 'wall', x: 13.5, z: -5.0, yaw: 0, cost: 1200, item: 2, label: 'Longbow Sniper' },
+  { id: 3, kind: 'wall', x: 13.5, z: -5.0, yaw: Math.PI, cost: 1200, item: 2, label: 'Longbow Sniper' },
   { id: 4, kind: 'bench', x: 8.2, z: 2.7, yaw: 0, cost: UPGRADES[1].cost, item: 1, label: UPGRADES[1].name },
   { id: 5, kind: 'bench', x: -5.6, z: 10.6, yaw: 0, cost: UPGRADES[2].cost, item: 2, label: UPGRADES[2].name },
   { id: 6, kind: 'bench', x: 5.6, z: 10.6, yaw: 0, cost: UPGRADES[3].cost, item: 3, label: UPGRADES[3].name },

@@ -17,7 +17,7 @@ const CSS = `
 .sv .prompt.no{color:#ff9b8f;border-color:rgba(255,120,100,.5)}
 .sv .prompt .bar{height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:6px;overflow:hidden}
 .sv .prompt .bar div{height:100%;background:#58d3ff}
-.sv .tag{position:absolute;transform:translate(-50%,-100%);text-align:center;font-size:12px}
+.sv .tag{position:absolute;transform:translate(-50%,-100%);text-align:center;font-size:13px;background:rgba(8,12,24,.62);border:1px solid rgba(255,106,90,.5);border-radius:6px;padding:4px 8px;min-width:64px}
 .sv .tag b{display:block;color:#ff6a5a;font-size:20px;line-height:1}
 .sv .tag em{font-style:normal;display:block;height:3px;margin-top:3px;background:rgba(255,255,255,.2)}
 .sv .tag em div{height:100%;background:#58d3ff}
@@ -27,7 +27,7 @@ const CSS = `
 .sv .over{position:absolute;inset:0;background:rgba(4,8,18,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
 .sv .over h1{margin:0;font-size:40px;letter-spacing:.16em}
 .sv .over p{margin:0;font-size:18px}
-.sv .over table{margin-top:12px;border-collapse:collapse;font-size:15px}
+.sv .over table{margin-top:12px;border-collapse:collapse;font-size:15px;width:auto;min-width:300px;align-self:center}
 .sv .over td{padding:3px 14px;text-align:right}
 .sv .over td:first-child{text-align:left}
 `;
@@ -104,8 +104,8 @@ export class SurvivalHud {
     this.brk.style.display = z.phase === PHASE_PREP && z.breakMs > 0 ? '' : 'none';
     this.text('brk', this.brk, `${z.wave === 0 ? 'First wave' : 'Next wave'} in ${Math.ceil(z.breakMs / 1000)}`);
     this.showPrompt(f.prompt);
-    this.showDown(f, me?.st ?? 0, me?.rem ?? 0);
-    this.tagTeam(f);
+    this.showDown(f, z.phase === PHASE_OVER ? 0 : me?.st ?? 0, me?.rem ?? 0);
+    this.tagTeam(f, z.phase === PHASE_OVER);
     this.showOver(f, z.phase === PHASE_OVER);
   }
 
@@ -123,8 +123,8 @@ export class SurvivalHud {
     this.text('down', this.down, st === 1 ? `You are down<small>A teammate can revive you - ${rem} s left</small>` : 'You are out<small>You are back when the next wave starts</small>');
   }
 
-  private tagTeam(f: HudFeed): void {
-    const downed = [...f.mirror.players.values()].filter((p) => p.st === 1 && p.slot !== f.slot);
+  private tagTeam(f: HudFeed, over: boolean): void {
+    const downed = over ? [] : [...f.mirror.players.values()].filter((p) => p.st === 1 && p.slot !== f.slot);
     while (this.tags.length < downed.length) this.tags.push(el('tag', this.root));
     this.tags.forEach((tag, i) => {
       const p = downed[i];

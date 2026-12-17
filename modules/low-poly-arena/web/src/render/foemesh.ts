@@ -40,7 +40,7 @@ export class FoeRenderer {
       const limbs = spec.limbs.map((limb, index) => ({ limb, index, mesh: new InstancedMesh(limbGeometry(limb), lit, CAP) }));
       for (const m of [body, glow, ...limbs.map((l) => l.mesh)]) {
         m.frustumCulled = false;
-        m.castShadow = m !== glow;
+        m.castShadow = m === body;
         m.count = 0;
         this.group.add(m);
       }

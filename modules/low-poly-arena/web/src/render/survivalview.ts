@@ -62,12 +62,13 @@ export class SurvivalView {
   private flicker = 0;
 
   constructor(private readonly world: World) {
-    const plank = dress(new MeshLambertMaterial({ color: new Color(0x8a6a44) }), { grain: 0.5 });
+    const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
+    const plank = planks[0];
     const door = dress(new MeshLambertMaterial({ color: new Color(0x59646e) }), { grain: 0.3 });
     for (const b of world.boxes) {
       if (b.gate === undefined) continue;
       const isDoor = b.gate < DOORS.length;
-      const mesh = new Mesh(new BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), isDoor ? door : plank);
+      const mesh = new Mesh(new BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), isDoor ? door : planks[(b.slat ?? 0) % 2]);
       mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);

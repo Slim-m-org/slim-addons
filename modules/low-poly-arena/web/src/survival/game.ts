@@ -2,19 +2,17 @@ import { damageAt, WEAPONS } from '../combat.ts';
 import { MAX_HP } from '../consts.ts';
 import type { Host, HostEnt } from '../host.ts';
 import { newBody } from '../physics.ts';
-import { lerp, lerpAngle } from '../util.ts';
 import type { StateMsg } from '../wire.ts';
 import { makeFoe, stepFoe, type Foe, type FoeCtx, type Target } from './foeai.ts';
-import { FOES, growth, rayFoe, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK, type FoePose } from './foes.ts';
+import { FOES, growth, rayFoe, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS, spawnSpots } from './layout.ts';
 import { stationNav, type GateView } from './nav.ts';
-import { PHASE_ON, PHASE_OVER, PHASE_PREP, quantize, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
+import { FoeHistory } from './history.ts';
+import { PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
 import { buyDoor, buyStation, newPlayer, repairGap, reviveSeconds, type Pl } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
 import { BREAK_MS, FIRST_PREP_MS, HIT_POINTS, REPAIR_POINTS, killBonus, maxAlive, planWave, queueOf, spawnGap, START_POINTS } from './waves.ts';
 
-interface Sample { t: number; x: number; y: number; z: number; yaw: number; state: number }
-const HIST_MS = 700;
 const DEATH_MS = 500;
 const REGEN_DELAY = 4;
 const DOWN_SECONDS = 30;
@@ -31,7 +29,7 @@ export class SurvivalGame {
   kills = 0;
   earned = 0;
   readonly players = new Map<number, Pl>();
-  private hist = new Map<number, Sample[]>();
+  private readonly history = new FoeHistory();
   private spawnIn = 0;
   private seq = 0;
   private over = false;
@@ -53,7 +51,7 @@ export class SurvivalGame {
     this.kills = 0;
     this.earned = 0;
     this.players.clear();
-    this.hist.clear();
+    this.history.clear();
     this.spawnIn = 0;
     this.over = false;
     this.shot.clear();
@@ -95,7 +93,7 @@ export class SurvivalGame {
     this.sync();
     if (host.phase === 1) {
       this.foes = [];
-      this.hist.clear();
+      this.history.clear();
       return;
     }
     if (this.players.size === 0) return;
@@ -279,19 +277,6 @@ export class SurvivalGame {
     this.foes = this.foes.filter((f) => f.state !== ST_DYING || f.t < DEATH_MS / 1000);
   }
 
-  // The foe as the pages see it at a past moment: positions blended between the frames they were sent in, the pose of the earlier one.
-  private poseAt(f: Foe, at: number): FoePose {
-    const h = this.hist.get(f.id) ?? [];
-    const now: Sample = { t: this.host.t, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, state: f.state };
-    if (!h.length || at >= now.t) return now;
-    if (at <= h[0].t) return h[0];
-    const i = h.findIndex((s) => s.t > at);
-    const to = i < 0 ? now : h[i];
-    const from = i < 0 ? h[h.length - 1] : h[i - 1];
-    const k = (at - from.t) / Math.max(1, to.t - from.t);
-    return { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), z: lerp(from.z, to.z, k), yaw: lerpAngle(from.yaw, to.yaw, k), state: from.state };
-  }
-
   pellet(shooter: HostEnt, o: number[], d: number[], limit: number, seen: number, wi: number): number | undefined {
     const p = this.players.get(shooter.slot);
     if (!p) return undefined;
@@ -299,7 +284,7 @@ export class SurvivalGame {
     let hit: { foe: Foe; weak: boolean; mul: number } | null = null;
     for (const f of this.foes) {
       if (f.state === ST_DYING) continue;
-      const r = rayFoe(o[0], o[1], o[2], d[0], d[1], d[2], f.kind, this.poseAt(f, seen));
+      const r = rayFoe(o[0], o[1], o[2], d[0], d[1], d[2], f.kind, this.history.poseAt(f, seen, this.host.t));
       if (r && r.t < best) {
         best = r.t;
         hit = { foe: f, weak: r.head, mul: r.mul };
@@ -345,13 +330,7 @@ export class SurvivalGame {
 
   frame(): SvFrame {
     const t = this.host.t;
-    for (const f of this.foes) {
-      const list = this.hist.get(f.id) ?? [];
-      this.hist.set(f.id, list);
-      list.push({ t, ...quantize({ x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw }), state: f.state });
-      while (list.length && t - list[0].t > HIST_MS) list.shift();
-    }
-    for (const id of [...this.hist.keys()]) if (!this.foes.some((f) => f.id === id)) this.hist.delete(id);
+    this.history.record(t, this.foes);
     const players = [...this.players.values()].map((p) => ({ slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, tick: p.tick }));
     return {
       wave: this.wave, phase: this.host.phase === 1 ? PHASE_OVER : this.phase, left: this.queue.length + this.foes.filter((f) => f.state !== ST_DYING).length, breakMs: this.phase === PHASE_PREP ? Math.max(0, this.breakMs) : 0,
