@@ -222,6 +222,10 @@ export class Renderer3D {
       this.rays = new RayLight();
       this.rays.setWorld(this.world, LOOKS[this.world.id], this.traceGeo);
     }
+    if (!traced && this.rays) {
+      this.rays.dispose();
+      this.rays = null;
+    }
     this.setTracedCasting();
     this.post.traced = traced;
     if (this.forest) {

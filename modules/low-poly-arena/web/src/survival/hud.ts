@@ -52,6 +52,9 @@ export interface HudFeed {
 const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
 
 // The survival screen furniture: wave, points, what the use key would do, teammates on the floor, and the end of the run.
+// Names come from other people, and these lines are set as HTML.
+const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export class SurvivalHud {
   private readonly root: HTMLDivElement;
   private readonly wave: HTMLDivElement;
@@ -114,7 +117,7 @@ export class SurvivalHud {
     if (!p) return;
     this.prompt.className = `prompt${p.ok ? '' : ' no'}`;
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
-    this.text('prompt', this.prompt, `${p.text}${bar}`);
+    this.text('prompt', this.prompt, `${plain(p.text)}${bar}`);
   }
 
   private showDown(f: HudFeed, st: number, rem: number): void {
@@ -134,7 +137,7 @@ export class SurvivalHud {
       if (!p || !s?.visible) return;
       tag.style.left = `${s.x}px`;
       tag.style.top = `${s.y}px`;
-      this.text(`tag${i}`, tag, `<b>+</b>${f.name(p.slot)} ${p.rem} s<em><div style="width:${p.prog}%"></div></em>`);
+      this.text(`tag${i}`, tag, `<b>+</b>${plain(f.name(p.slot))} ${p.rem} s<em><div style="width:${p.prog}%"></div></em>`);
     });
   }
 
@@ -142,7 +145,7 @@ export class SurvivalHud {
     this.over.style.display = over ? '' : 'none';
     if (!over || !f.mirror.frame) return;
     const z = f.mirror.frame;
-    const rows = [...f.mirror.players.values()].map((p) => `<tr><td>${f.name(p.slot)}</td><td>${p.points} points</td></tr>`).join('');
+    const rows = [...f.mirror.players.values()].map((p) => `<tr><td>${plain(f.name(p.slot))}</td><td>${p.points} points</td></tr>`).join('');
     this.text('over', this.over, `<h1>THE NIGHT TOOK THE STATION</h1><p>You held out to wave ${Math.max(1, z.wave)}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table>${rows}</table><p style="opacity:.7;font-size:14px;margin-top:14px">New run in ${f.summaryLeftSec} s</p>`);
   }
 }

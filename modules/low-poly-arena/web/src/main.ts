@@ -191,12 +191,13 @@ const fx: SessionFx = {
   },
   round: (phase, _winner, mine) => {
     if (phase !== 1) return;
-    if (session.me.placed && !session.watching) {
+    const coop = modeOf(session.mode).coop;
+    if (session.me.placed && !session.watching && !coop) {
       career.stats.matchOver(mine);
       career.save(performance.now(), true);
     }
     const top = session.scoreboard()[0];
-    audio.own(top?.me ? 'win' : 'lose', 0.5);
+    audio.own(top?.me && !coop ? 'win' : 'lose', 0.5);
   },
   died: () => {
     audio.own('death', 0.6);
@@ -502,15 +503,17 @@ function playerInput(dt: number): PlayerInput {
   if (active) me.look(polled.dyaw, polled.dpitch);
   if (testInput) return { ...polled.input, ...testInput };
   if (!active) return { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
-  if (polled.streak >= 0) session.useStreak(polled.streak);
   const p = polled.input;
+  if (polled.streak >= 0 && modeOf(session.mode).streaks) session.useStreak(polled.streak);
+  else if (polled.streak >= 0) p.weapon = polled.streak + 2;
   const gun = WEAPONS[me.weapon];
   if (polled.wheel !== 0) {
     if (p.aim && gun.zoom.length > 1) zoomStep = clamp(zoomStep - polled.wheel, 0, gun.zoom.length - 1);
+    else if (me.loadout.length > 2) p.weapon = clamp(me.loadout.indexOf(me.weapon) + Math.sign(polled.wheel), 0, me.loadout.length - 1);
     else p.weapon = polled.wheel > 0 ? 1 : 0;
   }
   if (p.weapon >= 0) p.weapon = me.loadout[p.weapon] ?? -1;
-  if (polled.switchToggle) p.weapon = me.loadout.find((w) => w !== me.weapon) ?? -1;
+  if (polled.switchToggle) p.weapon = me.loadout[(me.loadout.indexOf(me.weapon) + 1) % me.loadout.length] ?? -1;
   return p;
 }
 

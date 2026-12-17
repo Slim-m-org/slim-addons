@@ -394,6 +394,7 @@ export class RayLight {
     this.free();
     for (const t of this.owned) t.dispose();
     this.blue.dispose();
+    for (const u of [rtu.uBvh, rtu.uTris, rtu.uHeight, rtu.uRtA, rtu.uRtB]) u.value = null;
   }
 }
 

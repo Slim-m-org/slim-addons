@@ -42,6 +42,9 @@ function parsePeer(v: unknown): PeerInfo | null {
   return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
 }
 
+// A page of everybody's saved stats is far longer than anything another player can send.
+const MAX_STORE_FRAME = 256 * 1024;
+
 export class Net implements Transport {
   status: NetStatus = 'connecting';
   rttMs = 0;
@@ -133,7 +136,7 @@ export class Net implements Transport {
   }
 
   private onData(data: unknown): void {
-    if (typeof data !== 'string' || data.length > MAX_FRAME * 2) return;
+    if (typeof data !== 'string' || data.length > MAX_STORE_FRAME) return;
     this.msgsIn++;
     this.bytesIn += data.length;
     let m: unknown;
@@ -144,6 +147,7 @@ export class Net implements Transport {
     }
     if (typeof m !== 'object' || m === null) return;
     const o = m as Record<string, unknown>;
+    if (o.t === 'msg' && data.length > MAX_FRAME * 2) return;
     this.h.onFrame?.(o);
     switch (o.t) {
       case 'welcome': this.onWelcome(o); break;

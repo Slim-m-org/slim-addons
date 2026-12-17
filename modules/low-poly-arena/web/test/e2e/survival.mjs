@@ -18,7 +18,7 @@ try {
   const b = firstHosts ? second : first;
   await a.eval("__arena.session().setOption('mode', 2)");
   await sleep(3500);
-  check(await a.eval('__arena.session().world.id') === 2 && await b.eval('__arena.session().world.id') === 2, 'choosing the mode moves both pages to the station');
+  check(await a.eval('__arena.session().world.id') === 3 && await b.eval('__arena.session().world.id') === 3, 'choosing the mode moves both pages to the station');
   for (const p of [a, b]) await p.eval('__arena.start()');
   await a.eval(`__arena.setQuality(${process.env.QUALITY ?? 3})`);
   const sv = (code) => a.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);

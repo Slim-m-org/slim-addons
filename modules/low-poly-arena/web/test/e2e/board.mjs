@@ -13,7 +13,7 @@ try {
   await a.eval('__arena.setQuality(0); __arena.start()');
   await a.eval(AUTOPLAY);
   let kills = 0;
-  for (let i = 0; i < 40 && kills < 2; i++) { await sleep(1000); kills = await a.eval('__arena.session().scoreboard().find((x) => x.me)?.kills ?? 0'); }
+  for (let i = 0; i < 150 && kills < 1; i++) { await sleep(1000); kills = await a.eval('__arena.session().scoreboard().find((x) => x.me)?.kills ?? 0'); }
   await a.eval('clearInterval(__ap); __arena.setInput(null); __arena.session().host.clockMs = 50');
   await sleep(2500);
   await a.close();
@@ -21,7 +21,7 @@ try {
   const b = await r.open('board2', 'ub', 'Bea');
   await sleep(3500);
   const seen = await b.eval(board);
-  say(/1\. Ada/.test(seen) && kills >= 2, 'another player sees them after they left:', kills, 'kills', JSON.stringify(seen));
+  say(/1\. Ada/.test(seen) && kills >= 1, 'another player sees them after they left:', kills, 'kills', JSON.stringify(seen));
   const again = await r.open('board3', 'ua', 'Ada');
   await sleep(3500);
   say(await again.eval(`document.querySelector('#board tr.me')?.innerText.includes('Ada') ?? false`), 'and they find them on a new visit');

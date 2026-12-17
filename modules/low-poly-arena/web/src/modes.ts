@@ -32,6 +32,8 @@ export interface GameMode {
   noBots?: boolean;
   // Players cannot hurt each other.
   noPvp?: boolean;
+  // Nobody wins a round, and it does not count towards lifetime stats.
+  coop?: boolean;
   // How many people play at once; the rest watch.
   seats?: number;
   // A share of the usual reload time, which the host must expect too.

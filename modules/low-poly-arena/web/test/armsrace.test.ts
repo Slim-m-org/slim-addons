@@ -103,6 +103,7 @@ test('the level is kept through a respawn and reset by a new round', () => {
   assert.ok(a.alive && b.alive);
   assert.equal(a.weapon, ARMS_ORDER[2]);
   h.setMode(0);
+  advance(h, 2000);
   h.setMode(ARMS);
   assert.equal(a.weapon, ARMS_ORDER[0]);
 });

@@ -21,6 +21,7 @@ export class GrenadeHand {
   // Seconds in this phase, and milliseconds since the pin came out.
   t = 0;
   cookMs = 0;
+  private hostCount = GRENADES_PER_LIFE;
   private held = true;
   private out = false;
   private n = 0;
@@ -45,9 +46,10 @@ export class GrenadeHand {
     this.out = false;
   }
 
-  // The host's count wins when it is lower: a throw it refused is gone.
+  // The host's count wins when it is lower: a throw it refused is gone. It only ever goes up with a refill.
   sync(hostCount: number): void {
-    this.count = Math.min(this.count, hostCount);
+    this.count = hostCount > this.hostCount ? hostCount : Math.min(this.count, hostCount);
+    this.hostCount = hostCount;
   }
 
   step(key: boolean, can: boolean, dt: number): HandNews {

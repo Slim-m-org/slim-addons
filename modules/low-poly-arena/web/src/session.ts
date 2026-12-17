@@ -142,6 +142,7 @@ export class Session {
     this.hostGeneration++;
     this.offset = null;
     for (const t of this.tracks.values()) t.samples = [];
+    this.sv.rebase();
     if (id === this.selfId) {
       this.becomeHost();
     } else if (this.host) {
@@ -194,6 +195,7 @@ export class Session {
     this.pendingShots = [];
     this.pendingThrows = [];
     this.nades.clear();
+    this.me.reloadScale = 1;
     this.me.equip(this.world.loadout);
     this.fx.mapChanged?.(this.world);
   }
@@ -293,6 +295,7 @@ export class Session {
     this.acc = 0;
     this.offset = null;
     for (const t of this.tracks.values()) t.samples = [];
+    this.sv.rebase();
   }
 
   private flushHost(): void {
@@ -492,7 +495,8 @@ export class Session {
   scoreboard(): ScoreRow[] {
     const rows: ScoreRow[] = [];
     for (const [slot, track] of this.tracks) {
-      rows.push({ level: levelOf(modeOf(this.mode), track.rec.w), slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+      const out = (track.rec.flags & (FLAG_WATCH | FLAG_QUEUE)) !== 0;
+      rows.push({ level: out ? -1 : levelOf(modeOf(this.mode), track.rec.w), slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
     }
     return rows.sort((a, b) => b.level - a.level || b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
   }

@@ -36,6 +36,7 @@ export class SurvivalClient {
 
   frame(r: Renderer3D, views: ViewEnt[], secondsLeft: number): void {
     if (!this.active) {
+      this.foes = [];
       this.hud.hide();
       r.setFoes([]);
       return;

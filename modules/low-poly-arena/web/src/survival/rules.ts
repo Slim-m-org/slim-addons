@@ -10,6 +10,7 @@ export const SURVIVAL: GameMode = {
   map: SURVIVAL_MAP,
   noBots: true,
   noPvp: true,
+  coop: true,
   seats: 4,
   loadoutFor: (host, ent) => ownedList(svOf(host).players.get(ent.slot)?.owned ?? 1),
   weaponFor: (host, ent) => ownedList(svOf(host).players.get(ent.slot)?.owned ?? 1)[0],

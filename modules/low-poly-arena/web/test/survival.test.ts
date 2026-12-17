@@ -40,6 +40,7 @@ test('choosing the mode moves the room to the station and choosing a map leaves 
   advance(h, 4);
   h.handleCmd('p0', { c: 'mode', v: SURVIVAL_MODE });
   assert.equal(h.world.id, SURVIVAL_MAP);
+  advance(h, 4);
   h.handleCmd('p0', { c: 'mode', v: 0 });
   assert.equal(h.mode, 0);
   assert.notEqual(h.world.id, SURVIVAL_MAP, 'the free mode does not stay on the station');

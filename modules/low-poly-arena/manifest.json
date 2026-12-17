@@ -82,8 +82,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.4.0/module.wasm",
-    "sha256": "6644b0ea84ec0d663e743eb2c7dd2c5ada87a188a8b6a9db62e445bf8b0fa260"
+    "path": "modules/low-poly-arena/0.5.0/module.wasm",
+    "sha256": "6e7b3e68b6ac19d0c0cea4d8483b8b5d05f7c44804cbbcb86aa2fa688c16dead"
   },
   "web_app": {
     "title": "Low Poly Arena",
@@ -91,8 +91,8 @@
     "max_players": 12,
     "shared_data": true,
     "artifact": {
-      "path": "modules/low-poly-arena/0.4.0/app.html",
-      "sha256": "46afa0708bf1b15d047de0a971443a26dee16c036bc433dd3829c81422d716b1"
+      "path": "modules/low-poly-arena/0.5.0/app.html",
+      "sha256": "0d5b048396533dead5629ed071bf74c3372d84555a65178326c90c0ca3a86da0"
     }
   },
   "permissions": [

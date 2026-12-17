@@ -111,6 +111,11 @@ export class SvMirror {
     this.lastOwned = -1;
   }
 
+  // A new host counts time from its own start, so samples kept from the old one would hold every foe still.
+  rebase(): void {
+    this.tracks.clear();
+  }
+
   apply(T: number, z: SvFrame): void {
     this.prev = this.frame;
     this.frame = z;

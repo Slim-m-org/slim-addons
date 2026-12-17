@@ -52,6 +52,11 @@ export class Streaks {
     for (const e of this.host.ents.values()) e.ks = undefined;
   }
 
+  // Dying by one's own hand ends a streak too.
+  lost(victim: HostEnt): void {
+    victim.ks = undefined;
+  }
+
   onKill(killer: HostEnt, victim: HostEnt, weapon: number): void {
     if (!this.on) return;
     victim.ks = undefined;

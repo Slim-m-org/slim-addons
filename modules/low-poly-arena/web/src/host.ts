@@ -7,7 +7,7 @@ import {
 } from './consts.ts';
 import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
-import { levelOf, modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
@@ -81,6 +81,7 @@ export class Host {
   private pkRespawn: number[] = [];
   private seatSeq = 0;
   private mapChangedAt = -1e9;
+  private modeChangedAt = -Infinity;
   private events: GameEvent[] = [];
   readonly streaks = new Streaks(this);
   private shots: ShotRec[] = [];
@@ -230,6 +231,8 @@ export class Host {
 
   setMode(mode: number): void {
     if (this.mode === mode || (this.world.duel && modeOf(mode).noDuel)) return;
+    if (this.t - this.modeChangedAt < MAP_COOLDOWN_MS) return;
+    this.modeChangedAt = this.t;
     const left = this.rules.map;
     this.mode = mode;
     this.phase = 0;
@@ -244,6 +247,11 @@ export class Host {
 
   setMap(id: number, force = false): void {
     if (id === this.world.id || (!force && this.t - this.mapChangedAt < MAP_COOLDOWN_MS)) return;
+    const owner = MODES.findIndex((m) => m.map === id);
+    if (owner >= 0 && owner !== this.mode) {
+      this.setMode(owner);
+      return;
+    }
     this.mapChangedAt = this.t;
     this.phase = 0;
     if (this.rules.map !== undefined && this.rules.map !== id) this.mode = MODE_FFA;
@@ -481,7 +489,10 @@ export class Host {
     victim.respawnAt = this.t + RESPAWN_MS;
     if (attacker !== victim) attacker.kills++;
     this.events.push({ k: 'kill', killer: attacker.slot, victim: victim.slot, w: wi, head });
-    if (attacker === victim) return;
+    if (attacker === victim) {
+      this.streaks.lost(victim);
+      return;
+    }
     this.rules.onKill?.(this, attacker, victim, wi);
     this.streaks.onKill(attacker, victim, wi);
     if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound(attacker);
@@ -495,7 +506,7 @@ export class Host {
     this.phase = 1;
     this.clockMs = INTERMISSION_MS;
     const sorted = this.contenders().sort((a, b) => this.rank(b) - this.rank(a) || b.kills - a.kills || a.deaths - b.deaths);
-    const top = winner ?? sorted[0];
+    const top = this.rules.coop ? undefined : winner ?? sorted[0];
     this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
   }
 
@@ -732,7 +743,7 @@ export class Host {
         ent.deaths = Math.min(rec.deaths, COUNT_MAX - 1);
         ent.rc = rec.rc;
         ent.weapon = this.world.loadout.includes(rec.w) ? rec.w : this.world.loadout[0];
-        this.rules.adoptedEnt?.(this, ent, rec.w);
+        if (!ent.waiting) this.rules.adoptedEnt?.(this, ent, rec.w);
         ent.respawnAt = this.t + (ent.alive || ent.waiting || ent.queued ? 0 : RESPAWN_MS);
       } else if (ent.kind === 0) {
         ent.waiting = true;
