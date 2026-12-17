@@ -14,6 +14,8 @@ export interface PlayerInput {
   reload: boolean;
   weapon: number;
   aim: boolean;
+  // The use key, for modes that have things to use.
+  use?: boolean;
 }
 
 export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -49,6 +51,8 @@ export class LocalPlayer {
   // 0 from the hip, 1 fully aimed.
   aim = 0;
   reloadLeft = 0;
+  // A share of a weapon's reload time, for a mode that makes it quicker.
+  reloadScale = 1;
   switchLeft = 0;
   lastFireMs = -1e9;
   alive = false;
@@ -186,7 +190,7 @@ export class LocalPlayer {
         this.reloadLeft = 0;
       }
     } else if ((input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
-      this.reloadLeft = w.reload;
+      this.reloadLeft = w.reload * this.reloadScale;
       res.reloadStarted = true;
     }
 

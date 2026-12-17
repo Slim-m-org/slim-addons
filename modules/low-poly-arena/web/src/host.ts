@@ -6,7 +6,7 @@ import {
 } from './consts.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
 import { modeOf, MODE_FFA, type GameMode } from './modes.ts';
-import { navOf, worldOf } from './maps.ts';
+import { instanceOf, navOf } from './maps.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
 import {
@@ -63,6 +63,8 @@ export class Host {
   stress = false;
   bots: number;
   mode = MODE_FFA;
+  // What a mode keeps for itself, by name.
+  readonly ext: Record<string, unknown> = {};
   private pkAvail: boolean[] = [];
   private pkRespawn: number[] = [];
   private seatSeq = 0;
@@ -86,6 +88,14 @@ export class Host {
   private stockPickups(): void {
     this.pkAvail = this.world.pickups.map(() => true);
     this.pkRespawn = this.world.pickups.map(() => 0);
+  }
+
+  get random(): () => number {
+    return this.rnd;
+  }
+
+  pushEvent(e: GameEvent): void {
+    this.events.push(e);
   }
 
   humans(): HostEnt[] {
@@ -149,6 +159,7 @@ export class Host {
   private wantedBots(): number {
     const people = this.humans();
     const playing = people.filter((e) => !e.waiting).length;
+    if (this.rules.noBots) return 0;
     const extra = this.stress && !this.world.duel ? STRESS_BOTS : 0;
     if (this.bots === BOTS_OFF || (this.bots === BOTS_ALONE && playing > 1)) return extra;
     if (this.world.duel) return Math.max(0, DUEL_SEATS - Math.max(1, playing));
@@ -158,7 +169,7 @@ export class Host {
   // Seats people in the order they pressed Play. A duel that gets a new pair of people starts over for them.
   private reseat(): void {
     const playing = this.humans().filter((e) => !e.waiting).sort((a, b) => a.seatOrder - b.seatOrder);
-    const seats = this.world.duel ? DUEL_SEATS : MAX_HUMANS;
+    const seats = this.world.duel ? DUEL_SEATS : this.rules.seats ?? MAX_HUMANS;
     const seated = playing.filter((e) => !e.queued);
     for (const e of seated.slice(seats)) {
       e.queued = true;
@@ -194,18 +205,24 @@ export class Host {
 
   setMode(mode: number): void {
     if (this.mode === mode) return;
+    const left = this.rules.map;
     this.mode = mode;
     this.phase = 0;
-    this.newRound();
-    this.round = 1;
+    const map = this.rules.map ?? (left === this.world.id ? 0 : undefined);
+    if (map !== undefined && map !== this.world.id) this.setMap(map, true);
+    else {
+      this.newRound();
+      this.round = 1;
+    }
     this.rosterDirty = true;
   }
 
-  setMap(id: number): void {
-    if (id === this.world.id || this.t - this.mapChangedAt < MAP_COOLDOWN_MS) return;
+  setMap(id: number, force = false): void {
+    if (id === this.world.id || (!force && this.t - this.mapChangedAt < MAP_COOLDOWN_MS)) return;
     this.mapChangedAt = this.t;
     this.phase = 0;
-    this.world = worldOf(id);
+    if (this.rules.map !== undefined && this.rules.map !== id) this.mode = MODE_FFA;
+    this.world = instanceOf(id);
     this.stockPickups();
     this.shots = [];
     this.events = [];
@@ -292,6 +309,7 @@ export class Host {
   handleState(peer: string, msg: StateMsg): void {
     const ent = this.byPeer(peer);
     if (!ent) return;
+    this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
     if (ent.waiting) {
@@ -311,7 +329,7 @@ export class Host {
     const wasReloading = ent.reloading;
     ent.reloading = (msg.f & FLAG_RELOAD) !== 0;
     ent.scoped = (msg.f & FLAG_SCOPE) !== 0;
-    if (ent.reloading && !wasReloading) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8;
+    if (ent.reloading && !wasReloading) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8 * (this.rules.reloadScale?.(this, ent) ?? 1);
     if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
     for (const shot of msg.sh) this.handleShot(ent, shot);
   }
@@ -370,7 +388,7 @@ export class Host {
     const w = WEAPONS[wi];
     const seen = Math.max(this.t - REWIND_MS, Math.min(this.t, at));
     const dmg = new Map<number, { dmg: number; head: boolean }>();
-    const targets = [...this.ents.values()].filter((e) => e !== shooter && e.alive && this.t >= e.protectUntil).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
+    const targets = [...this.ents.values()].filter((e) => !this.rules.noPvp && e !== shooter && e.alive && this.t >= e.protectUntil).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
     for (const d of pelletDirs(yaw, pitch, seed, w)) {
       const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
       const limit = wall ? wall.t : w.range;
@@ -385,6 +403,11 @@ export class Host {
           bestHead = hit.head;
         }
       }
+      const extra = this.rules.pellet?.(this, shooter, o, d, best, seen, wi);
+      if (extra !== undefined && extra < best) {
+        best = extra;
+        bestEnt = null;
+      }
       if (bestEnt) {
         const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
         cur.dmg += damageAt(w, best) * (bestHead ? w.headMul : 1);
@@ -396,6 +419,7 @@ export class Host {
       const victim = this.ents.get(slot);
       if (victim) this.damage(victim, d.dmg, shooter, wi, d.head, o);
     }
+    this.rules.shotEnd?.(this, shooter, wi);
   }
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
@@ -414,7 +438,7 @@ export class Host {
     if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound();
   }
 
-  private endRound(): void {
+  endRound(): void {
     this.phase = 1;
     this.clockMs = INTERMISSION_MS;
     const sorted = this.contenders().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
@@ -558,7 +582,9 @@ export class Host {
     const recs = [...this.ents.values()].map((e) => encode(shotlessRec(this.recordOf(e))));
     const ev = this.events.splice(0, 24).map(eventToWire);
     const sh = this.shots.splice(0, 30).map(shotToWire);
-    const extra = encode(ev).length + encode(sh).length;
+    const z = this.rules.frame?.(this);
+    const zText = z === undefined ? '' : `,"z":${encode(z)}`;
+    const extra = encode(ev).length + encode(sh).length + zText.length;
     const chunks: string[][] = [[]];
     let size = extra + 140;
     for (const r of recs) {
@@ -570,7 +596,7 @@ export class Host {
       size += r.length + 1;
     }
     const m = `[${this.phase},${Math.min(3600000, Math.max(0, Math.round(this.clockMs)))},${Math.min(this.round, ROUND_MAX)}]`;
-    return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'},"pk":${this.pickupMask()},"m":${m}}`);
+    return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'}${i === 0 ? zText : ''},"pk":${this.pickupMask()},"m":${m}}`);
   }
 
   buildRoster(): string {
@@ -578,13 +604,14 @@ export class Host {
     this.rosterTimer = 0;
     const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode] });
+    const sv = this.rules.save?.(this);
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(sv === undefined ? {} : { sv }) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
-  adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number): void {
+  adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number, seen?: unknown): void {
     this.ents.clear();
-    this.world = worldOf(roster.o[0]);
+    if (this.world.id !== roster.o[0]) this.world = instanceOf(roster.o[0]);
     this.bots = roster.o[1];
     this.mode = roster.o[2];
     this.stockPickups();
@@ -634,6 +661,7 @@ export class Host {
     this.seatSeq += MAX_SLOTS;
     this.reseat();
     this.rosterDirty = true;
+    this.rules.adopted?.(this, roster.sv, seen);
   }
 
   private addBotAt(slot: number, name: string): HostEnt {

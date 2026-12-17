@@ -1,4 +1,6 @@
 import type { Host, HostEnt } from './host.ts';
+import { SURVIVAL } from './survival/rules.ts';
+import type { StateMsg } from './wire.ts';
 
 // What a game mode may change about a match. Every hook runs on the host only; leave one out for the usual rules.
 export interface GameMode {
@@ -12,10 +14,27 @@ export interface GameMode {
   // True once somebody has won; the score limit decides otherwise.
   won?(host: Host, killer: HostEnt): boolean;
   step?(host: Host, dt: number): void;
+  // Choosing the mode moves everyone to this map, and choosing another map leaves the mode.
+  map?: number;
+  noBots?: boolean;
+  // Players cannot hurt each other.
+  noPvp?: boolean;
+  // How many people play at once; the rest watch.
+  seats?: number;
+  // A share of the usual reload time, which the host must expect too.
+  reloadScale?(host: Host, ent: HostEnt): number;
+  onState?(host: Host, ent: HostEnt, msg: StateMsg): void;
+  // Something other than a player on a shot's path: the distance it is hit at, or undefined. `seen` is the moment the shooter saw.
+  pellet?(host: Host, shooter: HostEnt, o: number[], d: number[], limit: number, seen: number, weapon: number): number | undefined;
+  shotEnd?(host: Host, shooter: HostEnt, weapon: number): void;
+  // Extra state for each world frame, for the roster, and for a page that has just become the host.
+  frame?(host: Host): unknown;
+  save?(host: Host): unknown;
+  adopted?(host: Host, saved: unknown, seen: unknown): void;
 }
 
 export const MODE_FFA = 0;
 // The order is the number on the wire: add new modes at the end.
-export const MODES: GameMode[] = [{ label: 'Free for all' }];
+export const MODES: GameMode[] = [{ label: 'Free for all' }, SURVIVAL];
 
 export const modeOf = (id: number): GameMode => MODES[id] ?? MODES[MODE_FFA];

@@ -151,6 +151,7 @@ export class Input {
       reload: this.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
       aim: this.aim || k.has('KeyE'),
+      use: k.has('KeyV'),
     };
     const wheel = this.wheel;
     this.wheel = 0;

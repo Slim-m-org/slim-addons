@@ -2,8 +2,9 @@ import { SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { Track, type ViewEnt } from './interp.ts';
-import { navOf, worldOf } from './maps.ts';
+import { instanceOf, navOf } from './maps.ts';
 import type { NavNode } from './nav.ts';
+import { SvMirror } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
@@ -63,7 +64,9 @@ export class Session {
   stress = false;
   bots: number;
   mode = 0;
-  world: World = worldOf(0);
+  world: World = instanceOf(0);
+  // What the survival mode has told this page.
+  readonly sv = new SvMirror();
   queued = false;
   playing = false;
   watching = true;
@@ -81,6 +84,7 @@ export class Session {
   private shownAt = 0;
   private stateAcc = 0;
   private stateN = 0;
+  private useHeld = false;
   private pendingShots: ShotClaim[] = [];
   private lastRecs = new Map<number, EntRec>();
   private readonly fx: SessionFx;
@@ -134,7 +138,7 @@ export class Session {
   private becomeHost(): void {
     const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
     this.host = host;
-    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt);
+    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.sv.lastFoes());
     else for (const [id, name] of this.peers) host.addHuman(id, name);
     this.fx.notice?.(this.roster ? 'You are the host now' : '');
   }
@@ -169,7 +173,8 @@ export class Session {
   }
 
   private useMap(id: number): void {
-    this.world = worldOf(id);
+    this.world = instanceOf(id);
+    this.sv.reset();
     this.tracks.clear();
     this.lastRecs.clear();
     this.pendingShots = [];
@@ -183,6 +188,7 @@ export class Session {
   }
 
   update(dtSec: number, input: PlayerInput): void {
+    this.useHeld = input.use === true;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
     while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
@@ -279,6 +285,7 @@ export class Session {
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
+      ...(this.useHeld ? { v: 1 } : {}),
     };
     if (this.host) {
       const parsed = parseState(msg);
@@ -321,6 +328,11 @@ export class Session {
         this.tracks.set(rec.slot, t);
       }
       if (rec.slot === this.mySlot) this.applyMine(rec);
+    }
+    if (w.z) {
+      this.sv.apply(w.T, w.z);
+      this.world.live?.apply(w.z.doors, w.z.boards);
+      this.sv.syncMe(this.me, this.mySlot);
     }
     this.pickupMask = w.pk;
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
