@@ -9,7 +9,7 @@ export const RANGES = {
 
 export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number }
 
-const QUALITIES = 4;
+const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;
 const RETRY_AFTER_MS = 5000;
 const MAX_RETRIES = 3;

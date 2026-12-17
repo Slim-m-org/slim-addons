@@ -78,3 +78,8 @@ test('what comes back is checked field by field', () => {
   assert.deepEqual(cleanSettings({ sens: 99, zoomSens: -1, fov: '90', volume: null, quality: 2.5, extra: 1 }), { sens: 8, zoomSens: 0.2 });
   for (const junk of [null, 5, 'x', [], { quality: 9 }, { sens: NaN }]) assert.deepEqual(cleanSettings(junk), {});
 });
+
+test('the ray traced quality level is kept, one past it is not', () => {
+  assert.deepEqual(cleanSettings({ quality: 4 }), { quality: 4 });
+  assert.deepEqual(cleanSettings({ quality: 5 }), {});
+});

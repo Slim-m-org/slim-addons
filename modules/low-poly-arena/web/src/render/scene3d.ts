@@ -1,6 +1,6 @@
 import {
-  Color, DirectionalLight, Group, LightProbe, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
-  type InstancedMesh, type Object3D, type Texture,
+  Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  type BufferGeometry, type InstancedMesh, type Object3D, type Texture,
 } from 'three';
 import type { ViewEnt } from '../interp.ts';
 import type { World } from '../world.ts';
@@ -10,10 +10,13 @@ import { Fx } from './fx.ts';
 import { LOOKS, skyHarmonics } from './looks.ts';
 import { buildMap } from './mapmesh.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
+import { RayLight, SOLID_LAYER } from './rtpass.ts';
+import { rtState } from './rtshared.ts';
 import { Sky } from './sky.ts';
 import { air, dress, setAir } from './surface.ts';
 import { buildSurroundings } from './surroundings.ts';
 import { ViewModel, type VmState } from './viewmodel.ts';
+import type { WaterLevel } from './water.ts';
 
 export interface QualityLevel {
   // Drawn pixels per screen pixel along each side; above 1 the picture is drawn larger and scaled down.
@@ -24,15 +27,21 @@ export interface QualityLevel {
   grass: number;
   grassReach: number;
   post: PostLevel;
+  water: WaterLevel;
+  // Sun shadows, occlusion and mirrors worked out by following rays through the map.
+  traced?: boolean;
   label: string;
 }
 
 export const QUALITY: QualityLevel[] = [
-  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, label: 'Low' },
-  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, label: 'Medium' },
-  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, label: 'High' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, label: 'Ultra' },
+  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, label: 'Low' },
+  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, label: 'Medium' },
+  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, label: 'High' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, label: 'Ultra' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, label: 'Ray traced' },
 ];
+
+export const TRACED_LEVEL = QUALITY.length - 1;
 
 // About 5K by 4K: past this a frame costs a lot of video memory for nothing the eye can see.
 const MAX_PIXELS = 20_000_000;
@@ -64,6 +73,11 @@ export class Renderer3D {
   private readonly sky = new Sky();
   private readonly post = new Post();
   private readonly hdr: boolean;
+  private readonly canTrace: boolean;
+  private rays: RayLight | null = null;
+  private readonly waterScene = new Scene();
+  private casters: Mesh[] = [];
+  private traceGeo: BufferGeometry[] = [];
   private map = new Group();
   private forest: ForestView | null = null;
   private readonly sunDir = new Vector3();
@@ -75,25 +89,30 @@ export class Renderer3D {
   private width = 1;
   private height = 1;
   private readonly teamColors = new Map<number, Color>();
+  private readonly drawn = new Vector2(1, 1);
 
-  constructor(private readonly canvas: HTMLCanvasElement, world: World, quality: number) {
+  constructor(private readonly canvas: HTMLCanvasElement, private world: World, quality: number) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.type = PCFShadowMap;
     // Without float pictures the light above white is cut off, which costs the bloom and little else.
     this.hdr = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float');
+    const gl = this.renderer.getContext();
+    this.canTrace = this.renderer.extensions.has('EXT_color_buffer_float') && gl.getParameter(0x8824) >= 2 && this.renderer.capabilities.maxTextureSize >= 4096;
     this.sun.shadow.bias = -0.0002;
     this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.ambient, this.sun, this.sun.target, this.sky.mesh);
     this.chars = new CharRenderer(this.scene);
     this.fx = new Fx(this.scene, world);
+    this.fx.onImpact = (at) => this.splashAt(at);
     this.camera.rotation.order = 'YXZ';
     this.buildMap(world);
     this.setQuality(quality);
   }
 
   setWorld(world: World): void {
+    this.world = world;
     this.scene.remove(this.map);
     disposeAll(this.map);
     this.buildMap(world);
@@ -124,9 +143,20 @@ export class Renderer3D {
     const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
     this.map.add(dull, metal, glow, buildSurroundings(world, look));
+    this.forest?.water.detach(this.scene, this.waterScene);
     this.forest = world.forest ? new ForestView(world) : null;
     if (this.forest) this.map.add(this.forest.group);
     this.scene.add(this.map);
+    this.casters = [dull, metal, ...(this.forest ? [this.forest.ground] : [])];
+    this.scene.traverse((o) => o.castShadow && o.layers.enable(SOLID_LAYER));
+    if (this.forest) {
+      this.forest.water.setLook(look);
+      this.forest.water.setLevel(QUALITY[this.quality].water);
+      this.forest.water.attach(this.scene, this.waterScene);
+    }
+    this.traceGeo = [built.dull, built.metal];
+    this.rays?.setWorld(world, look, this.traceGeo);
+    this.setTracedCasting();
   }
 
   // Shadows cover a square ahead of the eye, moved in whole shadow pixels so that edges do not crawl.
@@ -147,9 +177,35 @@ export class Renderer3D {
     this.sun.position.copy(this.focus).addScaledVector(this.sunDir, 140);
   }
 
-  setQuality(level: number): void {
+  // Without ray traced light the map's own shadow casters stay in the shadow map; with it the rays take over their shadows.
+  private setTracedCasting(): void {
+    const traced = !!QUALITY[this.quality].traced;
+    for (const m of this.casters) m.castShadow = !traced;
+  }
+
+  // Returns the level actually used: ray traced light falls back to Ultra where the graphics card cannot do it.
+  setQuality(level: number): number {
     this.quality = Math.max(0, Math.min(QUALITY.length - 1, level));
+    if (QUALITY[this.quality].traced && !this.canTrace) this.quality = TRACED_LEVEL - 1;
     const q = QUALITY[this.quality];
+    const traced = !!q.traced;
+    if (traced !== rtState.on) {
+      rtState.on = traced;
+      this.scene.traverse((o) => {
+        const m = (o as Mesh).material;
+        if (m && !Array.isArray(m)) m.needsUpdate = true;
+      });
+    }
+    if (traced && !this.rays) {
+      this.rays = new RayLight();
+      this.rays.setWorld(this.world, LOOKS[this.world.id], this.traceGeo);
+    }
+    this.setTracedCasting();
+    this.post.traced = traced;
+    if (this.forest) {
+      this.forest.water.setLevel(q.water);
+      this.forest.water.attach(this.scene, this.waterScene);
+    }
     this.fx.density = q.particles;
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -q.shadowReach;
@@ -172,6 +228,7 @@ export class Renderer3D {
       });
     }
     this.applySize();
+    return this.quality;
   }
 
   get qualityLevel(): number {
@@ -199,7 +256,9 @@ export class Renderer3D {
     this.renderer.setSize(this.width, this.height, false);
     const drawn = [Math.max(1, Math.round(this.width * want)), Math.max(1, Math.round(this.height * want))];
     this.post.resize(drawn[0], drawn[1], this.canvas.width, this.canvas.height, QUALITY[this.quality].post, this.hdr);
+    this.rays?.resize(this.canvas.width, this.canvas.height, drawn[0], drawn[1]);
     this.fx.setPixels(drawn[1]);
+    this.drawn.set(drawn[0], drawn[1]);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.vm.resize(this.width / this.height, this.camera.fov);
@@ -236,9 +295,19 @@ export class Renderer3D {
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();
+    const water = this.forest?.water;
+    water?.wade(views, cam, dt, air.uTime.value);
+    if (this.rays) {
+      this.rays.setPlayers(views.filter((v) => v.alive).map((v) => ({ x: v.x, y: v.y, z: v.z, tall: v.crouch ? 1.2 : 1.8, color: this.teamColor(v.slot, v.bot).getHex() })));
+      this.rays.update(this.renderer, this.scene, this.camera);
+    }
     this.post.begin(this.renderer);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    if (water?.seesScene) {
+      water.seeScene(this.post.sceneColor, this.post.sceneDepth, this.camera, this.drawn);
+      this.renderer.render(this.waterScene, this.camera);
+    }
     if (showVm) {
       // The hands get the nearest sliver of depth, so they are never buried in a wall.
       const gl = this.renderer.getContext();
@@ -247,6 +316,15 @@ export class Renderer3D {
       gl.depthRange(0, 1);
     }
     this.post.finish(this.renderer, this.camera);
+  }
+
+  // A shot or a foot that lands on the creek makes rings and spray; true when the water took it.
+  private splashAt(at: number[]): boolean {
+    const water = this.forest?.water;
+    if (!water || water.depthAt(at[0], at[2]) < 0.03 || at[1] - water.surfaceAt(at[0]) > 0.6) return false;
+    water.splash(at[0], at[2], 1, air.uTime.value);
+    this.fx.burst([at[0], water.surfaceAt(at[0]), at[2]], [0, 1, 0], 0xd8eef5, 10, 3.2);
+    return true;
   }
 
   // Where a spent case leaves the gun in hand, in the world.

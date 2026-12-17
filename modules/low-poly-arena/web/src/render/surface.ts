@@ -1,6 +1,8 @@
 import { Color, ShaderChunk, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import { noiseTexture } from './noise.ts';
 import { sunDir, type Look } from './looks.ts';
+import { RAY_GLSL } from './rtglsl.ts';
+import { rtState, rtu } from './rtshared.ts';
 
 // Values every lit surface and the sky read. One object, so setting it once moves the whole scene.
 export const air = {
@@ -29,8 +31,8 @@ export interface Dress {
   sway?: number;
   // Sunlight that passes through, for leaves and grass.
   through?: number;
-  // Moving ripples instead of a flat surface.
-  water?: boolean;
+  // Strength of a mirror ray traced on shiny surfaces when ray traced light is on; 0 for none.
+  mirror?: number;
 }
 
 const VERTEX_PARS = /* glsl */`
@@ -65,9 +67,50 @@ vec3 throughAir( vec3 color, vec3 p ) {
 }
 `;
 
+// What the ray traced pass made, read at this fragment from the four nearest samples that lie on the same surface.
+const RT_PARS = /* glsl */`
+uniform sampler2D uRtA;
+uniform sampler2D uRtB;
+uniform vec2 uRtSize;
+uniform vec2 uDrawn;
+void rtLook( float z, out float vis, out float ao, out vec3 bounce ) {
+  vec2 pp = gl_FragCoord.xy / uDrawn * uRtSize - 0.5;
+  ivec2 b = ivec2( floor( pp ) );
+  vec2 f = pp - floor( pp );
+  vec4 a = vec4( 0.0 );
+  vec2 v = vec2( 0.0 );
+  float w = 0.0;
+  float nearest = 1e9;
+  ivec2 near = ivec2( 0 );
+  for ( int i = 0; i < 4; i ++ ) {
+    ivec2 o = ivec2( i & 1, i >> 1 );
+    ivec2 c = clamp( b + o, ivec2( 0 ), ivec2( uRtSize ) - 1 );
+    vec4 B = texelFetch( uRtB, c, 0 );
+    float gap = abs( B.z - z );
+    if ( gap < nearest ) { nearest = gap; near = c; }
+    float wt = ( o.x == 1 ? f.x : 1.0 - f.x ) * ( o.y == 1 ? f.y : 1.0 - f.y ) * max( 0.0, 1.0 - gap / ( 0.05 * z + 0.08 ) );
+    a += texelFetch( uRtA, c, 0 ) * wt;
+    v += vec2( B.x, 0.0 ) * wt;
+    w += wt;
+  }
+  if ( w < 0.02 ) {
+    a = texelFetch( uRtA, near, 0 );
+    v = vec2( texelFetch( uRtB, near, 0 ).x, 0.0 );
+    w = 1.0;
+  }
+  bounce = a.rgb / w;
+  ao = a.a / w;
+  vis = v.x / w;
+}
+`;
+
+const MIRROR_PARS = /* glsl */`
+${RAY_GLSL}
+`;
+
 const LIT = ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
-  'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= cloudShade( vWorldP );',
+  'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= cloudShade( vWorldP ) * RT_VIS;',
 );
 const NO_SECOND_AMBIENT = ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '');
 
@@ -75,9 +118,11 @@ if (LIT === ShaderChunk.lights_fragment_begin || NO_SECOND_AMBIENT === ShaderChu
 
 // Gives a stock material the game's air: haze that glows towards the sun, cloud shadows, grain, wind.
 export function dress<T extends Material>(mat: T, opts: Dress = {}): T {
-  const { grain = 0, sway = 0, through = 0, water = false } = opts;
+  const { grain = 0, sway = 0, through = 0, mirror = 0 } = opts;
   mat.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, air);
+    const traced = rtState.on;
+    if (traced) Object.assign(shader.uniforms, rtu);
     const bend = sway > 0 ? /* glsl */`
       {
         #ifdef USE_INSTANCING
@@ -99,14 +144,27 @@ export function dress<T extends Material>(mat: T, opts: Dress = {}): T {
         #else
           vWorldP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
         #endif`);
-    let f = FRAGMENT_PARS + shader.fragmentShader;
-    f = f.replace('#include <lights_fragment_begin>', LIT + (through > 0 ? /* glsl */`
+    const gather = traced ? 'float rtVis = 1.0; float rtAo = 1.0; vec3 rtBounce = vec3( 0.0 ); rtLook( vViewPosition.z, rtVis, rtAo, rtBounce );\n' : '';
+    let f = (traced ? RT_PARS : '') + (traced && mirror > 0 ? MIRROR_PARS : '') + `#define RT_VIS ${traced ? 'rtVis' : '1.0'}\n` + FRAGMENT_PARS + shader.fragmentShader;
+    f = f.replace('#include <lights_fragment_begin>', gather + LIT + (through > 0 ? /* glsl */`
       {
         float behind = max( - dot( geometryNormal, directLight.direction ), 0.0 ) + 0.8 * pow( max( - dot( geometryViewDir, directLight.direction ), 0.0 ), 3.0 );
         reflectedLight.directDiffuse += directLight.color * BRDF_Lambert( material.diffuseColor ) * behind * ${through.toFixed(3)} * vec3( 0.95, 0.9, 0.5 );
       }` : ''));
     f = f.replace('#include <lights_fragment_maps>', NO_SECOND_AMBIENT);
-    f = f.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = throughAir( gl_FragColor.rgb, vWorldP );');
+    if (traced) {
+      f = f.replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * rtAo + material.diffuseColor * rtBounce;
+        ${mirror > 0 ? `{
+          vec3 wn = inverseTransformDirection( normal, viewMatrix );
+          vec3 wr = reflect( normalize( vWorldP - cameraPosition ), wn );
+          float seen;
+          vec3 mir = rtMirror( vWorldP + wn * 0.03, wr, 60.0, seen );
+          float fres = 0.05 + 0.95 * pow( 1.0 - clamp( dot( wn, - normalize( vWorldP - cameraPosition ) ), 0.0, 1.0 ), 5.0 );
+          reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, mir * material.specularColor, clamp( seen * ( 0.35 + fres ) * ${mirror.toFixed(3)}, 0.0, 1.0 ) );
+        }` : ''}`);
+    }
+    f = f.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = throughAir( gl_FragColor.rgb, vWorldP );' + (traced && (globalThis as { __rtdebug?: number }).__rtdebug ? `\ngl_FragColor.rgb = ${['', 'vec3( rtVis )', 'vec3( rtAo )', 'rtBounce * 2.0'][(globalThis as { __rtdebug?: number }).__rtdebug!]};` : ''));
     if (grain > 0) {
       f = f.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         {
@@ -116,19 +174,9 @@ export function dress<T extends Material>(mat: T, opts: Dress = {}): T {
           diffuseColor.rgb *= 1.0 + ${grain.toFixed(3)} * ( ( fine - 0.5 ) * 1.3 + ( broad - 0.5 ) * 1.6 );
         }`);
     }
-    if (water) {
-      f = f.replace('#include <normal_fragment_maps>', /* glsl */`
-        {
-          vec2 w = vWorldP.xz;
-          vec2 a = texture2D( uNoise, w * 0.09 + vec2( uTime * 0.035, uTime * 0.01 ) ).rg;
-          vec2 b = texture2D( uNoise, w * 0.17 - vec2( uTime * 0.02, - uTime * 0.03 ) ).gr;
-          vec3 wn = normalize( vec3( ( a.r + b.g - 1.0 ) * 0.55, 1.0, ( a.g + b.r - 1.0 ) * 0.55 ) );
-          normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz );
-        }`);
-    }
     shader.fragmentShader = f;
   };
-  const key = `${grain}|${sway}|${through}|${water}`;
-  mat.customProgramCacheKey = () => key;
+  const key = `${grain}|${sway}|${through}|${mirror}`;
+  mat.customProgramCacheKey = () => `${key}|${rtState.on}`;
   return mat;
 }
