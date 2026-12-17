@@ -1,3 +1,4 @@
+import { TEAM_DEFS } from '../teamdefs.ts';
 import {
   Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
   type BufferGeometry, type InstancedMesh, type Object3D, type Texture,
@@ -311,7 +312,13 @@ export class Renderer3D {
     return this.post.size;
   }
 
+  // The team a player is on, or -1; teams are drawn in their own colours.
+  teamLookup: (slot: number) => number = () => -1;
+  private readonly sides = TEAM_DEFS.map((t) => new Color(t.color));
+
   teamColor(slot: number, bot: boolean): Color {
+    const side = this.teamLookup(slot);
+    if (side >= 0) return this.sides[side];
     const key = slot * 2 + (bot ? 1 : 0);
     let c = this.teamColors.get(key);
     if (!c) {
@@ -334,6 +341,7 @@ export class Renderer3D {
     this.aimSun(cam);
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
+    this.chars.team = this.teamLookup;
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.nades.update(this.nadeList, dt, this.camera);
     this.dim(this.survival?.update(this.foeViews, dt) ?? 0);

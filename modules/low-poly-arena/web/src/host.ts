@@ -3,10 +3,11 @@ import { Bombs } from './bombs.ts';
 import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
-  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
+  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STATE_HZ, STRESS_BOTS,
 } from './consts.ts';
 import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
+import { chooseKit } from './loadout.ts';
 import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
@@ -144,7 +145,26 @@ export class Host {
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
     this.ents.set(slot, ent);
+    this.rules.joined?.(this, ent);
     return ent;
+  }
+
+  // Players the mode puts on one team never hurt each other.
+  allied(a: HostEnt, b: HostEnt): boolean {
+    const teamOf = this.rules.teamOf;
+    if (!teamOf || a === b) return false;
+    const t = teamOf(this, a);
+    return t >= 0 && t === teamOf(this, b);
+  }
+
+  alliedSlots(a: number, b: number): boolean {
+    const x = this.ents.get(a);
+    const y = this.ents.get(b);
+    return x !== undefined && y !== undefined && this.allied(x, y);
+  }
+
+  dirtyRoster(): void {
+    this.rosterDirty = true;
   }
 
   addHuman(peer: string, name: string): HostEnt | null {
@@ -307,6 +327,10 @@ export class Host {
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
     else if (cmd.c === 'mode') this.setMode(cmd.v);
+    else if (cmd.c === 'kit') {
+      const ent = this.byPeer(peer);
+      if (ent) chooseKit(this, ent, cmd.p, cmd.s);
+    }
     else if (cmd.c === 'streak') {
       const ent = this.byPeer(peer);
       if (ent) this.streaks.use(ent, cmd.v);
@@ -315,11 +339,11 @@ export class Host {
   }
 
   private pickSpawn(ent: HostEnt): number {
-    const others = [...this.ents.values()].filter((e) => e !== ent && e.alive);
+    const others = [...this.ents.values()].filter((e) => e !== ent && e.alive && !this.allied(ent, e));
     const scored = this.world.spawns.map((s, i) => {
       let nearest = 1e9;
       for (const o of others) nearest = Math.min(nearest, Math.hypot(o.body.x - s.x, o.body.z - s.z, (o.body.y - s.y) * 2));
-      const seen = this.world.duel && others.some((o) => lineOfSight(this.world, o.body.x, o.body.y + 1.6, o.body.z, s.x, s.y + 1.2, s.z));
+      const seen = (this.world.duel || this.rules.teamOf !== undefined) && others.some((o) => lineOfSight(this.world, o.body.x, o.body.y + 1.6, o.body.z, s.x, s.y + 1.2, s.z));
       return { i, score: Math.min(nearest, this.world.spawnFar) + this.rnd() * 6 - (seen ? 60 : 0) };
     });
     scored.sort((a, b) => b.score - a.score);
@@ -410,7 +434,7 @@ export class Host {
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
-    const sinceMs = this.t - ent.lastFire[claim.w];
+    const gapMs = w.interval * 1000 * 0.7;
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
     const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 1.4;
@@ -419,12 +443,13 @@ export class Host {
       ent.reloadUntil[claim.w] = 0;
     }
     const unlimited = w.melee || this.rules.infiniteAmmo;
-    if (sinceMs < w.interval * 1000 * 0.7 || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
+    if (ent.lastFire[claim.w] + gapMs > this.t || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
       this.stats.shotsRejected++;
       return;
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
-    ent.lastFire[claim.w] = this.t;
+    // A message covers a whole state interval, so a gun faster than that puts two shots in one; later ones are still counted from the first.
+    ent.lastFire[claim.w] = Math.max(ent.lastFire[claim.w] + gapMs, this.t - 1000 / STATE_HZ);
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
@@ -434,7 +459,7 @@ export class Host {
     const w = WEAPONS[wi];
     const seen = Math.max(this.t - REWIND_MS, Math.min(this.t, at));
     const dmg = new Map<number, { dmg: number; head: boolean }>();
-    const targets = [...this.ents.values()].filter((e) => !this.rules.noPvp && e !== shooter && e.alive && this.t >= e.protectUntil).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
+    const targets = [...this.ents.values()].filter((e) => !this.rules.noPvp && e !== shooter && e.alive && this.t >= e.protectUntil && !this.allied(shooter, e)).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
     for (const d of pelletDirs(yaw, pitch, seed, w)) {
       const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
       const limit = wall ? wall.t : w.range;
@@ -478,7 +503,7 @@ export class Host {
   }
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
-    if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil) return;
+    if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil || this.allied(attacker, victim)) return;
     const dmg = Math.max(1, Math.round(this.streaks.absorb(victim, amount)));
     victim.hp = Math.max(0, victim.hp - dmg);
     if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg, head });
@@ -506,7 +531,7 @@ export class Host {
     this.phase = 1;
     this.clockMs = INTERMISSION_MS;
     const sorted = this.contenders().sort((a, b) => this.rank(b) - this.rank(a) || b.kills - a.kills || a.deaths - b.deaths);
-    const top = this.rules.coop ? undefined : winner ?? sorted[0];
+    const top = this.rules.coop ? undefined : this.rules.winnerOf ? this.rules.winnerOf(this, winner) : winner ?? sorted[0];
     this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
   }
 
@@ -566,7 +591,7 @@ export class Host {
     const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
     for (const e of list) {
       if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
-      if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot), health);
+      if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot && !this.alliedSlots(e.slot, o.slot)), health);
     }
     this.stepPickups(list);
     this.bombs.step();
@@ -674,7 +699,8 @@ export class Host {
     const gr = this.bombs.take().map((r) => throwToWire(r.slot, r.th, r.t));
     const sk = streakJson(this.streaks.snapshot());
     const z = this.rules.frame?.(this);
-    const zText = z === undefined ? '' : `,"z":${encode(z)}`;
+    const ts = this.rules.teamScores?.(this);
+    const zText = (z === undefined ? '' : `,"z":${encode(z)}`) + (ts ? `,"ts":${encode(ts)}` : '');
     const extra = encode(ev).length + encode(sh).length + encode(gr).length + sk.length + zText.length + 7;
     const chunks: string[][] = [[]];
     let size = extra + 140;
@@ -693,10 +719,13 @@ export class Host {
   buildRoster(): string {
     this.rosterDirty = false;
     this.rosterTimer = 0;
-    const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
+    const list = [...this.ents.values()];
+    const s = list.map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
+    const tm = this.rules.teamRoster?.(this, list);
+    const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(sv === undefined ? {} : { sv }) });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -750,6 +779,7 @@ export class Host {
         ent.alive = false;
       }
     }
+    this.rules.adoptedRoster?.(this, roster);
     this.streaks.restore(streaks);
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
     this.seatSeq += MAX_SLOTS;

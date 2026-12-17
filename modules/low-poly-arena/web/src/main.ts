@@ -3,7 +3,9 @@ import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
 import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
+import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { modeOf } from './modes.ts';
+import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
@@ -66,7 +68,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2 };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -114,7 +116,13 @@ let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: numbe
 const ui = new Ui(document.body, settings, params.theme, () => {
   applySettings();
   prefs.changed();
-}, (c, v) => session.setOption(c, v));
+}, (c, v) => session.setOption(c, v), (kit) => chooseKit(kit));
+
+function chooseKit(kit: Kit): void {
+  [settings.primary, settings.secondary] = kit;
+  session.setKit(kit);
+  prefs.changed();
+}
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
 const streakHud = new StreakHud(ui.extras);
@@ -124,6 +132,7 @@ const prefs = new Prefs({
   read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
   apply: (saved) => {
     Object.assign(settings, saved);
+    session.setKit(cleanKit(settings.primary, settings.secondary) ?? DEFAULT_KIT);
     ui.syncSettings(saved.quality !== undefined);
     applySettings();
   },
@@ -201,7 +210,7 @@ const fx: SessionFx = {
       career.save(performance.now(), true);
     }
     const top = session.scoreboard()[0];
-    audio.own(top?.me && !coop ? 'win' : 'lose', 0.5);
+    audio.own((session.teams.on ? mine : top?.me) && !coop ? 'win' : 'lose', 0.5);
   },
   died: () => {
     audio.own('death', 0.6);
@@ -326,7 +335,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
     const wall = raycastWorld(world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
     if (wall) best = wall.t;
     for (const v of views) {
-      if (!v.alive || v.slot === rec.slot) continue;
+      if (!v.alive || v.slot === rec.slot || session.teams.allied(rec.slot, v.slot)) continue;
       const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
       if (h && h.t < best) {
         best = h.t;
@@ -426,6 +435,7 @@ function boot(): void {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
   }
+  renderer.teamLookup = (slot) => session.teams.teamOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   gear = new GearHud(ui.root);
@@ -489,12 +499,12 @@ function refreshOverlay(): void {
   ui.showOverlay(text, started ? 'Click to resume' : connected ? 'Click to play' : 'Connecting...', connected);
 }
 
-function whoRows(): Array<{ name: string; bot: boolean; color: string }> {
+function whoRows(): Array<{ name: string; bot: boolean; color: string; team: number }> {
   const r = renderer;
   const rows = session.scoreboard();
   return rows.map((row) => {
     const c = r ? r.teamColor(row.slot, row.bot) : null;
-    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888' };
+    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888', team: row.team };
   });
 }
 
@@ -641,6 +651,7 @@ function frame(nowMs: number): void {
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
   ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online');
+  ui.setKit(session.kit, session.usesKits);
   ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
@@ -713,25 +724,28 @@ function updateHud(weaponName: string, reload: number): void {
   } else {
     const mine = rows.find((r) => r.me);
     const top = rows[0];
-    ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
+    const teams = session.teams;
+    const [a, b] = teams.scores;
+    const leader = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}` : top ? `${top.name} ${top.kills}` : 'No players yet';
+    ui.setMatch(session.clockLeftMs(), leader, mine?.kills ?? 0, teams.on ? TEAM_LIMIT : session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
     const ended = session.match.phase === 1;
-    ui.setScoreboard(rows, showScore && !ended);
-    ui.setEnd(ended, session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000));
+    ui.setScoreboard(rows, showScore && !ended, teams.scores);
+    ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on && teams.leader() < 0);
     if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
-  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
+  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team: number }> = [];
   const r = renderer!;
   for (const v of views) {
     if (!v.alive || v.watching || !me.placed) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
-    // Names give nobody away: not through walls, and in the forest only up close.
-    if (d > (session.world.duel ? 18 : 55)) continue;
+    // Names give nobody away: not through walls, and in the forest only up close. A teammate is named wherever they are.
+    const friend = session.teams.allied(session.mySlot, v.slot);
     const eye = me.eye();
-    if (!lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z)) continue;
+    if (!friend && (d > (session.world.duel ? 18 : 55) || !lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z))) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
     if (!p.visible) continue;
-    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot });
+    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot, team: session.teams.teamOf(v.slot) });
   }
   ui.drawNames(items, window.innerWidth, window.innerHeight);
 }
@@ -762,8 +776,8 @@ function updateStreakHud(yaw: number, nowMs: number): void {
 }
 
 function radarDots(): Array<{ x: number; z: number; sentry: boolean }> {
-  const out = views.filter((v) => v.alive && !v.watching).map((v) => ({ x: v.x, z: v.z, sentry: false }));
-  for (const s of session.streaks.sy) if (s.owner !== session.mySlot) out.push({ x: s.x / 100, z: s.z / 100, sentry: true });
+  const out = views.filter((v) => v.alive && !v.watching && !session.teams.allied(session.mySlot, v.slot)).map((v) => ({ x: v.x, z: v.z, sentry: false }));
+  for (const s of session.streaks.sy) if (s.owner !== session.mySlot && !session.teams.allied(session.mySlot, s.owner)) out.push({ x: s.x / 100, z: s.z / 100, sentry: true });
   return out;
 }
 

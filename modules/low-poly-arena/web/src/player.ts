@@ -132,6 +132,13 @@ export class LocalPlayer {
     this.refill();
   }
 
+  // The weapons chosen for this life: the first is in hand.
+  arm(loadout: number[]): void {
+    this.loadout = loadout;
+    this.weapon = loadout[0];
+    this.aim = 0;
+  }
+
   // The host handed over a weapon and nothing else may be held.
   give(weapon: number): void {
     this.loadout = [weapon];

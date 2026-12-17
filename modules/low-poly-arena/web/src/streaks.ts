@@ -122,7 +122,7 @@ export class Streaks {
   rayHit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, shooter: number): { t: number; sentry: Sentry } | null {
     let best: { t: number; sentry: Sentry } | null = null;
     for (const s of this.sentries) {
-      if (s.owner === shooter) continue;
+      if (s.owner === shooter || this.host.alliedSlots(s.owner, shooter)) continue;
       const t = rayBox(ox, oy, oz, dx, dy, dz, s.x - SENTRY_W, s.y, s.z - SENTRY_W, s.x + SENTRY_W, s.y + SENTRY_H, s.z + SENTRY_W);
       if (t < (best?.t ?? Infinity)) best = { t, sentry: s };
     }
@@ -190,7 +190,7 @@ export class Streaks {
     let target: HostEnt | null = null;
     let near = SENTRY_RANGE;
     for (const e of host.ents.values()) {
-      if (e.slot === s.owner || !e.alive || e.waiting || e.queued || host.t < e.protectUntil) continue;
+      if (e.slot === s.owner || host.alliedSlots(s.owner, e.slot) || !e.alive || e.waiting || e.queued || host.t < e.protectUntil) continue;
       const d = Math.hypot(e.body.x - s.x, e.body.z - s.z);
       if (d < near && lineOfSight(host.world, s.x, eyeY, s.z, e.body.x, e.body.y + 1.2, e.body.z)) {
         near = d;

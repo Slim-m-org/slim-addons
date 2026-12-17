@@ -21,7 +21,7 @@ export const AUTOPLAY = `(() => {
   }, 33);
 })()`;
 
-export async function rig({ port = 9333, size = '1280,720', max = 12, extra = [], saves = true } = {}) {
+export async function rig({ port = Number(process.env.PORT ?? 9333), size = '1280,720', max = 12, extra = [], saves = true } = {}) {
   const srv = startServer({ max, saves });
   const sport = await srv.listen(0);
   const chrome = await launchChrome({ port, size, extra: [...GPU, ...extra] });
