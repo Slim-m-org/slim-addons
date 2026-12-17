@@ -55,15 +55,18 @@ test('striking over and over is not a way to run faster', () => {
 });
 
 test('the host does not let the slack of each message add up to speed', () => {
-  const { h, a } = duo();
-  a.body.z = 28;
-  Object.assign(a.body, { x: -28, z: -28 });
+  const w = worldOf(0);
+  const h = new Host({ ...w, half: 200, boxes: [], query: () => [], queryRay: () => [] }, { rnd: mulberry32(7), bots: BOTS_OFF });
+  h.addHuman('a', 'a');
+  h.handleState('a', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: h.byPeer('a')!.rc, sh: [] });
+  const a = h.byPeer('a')!;
+  Object.assign(a.body, { x: -28, y: 0, z: -28 });
   const from = a.body.x;
   for (let i = 0; i < 20; i++) {
     for (let k = 0; k < 3; k++) h.step(SIM_DT);
     h.handleState('a', { n: i, p: [Math.round((a.body.x + 1.8) * 100), 0, -2800, 0, 0], f: 4, w: 0, rc: a.rc, sh: [] });
   }
-  assert.ok(a.body.x - from < MAX_SPEED * 2.4, `${(a.body.x - from).toFixed(1)} m in a second`);
+  assert.ok(a.body.x - from < MAX_SPEED * 2.3, `${(a.body.x - from).toFixed(1)} m in a second`);
 });
 
 test('a blade blow and a quick strike in one message are one blow', () => {

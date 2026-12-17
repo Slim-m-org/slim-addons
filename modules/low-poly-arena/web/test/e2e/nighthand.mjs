@@ -19,6 +19,8 @@ try {
   const sv = (code) => a.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);
   await sv('sv.wave = 5; sv.breakMs = 50; return 0;');
   await sleep(2500);
+  // The boss comes somewhere in the wave, not at its start.
+  for (let i = 0; i < 60 && !(await b.eval('__arena.session().sv.frame.foes.some((f) => f.kind === 4)')); i++) await sleep(500);
   await sv('sv.gifts.grant(1); sv.gifts.leave(0, 3, -1); sv.gifts.leave(2, -3, -1); return 0;');
   await sleep(1500);
   const seen = await b.eval('JSON.stringify({ w: __arena.session().sv.frame.wave, sp: __arena.session().sv.frame.special, boss: __arena.session().sv.frame.foes.some((f) => f.kind === 4), buffs: __arena.session().sv.frame.buffs, drops: __arena.session().sv.frame.drops.length, views: __arena.session().foes().length })');
