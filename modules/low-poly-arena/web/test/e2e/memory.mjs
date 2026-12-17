@@ -25,7 +25,8 @@ try {
     console.log(`round ${round}: ${JSON.stringify(seen[round])}`);
   }
   check(seen[2].geometries === seen[1].geometries, `geometries stay at ${seen[1].geometries}`);
-  check(seen[2].textures === seen[1].textures, `textures stay at ${seen[1].textures}`);
+  // One texture comes and goes with the frame the count is read in, so a rise over the first round is the leak.
+  check(seen[2].textures <= seen[0].textures, `textures stay at ${seen[0].textures} or fewer, now ${seen[2].textures}`);
   check(seen[2].programs === seen[1].programs, `programs stay at ${seen[1].programs}`);
   const errs = errorsOf(p);
   check(errs.length === 0, `console is clean ${errs.map((e) => e.text).join(' | ').slice(0, 300)}`);
