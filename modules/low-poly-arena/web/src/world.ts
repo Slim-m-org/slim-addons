@@ -22,6 +22,9 @@ export interface Ramp {
   color: number;
 }
 
+// A cable to ride, from its high end to its low end.
+export interface Zipline { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
+
 export interface Spawn { x: number; y: number; z: number; yaw: number }
 export interface PickupDef { kind: 0 | 1; x: number; y: number; z: number }
 
@@ -38,6 +41,8 @@ export interface MapRules {
   sight: number;
   spawnFar: number;
   navSpacing: number;
+  // Walkable levels more than 4 m up, which the nav graph must look for and bots must be able to step down from.
+  tall?: boolean;
 }
 
 export interface World extends MapRules {
@@ -45,6 +50,7 @@ export interface World extends MapRules {
   ramps: Ramp[];
   spawns: Spawn[];
   pickups: PickupDef[];
+  ziplines: Zipline[];
   half: number;
   terrain: Terrain | null;
   forest: ForestProps | null;
@@ -162,7 +168,7 @@ export function buildWorld(): World {
 
   return {
     id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2,
-    boxes, ramps, spawns: spawns(), pickups: pickups(), half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
+    boxes, ramps, spawns: spawns(), pickups: pickups(), ziplines: [], half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
   };
 }
 

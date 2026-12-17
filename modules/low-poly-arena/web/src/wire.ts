@@ -79,7 +79,7 @@ export const FLAG_QUEUE = 256;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = 2;
-const MAX_MAP = 1;
+const MAX_MAP = 2;
 const MAX_MODE = 0;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;

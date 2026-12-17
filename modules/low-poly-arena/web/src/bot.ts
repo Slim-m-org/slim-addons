@@ -182,7 +182,12 @@ export class BotBrain {
 
   private roam(me: SelfView): void {
     if (this.goal && this.pathIdx < this.path.length) return;
-    const pick = this.nav.length > 0 ? this.nav[Math.floor(this.rnd() * this.nav.length)] : null;
+    let pick = this.nav.length > 0 ? this.nav[Math.floor(this.rnd() * this.nav.length)] : null;
+    // On a map with decks, high ground is what gets fought over, so a bot picks the higher of a few places.
+    for (let i = 0; this.world.tall && pick && i < 1; i++) {
+      const other = this.nav[Math.floor(this.rnd() * this.nav.length)];
+      if (other.links.length > 0 && other.y > pick.y) pick = other;
+    }
     if (!pick || pick.links.length === 0) return;
     this.goal = { x: pick.x, y: pick.y, z: pick.z };
     this.setPath(me, pick.x, pick.y, pick.z);
