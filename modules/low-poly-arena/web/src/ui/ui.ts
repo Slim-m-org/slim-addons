@@ -36,6 +36,7 @@ const CONTROLS: Array<[string, string]> = [
   ['G', 'Grenade: hold to cook, let go to throw'],
   ['X', 'Grab or let go of a zipline'],
   ['V', 'Use: repair, revive, buy'],
+  ['3  4  5', 'Killstreak rewards'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
   ['F4', 'Stress test'],
@@ -154,6 +155,10 @@ export class Ui {
       this.qualityPicked = true;
       onSettings();
     });
+    this.adaptiveSelect = this.select(sets, 'Adaptive resolution', ['Off', 'On'], this.settings.adaptive ? 1 : 0, (v) => {
+      this.settings.adaptive = v === 1;
+      onSettings();
+    });
     side.appendChild(sets);
     const grid = el('div', '', 'startgrid');
     grid.append(this.start.root, side);
@@ -174,12 +179,14 @@ export class Ui {
   }
 
   qualitySelect: HTMLSelectElement | null = null;
+  private adaptiveSelect: HTMLSelectElement | null = null;
   private readonly sliders: Array<() => void> = [];
 
   // Shows settings that changed underneath the controls.
   syncSettings(qualityPicked: boolean): void {
     for (const show of this.sliders) show();
     if (this.qualitySelect) this.qualitySelect.value = String(this.settings.quality);
+    if (this.adaptiveSelect) this.adaptiveSelect.value = this.settings.adaptive ? '1' : '0';
     if (qualityPicked) this.qualityPicked = true;
   }
 

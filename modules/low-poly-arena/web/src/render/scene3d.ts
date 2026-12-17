@@ -8,6 +8,8 @@ import type { World } from '../world.ts';
 import { CharRenderer } from './chars.ts';
 import { ForestView } from './forestmesh.ts';
 import { Fx } from './fx.ts';
+import { GpuTimer } from './gputimer.ts';
+import { Adaptive } from '../perf.ts';
 import { NadeRenderer } from './nades.ts';
 import { buildZiplines } from './zipmesh.ts';
 import type { NadePose } from '../nadefield.ts';
@@ -56,6 +58,9 @@ export const TRACED_LEVEL = QUALITY.length - 1;
 // About 5K by 4K: past this a frame costs a lot of video memory for nothing the eye can see.
 const MAX_PIXELS = 20_000_000;
 
+// Adaptive resolution never goes below this many drawn pixels per screen pixel along a side.
+const MIN_SCALE = 0.5;
+
 // The render scale for a window: what the quality asks for, held under the pixel and texture limits.
 export function renderScale(quality: number, deviceRatio: number, w: number, h: number, maxSide: number): number {
   const want = QUALITY[quality].scale * deviceRatio;
@@ -100,6 +105,9 @@ export class Renderer3D {
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
   private quality = 2;
+  private readonly gpu: GpuTimer;
+  private readonly adaptive = new Adaptive();
+  private adaptOn = true;
   private shadowSize = 0;
   private drawnHeight = 720;
   private width = 1;
@@ -115,6 +123,7 @@ export class Renderer3D {
     // Without float pictures the light above white is cut off, which costs the bloom and little else.
     this.hdr = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float');
     const gl = this.renderer.getContext();
+    this.gpu = new GpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
     this.canTrace = this.renderer.extensions.has('EXT_color_buffer_float') && gl.getParameter(0x8824) >= 2 && this.renderer.capabilities.maxTextureSize >= 4096;
     this.sun.shadow.bias = -0.0002;
     this.sun.shadow.normalBias = 0.035;
@@ -129,6 +138,7 @@ export class Renderer3D {
   }
 
   setWorld(world: World): void {
+    this.adaptive.reset(performance.now());
     this.world = world;
     this.scene.remove(this.map);
     disposeAll(this.map);
@@ -210,6 +220,7 @@ export class Renderer3D {
 
   // Returns the level actually used: ray traced light falls back to Ultra where the graphics card cannot do it.
   setQuality(level: number): number {
+    this.adaptive.reset(performance.now());
     this.quality = Math.max(0, Math.min(QUALITY.length - 1, level));
     if (QUALITY[this.quality].traced && !this.canTrace) this.quality = TRACED_LEVEL - 1;
     const q = QUALITY[this.quality];
@@ -289,7 +300,38 @@ export class Renderer3D {
   }
 
   pixelRatio(): number {
-    return renderScale(this.quality, window.devicePixelRatio || 1, this.width, this.height, this.renderer.capabilities.maxTextureSize);
+    const base = renderScale(this.quality, window.devicePixelRatio || 1, this.width, this.height, this.renderer.capabilities.maxTextureSize);
+    return this.adaptOn ? Math.min(base, Math.max(base * this.adaptive.scale, MIN_SCALE)) : base;
+  }
+
+  // Lets the drawn size follow how the frames are going; false means the player has turned it off.
+  setAdaptive(on: boolean, nowMs: number): void {
+    this.adaptOn = on;
+    this.adaptive.reset(nowMs);
+    if (this.width > 1) this.applySize();
+  }
+
+  // True once making the picture smaller has nothing more to give, so a lower quality level is the next thing to try.
+  get scaleSpent(): boolean {
+    return !this.adaptOn || this.adaptive.exhausted;
+  }
+
+  // The card's time for the last measured frame, where the browser reports it.
+  get gpuMs(): number | null {
+    return this.gpu.last;
+  }
+
+  get drawScale(): number {
+    return this.adaptOn ? this.adaptive.scale : 1;
+  }
+
+  // Feeds one frame's timings; returns true when the drawn size changed.
+  adapt(dtMs: number, cpuMs: number, nowMs: number): boolean {
+    if (!this.adaptOn) return false;
+    this.adaptive.push(dtMs, cpuMs, this.gpu.last);
+    if (this.adaptive.update(nowMs) === 0) return false;
+    this.applySize();
+    return true;
   }
 
   private applySize(): void {
@@ -298,7 +340,8 @@ export class Renderer3D {
     this.renderer.setSize(this.width, this.height, false);
     const drawn = [Math.max(1, Math.round(this.width * want)), Math.max(1, Math.round(this.height * want))];
     this.post.resize(drawn[0], drawn[1], this.canvas.width, this.canvas.height, QUALITY[this.quality].post, this.hdr);
-    this.rays?.resize(this.canvas.width, this.canvas.height, drawn[0], drawn[1]);
+    const k = this.drawScale;
+    this.rays?.resize(Math.round(this.canvas.width * k), Math.round(this.canvas.height * k), drawn[0], drawn[1]);
     this.fx.setPixels(drawn[1]);
     this.drawn.set(drawn[0], drawn[1]);
     this.drawnHeight = drawn[1];
@@ -348,6 +391,7 @@ export class Renderer3D {
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();
+    this.gpu.begin();
     const water = this.forest?.water;
     water?.wade(views, cam, dt, air.uTime.value);
     if (this.rays) {
@@ -369,6 +413,7 @@ export class Renderer3D {
       gl.depthRange(0, 1);
     }
     this.post.finish(this.renderer, this.camera);
+    this.gpu.end();
   }
 
   showNades(list: NadePose[]): void {
