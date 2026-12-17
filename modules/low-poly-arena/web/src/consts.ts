@@ -1,4 +1,6 @@
 export const SIM_DT = 1 / 60;
+// Your own body moves in finer steps than the rest, so a key press shows within a few milliseconds.
+export const MOVE_STEPS = 4;
 export const SNAP_HZ = 20;
 export const STATE_HZ = 20;
 export const MAX_SLOTS = 48;
@@ -26,9 +28,9 @@ export const JUMP_V = 7.4;
 export const WALK = 5.6;
 export const SPRINT = 8.2;
 export const CROUCH_SPEED = 2.8;
-export const GROUND_ACCEL = 62;
-export const GROUND_BRAKE = 48;
-export const AIR_ACCEL = 20;
+export const GROUND_ACCEL = 115;
+export const GROUND_BRAKE = 95;
+export const AIR_ACCEL = 26;
 // A jump still counts this long after walking off an edge, and this long before touching down.
 export const COYOTE = 0.1;
 export const JUMP_BUFFER = 0.12;
@@ -52,7 +54,9 @@ export const COUNT_MAX = 9999;
 export const INTERMISSION_MS = 12000;
 export const INTERP_DELAY_MS = 100;
 export const EXTRAPOLATE_MS = 250;
-export const HISTORY_MS = 450;
+export const HISTORY_MS = 600;
+// The oldest moment a shot may claim: enough for a ping of about 350 ms.
+export const REWIND_MS = 500;
 export const PICKUP_RESPAWN_MS = 20000;
 export const PICKUP_RADIUS = 1.1;
 

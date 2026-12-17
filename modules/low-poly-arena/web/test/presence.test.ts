@@ -78,7 +78,7 @@ test('three peers hand the role on and back without doubled bots, a clock jump o
   room.run(5);
   assert.equal(a.worldFramesSent, sentAtYield, 'the old host stops sending world frames');
   assert.ok(sentAtYield > framesBefore);
-  const late = JSON.stringify({ t: 'w', k: 1, T: 1, part: 0, parts: 1, e: [[c.session.mySlot, 0, 0, 0, 0, 0, 1, 1, 0, 99, 99, 9]], ev: [], sh: [], pk: 0, m: [0, 1, 1] });
+  const late = JSON.stringify({ t: 'w', k: 1, T: 1, part: 0, parts: 1, e: [[c.session.mySlot, 0, 0, 0, 0, 0, 1, 1, 0, 99, 99, 9, 0]], ev: [], sh: [], pk: 0, m: [0, 1, 1] });
   assert.ok(parseWorld(JSON.parse(late)));
   const before = c.session.scoreboard().map((r) => `${r.name}${r.kills}`).join();
   for (const m of [b, c]) m.session.onMsg(a.id, JSON.parse(late));

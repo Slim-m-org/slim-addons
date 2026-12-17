@@ -3,7 +3,8 @@ import { MAX_SLOTS } from './consts.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
-export interface ShotClaim { n: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
+// `at` is the moment in the host's time that was on the shooter's screen, so the host tests the targets they saw.
+export interface ShotClaim { n: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number; at: number }
 
 export interface StateMsg {
   n: number;
@@ -26,6 +27,8 @@ export interface EntRec {
   kills: number;
   deaths: number;
   rc: number;
+  // Where the legs are in their stride, in hundredths of a radian.
+  ph: number;
 }
 
 export type GameEvent =
@@ -110,7 +113,7 @@ function guard<T>(fn: () => T): T | null {
 }
 
 export function parseShot(v: unknown): ShotClaim {
-  const a = tuple(v, 8);
+  const a = tuple(v, 9);
   return {
     n: int(a[0], 0, 0xffffff),
     w: int(a[1], 0, MAX_WEAPON),
@@ -118,6 +121,7 @@ export function parseShot(v: unknown): ShotClaim {
     yaw: int(a[5], -MAX_YAW, MAX_YAW),
     pitch: int(a[6], -MAX_PITCH, MAX_PITCH),
     seed: int(a[7], 0, 0xffffffff),
+    at: int(a[8], 0, 0x7fffffff),
   };
 }
 
@@ -148,13 +152,13 @@ export function parseCmd(d: unknown): CmdMsg | null {
 }
 
 function parseEnt(v: unknown): EntRec {
-  const a = tuple(v, 12);
+  const a = tuple(v, 13);
   return {
     slot: int(a[0], 0, MAX_SLOTS - 1),
     x: int(a[1], -MAX_COORD, MAX_COORD), y: int(a[2], -2000, 4000), z: int(a[3], -MAX_COORD, MAX_COORD),
     yaw: int(a[4], -20000, 20000), pitch: int(a[5], -1600, 1600),
     flags: int(a[6], 0, 511), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
-    kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255),
+    kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255), ph: int(a[12], 0, 629),
   };
 }
 
@@ -233,6 +237,10 @@ export function encode(msg: unknown): string {
   return JSON.stringify(msg);
 }
 
-export function shotToWire(s: ShotClaim): number[] {
-  return [s.n, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed];
+export function claimToWire(s: ShotClaim): number[] {
+  return [s.n, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed, s.at];
+}
+
+export function shotToWire(s: ShotRec): number[] {
+  return [s.slot, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed];
 }

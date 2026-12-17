@@ -168,7 +168,7 @@ test('a sniper shot across the forest lands where it was aimed', () => {
     const c = (v: number): number => Math.round(v * 100);
     h.handleState('a', {
       n: tried, p: [c(p[0]), c(p[1]), c(p[2]), 0, 0], f: 4, w: SNIPER, rc: a.rc,
-      sh: [{ n: tried, w: SNIPER, o: [c(p[0]), c(p[1] + 1.62), c(p[2])], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed: 1 }],
+      sh: [{ n: tried, w: SNIPER, o: [c(p[0]), c(p[1] + 1.62), c(p[2])], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed: 1, at: 0x7fffffff }],
     });
     assert.equal(b.hp, 0, `a head shot at ${d.toFixed(0)} m kills`);
   }
@@ -198,7 +198,7 @@ test('the sniper is exact when scoped and loose from the hip', () => {
 test('a weapon the map does not hand out cannot be fired', () => {
   const h = mk(0, BOTS_OFF);
   const a = play(h, 'a');
-  h.handleState('a', { n: 2, p: [0, 0, 0, 0, 0], f: 4, w: SNIPER, rc: a.rc, sh: [{ n: 1, w: SNIPER, o: [0, 0, 0], yaw: 0, pitch: 0, seed: 1 }] });
+  h.handleState('a', { n: 2, p: [0, 0, 0, 0, 0], f: 4, w: SNIPER, rc: a.rc, sh: [{ n: 1, w: SNIPER, o: [0, 0, 0], yaw: 0, pitch: 0, seed: 1, at: 0x7fffffff }] });
   assert.notEqual(a.weapon, SNIPER);
   assert.equal(h.stats.shotsAccepted, 0);
 });

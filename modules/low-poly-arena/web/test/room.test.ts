@@ -125,7 +125,7 @@ test('the nav graph connects every spawn to every other, across both levels', ()
 });
 
 test('other players are interpolated, extrapolated briefly, and do not slide on respawn', () => {
-  const rec = (x: number, rc = 1) => ({ slot: 1, x, y: 0, z: 0, yaw: 0, pitch: 0, flags: 1, hp: 100, w: 0, kills: 0, deaths: 0, rc });
+  const rec = (x: number, rc = 1) => ({ slot: 1, x, y: 0, z: 0, yaw: 0, pitch: 0, flags: 1, hp: 100, w: 0, kills: 0, deaths: 0, rc, ph: 0 });
   const t = new Track(rec(0));
   t.push(0, rec(0));
   t.push(50, rec(100));

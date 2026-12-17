@@ -3,14 +3,13 @@ import {
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
 import { SNIPER } from '../combat.ts';
+import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
 import { rifle, shotgun, sniper } from './guns.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
-const HIP = 0.9;
-const THIGH = 0.43;
 const CLOTH = 0x3a3f47;
 const GEAR = 0x23272e;
 const WHITE = 0xe9e9e9;
@@ -101,7 +100,7 @@ export class CharRenderer {
   private readonly glint: InstancedMesh;
   private readonly phase = new Map<number, number>();
   private readonly deadAt = new Map<number, number>();
-  private readonly ease = new Map<number, { crouch: number; slide: number; air: number; run: number }>();
+  private readonly ease = new Map<number, Stance>();
   private readonly muzzles = new Map<number, Vector3>();
   private readonly zero = new Matrix4().makeScale(0, 0, 0);
   private readonly tmp = new Matrix4();
@@ -200,21 +199,15 @@ export class CharRenderer {
 
   private pose(v: ViewEnt, dead: number, dt: number, timeMs: number): void {
     const was = this.phase.get(v.slot) ?? 0;
-    const ph = was + v.speed * dt * 1.42;
+    const ph = v.phase;
     this.phase.set(v.slot, ph);
     if (v.alive && v.ground && v.speed > 2.2 && Math.floor(ph / Math.PI) !== Math.floor(was / Math.PI)) this.onStep?.(v);
-    const e = this.ease.get(v.slot) ?? { crouch: 0, slide: 0, air: 0, run: 0 };
+    const e = easeStance(this.ease.get(v.slot) ?? UPRIGHT, { crouch: v.crouch, ground: v.ground || !v.alive, speed: v.speed }, dt);
     this.ease.set(v.slot, e);
-    const k = Math.min(1, dt * 12);
-    const sliding = v.crouch && v.speed > 5;
-    e.crouch += ((v.crouch && !sliding ? 1 : 0) - e.crouch) * k;
-    e.slide += ((sliding ? 1 : 0) - e.slide) * k;
-    e.air += ((v.ground || !v.alive ? 0 : 1) - e.air) * k;
-    e.run += (Math.min(1, v.speed / 7) - e.run) * k;
     const fall = Math.min(1, dead / 420);
     const limp = fall * fall * (3 - 2 * fall);
     const on = (1 - e.slide) * (1 - e.air) * (1 - limp);
-    const stride = Math.min(1, v.speed / 4.5) * (0.72 - 0.35 * e.crouch) * on;
+    const stride = strideOf(e, v.speed, on);
     const s = Math.sin(ph);
 
     const j = this.joints;
@@ -225,19 +218,18 @@ export class CharRenderer {
       const sink = Math.max(0, (dead - 2300) / 600);
       base.multiply(at(0, 0.12 * limp - sink * 0.5, 0)).multiply(rx(1.5 * limp)).multiply(new Matrix4().makeRotationZ((v.slot % 2 ? 1 : -1) * 0.2 * limp));
     }
-    const bounce = Math.abs(Math.cos(ph)) * 0.035 * stride;
-    const hipY = HIP - 0.4 * e.crouch - 0.58 * e.slide - bounce;
+    const hipY = hipHeight(e, stride, ph);
     const hips = base.clone().multiply(at(0, hipY, 0));
     const legPose = (side: 1 | -1, thigh: Matrix4, shin: Matrix4): void => {
-      const w = s * side;
-      const a = w * stride + 1.2 * e.crouch + (side > 0 ? 1.45 : 1.15) * e.slide + (side > 0 ? 0.75 : 0.15) * e.air + (side > 0 ? 0.35 : -0.1) * limp;
-      const bend = -(Math.max(0, -Math.cos(ph) * side) * 1.05 * stride + 0.12 * on) - 1.95 * e.crouch - (side > 0 ? 0.15 : 0.9) * e.slide - 0.9 * e.air - (side > 0 ? 0.7 : 0.2) * limp;
+      const [thighA, knee] = legAngles(e, side, stride, ph, on);
+      const a = thighA + (side > 0 ? 0.35 : -0.1) * limp;
+      const bend = knee - (side > 0 ? 0.7 : 0.2) * limp;
       thigh.copy(hips).multiply(at(0.1 * side, 0, 0)).multiply(rx(a));
       shin.copy(thigh).multiply(at(0, -THIGH, 0)).multiply(rx(bend));
     };
     legPose(1, j.thighR, j.shinR);
     legPose(-1, j.thighL, j.shinL);
-    const lean = -(0.17 * e.run * on) - 0.42 * e.crouch + 0.45 * e.slide - 0.1 * e.air;
+    const lean = leanOf(e, on);
     const breathe = Math.sin(timeMs * 0.0017 + v.slot) * 0.006;
     j.torso.copy(hips).multiply(rx(lean)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
     const pitch = (v.pitch - lean) * (1 - limp);
@@ -256,6 +248,10 @@ export class CharRenderer {
     if (d < 25) return 0;
     const facing = (-Math.sin(v.yaw) * dx - Math.cos(v.yaw) * dz) / d;
     return facing > 0.985 ? 0.05 + d * 0.0016 : 0;
+  }
+
+  stance(slot: number): Stance {
+    return this.ease.get(slot) ?? UPRIGHT;
   }
 
   muzzle(v: ViewEnt): [number, number, number] {

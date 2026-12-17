@@ -48,9 +48,11 @@ The page itself runs in an opaque origin with no storage, so on an older server 
 The page is a single `app.html` with everything inlined, under 1 MiB.
 It makes no request except the realtime socket the slim-m server hands it (`docs/decisions/0149-module-web-apps.md`).
 
-- Every player's page simulates their own movement at a fixed 60 Hz and sends its state about 20 times a second.
+- Every player's page simulates their own movement at a fixed 240 Hz and sends its state about 20 times a second.
 - The player who was in the room first is the host.
   The host page owns health, kills, pickups, bots, score and the clock, checks every shot claim, and broadcasts a world snapshot about 20 times a second.
+- A shot carries the moment that was on the shooter's screen, and the host tests it against where everyone was then, up to half a second back.
+  The hitbox (`web/src/hitbox.ts`) is built from the same joints as the drawn model, and a test compares the two.
 - Everyone interpolates other players about 100 ms behind, and extrapolates briefly when a packet is late.
 - When the host leaves, the next peer takes over from the roster the host broadcasts every second, with the scores and the clock kept.
 - A dropped connection resumes with the server's resume token and shows "Reconnecting" meanwhile.

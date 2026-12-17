@@ -40,7 +40,7 @@ const place = (h: Host, peer: string, x: number, y: number, z: number, crouch = 
 function claim(shooter: HostEnt, tx: number, ty: number, tz: number, n: number, w = 0, seed = 1): ShotClaim {
   const o = [shooter.body.x, shooter.body.y + eyeHeight(shooter.body.crouch), shooter.body.z];
   const dx = tx - o[0]; const dy = ty - o[1]; const dz = tz - o[2];
-  return { n, w, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed };
+  return { n, w, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed, at: 0x7fffffff };
 }
 
 function send(h: Host, peer: string, shots: ShotClaim[], extra: Partial<StateMsg> = {}): void {
@@ -107,13 +107,19 @@ test('a claim from far away from the shooter or aimed at nothing does no damage'
   assert.equal(b.hp, MAX_HP);
 });
 
-test('a target that just moved is still hit where it was a moment ago', () => {
+test('a target that just moved is hit where the shooter saw it', () => {
   const h = bare();
   const a = place(h, 'a', 28, 0, 9);
   const b = place(h, 'b', 28, 0, 19);
   advance(h, 100);
+  const seen = Math.floor(h.t) - 10;
   b.body.x = 29.2;
+  h.t += 100;
+  h.buildSnapshot();
   send(h, 'a', [claim(a, 28, 1, 19, 1)]);
+  assert.equal(b.hp, MAX_HP, 'nobody stands there now');
+  h.t += 200;
+  send(h, 'a', [{ ...claim(a, 28, 1, 19, 2), at: seen }]);
   assert.equal(b.hp, MAX_HP - 14);
 });
 

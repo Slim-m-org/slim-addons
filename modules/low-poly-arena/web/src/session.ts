@@ -1,5 +1,5 @@
 import { SNIPER, WEAPONS } from './combat.ts';
-import { BOTS_FILL, INTERP_DELAY_MS, SIM_DT, STATE_HZ } from './consts.ts';
+import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { Track, type ViewEnt } from './interp.ts';
 import { navOf, worldOf } from './maps.ts';
@@ -7,10 +7,12 @@ import type { NavNode } from './nav.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
+
+const MOVE_DT = SIM_DT / MOVE_STEPS;
 
 export interface Transport { send(to: string, dJson: string): boolean }
 export interface PeerInfo { id: string; name: string }
@@ -73,6 +75,9 @@ export class Session {
   private readonly roles = new Map<number, { kind: number; ref: string }>();
   private offset: number | null = null;
   private acc = 0;
+  private moves = 0;
+  // The host's time that was last drawn, which is what a shot is aimed at.
+  private shownAt = 0;
   private stateAcc = 0;
   private stateN = 0;
   private pendingShots: ShotClaim[] = [];
@@ -179,21 +184,22 @@ export class Session {
   update(dtSec: number, input: PlayerInput): void {
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
-    while (this.acc >= SIM_DT && steps < 8) {
-      this.acc -= SIM_DT;
+    while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
+      this.acc -= MOVE_DT;
       steps++;
-      this.fixedStep(input);
+      this.moveStep(input);
+      if (++this.moves % MOVE_STEPS === 0) this.fixedStep();
     }
-    if (steps === 8) this.acc = 0;
+    if (steps === 8 * MOVE_STEPS) this.acc = 0;
   }
 
   alpha(): number {
-    return this.acc / SIM_DT;
+    return this.acc / MOVE_DT;
   }
 
-  private fixedStep(input: PlayerInput): void {
-    this.time += SIM_DT * 1000;
-    const res = this.me.step(this.world, input, this.time, SIM_DT, this.rnd);
+  private moveStep(input: PlayerInput): void {
+    this.time += MOVE_DT * 1000;
+    const res = this.me.step(this.world, input, this.time, MOVE_DT, this.rnd, Math.max(0, Math.round(this.shownAt)));
     if (res.fired) this.fx.fired?.();
     if (res.reloadStarted) this.fx.reloadStarted?.();
     if (res.landed > 0) this.fx.landed?.(res.landed);
@@ -205,9 +211,10 @@ export class Session {
       this.pendingShots.push(s);
       this.fx.shot?.({ slot: this.mySlot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }, true);
     }
-    if (this.host) {
-      this.host.step(SIM_DT);
-    }
+  }
+
+  private fixedStep(): void {
+    this.host?.step(SIM_DT);
     this.stateAcc += SIM_DT;
     if (this.stateAcc >= 1 / STATE_HZ - 1e-9) {
       this.stateAcc = 0;
@@ -270,7 +277,7 @@ export class Session {
       t: 's', n: ++this.stateN & 0xffffff,
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
       f: flags, w: me.weapon, rc: me.rc,
-      ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(shotToWire) } : {}),
+      ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
     };
     if (this.host) {
       const parsed = parseState(msg);
@@ -389,6 +396,7 @@ export class Session {
 
   views(): ViewEnt[] {
     const t = this.renderHostTime();
+    this.shownAt = t;
     const out: ViewEnt[] = [];
     for (const [slot, track] of this.tracks) {
       if (slot === this.mySlot) continue;
