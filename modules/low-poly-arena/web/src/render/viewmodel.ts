@@ -7,6 +7,7 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE } from '../combat.ts';
+import { add, clipSeconds, idle, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../util.ts';
 
@@ -94,6 +95,9 @@ export class ViewModel {
   private raise = 1;
   private pump = 1;
   private weapon = 0;
+  private clip: { name: Clip; age: number } | null = null;
+  private struck = -1;
+  private swings = 0;
 
   constructor() {
     const std = (roughness: number, metalness: number): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness, metalness });
@@ -168,6 +172,10 @@ export class ViewModel {
 
   kick(weapon: number): void {
     const heavy = HEAVY[weapon] ?? 1;
+    if (weapon === BLADE) {
+      this.swing(this.swings++ % 2 === 0 ? 'slashA' : 'slashB');
+      return;
+    }
     this.kickZ.push(0.62 * heavy);
     this.kickP.push((heavy > 1 ? 1.5 : 0.5) * heavy * 0.55);
     this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
@@ -176,6 +184,21 @@ export class ViewModel {
     this.flash.rotation.z = Math.random() * 6.28;
     this.flash.scale.setScalar((heavy > 1.4 ? 1.35 : 0.8) * (0.8 + Math.random() * 0.5));
     if (CYCLES[weapon]) this.pump = 0;
+  }
+
+  // The quick strike with whatever is in hand: the blade cuts, anything else is swung as a bash.
+  strike(weapon: number): void {
+    this.swing(weapon === BLADE ? (this.swings++ % 2 === 0 ? 'slashA' : 'slashB') : 'bash');
+  }
+
+  private swing(name: Clip): void {
+    this.clip = { name, age: 0 };
+    this.flashLeft = 0;
+  }
+
+  // The blow landed on somebody.
+  struckTarget(): void {
+    this.struck = 0;
   }
 
   land(force: number): void {
@@ -199,6 +222,8 @@ export class ViewModel {
       this.raise = 0;
       this.pump = 1;
       this.select(s.weapon);
+      this.clip = null;
+      if (s.weapon === BLADE) this.swing('draw');
     }
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
@@ -232,17 +257,34 @@ export class ViewModel {
     const tilt = r > 0 ? hump(r, 0, 0.18, 0.82, 1) : 0;
     const climb = s.climbing ? 1 : 0;
 
+    const m = this.meleePose(dt, s.weapon === BLADE);
     this.holder.position.set(
-      hip[0] * (1 - aim) + bobX + sx - run * 0.02 - slide * 0.02,
-      hip[1] * (1 - aim) - this.nadeView.blend * 0.3 - gun.sight * SCALE * aim + bobY + breathe + sy + down * 0.16 - raise * 0.22 - tilt * 0.015 - run * 0.012 - climb * 0.09,
-      hip[2] * (1 - aim) + AIM_Z[this.weapon] * aim + kz * 0.055 * (1 - aim * 0.45) + run * 0.02,
+      m.x + hip[0] * (1 - aim) + bobX + sx - run * 0.02 - slide * 0.02,
+      m.y + hip[1] * (1 - aim) - this.nadeView.blend * 0.3 - gun.sight * SCALE * aim + bobY + breathe + sy + down * 0.16 - raise * 0.22 - tilt * 0.015 - run * 0.012 - climb * 0.09,
+      m.z + hip[2] * (1 - aim) + AIM_Z[this.weapon] * aim + kz * 0.055 * (1 - aim * 0.45) + run * 0.02,
     );
     this.holder.rotation.set(
-      kp * 0.075 * (1 - aim * 0.6) + sy * 1.4 - raise * 0.7 + tilt * 0.28 - run * 0.16 + down * 0.4 + bobY * 1.5,
-      0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
-      kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
+      m.rx + kp * 0.075 * (1 - aim * 0.6) + sy * 1.4 - raise * 0.7 + tilt * 0.28 - run * 0.16 + down * 0.4 + bobY * 1.5,
+      m.ry + 0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
+      m.rz + kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
     );
     this.animateParts(gun, r);
+  }
+
+  private meleePose(dt: number, blade: boolean): Pose {
+    let pose = blade ? idle(this.t) : REST;
+    if (this.clip) {
+      this.clip.age += dt;
+      const secs = clipSeconds(this.clip.name);
+      pose = add(pose, sample(this.clip.name, this.clip.age / secs));
+      if (this.clip.age >= secs) this.clip = null;
+    }
+    if (this.struck >= 0) {
+      this.struck += dt;
+      pose = add(pose, shudder(this.struck));
+      if (this.struck > 0.4) this.struck = -1;
+    }
+    return pose;
   }
 
   private animateParts(gun: Gun, r: number): void {

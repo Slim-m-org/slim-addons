@@ -17,7 +17,13 @@ export const BEDS: BedSpec[][] = [
 export const DUCK = { depth: 0.3, attack: 0.04, hold: 0.7, release: 0.5 };
 
 // Own weapons first, by weapon index: each lands near the same punch once rendered.
-export const SHOT_GAIN = [0.66, 0.72, 0.78, 0.58, 0.72, 0.66, 0.7, 0.85, 0.66];
+export const SHOT_GAIN = [0.66, 0.72, 0.78, 0.58, 0.72, 0.66, 0.7, 0.85, 0.66, 0.9];
+
+// The sound a weapon's shot is made of: the quick strike is a swing of the arm.
+export const shotName = (weapon: number): string => (weapon === 9 ? 'swing' : `shot${weapon}`);
+
+// The smack of a strike that lands.
+export const THWACK_GAIN = 0.8;
 
 export const STEP_OWN = 0.4;
 export const STEP_OTHER = { gain: 1, near: 5 };

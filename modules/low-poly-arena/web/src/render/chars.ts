@@ -2,11 +2,13 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
-import { SNIPER, WEAPONS } from '../combat.ts';
+import { BLADE, SNIPER, WEAPONS } from '../combat.ts';
 import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
 import { GUN_MAKERS } from './guns2.ts';
+import { armSwing } from './meleepose.ts';
+import { SWING_SECONDS } from '../melee.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
@@ -15,6 +17,7 @@ const GEAR = 0x23272e;
 const WHITE = 0xe9e9e9;
 const WHITE_FLASH = new Color(1, 1, 1);
 const FLINCH_MS = 230;
+const SWING_MS = SWING_SECONDS * 1000;
 
 type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
 
@@ -271,6 +274,11 @@ export class CharRenderer {
     j.antenna.copy(j.head);
     const lower = v.reloading ? -0.45 : 0;
     j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(v.zip ? 0 : pitch + lower - 0.9 * limp));
+    const since = timeMs - v.meleeAt;
+    if (!v.zip && v.alive && since >= 0 && since < SWING_MS) {
+      const sw = armSwing(since / SWING_MS, v.swings % 2 === 0 ? 1 : -1, v.weapon === BLADE);
+      j.aim.multiply(new Matrix4().makeRotationY(sw.yaw)).multiply(at(0, 0, -sw.reach)).multiply(rx(sw.tilt));
+    }
   }
 
   // The body snaps back and the armour flashes white when a hit is confirmed.

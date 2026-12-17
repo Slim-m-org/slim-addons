@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPONS } from '../src/combat.ts';
-import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, HIT_GAIN, SHOT_GAIN, STEP_OTHER, STEP_OWN } from '../src/sound/mix.ts';
+import { SENTRY_GUN, WEAPONS } from '../src/combat.ts';
+import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, HIT_GAIN, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN, THWACK_GAIN } from '../src/sound/mix.ts';
 import { render } from '../src/sound/bank.ts';
 import { mulberry32 } from '../src/util.ts';
 import { db, measure } from './meter.ts';
@@ -33,7 +33,7 @@ if (process.env.MIX_TABLE) {
   const rows: string[] = [];
   const add = (label: string, level: number, peak?: number): void => void rows.push(`${label.padEnd(34)} ${level.toFixed(1).padStart(7)} ${peak === undefined ? '' : peak.toFixed(1).padStart(7)}`);
   BEDS.forEach((_, i) => add(`bed, map ${i}`, bedLevel(i)));
-  WEAPONS.forEach((w, i) => add(`own shot, ${w.name}`, cue(`shot${i}`, SHOT_GAIN[i]).punch, cue(`shot${i}`, SHOT_GAIN[i]).peak));
+  WEAPONS.forEach((w, i) => add(`own shot, ${w.name}`, cue(shotName(i), SHOT_GAIN[i]).punch, cue(shotName(i), SHOT_GAIN[i]).peak));
   for (const [n, g] of Object.entries(HIT_GAIN)) add(`confirm ${n}`, cue(n, g).punch, cue(n, g).peak);
   add('own footstep (stone)', cue('step-stone', STEP_OWN).punch);
   for (const d of [5, 15]) add(`other footstep at ${d} m`, cue('step-stone', STEP_OTHER.gain, far(STEP_OTHER.near, d)).punch);
@@ -43,11 +43,12 @@ if (process.env.MIX_TABLE) {
 
 test('the beds sit far below every cue that matters', () => {
   const margin = (level: number): number => level - worstBed;
-  for (let i = 0; i < WEAPONS.length - 1; i++) assert.ok(margin(cue(`shot${i}`, SHOT_GAIN[i]).punch) >= 30, `own shot ${i}`);
+  for (let i = 0; i < WEAPONS.length; i++) if (i !== SENTRY_GUN) assert.ok(margin(cue(shotName(i), SHOT_GAIN[i]).punch) >= 30, `own shot ${i}`);
   for (const [n, g] of Object.entries(HIT_GAIN)) assert.ok(margin(cue(n, g).punch) >= 28, `confirm ${n}`);
   assert.ok(margin(cue('step-stone', STEP_OWN).punch) >= 20, 'own footstep');
   for (const surface of ['stone', 'grass', 'metal', 'wood', 'earth']) assert.ok(margin(cue(`step-${surface}`, STEP_OTHER.gain, far(STEP_OTHER.near, 15)).punch) >= 18, `step on ${surface} at 15 m`);
   assert.ok(margin(cue('shot0', SHOT_GAIN[0], far(7, 60)).punch) >= 14, 'a rifle 60 m away');
+  assert.ok(margin(cue('thwack', THWACK_GAIN).punch) >= 28, 'a strike that lands');
 });
 
 test('own shots and confirmations are the loudest things that are not a blast', () => {
@@ -57,7 +58,7 @@ test('own shots and confirmations are the loudest things that are not a blast', 
 });
 
 test('the limiter has nothing to do at the default volume, so a loud cue never squashes a quiet one', () => {
-  for (const [i] of SHOT_GAIN.entries()) assert.ok(cue(`shot${i}`, SHOT_GAIN[i]).peak < -2, `shot ${i} peaks at ${cue(`shot${i}`, SHOT_GAIN[i]).peak}`);
+  for (const [i] of SHOT_GAIN.entries()) assert.ok(cue(shotName(i), SHOT_GAIN[i]).peak < -2, `shot ${i} peaks at ${cue(shotName(i), SHOT_GAIN[i]).peak}`);
   for (const [n, g] of Object.entries(HIT_GAIN)) assert.ok(cue(n, g).peak < -2, `confirm ${n}`);
   assert.ok(cue('boom', 1).peak < -2);
 });

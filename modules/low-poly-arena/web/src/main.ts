@@ -1,10 +1,10 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
 import { HitFeel } from './hitfeel.ts';
-import { HIT_GAIN } from './sound/mix.ts';
+import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
@@ -209,6 +209,7 @@ const fx: SessionFx = {
     deathBy = null;
   },
   fired: () => onFired(),
+  meleed: () => renderer?.vm.strike(session.me.weapon),
   reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -313,49 +314,59 @@ function onShot(rec: ShotRec, mine: boolean): void {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
   }
-  const dirs = pelletDirs(yaw, pitch, rec.seed, w);
+  const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const shown = rec.w === 1 ? 4 : 1;
-  let guessed = false;
-  for (let i = 0; i < Math.min(shown, dirs.length); i++) {
-    const d = dirs[i];
-    let best = w.range;
-    let hitEnt = false;
-    let victim = -1;
-    let shielded = false;
-    const wall = raycastWorld(world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
-    if (wall) best = wall.t;
-    for (const v of views) {
-      if (!v.alive || v.slot === rec.slot) continue;
-      const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
-      if (h && h.t < best) {
-        best = h.t;
-        hitEnt = true;
-        victim = v.slot;
-        shielded = v.protect;
-      }
-    }
-    const foe = survival.hit(o, d, best);
-    if (foe !== null) {
-      best = foe;
-      hitEnt = true;
-      victim = -1;
-    }
-    const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    if (mine && hitEnt && !guessed && !shielded && (victim < 0 || !modeOf(session.mode).noPvp)) {
-      guessed = true;
-      hitFeel?.predicted(end, victim, victim < 0);
-    }
+  const traces = dirs.slice(0, rec.w === 1 ? 4 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
+  // A swing counts once, along whichever of its rays met somebody first.
+  const shown = w.melee ? [traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
+  const first = shown.find((t) => t.hitEnt && !t.shielded);
+  if (mine && first && (first.victim < 0 || !modeOf(session.mode).noPvp)) hitFeel?.predicted(endOf(o, first), first.victim, first.victim < 0);
+  shown.forEach((t, i) => {
+    const { d, best, hitEnt, wall } = t;
+    const end = endOf(o, t);
     if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
       r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
+      if (w.melee && hitEnt) {
+        audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });
+        if (mine) r.vm.struckTarget();
+      }
     }
     if (i === 0 && !mine) passBy(o, d, best);
-  }
+  });
 }
+
+interface Trace { best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
+
+// Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
+function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D): Trace {
+  let best = range;
+  const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(session.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
+  if (out.wall) best = out.wall.t;
+  for (const v of views) {
+    if (!v.alive || v.slot === shooter) continue;
+    const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
+    if (h && h.t < best) {
+      best = h.t;
+      out.hitEnt = true;
+      out.victim = v.slot;
+      out.shielded = v.protect;
+    }
+  }
+  const foe = survival.hit(o, d, best);
+  if (foe !== null) {
+    best = foe;
+    out.hitEnt = true;
+    out.victim = -1;
+  }
+  out.best = best;
+  return out;
+}
+
+const endOf = (o: number[], t: { d: number[]; best: number }): number[] => [o[0] + t.d[0] * t.best, o[1] + t.d[1] * t.best, o[2] + t.d[2] * t.best];
 
 // A bullet that goes close by is heard as it passes.
 function passBy(o: number[], d: number[], far: number): void {
