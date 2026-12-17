@@ -1,8 +1,12 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
+import { modeOf } from './modes.ts';
+import { Props } from './render/props.ts';
+import { REWARD_NAMES } from './streaks.ts';
+import { StreakHud } from './ui/streakhud.ts';
 import { Prefs, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
@@ -65,6 +69,8 @@ const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
+let props: Props | null = null;
+let readyBefore = 0;
 let input: Input;
 let started = false;
 let session: Session;
@@ -109,6 +115,7 @@ const ui = new Ui(document.body, settings, params.theme, () => {
 }, (c, v) => session.setOption(c, v));
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
+const streakHud = new StreakHud(ui.extras);
 
 const prefs = new Prefs({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
@@ -162,6 +169,19 @@ const fx: SessionFx = {
       career.stats.kill(f.bot, f.head, f.metres);
       praise(f.victim, f.head, f.weapon === SNIPER ? f.metres : 0);
     }
+  },
+  streak: (kind, phase, who, mine) => {
+    const name = REWARD_NAMES[kind].toLowerCase();
+    if (phase === 0) {
+      ui.showNotice(mine ? `${REWARD_NAMES[kind]} is yours` : `${who} called in a ${name}`);
+      audio.own(['radar', 'crate', 'servo'][kind], mine ? 0.5 : 0.3);
+    } else if (phase === 1) {
+      ui.showNotice(mine ? 'Your sentry was shot down' : `${who}'s sentry was shot down`);
+      audio.own('boom', 0.4);
+    } else if (phase === 2) {
+      ui.showNotice(mine ? 'Supply drop: full ammo and armour' : `${who} took the supply drop`);
+      if (mine) audio.own('ammo', 0.5);
+    } else if (mine) ui.showNotice('Your sentry has run out of power');
   },
   pickup: (kind) => {
     audio.own(kind === 0 ? 'health' : 'ammo', 0.4);
@@ -249,7 +269,8 @@ function onFired(): void {
   if (!r) return;
   const me = session.me;
   r.vm.kick(me.weapon);
-  r.fx.eject(r.casePort(casePort), me.yaw, me.weapon !== 0);
+  const gun = WEAPONS[me.weapon];
+  if (!gun.melee) r.fx.eject(r.casePort(casePort), me.yaw, gun.pellets > 1 || gun.damage >= 30);
 }
 
 const casePort = new Vector3();
@@ -283,8 +304,8 @@ function onShot(rec: ShotRec, mine: boolean): void {
     const rz = -Math.sin(yaw);
     const side = 0.07 * (1 - session.me.aim);
     from = [o[0] + f[0] * 0.8 + rx * side, o[1] + f[1] * 0.8 - 0.07, o[2] + f[2] * 0.8 + rz * side];
-    r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], rec.w === 0 ? 0.1 : 0.28);
-  } else {
+    if (!w.melee) r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
+  } else if (rec.w !== SENTRY_GUN) {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
   }
@@ -306,11 +327,11 @@ function onShot(rec: ShotRec, mine: boolean): void {
       }
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
+    if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
-      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 0 ? 0.8 : rec.w === 1 ? 0.6 : 1.6);
+      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
     }
     if (i === 0 && !mine) passBy(o, d, best);
@@ -392,6 +413,7 @@ function boot(): void {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
   }
+  props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   gear = new GearHud(ui.root);
   input = new Input(ui.canvas, {
@@ -472,14 +494,15 @@ function playerInput(dt: number): PlayerInput {
   if (active) me.look(polled.dyaw, polled.dpitch);
   if (testInput) return { ...polled.input, ...testInput };
   if (!active) return { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
+  if (polled.streak >= 0) session.useStreak(polled.streak);
   const p = polled.input;
   const gun = WEAPONS[me.weapon];
   if (polled.wheel !== 0) {
     if (p.aim && gun.zoom.length > 1) zoomStep = clamp(zoomStep - polled.wheel, 0, gun.zoom.length - 1);
     else p.weapon = polled.wheel > 0 ? 1 : 0;
   }
-  if (p.weapon >= 0) p.weapon = session.world.loadout[p.weapon] ?? -1;
-  if (polled.switchToggle) p.weapon = session.world.loadout.find((w) => w !== me.weapon) ?? -1;
+  if (p.weapon >= 0) p.weapon = me.loadout[p.weapon] ?? -1;
+  if (polled.switchToggle) p.weapon = me.loadout.find((w) => w !== me.weapon) ?? -1;
   return p;
 }
 
@@ -616,6 +639,7 @@ function frame(nowMs: number): void {
   const w = WEAPONS[me.weapon];
   r.setNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);
+  props?.update(session.streaks.sy, session.streaks.cr, session.time - session.streaksAt, session.time);
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
@@ -624,6 +648,7 @@ function frame(nowMs: number): void {
   );
   ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
   updateHud(w.name, w.reload);
+  updateStreakHud(cam.yaw, nowMs);
   if (nowMs - perfAt > 250) {
     perfAt = nowMs;
     updatePerf(nowMs);
@@ -663,13 +688,13 @@ function updateHud(weaponName: string, reload: number): void {
   const rows = session.scoreboard();
   ui.setPlaced(me.placed);
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
-  ui.setAmmo(me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
+  ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
   const mine = rows.find((r) => r.me);
   const top = rows[0];
-  ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2);
+  ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
   const ended = session.match.phase === 1;
   ui.setScoreboard(rows, showScore && !ended);
-  ui.setEnd(ended, rows[0]?.name ?? '', rows, Math.ceil(session.clockLeftMs() / 1000));
+  ui.setEnd(ended, session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000));
   if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
   else ui.setDeath(null, 0);
   const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
@@ -686,6 +711,37 @@ function updateHud(weaponName: string, reload: number): void {
     items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot });
   }
   ui.drawNames(items, window.innerWidth, window.innerHeight);
+}
+
+const RADAR_RANGE = 60;
+
+function updateStreakHud(yaw: number, nowMs: number): void {
+  const me = session.me;
+  const rules = modeOf(session.mode);
+  const rec = session.mine();
+  const live = me.placed && me.alive && rules.streaks === true && !session.world.duel;
+  const ready = live ? rec?.ready ?? 0 : 0;
+  streakHud.setStreaks(live, rec?.count ?? 0, ready, rec?.armor ?? 0);
+  const fresh = ready & ~readyBefore;
+  readyBefore = ready;
+  for (let kind = 0; kind < REWARD_NAMES.length; kind++) {
+    if (fresh & (1 << kind)) {
+      ui.showNotice(`${REWARD_NAMES[kind]} ready: press ${3 + kind}`);
+      audio.own('streak', 0.4);
+    }
+  }
+  const ladder = rules.ladder;
+  const level = session.myLevel();
+  streakHud.setLadder(me.alive || level > 0 ? level : 0, ladder?.length ?? 0, ladder && level < ladder.length ? WEAPONS[ladder[level]].name : '');
+  const leftMs = live && rec ? rec.radar * 100 - (session.time - session.streaksAt) : 0;
+  const dots = leftMs > 0 ? radarDots() : [];
+  streakHud.drawRadar(leftMs > 0, leftMs / 1000, { x: me.body.x, z: me.body.z, yaw }, dots, RADAR_RANGE, nowMs);
+}
+
+function radarDots(): Array<{ x: number; z: number; sentry: boolean }> {
+  const out = views.filter((v) => v.alive && !v.watching).map((v) => ({ x: v.x, z: v.z, sentry: false }));
+  for (const s of session.streaks.sy) if (s.owner !== session.mySlot) out.push({ x: s.x / 100, z: s.z / 100, sentry: true });
+  return out;
 }
 
 function updatePerf(nowMs: number): void {

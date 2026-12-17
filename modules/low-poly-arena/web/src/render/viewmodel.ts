@@ -3,8 +3,10 @@ import {
   type Texture,
 } from 'three';
 import { GeoBuilder } from './geo.ts';
-import { rifle, shotgun, sniper, type Gun } from './guns.ts';
 import { NadeView, type NadeVm } from './nadeview.ts';
+import type { Gun } from './guns.ts';
+import { GUN_MAKERS } from './guns2.ts';
+import { BLADE } from '../combat.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../util.ts';
 
@@ -31,8 +33,11 @@ export interface VmState {
 }
 
 const SCALE = 0.6;
-const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36]];
-const AIM_Z = [-0.15, -0.16, -0.14];
+const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3]];
+const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2];
+// Kick scale, and whether the action is worked after each shot.
+const HEAVY = [1, 2.6, 2.6, 1.5, 0.8, 2.1, 1.4, 3];
+const CYCLES = [false, true, true, false, false, false, false, false];
 
 // A value that overshoots a little and settles, for recoil, landing and sway.
 class Spring {
@@ -98,7 +103,7 @@ export class ViewModel {
     this.materials = [dull, metal, cloth];
     const glow = new MeshBasicMaterial({ vertexColors: true });
     this.scene.add(this.probe, this.sun, this.sun.target, this.rig);
-    this.guns = [rifle, shotgun, sniper].map((make) => make({ dull, metal, glow }));
+    this.guns = GUN_MAKERS.map((make) => make({ dull, metal, glow }));
     this.holder.add(...this.guns.map((g) => g.group));
     this.left = this.hand(cloth, [-0.2, -0.2, 0.3], false);
     this.right = this.hand(cloth, [0.12, -0.22, 0.28], true);
@@ -162,14 +167,15 @@ export class ViewModel {
   }
 
   kick(weapon: number): void {
-    const heavy = weapon === 0 ? 1 : 2.6;
+    const heavy = HEAVY[weapon] ?? 1;
     this.kickZ.push(0.62 * heavy);
-    this.kickP.push((weapon === 0 ? 0.5 : 1.5) * heavy * 0.55);
+    this.kickP.push((heavy > 1 ? 1.5 : 0.5) * heavy * 0.55);
     this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
+    if (weapon === BLADE) return;
     this.flashLeft = 0.05;
     this.flash.rotation.z = Math.random() * 6.28;
-    this.flash.scale.setScalar((weapon === 0 ? 0.8 : 1.35) * (0.8 + Math.random() * 0.5));
-    if (weapon !== 0) this.pump = 0;
+    this.flash.scale.setScalar((heavy > 1.4 ? 1.35 : 0.8) * (0.8 + Math.random() * 0.5));
+    if (CYCLES[weapon]) this.pump = 0;
   }
 
   land(force: number): void {
@@ -244,7 +250,7 @@ export class ViewModel {
     this.right.position.set(...gun.rightHand);
     this.left.position.set(...l);
     let pull = 0;
-    if (this.weapon !== 0 && this.pump < 1) pull = hump(this.pump, 0.32, 0.5, 0.58, 0.8);
+    if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, 0.32, 0.5, 0.58, 0.8);
     if (r > 0 && gun.mag) {
       const out = hump(r, 0.14, 0.32, 0.5, 0.68);
       gun.mag.position.set(0, -0.34 * out, 0.05 * out);

@@ -100,7 +100,7 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
       writeFileSync(file, Buffer.from(r.data, 'base64'));
     },
     async key(code, type = 'keyDown') {
-      const keys = { KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], Space: [' ', 32], Tab: ['Tab', 9], F3: ['F3', 114], F4: ['F4', 115], ShiftLeft: ['Shift', 16], Digit1: ['1', 49], Digit2: ['2', 50], Escape: ['Escape', 27], KeyR: ['r', 82] };
+      const keys = { KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], Space: [' ', 32], Tab: ['Tab', 9], F3: ['F3', 114], F4: ['F4', 115], ShiftLeft: ['Shift', 16], Digit1: ['1', 49], Digit2: ['2', 50], Digit3: ['3', 51], Digit4: ['4', 52], Digit5: ['5', 53], Escape: ['Escape', 27], KeyR: ['r', 82] };
       const [key, vk] = keys[code];
       await send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, text: type === 'keyDown' && key.length === 1 ? key : undefined });
     },

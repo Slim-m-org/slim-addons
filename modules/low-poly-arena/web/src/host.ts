@@ -7,8 +7,10 @@ import {
 } from './consts.ts';
 import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
-import { modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { levelOf, modeOf, MODE_FFA, type GameMode } from './modes.ts';
 import { navOf, worldOf } from './maps.ts';
+import { Streaks, type KsState, type Sentry } from './streaks.ts';
+import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
 import {
@@ -57,6 +59,9 @@ export interface HostEnt {
   lastThrow: number;
   seenThrows: number[];
   zip: boolean;
+  // Where a mode that ranks players keeps its place for them, and the killstreak state.
+  level?: number;
+  ks?: KsState;
 }
 
 export interface HostOptions { rnd?: () => number; bots?: number }
@@ -75,12 +80,13 @@ export class Host {
   private seatSeq = 0;
   private mapChangedAt = -1e9;
   private events: GameEvent[] = [];
+  readonly streaks = new Streaks(this);
   private shots: ShotRec[] = [];
   private tick = 0;
   private readonly bombs = new Bombs({
     now: () => this.t,
     world: () => this.world,
-    open: () => this.phase === 0,
+    open: () => this.phase === 0 && !this.rules.fixedLoadout,
     ents: () => this.ents.values(),
     hurt: (victim, amount, by, x, z) => this.damage(victim, amount, by, GRENADE_KILL, false, [x, 0, z]),
   });
@@ -208,7 +214,7 @@ export class Host {
   }
 
   setMode(mode: number): void {
-    if (this.mode === mode) return;
+    if (this.mode === mode || (this.world.duel && modeOf(mode).noDuel)) return;
     this.mode = mode;
     this.phase = 0;
     this.newRound();
@@ -221,12 +227,13 @@ export class Host {
     this.mapChangedAt = this.t;
     this.phase = 0;
     this.world = worldOf(id);
+    if (this.world.duel && this.rules.noDuel) this.mode = MODE_FFA;
     this.stockPickups();
     this.shots = [];
     this.events = [];
     this.bombs.clear();
     for (const e of [...this.ents.values()]) if (e.kind === 1) this.ents.delete(e.slot);
-    for (const e of this.ents.values()) e.weapon = this.world.loadout[0];
+    for (const e of this.ents.values()) e.weapon = this.rules.weaponFor?.(this, e) ?? this.world.loadout[0];
     for (const e of this.humans()) e.queued = e.queued && this.world.duel;
     this.reseat();
     this.newRound();
@@ -267,10 +274,14 @@ export class Host {
     this.rebalanceBots();
   }
 
-  handleCmd(_peer: string, cmd: CmdMsg): void {
+  handleCmd(peer: string, cmd: CmdMsg): void {
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
     else if (cmd.c === 'mode') this.setMode(cmd.v);
+    else if (cmd.c === 'streak') {
+      const ent = this.byPeer(peer);
+      if (ent) this.streaks.use(ent, cmd.v);
+    }
     else this.setBots(cmd.v);
   }
 
@@ -322,14 +333,14 @@ export class Host {
       this.rosterDirty = true;
       return;
     }
-    if (ent.queued || !this.loadoutOf(ent).includes(msg.w)) return;
-    ent.weapon = msg.w;
+    if (ent.queued) return;
+    if (this.loadoutOf(ent).includes(msg.w)) ent.weapon = msg.w;
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
     const wasReloading = ent.reloading;
     ent.reloading = (msg.f & FLAG_RELOAD) !== 0;
     ent.scoped = (msg.f & FLAG_SCOPE) !== 0;
-    if (ent.reloading && !wasReloading) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8;
+    if (ent.reloading && !wasReloading && !WEAPONS[ent.weapon].melee) ent.reloadUntil[ent.weapon] = this.t + WEAPONS[ent.weapon].reload * 1000 * 0.8;
     if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
     for (const shot of msg.sh) this.handleShot(ent, shot);
     for (const th of msg.g ?? []) this.bombs.claim(ent, th);
@@ -377,11 +388,12 @@ export class Host {
       ent.mag[claim.w] = w.mag;
       ent.reloadUntil[claim.w] = 0;
     }
-    if (sinceMs < w.interval * 1000 * 0.7 || tooFar || ent.mag[claim.w] <= 0) {
+    const unlimited = w.melee || this.rules.infiniteAmmo;
+    if (sinceMs < w.interval * 1000 * 0.7 || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
       this.stats.shotsRejected++;
       return;
     }
-    ent.mag[claim.w] -= 1;
+    if (!unlimited) ent.mag[claim.w] -= 1;
     ent.lastFire[claim.w] = this.t;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
@@ -399,6 +411,7 @@ export class Host {
       let best = limit;
       let bestEnt: HostEnt | null = null;
       let bestHead = false;
+      let bestSentry: Sentry | null = null;
       for (const { e, pose } of targets) {
         const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], pose);
         if (hit && hit.t < best) {
@@ -407,7 +420,14 @@ export class Host {
           bestHead = hit.head;
         }
       }
-      if (bestEnt) {
+      const post = this.streaks.rayHit(o[0], o[1], o[2], d[0], d[1], d[2], shooter.slot);
+      if (post && post.t < best) {
+        best = post.t;
+        bestEnt = null;
+        bestSentry = post.sentry;
+      }
+      if (bestSentry) this.streaks.hurtSentry(bestSentry, damageAt(w, best), shooter);
+      else if (bestEnt) {
         const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
         cur.dmg += damageAt(w, best) * (bestHead ? w.headMul : 1);
         cur.head = cur.head || bestHead;
@@ -422,7 +442,7 @@ export class Host {
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
     if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil) return;
-    const dmg = Math.max(1, Math.round(amount));
+    const dmg = Math.max(1, Math.round(this.streaks.absorb(victim, amount)));
     victim.hp = Math.max(0, victim.hp - dmg);
     if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg, head });
     this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg, ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
@@ -434,14 +454,35 @@ export class Host {
     this.events.push({ k: 'kill', killer: attacker.slot, victim: victim.slot, w: wi, head });
     if (attacker === victim) return;
     this.rules.onKill?.(this, attacker, victim, wi);
-    if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound();
+    this.streaks.onKill(attacker, victim, wi);
+    if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound(attacker);
   }
 
-  private endRound(): void {
+  private rank(e: HostEnt): number {
+    return levelOf(this.rules, e.weapon);
+  }
+
+  private endRound(winner?: HostEnt): void {
     this.phase = 1;
     this.clockMs = INTERMISSION_MS;
-    const sorted = this.contenders().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    this.events.push({ k: 'round', phase: 1, winner: sorted.length ? sorted[0].slot : -1 });
+    const sorted = this.contenders().sort((a, b) => this.rank(b) - this.rank(a) || b.kills - a.kills || a.deaths - b.deaths);
+    const top = winner ?? sorted[0];
+    this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
+  }
+
+  // Lets the killstreak sentries use the same shot rules as a player.
+  fireFrom(shooter: HostEnt, o: [number, number, number], yaw: number, pitch: number, seed: number, weapon: number): void {
+    const cm = (v: number): number => Math.round(v * 100);
+    this.shots.push({ slot: shooter.slot, w: weapon, o: [cm(o[0]), cm(o[1]), cm(o[2])], yaw: Math.round(wrapAngle(yaw) * SHOT_ANGLE), pitch: Math.round(pitch * SHOT_ANGLE), seed });
+    this.resolveShot(shooter, o, yaw, pitch, seed, weapon, this.t);
+  }
+
+  emit(ev: GameEvent): void {
+    this.events.push(ev);
+  }
+
+  random(): number {
+    return this.rnd();
   }
 
   private newRound(): void {
@@ -451,6 +492,7 @@ export class Host {
     this.round = this.round >= ROUND_MAX ? 1 : this.round + 1;
     this.clockMs = this.world.matchMs;
     this.pkAvail.fill(true);
+    this.streaks.reset();
     this.rules.onRoundStart?.(this);
     for (const e of this.ents.values()) {
       e.kills = 0;
@@ -492,6 +534,7 @@ export class Host {
     }
     this.stepPickups(list);
     this.bombs.step();
+    this.streaks.step(dt);
     this.rules.step?.(this, dt);
     this.snapAcc += dt;
     this.rosterTimer += dt;
@@ -499,23 +542,24 @@ export class Host {
 
   private stepBot(e: HostEnt, dt: number, others: Other[], health: Array<{ x: number; y: number; z: number }>): void {
     const brain = e.brain!;
-    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0 }, others, health);
+    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true }, others, health);
     if (out.lob) this.botThrow(e, out.lob);
     stepBody(this.world, e.body, out.input, dt);
     e.yaw = out.input.yaw;
     e.pitch = out.pitch;
-    if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300) e.weapon = out.weapon;
+    if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300 && this.loadoutOf(e).includes(out.weapon)) e.weapon = out.weapon;
     const w = WEAPONS[e.weapon];
     if (e.reloadUntil[e.weapon] > 0 && this.t >= e.reloadUntil[e.weapon]) {
       e.mag[e.weapon] = w.mag;
       e.reloadUntil[e.weapon] = 0;
     }
-    if (out.reload && e.reloadUntil[e.weapon] === 0) e.reloadUntil[e.weapon] = this.t + w.reload * 1000;
+    if (out.reload && e.reloadUntil[e.weapon] === 0 && !w.melee) e.reloadUntil[e.weapon] = this.t + w.reload * 1000;
     e.reloading = e.reloadUntil[e.weapon] > 0;
-    if (!out.fire || this.phase !== 0 || e.mag[e.weapon] <= 0 || e.reloading) return;
+    const unlimited = w.melee || this.rules.infiniteAmmo;
+    if (!out.fire || this.phase !== 0 || (!unlimited && e.mag[e.weapon] <= 0) || e.reloading) return;
     if (this.t - e.lastFire[e.weapon] < w.interval * 1000 * (e.weapon === 1 ? 1.2 : 1.8)) return;
     e.lastFire[e.weapon] = this.t;
-    e.mag[e.weapon]--;
+    if (!unlimited) e.mag[e.weapon]--;
     const eye: [number, number, number] = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z];
     const seed = Math.floor(this.rnd() * 0xffffffff);
     e.scoped = e.weapon === SNIPER;
@@ -552,7 +596,7 @@ export class Host {
   private flagsOf(e: HostEnt): number {
     return (e.alive ? FLAG_ALIVE : 0) | (e.waiting ? FLAG_WATCH : 0) | (e.body.crouch ? FLAG_CROUCH : 0) | (e.body.onGround ? FLAG_GROUND : 0)
       | (this.t < e.protectUntil ? FLAG_PROTECT : 0) | (e.kind === 1 ? FLAG_BOT : 0) | (e.reloading ? FLAG_RELOAD : 0)
-      | (e.scoped && e.alive ? FLAG_SCOPE : 0) | (e.queued ? FLAG_QUEUE : 0) | (e.zip && e.alive ? FLAG_ZIP : 0) | (Math.min(3, e.nades) << GRENADE_SHIFT);
+      | (e.scoped && e.alive ? FLAG_SCOPE : 0) | (e.queued ? FLAG_QUEUE : 0) | (e.zip && e.alive ? FLAG_ZIP : 0) | (Math.min(3, this.rules.fixedLoadout ? 0 : e.nades) << GRENADE_SHIFT);
   }
 
   private recordOf(e: HostEnt): EntRec {
@@ -592,7 +636,8 @@ export class Host {
     const ev = this.events.splice(0, 24).map(eventToWire);
     const sh = this.shots.splice(0, 30).map(shotToWire);
     const gr = this.bombs.take().map((r) => throwToWire(r.slot, r.th, r.t));
-    const extra = encode(ev).length + encode(sh).length + encode(gr).length + 6;
+    const sk = streakJson(this.streaks.snapshot());
+    const extra = encode(ev).length + encode(sh).length + encode(gr).length + sk.length + 7;
     const chunks: string[][] = [[]];
     let size = extra + 140;
     for (const r of recs) {
@@ -604,7 +649,7 @@ export class Host {
       size += r.length + 1;
     }
     const m = `[${this.phase},${Math.min(3600000, Math.max(0, Math.round(this.clockMs)))},${Math.min(this.round, ROUND_MAX)}]`;
-    return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'}${i === 0 && gr.length ? `,"gr":${encode(gr)}` : ''},"pk":${this.pickupMask()},"m":${m}}`);
+    return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'}${i === 0 && gr.length ? `,"gr":${encode(gr)}` : ''},${i === 0 && sk ? `${sk},` : ''}"pk":${this.pickupMask()},"m":${m}}`);
   }
 
   buildRoster(): string {
@@ -616,12 +661,12 @@ export class Host {
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
-  adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number): void {
+  adopt(roster: RosterMsg, recs: Map<number, EntRec>, peers: Map<string, string>, elapsedMs: number, streaks: StreakFrame = EMPTY_STREAKS): void {
     this.ents.clear();
     this.bombs.clear();
     this.world = worldOf(roster.o[0]);
     this.bots = roster.o[1];
-    this.mode = roster.o[2];
+    this.mode = this.world.duel && modeOf(roster.o[2]).noDuel ? MODE_FFA : roster.o[2];
     this.stockPickups();
     this.phase = roster.m[0] as 0 | 1;
     this.clockMs = Math.min(this.phase === 0 ? this.world.matchMs : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
@@ -659,12 +704,14 @@ export class Host {
         ent.deaths = Math.min(rec.deaths, COUNT_MAX - 1);
         ent.rc = rec.rc;
         ent.weapon = this.world.loadout.includes(rec.w) ? rec.w : this.world.loadout[0];
+        this.rules.adopted?.(this, ent, rec.w);
         ent.respawnAt = this.t + (ent.alive || ent.waiting || ent.queued ? 0 : RESPAWN_MS);
       } else if (ent.kind === 0) {
         ent.waiting = true;
         ent.alive = false;
       }
     }
+    this.streaks.restore(streaks);
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
     this.seatSeq += MAX_SLOTS;
     this.reseat();
@@ -715,5 +762,6 @@ export function eventToWire(e: GameEvent): number[] {
     case 'hurt': return [3, e.victim, e.attacker, e.dmg, e.ox, e.oz];
     case 'pickup': return [4, e.idx, e.slot];
     case 'round': return [5, e.phase, e.winner];
+    case 'streak': return [6, e.slot, e.kind, e.phase];
   }
 }

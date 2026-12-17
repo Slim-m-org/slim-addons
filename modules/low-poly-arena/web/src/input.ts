@@ -21,6 +21,7 @@ export class Input {
   private reload = false;
   private aim = false;
   private weapon = -1;
+  private streak = -1;
   private wheel = 0;
   private jumpQueued = false;
   private zipQueued = false;
@@ -123,6 +124,7 @@ export class Input {
       if (!chord && code === 'Digit1') this.weapon = 0;
       if (!chord && code === 'Digit2') this.weapon = 1;
       if (!chord && code === 'KeyQ') this.weapon = -2;
+      if (!chord && !e.repeat && ['Digit3', 'Digit4', 'Digit5'].includes(code)) this.streak = Number(code.slice(5)) - 3;
     } else this.keys.delete(code);
   }
 
@@ -131,7 +133,7 @@ export class Input {
   }
 
   // Look deltas are applied by the caller per frame; arrow keys cover the case where pointer lock is unavailable.
-  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number } {
+  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number; streak: number } {
     let dyaw = this.lookYaw;
     let dpitch = this.lookPitch;
     this.lookYaw = 0;
@@ -162,6 +164,8 @@ export class Input {
     this.zipQueued = false;
     this.reload = false;
     this.weapon = -1;
-    return { input, dyaw, dpitch, switchToggle, wheel };
+    const streak = this.streak;
+    this.streak = -1;
+    return { input, dyaw, dpitch, switchToggle, wheel, streak };
   }
 }

@@ -2,11 +2,11 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
-import { SNIPER } from '../combat.ts';
+import { SNIPER, WEAPONS } from '../combat.ts';
 import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
-import { rifle, shotgun, sniper } from './guns.ts';
+import { GUN_MAKERS } from './guns2.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
@@ -114,6 +114,7 @@ function hangArms(): { tinted: BufferGeometry; fixed: BufferGeometry } {
 export class CharRenderer {
   private readonly parts: Part[] = [];
   private readonly guns: InstancedMesh[];
+  private readonly tips: number[];
   private readonly flash: InstancedMesh;
   private readonly glint: InstancedMesh;
   private readonly phase = new Map<number, number>();
@@ -165,7 +166,9 @@ export class CharRenderer {
     mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
     add(mast.build(), new MeshBasicMaterial({ vertexColors: true }), 'antenna', false, false);
     const plain = { dull: steel, metal: steel, glow: steel };
-    this.guns = [rifle, shotgun, sniper].map((g) => make(whole(g(plain).group), steel));
+    const made = GUN_MAKERS.map((g) => g(plain));
+    this.tips = made.map((g) => g.muzzle - 0.04);
+    this.guns = made.map((g) => make(whole(g.group), steel));
 
     this.flash = make(new OctahedronGeometry(0.2, 0), new MeshBasicMaterial({ color: new Color(7, 4, 1.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
     this.glint = make(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: new Color(6, 5.6, 4.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
@@ -174,7 +177,7 @@ export class CharRenderer {
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
     let glints = 0;
-    const held = [0, 0, 0];
+    const held = this.guns.map(() => 0);
     for (const v of views.slice(0, CAP)) {
       if (v.watching) continue;
       let dead = 0;
@@ -195,11 +198,11 @@ export class CharRenderer {
       const w = Math.min(this.guns.length - 1, Math.max(0, v.weapon));
       const back = sinceShot < 130 ? (1 - sinceShot / 130) * 0.06 : 0;
       const gun = this.tmp.copy(this.joints.aim).multiply(new Matrix4().makeTranslation(0.09, -0.045, -0.33 + back)).multiply(new Matrix4().makeScale(1.12, 1.12, 1.12));
-      if (!v.zip) this.guns[w].setMatrixAt(held[w]++, gun);
-      const tip = [-0.78, -0.79, -1.1][w];
+      this.guns[w].setMatrixAt(held[w]++, gun);
+      const tip = this.tips[w];
       const m = this.muzzles.get(v.slot) ?? new Vector3();
       this.muzzles.set(v.slot, m.set(0, 0.01, tip).applyMatrix4(gun));
-      if (sinceShot < 70 && v.alive && !v.zip) {
+      if (sinceShot < 70 && v.alive && !v.zip && !WEAPONS[w].melee) {
         const s = 0.5 + (1 - sinceShot / 70) * 0.8;
         this.flash.setMatrixAt(n, new Matrix4().compose(m, this.q.setFromAxisAngle(new Vector3(0, 0, 1), timeMs), new Vector3(s, s, s * 1.5)));
       } else this.flash.setMatrixAt(n, this.zero);
