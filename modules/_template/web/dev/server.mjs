@@ -225,7 +225,7 @@ export function startServer(opts = {}) {
       return sendTo(p, { t: 'stored', ok });
     }
     if (store && msg.t === 'store') {
-      const answer = store.answer(conn, p, msg);
+      const answer = store.answer(p, msg);
       if (answer) sendTo(p, answer);
       return;
     }

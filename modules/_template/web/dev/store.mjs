@@ -16,6 +16,7 @@ export class StoreStandIn {
   constructor(shared) {
     this.shared = shared;
     this.rows = [];
+    this.budgets = new Map();
     this.n = 0;
     this.version = Date.now();
   }
@@ -25,19 +26,19 @@ export class StoreStandIn {
   }
 
   /** The answer to one request, or null for a frame the real server would not understand. */
-  answer(conn, who, msg) {
+  answer(who, msg) {
     if (!Number.isInteger(msg.id) || msg.id < 0) return null;
-    const body = this.spend(conn) ? this.run(who, msg) : { error: 'busy' };
+    const body = this.spend(who.user) ? this.run(who, msg) : { error: 'busy' };
     return { t: 'store', id: msg.id, ok: body.error === undefined, ...body };
   }
 
-  spend(conn) {
+  /** The budget belongs to the member, so a new connection does not refill it. */
+  spend(user) {
     const now = Date.now();
-    conn.storeTokens = Math.min(BURST, (conn.storeTokens ?? BURST) + ((now - (conn.storeAt ?? now)) / 1000) * PER_SECOND);
-    conn.storeAt = now;
-    if (conn.storeTokens < 1) return false;
-    conn.storeTokens--;
-    return true;
+    const held = this.budgets.get(user) ?? { tokens: BURST, at: now };
+    const tokens = Math.min(BURST, held.tokens + ((now - held.at) / 1000) * PER_SECOND);
+    this.budgets.set(user, { tokens: tokens < 1 ? tokens : tokens - 1, at: now });
+    return tokens >= 1;
   }
 
   run(who, msg) {
@@ -51,6 +52,7 @@ export class StoreStandIn {
     const held = { d: row ? JSON.parse(row.text) : null, ver: row?.ver ?? 0 };
     if (msg.op === 'get') return held;
     if (msg.op !== 'set' && msg.op !== 'delete') return { error: 'bad_request' };
+    if (msg.op === 'set' && msg.d === undefined) return { error: 'bad_request' };
     const text = JSON.stringify(msg.d ?? null);
     if (msg.op === 'set' && bytes(text) > MAX_VALUE) return { error: 'too_big' };
     if (msg.ver != null && msg.ver !== held.ver) return { error: 'changed', ...held };

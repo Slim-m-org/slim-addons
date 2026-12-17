@@ -47,6 +47,12 @@ export function createStore(send) {
     });
   }
 
+  /** A frame over the socket's own limit closes the connection, so a big value never leaves the page. */
+  function refuseOversize(value) {
+    const size = new TextEncoder().encode(JSON.stringify(value)).length;
+    if (limits && size > limits.max_value_bytes) throw new StoreError('too_big');
+  }
+
   function half(shared) {
     const call = (op, rest = {}) => ask({ op, ...(shared ? { shared } : {}), ...rest });
     const at = (version) => (version === undefined ? {} : { ver: version });
@@ -58,6 +64,7 @@ export function createStore(send) {
       },
       /** Writes `value` and returns its version. With `version`, only if nothing has written since. */
       async set(key, value, { version } = {}) {
+        refuseOversize(value ?? null);
         return (await call('set', { key, d: value ?? null, ...at(version) })).ver;
       },
       async delete(key, { version } = {}) {

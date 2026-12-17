@@ -81,9 +81,11 @@ test('refusals carry the name the server gives them', async () => {
   const r = await rig({ shared: false });
   const { store } = await r.join('ann');
   await assert.rejects(store.set('big', 'x'.repeat(2047)), code('too_big'));
+  await assert.rejects(store.set('huge', 'x'.repeat(9000)), code('too_big'));
   await assert.rejects(store.set('a b', 1), code('bad_key'));
   await assert.rejects(store.shared.set('k', 1), code('not_shared'));
   await assert.rejects(store.set('k', 1, { version: 5 }), code('changed'));
+  assert.deepEqual(await store.keys(), []);
   await r.close();
 });
 
