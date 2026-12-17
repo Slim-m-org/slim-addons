@@ -1,5 +1,5 @@
 import {
-  Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial, Quaternion, Sphere, Vector3, type BufferGeometry, type Material,
+  Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Sphere, Vector3, type BufferGeometry, type Material,
 } from 'three';
 import type { ForestProps, Rock } from '../forest.ts';
 import type { Terrain } from '../terrain.ts';
@@ -7,6 +7,7 @@ import { mulberry32 } from '../util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
+import { Water, streamGeometry } from './water.ts';
 import { birch, blob, pine, snag, soften } from './trees.ts';
 
 const GRASS_PER_M2 = 6;
@@ -105,29 +106,6 @@ function addGround(g: GeoBuilder, t: Terrain): BufferGeometry {
   return geo;
 }
 
-// A shallow stream over the creek bed. It is only drawn: feet and bullets meet the ground under it.
-function stream(t: Terrain): BufferGeometry {
-  const g = new GeoBuilder();
-  const c = new Color(1, 1, 1);
-  const line: number[][][] = [];
-  const level = (x: number): number => {
-    let low = 0;
-    for (let k = -3; k <= 3; k++) low += t.height(x + k * 1.5, creekAt(x + k * 1.5));
-    return low / 7 + 0.14;
-  };
-  for (let x = -t.extent; x <= t.extent; x += 1.5) {
-    const mid = creekAt(x);
-    const y = Math.max(level(x), t.height(x, mid) + 0.05);
-    line.push([-5.5, -1.8, 1.8, 5.5].map((o) => [x, y, mid + o]));
-  }
-  g.inside = [0, -1e5, 0];
-  for (let i = 0; i + 1 < line.length; i++) for (let k = 0; k < 3; k++) g.quad(line[i][k], line[i][k + 1], line[i + 1][k + 1], line[i + 1][k], c);
-  const geo = g.build();
-  const n = geo.getAttribute('normal');
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
-  return geo;
-}
-
 function tuft(): BufferGeometry {
   const g = new GeoBuilder();
   const low = new Color(0x3f6429);
@@ -171,6 +149,8 @@ interface GrassChunk { mesh: InstancedMesh; x: number; z: number; full: number }
 
 export class ForestView {
   readonly group = new Group();
+  readonly water: Water;
+  readonly ground: Mesh;
   private readonly chunks: GrassChunk[] = [];
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -181,7 +161,7 @@ export class ForestView {
     const props = world.forest!;
     const solid = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.3 });
     this.leaves = dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.009, through: 0.4 });
-    const ground = new Mesh(addGround(new GeoBuilder(), world.terrain!), dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.55 }));
+    const ground = (this.ground = new Mesh(addGround(new GeoBuilder(), world.terrain!), dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.55 })));
     ground.receiveShadow = true;
     ground.castShadow = true;
     const s = new GeoBuilder();
@@ -189,9 +169,8 @@ export class ForestView {
     addLogs(s, props);
     const stones = new Mesh(s.build(), solid);
     stones.castShadow = stones.receiveShadow = true;
-    const water = new Mesh(stream(world.terrain!), dress(new MeshStandardMaterial({ color: 0x24403f, roughness: 0.07, metalness: 0, transparent: true, opacity: 0.74, envMapIntensity: 1.25 }), { water: true }));
-    water.receiveShadow = true;
-    this.group.add(ground, stones, water);
+    this.water = new Water(streamGeometry(world.terrain!), world.terrain);
+    this.group.add(ground, stones);
 
     const pines = [pine(1), pine(2), pine(3)];
     const all = props.trees;

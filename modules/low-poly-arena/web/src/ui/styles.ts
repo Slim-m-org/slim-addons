@@ -103,6 +103,9 @@ select{background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(-
 select option{background:#1b2034;color:#eef1fb}
 :root.light select option{background:#fff;color:#14172b}
 select:disabled{opacity:.6}
+#board{margin-top:20px}
+#board h3{margin:0 0 4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#board td:first-child{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #warn{margin-top:12px;color:var(--warm);font-size:13px;min-height:1em}
 #fatal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--fatal);color:var(--text);pointer-events:auto;z-index:10}
 #fatal div{max-width:520px;padding:24px 28px;text-align:center}

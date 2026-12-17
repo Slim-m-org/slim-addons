@@ -1,4 +1,5 @@
 import type { Surface } from '../surfaces.ts';
+import { STATION_SOUNDS } from '../survival/sounds.ts';
 import { Sheet, type Rnd, type Wave } from './synth.ts';
 
 type Maker = (rate: number, rnd: Rnd) => Wave;
@@ -135,10 +136,81 @@ const humLoop: Maker = (rate, r) => {
   return s.loop(0.6, 1);
 };
 
+// A blast: a hit of air, a crack, the low body of it and then the walls giving it back.
+const boom: Maker = (rate, r) => {
+  const s = new Sheet(rate, 3.2, r);
+  s.noise({ gain: 3, fade: 0.012, from: 7000, type: 'high', rise: 0.0002 });
+  s.noise({ gain: 2.4, fade: 0.05, from: vary(r, 2600), to: 500, q: 0.6 });
+  s.tone({ gain: 3, fade: 0.28, from: vary(r, 78, 0.06), to: 26, bend: 0.2 });
+  s.noise({ gain: 1.6, fade: 0.5, from: 240, to: 90, type: 'low', rise: 0.01 });
+  s.noise({ gain: 0.7, fade: 0.9, from: 900, to: 220, q: 0.5, at: 0.08, rise: 0.05 });
+  s.grains(0.25, 2.2, 38, (at, k) => s.noise({ at, gain: 0.3 * (1 - k * 0.8) * r(), fade: 0.004 + r() * 0.01, from: 1200 + r() * 3800, q: 1.3 }));
+  return s.finish(0.98, 2.4);
+};
+
+// The pin leaving and the lever springing: two small steel sounds.
+const pin: Maker = (rate, r) => new Sheet(rate, 0.3, r).struck(0, 0.7, [vary(r, 2400, 0.04), 3700, 5200], 0.04, 1.4).struck(0.07, 0.5, [vary(r, 1500, 0.05), 2300], 0.03, 1.3).finish(0.7, 1.3);
+
+// An arm going through the air with something in it.
+const toss: Maker = (rate, r) => new Sheet(rate, 0.45, r).noise({ gain: 1, fade: 0.1, rise: 0.07, from: vary(r, 700), to: 2200, q: 0.8 }).noise({ gain: 0.5, fade: 0.05, rise: 0.05, at: 0.05, from: 3400, q: 1.2 }).finish(0.6);
+
+const bounce: Maker = (rate, r) => new Sheet(rate, 0.35, r).struck(0, 0.7, [vary(r, 760, 0.12), 1330, 2150], 0.045, 1.2).tone({ gain: 0.7, fade: 0.04, from: vary(r, 170, 0.1), to: 80, bend: 0.02 }).finish(0.7, 1.3);
+
+// A pulley wheel on a taut cable: a steady whine over the roll of the wheel, which repeats without a seam.
+const zipLoop: Maker = (rate, r) => {
+  const s = new Sheet(rate, 3, r);
+  s.noise({ gain: 0.5, fade: 1e6, from: 2300, q: 2.6 }).noise({ gain: 0.35, fade: 1e6, from: 520, q: 0.7 });
+  s.tone({ gain: 0.18, fade: 1e6, from: 610 }).tone({ gain: 0.08, fade: 1e6, from: 1230 });
+  for (let i = 0; i < s.d.length; i++) {
+    const t = i / rate;
+    s.d[i] *= 0.72 + 0.28 * Math.sin(t * Math.PI * 2 * 22) * Math.sin(t * Math.PI * 2 * 1.667);
+  }
+  return s.loop(0.7, 0.4);
+};
+
+// A gust that rises and falls in the desert, with grit on top and a hollow tone where it passes a pipe.
+const gustLoop: Maker = (rate, r) => {
+  const s = new Sheet(rate, 13, r);
+  s.noise({ gain: 0.5, fade: 1e6, from: 340, type: 'low', q: 0.7 }).noise({ gain: 0.12, fade: 1e6, from: 3100, q: 0.5 }).tone({ gain: 0.05, fade: 1e6, from: 118 });
+  for (let i = 0; i < s.d.length; i++) {
+    const t = (i / rate / 13) * Math.PI * 2;
+    s.d[i] *= 0.5 + 0.3 * Math.sin(t * 2 + 0.6) + 0.22 * Math.sin(t * 5 + 2.1);
+  }
+  return s.loop(0.6, 1);
+};
+
+// Sheet metal groaning as it warms and shifts: a slow bent tone with rattling overtones.
+const creak: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.9, r);
+  const base = 90 + r() * 90;
+  const to = base * (r() < 0.5 ? 0.78 : 1.3);
+  for (const [m, g] of [[1, 0.5], [2.03, 0.3], [3.1, 0.2], [4.9, 0.1]] as const) s.tone({ gain: g, fade: 0.55, from: base * m, to: to * m, bend: 0.5, rise: 0.18, shape: 'tri' });
+  s.noise({ gain: 0.22, fade: 0.5, from: 700 + r() * 500, to: 300, q: 2.5, rise: 0.12 });
+  s.grains(0.1, 1.2, 14, (at) => s.tone({ at, gain: 0.05 + r() * 0.06, fade: 0.012, from: 1500 + r() * 2200, rise: 0.002 }));
+  return s.finish(0.7, 1.4);
+};
+
 const ENTRIES: Record<string, Entry> = {
+  boom: { takes: 2, make: boom },
+  pin: { takes: 2, make: pin },
+  toss: { takes: 2, make: toss },
+  bounce: { takes: 3, make: bounce },
+  zipOn: { takes: 2, make: clack([1100, 1900, 3100], { slide: 0.05, second: 0.09, weight: 0.8 }) },
+  zipOff: { takes: 2, make: clack([900, 1500, 2600], { slide: 0.02, weight: 0.6 }) },
+  zipLoop: { takes: 1, make: zipLoop },
+  zipPass: { takes: 3, make: (rate, r) => new Sheet(rate, 0.5, r).noise({ gain: 0.8, fade: 0.14, rise: 0.08, from: vary(r, 2100), to: 1500, q: 2.4 }).tone({ gain: 0.2, fade: 0.14, from: vary(r, 640, 0.06), rise: 0.06 }).finish(0.5) },
   shot0: { takes: 4, make: gun(0.42, { crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true }) },
   shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [2.4, 118, 0.12], tail: [1.1, 1300, 0.16], drive: 2, peak: 0.95, action: false }) },
   shot2: { takes: 3, make: gun(1.6, { crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false }) },
+  shot3: { takes: 3, make: gun(0.5, { crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true }) },
+  shot4: { takes: 4, make: gun(0.32, { crack: 1.2, body: [1.3, 1800, 0.026], thump: [0.9, 240, 0.03], tail: [0.35, 2600, 0.05], drive: 1.6, peak: 0.8, action: false }) },
+  shot5: { takes: 3, make: gun(1.1, { crack: 2.2, body: [2.2, 1000, 0.07], thump: [2.1, 130, 0.12], tail: [0.9, 1700, 0.24], drive: 2.1, peak: 0.95, action: false }) },
+  shot6: { takes: 3, make: gun(0.7, { crack: 1.7, body: [2.4, 700, 0.07], thump: [2.6, 98, 0.1], tail: [1, 1200, 0.15], drive: 2, peak: 0.95, action: false }) },
+  shot7: { takes: 3, make: (rate, r) => new Sheet(rate, 0.34, r).noise({ gain: 0.9, fade: 0.1, rise: 0.045, from: vary(r, 2600), to: 6200, q: 1.4 }).struck(0.05, 0.3, [vary(r, 3100, 0.1), 4700], 0.04, 0.5).finish(0.7) },
+  shot8: { takes: 3, make: gun(0.26, { crack: 1, body: [1, 2300, 0.02], thump: [0.7, 300, 0.022], tail: [0.2, 3000, 0.04], drive: 1.5, peak: 0.7, action: false }) },
+  radar: { takes: 1, make: (rate, r) => new Sheet(rate, 1.3, r).tone({ gain: 0.7, fade: 0.5, from: 1320, rise: 0.01 }).tone({ at: 0.32, gain: 0.5, fade: 0.5, from: 1760, rise: 0.01 }).tone({ at: 0.64, gain: 0.35, fade: 0.55, from: 2200, rise: 0.01 }).finish(0.7) },
+  crate: { takes: 1, make: (rate, r) => new Sheet(rate, 0.8, r).tone({ gain: 1, fade: 0.14, from: 110, to: 38, bend: 0.08 }).noise({ gain: 0.8, fade: 0.1, from: 700, to: 200, type: 'low' }).struck(0.01, 0.3, [vary(r, 420, 0.1), 700], 0.05, 1).finish(0.85, 1.4) },
+  servo: { takes: 1, make: (rate, r) => new Sheet(rate, 0.7, r).tone({ gain: 0.6, fade: 0.25, from: 260, to: 620, bend: 0.2, shape: 'tri' }).tone({ at: 0.22, gain: 0.5, fade: 0.3, from: 620, to: 340, bend: 0.2, shape: 'tri' }).struck(0.4, 0.4, [1800, 2900], 0.03, 1.2).finish(0.7) },
   magOut: { takes: 2, make: clack([1750, 2900, 4300], { slide: 0.07 }) },
   magIn: { takes: 2, make: clack([1250, 2250, 3700], { slide: 0.05, weight: 0.8 }) },
   rack: { takes: 2, make: clack([1600, 2750, 4100], { slide: 0.06, second: 0.11, weight: 0.4 }) },
@@ -171,9 +243,12 @@ const ENTRIES: Record<string, Entry> = {
   wind: { takes: 1, make: windLoop },
   creek: { takes: 1, make: creekLoop },
   hum: { takes: 1, make: humLoop },
+  gust: { takes: 1, make: gustLoop },
+  creak: { takes: 4, make: creak },
 };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'grass', 'water'] as const) ENTRIES[`step-${k}`] = { takes: 5, make: step(k) };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'body'] as const) ENTRIES[`impact-${k}`] = { takes: 3, make: impact(k) };
+Object.assign(ENTRIES, STATION_SOUNDS);
 
 export const SOUNDS = Object.keys(ENTRIES);
 export const takesOf = (name: string): number => ENTRIES[name].takes;

@@ -25,15 +25,30 @@ export interface WeaponDef {
   hipDeg: number;
   // Extra aim error in degrees at a full run, and the same again in the air.
   moveDeg: number;
+  // A blade: it needs no ammo and only reaches as far as `range`.
+  melee?: boolean;
 }
 
 export const WEAPONS: WeaponDef[] = [
   { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.35, moveDeg: 1.1 },
   { name: 'Scatter', damage: 11, pellets: 8, spreadDeg: 4.2, interval: 0.85, mag: 6, reserve: 30, reload: 2.4, range: 45, headMul: 1, kick: 3.4, climb: 0, sway: 0.6, auto: false, zoom: [], hipDeg: 0, moveDeg: 0.6 },
   { name: 'Longbow Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2 },
+  { name: 'Tern Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9 },
+  { name: 'Wasp SMG', damage: 9, pellets: 1, spreadDeg: 0.5, interval: 0.065, mag: 32, reserve: 192, reload: 1.6, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7 },
+  { name: 'Heron Marksman', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6 },
+  { name: 'Bulwark LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2 },
+  { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.4, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true },
+  // Fired by a sentry; no player can hold it.
+  { name: 'Sentry', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
 ];
 
 export const SNIPER = 2;
+export const PISTOL = 3;
+export const SMG = 4;
+export const MARKSMAN = 5;
+export const LMG = 6;
+export const BLADE = 7;
+export const SENTRY_GUN = 8;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 

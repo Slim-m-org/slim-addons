@@ -10,6 +10,16 @@ export interface Box {
   ramp?: boolean;
   // Solid, but drawn by something else or not at all.
   hidden?: boolean;
+  // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
+  gate?: number;
+  slat?: number;
+}
+
+// What a map with doors and boards keeps up to date from the host's frames.
+export interface LiveGates {
+  doors: number;
+  boards: number[];
+  apply(doors: number, boards: number[]): void;
 }
 
 export interface Ramp {
@@ -21,6 +31,9 @@ export interface Ramp {
   yLo: number;
   color: number;
 }
+
+// A cable to ride, from its high end to its low end.
+export interface Zipline { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 
 export interface Spawn { x: number; y: number; z: number; yaw: number }
 export interface PickupDef { kind: 0 | 1; x: number; y: number; z: number }
@@ -38,6 +51,8 @@ export interface MapRules {
   sight: number;
   spawnFar: number;
   navSpacing: number;
+  // Walkable levels more than 4 m up, which the nav graph must look for and bots must be able to step down from.
+  tall?: boolean;
 }
 
 export interface World extends MapRules {
@@ -45,9 +60,11 @@ export interface World extends MapRules {
   ramps: Ramp[];
   spawns: Spawn[];
   pickups: PickupDef[];
+  ziplines: Zipline[];
   half: number;
   terrain: Terrain | null;
   forest: ForestProps | null;
+  live?: LiveGates;
   query(minx: number, minz: number, maxx: number, maxz: number): Box[];
   queryRay(ox: number, oz: number, dx: number, dz: number, maxT: number): Box[];
 }
@@ -147,6 +164,23 @@ function pickups(): PickupDef[] {
   return p;
 }
 
+// Two long cables across the north and south lanes, high at one end so that a ride runs downhill from either direction's start post.
+function arenaZiplines(): Zipline[] {
+  return [
+    { x0: -28.5, y0: 3.7, z0: 16, x1: 28.5, y1: 2.5, z1: 16 },
+    { x0: 28.5, y0: 3.7, z0: -16, x1: -28.5, y1: 2.5, z1: -16 },
+  ];
+}
+
+// A solid post under each end of a cable, so that bots path around it and bullets stop on it.
+export function addZipPosts(boxes: Box[], lines: Zipline[]): void {
+  for (const z of lines) {
+    for (const [x, y, zz] of [[z.x0, z.y0, z.z0], [z.x1, z.y1, z.z1]]) {
+      boxes.push({ x0: x - 0.22, x1: x + 0.22, z0: zz - 0.22, z1: zz + 0.22, y0: 0, y1: y + 0.25, color: PALETTE.pillar });
+    }
+  }
+}
+
 export function buildWorld(): World {
   const boxes: Box[] = [];
   const ramps: Ramp[] = [];
@@ -160,9 +194,11 @@ export function buildWorld(): World {
   addRamp(acc, { x0: 8, x1: 18, z0: -2, z1: 2, axis: 'x', hiAt: 8, yHi: 3.2, yLo: 0, color: rc });
   addRamp(acc, { x0: -18, x1: -8, z0: -2, z1: 2, axis: 'x', hiAt: -8, yHi: 3.2, yLo: 0, color: rc });
 
+  const ziplines = arenaZiplines();
+  addZipPosts(boxes, ziplines);
   return {
     id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2,
-    boxes, ramps, spawns: spawns(), pickups: pickups(), half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
+    boxes, ramps, spawns: spawns(), pickups: pickups(), ziplines, half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
   };
 }
 

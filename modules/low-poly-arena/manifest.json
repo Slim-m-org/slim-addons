@@ -2,10 +2,24 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.4.0",
-  "summary": "A low poly multiplayer shooter: an arena for up to 12 players and a 1v1 sniper forest, with or without bots.",
-  "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena is a flat shaded map with two levels, a rifle and a shotgun, pickups and timed matches for up to 12 people. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can change that or the map. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings on the server, nothing else. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
+  "version": "0.5.0",
+  "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and co-op survival waves, with or without bots.",
+  "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena is a flat shaded map with two levels, a rifle and a shotgun, pickups and timed matches for up to 12 people. Brine Works is a three level salt works in the desert. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Arms Race gives you a new weapon with every kill, and Long Night is co-op survival for up to four people against waves that break in. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can change that or the map. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime stats on the server, nothing else. The stats are shown to everyone in the space who opens the game, as a leaderboard. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.5.0",
+      "changes": [
+        "New mode: Long Night, co-op survival for up to four on its own night map. Hold the boards, spend points on doors, weapons and upgrades, and pick each other up.",
+        "New mode: Arms Race. Every kill hands you the next weapon, and the last one is a blade.",
+        "New map: Brine Works, a three level salt works in the desert.",
+        "Grenades: hold G to cook one, let go to throw. Walls stop the blast.",
+        "Ziplines: press X to ride, space to jump off.",
+        "Killstreak rewards at 3, 5 and 8 kills: a radar sweep, a supply drop and a guard sentry.",
+        "Five more weapons, used in Arms Race.",
+        "Better water in the creek, and a Ray traced quality level for strong graphics cards.",
+        "Lifetime stats and a leaderboard, kept on the server for this space. Needs a server newer than 0.124.0."
+      ]
+    },
     {
       "version": "0.4.0",
       "changes": [
@@ -68,16 +82,17 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.4.0/module.wasm",
-    "sha256": "6644b0ea84ec0d663e743eb2c7dd2c5ada87a188a8b6a9db62e445bf8b0fa260"
+    "path": "modules/low-poly-arena/0.5.0/module.wasm",
+    "sha256": "6e7b3e68b6ac19d0c0cea4d8483b8b5d05f7c44804cbbcb86aa2fa688c16dead"
   },
   "web_app": {
     "title": "Low Poly Arena",
     "permission": "play",
     "max_players": 12,
+    "shared_data": true,
     "artifact": {
-      "path": "modules/low-poly-arena/0.4.0/app.html",
-      "sha256": "46afa0708bf1b15d047de0a971443a26dee16c036bc433dd3829c81422d716b1"
+      "path": "modules/low-poly-arena/0.5.0/app.html",
+      "sha256": "7719c802b456383735c2b4a63f90b3ecab6f05f80253379ddffd6f338c695112"
     }
   },
   "permissions": [

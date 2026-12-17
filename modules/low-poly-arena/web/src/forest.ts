@@ -190,6 +190,6 @@ export function buildForest(): World {
 
   return {
     id: 1, name: 'Pine Ridge', loadout: [2, 1], scoreLimit: 7, matchMs: 600000, duel: true, sight: 150, spawnFar: 130, navSpacing: 4,
-    boxes, ramps, spawns, pickups, half: HALF, terrain, forest: props, ...indexBoxes(boxes, HALF),
+    boxes, ramps, spawns, pickups, ziplines: [], half: HALF, terrain, forest: props, ...indexBoxes(boxes, HALF),
   };
 }

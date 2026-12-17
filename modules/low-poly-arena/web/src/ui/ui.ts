@@ -1,5 +1,8 @@
+import { Board } from './board.ts';
+import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
-import { MAP_LABELS } from '../maps.ts';
+import { GRENADE_KILL } from '../grenades.ts';
+import { MAP_LABELS, worldOf } from '../maps.ts';
 import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { CSS } from './styles.ts';
@@ -25,6 +28,9 @@ const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
+  ['G', 'Grenade: hold to cook, let go to throw'],
+  ['X', 'Grab or let go of a zipline'],
+  ['V', 'Use: repair, revive, buy'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
   ['F4', 'Stress test'],
@@ -41,6 +47,8 @@ export class Ui {
   private readonly scope = el('div', 'scope', 'hidden');
   private readonly zoomTag = el('span');
   private mapSelect: HTMLSelectElement | null = null;
+  readonly board = new Board();
+  private modeSelect: HTMLSelectElement | null = null;
   private botSelect: HTMLSelectElement | null = null;
   private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
@@ -76,9 +84,11 @@ export class Ui {
   private vigTimer = 0;
   private noticeTimer = 0;
   private readonly hud = el('div', '', 'hud');
+  // Room for extra HUD parts that sit under the menu.
+  readonly extras = el('div');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots', v: number) => void) {
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots' | 'mode', v: number) => void) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -100,6 +110,7 @@ export class Ui {
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
     this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.extras);
     this.buildOverlay(onSettings);
     this.hud.append(this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -124,6 +135,7 @@ export class Ui {
     right.appendChild(el('h3', '', '', 'Match'));
     const match = el('div', 'matchset');
     this.mapSelect = this.select(match, 'Map', MAP_LABELS, 0, (v) => this.onOption('map', v));
+    this.modeSelect = this.select(match, 'Mode', MODES.map((m) => m.label), 0, (v) => this.onOption('mode', v));
     this.botSelect = this.select(match, 'Bots', BOT_LABELS, 1, (v) => this.onOption('bots', v));
     match.appendChild(el('p', '', 'hint', 'These apply to everyone in the game.'));
     right.append(match, el('h3', '', '', 'Players'), this.who);
@@ -134,13 +146,13 @@ export class Ui {
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
     this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
     this.slider(sets, 'Camera motion', 0.05, 'motion', onSettings);
-    this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra'], this.settings.quality, (v) => {
+    this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra', 'Ray traced'], this.settings.quality, (v) => {
       this.settings.quality = v;
       this.qualityPicked = true;
       onSettings();
     });
     cols.append(left, right, sets);
-    card.append(h1, this.sub, this.play, this.warn, cols);
+    card.append(h1, this.sub, this.play, this.warn, cols, this.board.box);
     card.addEventListener('click', (e) => e.stopPropagation());
     this.overlay.appendChild(card);
   }
@@ -203,12 +215,14 @@ export class Ui {
     return sel;
   }
 
-  setMatchOptions(map: number, bots: number, enabled: boolean): void {
-    for (const [sel, v] of [[this.mapSelect, map], [this.botSelect, bots]] as const) {
+  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean): void {
+    for (const [sel, v] of [[this.mapSelect, map], [this.modeSelect, mode], [this.botSelect, bots]] as const) {
       if (!sel) continue;
       sel.disabled = !enabled;
       if (document.activeElement !== sel && sel.value !== String(v)) sel.value = String(v);
     }
+    const duel = worldOf(map).duel;
+    this.modeSelect?.querySelectorAll('option').forEach((o, i) => (o.disabled = duel && MODES[i].noDuel === true));
   }
 
   setScope(on: boolean, zoom: number, hideCross: boolean): void {
@@ -292,23 +306,30 @@ export class Ui {
   }
 
   setAmmo(mag: number, reserve: number, name: string, reloadFrac: number): void {
-    this.ammo.classList.toggle('low', mag <= 1 || (mag <= 8 && name.startsWith('VX')));
+    this.ammo.classList.toggle('low', (mag >= 0 && mag <= 1) || (mag <= 8 && name.startsWith('VX')));
     this.ammonum.textContent = '';
-    this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
+    // A blade has no ammo, which comes in as -1.
+    if (mag < 0) this.ammonum.append(document.createTextNode('-'));
+    else this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
     setText(this.wname, name);
     this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
   }
 
-  setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean): void {
+  // A mode with no clock or kill limit takes the panel away.
+  showMatch(on: boolean): void {
+    this.clock.parentElement?.classList.toggle('hidden', !on);
+  }
+
+  setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean, goal = `first to ${limit}`): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     if (alone) setText(this.lead, 'Waiting for another player');
-    else setText(this.lead, `${leader}  -  you ${myKills}  -  first to ${limit}`);
+    else setText(this.lead, `${leader}  -  you ${myKills}  -  ${goal}`);
   }
 
   addFeed(f: FeedEntry): void {
     const row = el('div', '', f.mine ? 'fi mine' : 'fi');
-    row.append(document.createTextNode(f.killer), el('em', '', '', `${f.head ? 'HEADSHOT' : 'ELIMINATED'}${f.weapon === SNIPER ? ` ${Math.round(f.metres)} m` : ''}`), document.createTextNode(f.victim));
+    row.append(document.createTextNode(f.killer), el('em', '', '', `${f.weapon === GRENADE_KILL ? (f.killerSlot === f.victimSlot ? 'BLEW THEMSELVES UP' : 'GRENADE') : f.head ? 'HEADSHOT' : 'ELIMINATED'}${f.weapon === SNIPER ? ` ${Math.round(f.metres)} m` : ''}`), document.createTextNode(f.victim));
     this.feed.appendChild(row);
     while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
     window.setTimeout(() => row.remove(), 7000);
@@ -374,7 +395,8 @@ export class Ui {
   private table(rows: ScoreRow[], into: HTMLElement): void {
     const t = el('table');
     const head = el('tr');
-    for (const h of ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
+    const ladder = rows.some((r) => r.level >= 0);
+    for (const h of ladder ? ['Player', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
     t.appendChild(head);
     for (const r of rows) {
       const tr = el('tr', '', r.me ? 'me' : '');
@@ -382,7 +404,9 @@ export class Ui {
       if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
       if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
       if (r.queued) name.appendChild(el('span', '', 'tag', 'NEXT UP'));
-      tr.append(name, el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
+      if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`));
+      else tr.append(name);
+      tr.append(el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
       t.appendChild(tr);
     }
     into.textContent = '';

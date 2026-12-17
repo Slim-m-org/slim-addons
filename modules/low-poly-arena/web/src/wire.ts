@@ -1,5 +1,9 @@
-import { SHOT_ANGLE } from './combat.ts';
+import { SHOT_ANGLE, WEAPONS } from './combat.ts';
 import { MAX_SLOTS } from './consts.ts';
+import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
+import { MODES } from './modes.ts';
+import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts';
+import { parseFrame, parseSave, type SvFrame, type SvSave } from './survival/pack.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -13,9 +17,14 @@ export interface StateMsg {
   w: number;
   rc: number;
   sh: ShotClaim[];
+  // Grenades thrown since the last message, and whether the player hangs from a zipline.
+  g?: GrenadeThrow[];
+  z?: 0 | 1;
+  // 1 while the use key is held.
+  v?: number;
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots'; v: number }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number }
 
 export interface EntRec {
   slot: number;
@@ -36,9 +45,14 @@ export type GameEvent =
   | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean }
   | { k: 'hurt'; victim: number; attacker: number; dmg: number; ox: number; oz: number }
   | { k: 'pickup'; idx: number; slot: number }
-  | { k: 'round'; phase: number; winner: number };
+  | { k: 'round'; phase: number; winner: number }
+  // A killstreak reward: phase 0 called in, 1 destroyed, 2 collected, 3 ran out.
+  | { k: 'streak'; slot: number; kind: number; phase: number };
 
 export interface ShotRec { slot: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
+
+// A throw the host accepted, with the host's time of it.
+export interface ThrowRec { slot: number; th: GrenadeThrow; t: number }
 
 export interface WorldMsg {
   k: number;
@@ -48,8 +62,12 @@ export interface WorldMsg {
   e: EntRec[];
   ev: GameEvent[];
   sh: ShotRec[];
+  gr?: ThrowRec[];
   pk: number;
   m: [number, number, number];
+  streaks: StreakFrame;
+  // What the game mode adds to each frame.
+  z?: SvFrame;
 }
 
 export interface RosterEntry { slot: number; kind: 0 | 1; ref: string }
@@ -60,8 +78,9 @@ export interface RosterMsg {
   m: [number, number, number];
   pt: number[];
   x: 0 | 1;
-  // Map and bot setting, so a new host and every page agree on them.
-  o: [number, number];
+  // Map, bot setting and mode, so a new host and every page agree on them.
+  o: [number, number, number];
+  sv?: SvSave;
 }
 
 export const FLAG_ALIVE = 1;
@@ -76,10 +95,14 @@ export const FLAG_PLAYING = 64;
 export const FLAG_SCOPE = 128;
 // World records only: playing, but waiting for a seat in a duel.
 export const FLAG_QUEUE = 256;
+// World records only: hanging from a zipline, and the grenades left, in two bits.
+export const FLAG_ZIP = 512;
+export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
-const MAX_WEAPON = 2;
-const MAX_MAP = 1;
+const MAX_WEAPON = WEAPONS.length - 1;
+const MAX_MAP = 3;
+const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
 
@@ -125,11 +148,23 @@ export function parseShot(v: unknown): ShotClaim {
   };
 }
 
+function parseThrow(v: unknown): GrenadeThrow {
+  const a = tuple(v, 8);
+  const speed = (i: number): number => int(a[i], -3000, 3000);
+  return {
+    n: int(a[0], 0, 0xffffff),
+    o: [int(a[1], -MAX_COORD, MAX_COORD), int(a[2], -2000, 4000), int(a[3], -MAX_COORD, MAX_COORD)],
+    v: [speed(4), speed(5), speed(6)],
+    fuse: int(a[7], 0, FUSE_MS),
+  };
+}
+
 export function parseState(d: unknown): StateMsg | null {
   return guard(() => {
     if (!isObj(d) || d.t !== 's') throw new Error('t');
     const p = tuple(d.p, 5);
     const sh = d.sh === undefined ? [] : arr(d.sh, 6).map(parseShot);
+    const g = d.g === undefined ? [] : arr(d.g, 2).map(parseThrow);
     return {
       n: int(d.n, 0, 0xffffff),
       p: [int(p[0], -MAX_COORD, MAX_COORD), int(p[1], -2000, 4000), int(p[2], -MAX_COORD, MAX_COORD), int(p[3], -20000, 20000), int(p[4], -1600, 1600)],
@@ -137,6 +172,9 @@ export function parseState(d: unknown): StateMsg | null {
       w: int(d.w, 0, MAX_WEAPON),
       rc: int(d.rc, 0, 255),
       sh,
+      ...(g.length ? { g } : {}),
+      ...(d.z === 1 ? { z: 1 as const } : {}),
+      ...(d.v === undefined ? {} : { v: int(d.v, 0, 1) }),
     };
   });
 }
@@ -145,6 +183,8 @@ export function parseCmd(d: unknown): CmdMsg | null {
   return guard(() => {
     if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
+    if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
+    if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
@@ -157,7 +197,7 @@ function parseEnt(v: unknown): EntRec {
     slot: int(a[0], 0, MAX_SLOTS - 1),
     x: int(a[1], -MAX_COORD, MAX_COORD), y: int(a[2], -2000, 4000), z: int(a[3], -MAX_COORD, MAX_COORD),
     yaw: int(a[4], -20000, 20000), pitch: int(a[5], -1600, 1600),
-    flags: int(a[6], 0, 511), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
+    flags: int(a[6], 0, 4095), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
     kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255), ph: int(a[12], 0, 629),
   };
 }
@@ -166,11 +206,12 @@ function parseEvent(v: unknown): GameEvent {
   const a = arr(v, 8);
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
-    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, MAX_WEAPON), head: a[4] === 1 };
+    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, GRENADE_KILL), head: a[4] === 1 };
     case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 };
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
     case 5: return { k: 'round', phase: int(a[1], 0, 1), winner: int(a[2], -1, MAX_SLOTS - 1) };
+    case 6: return { k: 'streak', slot: slot(a[1]), kind: int(a[2], 0, KIND_COUNT - 1), phase: int(a[3], 0, 3) };
     default: throw new Error('ev');
   }
 }
@@ -182,6 +223,11 @@ function parseShotRec(v: unknown): ShotRec {
     o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
     yaw: int(a[5], -MAX_YAW, MAX_YAW), pitch: int(a[6], -MAX_PITCH, MAX_PITCH), seed: int(a[7], 0, 0xffffffff),
   };
+}
+
+function parseThrowRec(v: unknown): ThrowRec {
+  const a = tuple(v, 10);
+  return { slot: int(a[0], 0, MAX_SLOTS - 1), th: parseThrow(a.slice(1, 9)), t: int(a[9], 0, 0x7fffffff) };
 }
 
 function parseMatch(v: unknown): [number, number, number] {
@@ -203,8 +249,11 @@ export function parseWorld(d: unknown): WorldMsg | null {
       e: arr(d.e, MAX_SLOTS).map(parseEnt),
       ev: arr(d.ev ?? [], 32).map(parseEvent),
       sh: arr(d.sh ?? [], 48).map(parseShotRec),
+      gr: arr(d.gr ?? [], 12).map(parseThrowRec),
       pk: int(d.pk, 0, 0xffffffff),
       m: parseMatch(d.m),
+      streaks: parseStreakFrame(d),
+      ...(d.z === undefined ? {} : { z: parseFrame(d.z) }),
     };
   });
 }
@@ -221,14 +270,15 @@ export function parseRoster(d: unknown): RosterMsg | null {
     const slots = new Set(s.map((e) => e.slot));
     if (slots.size !== s.length) throw new Error('dup');
     const m = tuple(d.m, 3);
-    const o = tuple(d.o, 2);
+    const o = tuple(d.o, 3);
     return {
       k: int(d.k, 0, 0x7fffffff),
       s,
       m: [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)],
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
-      o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2)],
+      o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
+      ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
     };
   });
 }
@@ -243,4 +293,12 @@ export function claimToWire(s: ShotClaim): number[] {
 
 export function shotToWire(s: ShotRec): number[] {
   return [s.slot, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed];
+}
+
+export function throwToWire(slot: number, th: GrenadeThrow, t: number): number[] {
+  return [slot, th.n, th.o[0], th.o[1], th.o[2], th.v[0], th.v[1], th.v[2], th.fuse, Math.round(t)];
+}
+
+export function throwClaimToWire(th: GrenadeThrow): number[] {
+  return [th.n, th.o[0], th.o[1], th.o[2], th.v[0], th.v[1], th.v[2], th.fuse];
 }

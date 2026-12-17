@@ -2,11 +2,11 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
-import { SNIPER } from '../combat.ts';
+import { SNIPER, WEAPONS } from '../combat.ts';
 import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
-import { rifle, shotgun, sniper } from './guns.ts';
+import { GUN_MAKERS } from './guns2.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
@@ -16,7 +16,8 @@ const WHITE = 0xe9e9e9;
 
 type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
 
-interface Part { mesh: InstancedMesh; where: Where; tint: boolean }
+// Parts that belong to one pose only: the arms round a gun, or the arms up on a zipline's handle.
+interface Part { mesh: InstancedMesh; where: Where; tint: boolean; mode?: 'gun' | 'zip' }
 
 // One geometry out of a gun's parts, for seeing it in somebody else's hands.
 function whole(gun: Group): BufferGeometry {
@@ -93,9 +94,27 @@ function arms(): { tinted: BufferGeometry; fixed: BufferGeometry } {
   return { tinted: t.build(), fixed: f.build() };
 }
 
+// Both arms up to a handle that rides the cable, in the frame of the shoulders.
+function hangArms(): { tinted: BufferGeometry; fixed: BufferGeometry } {
+  const t = new GeoBuilder();
+  const f = new GeoBuilder();
+  for (const s of [-1, 1]) {
+    t.bar([s * 0.215, -0.01, 0], [s * 0.2, 0.3, -0.02], 0.072, 0.056, 8, WHITE);
+    f.bar([s * 0.2, 0.3, -0.02], [s * 0.1, 0.6, -0.04], 0.056, 0.04, 8, CLOTH);
+    f.block(s * 0.2 - 0.055, 0.245, -0.07, s * 0.2 + 0.055, 0.355, 0.03, GEAR, 0.025);
+    f.block(s * 0.1 - 0.04, 0.58, -0.085, s * 0.1 + 0.04, 0.68, 0.005, GEAR, 0.018);
+  }
+  f.bar([-0.14, 0.66, -0.04], [0.14, 0.66, -0.04], 0.018, 0.018, 6, 0x8b939d);
+  f.bar([0, 0.66, -0.04], [0, 0.74, -0.04], 0.012, 0.012, 5, 0x8b939d);
+  f.bar([0, 0.72, -0.04], [0, 0.84, -0.04], 0.07, 0.07, 10, 0x565d67);
+  f.bar([0, 0.78, -0.04], [0, 0.8, -0.04], 0.085, 0.085, 10, 0xd9762b);
+  return { tinted: t.build(), fixed: f.build() };
+}
+
 export class CharRenderer {
   private readonly parts: Part[] = [];
   private readonly guns: InstancedMesh[];
+  private readonly tips: number[];
   private readonly flash: InstancedMesh;
   private readonly glint: InstancedMesh;
   private readonly phase = new Map<number, number>();
@@ -125,7 +144,7 @@ export class CharRenderer {
     const cloth = dress(new MeshLambertMaterial({ vertexColors: true }));
     const shell = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
     const steel = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5 }));
-    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint });
+    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true, mode?: 'gun' | 'zip'): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint, mode });
     const l = leg();
     for (const w of ['thighL', 'thighR'] as const) add(l.thigh, cloth, w);
     for (const w of ['shinL', 'shinR'] as const) add(l.shin, cloth, w);
@@ -137,36 +156,45 @@ export class CharRenderer {
     add(h.fixed, cloth, 'head');
     add(h.visor, new MeshBasicMaterial({ vertexColors: true, color: new Color(1.9, 1.9, 1.9) }), 'head', false, false);
     const a = arms();
-    add(a.tinted, cloth, 'aim', true);
-    add(a.fixed, cloth, 'aim');
+    add(a.tinted, cloth, 'aim', true, true, 'gun');
+    add(a.fixed, cloth, 'aim', false, true, 'gun');
+    const hang = hangArms();
+    add(hang.tinted, cloth, 'aim', true, true, 'zip');
+    add(hang.fixed, cloth, 'aim', false, true, 'zip');
     const mast = new GeoBuilder();
     mast.bar([0.08, 0.24, 0.05], [0.08, 0.46, 0.07], 0.008, 0.005, 5, GEAR);
     mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
     add(mast.build(), new MeshBasicMaterial({ vertexColors: true }), 'antenna', false, false);
     const plain = { dull: steel, metal: steel, glow: steel };
-    this.guns = [rifle, shotgun, sniper].map((g) => make(whole(g(plain).group), steel));
+    const made = GUN_MAKERS.map((g) => g(plain));
+    this.tips = made.map((g) => g.muzzle - 0.04);
+    this.guns = made.map((g) => make(whole(g.group), steel));
 
     this.flash = make(new OctahedronGeometry(0.2, 0), new MeshBasicMaterial({ color: new Color(7, 4, 1.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
     this.glint = make(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: new Color(6, 5.6, 4.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
   }
 
+  // A mode where the fallen can be got up again leaves them lying.
+  keepBodies = false;
+
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
     let glints = 0;
-    const held = [0, 0, 0];
+    const held = this.guns.map(() => 0);
     for (const v of views.slice(0, CAP)) {
       if (v.watching) continue;
       let dead = 0;
       if (!v.alive) {
         if (!this.deadAt.has(v.slot)) this.deadAt.set(v.slot, timeMs);
         dead = timeMs - this.deadAt.get(v.slot)!;
-        if (dead > 2900) continue;
+        if (dead > 2900 && !this.keepBodies) continue;
       } else this.deadAt.delete(v.slot);
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
       this.pose(v, dead, dt, timeMs);
       const c = color(v.slot, v.bot);
       for (const p of this.parts) {
-        p.mesh.setMatrixAt(n, p.where === 'antenna' && !v.bot ? this.zero : this.joints[p.where]);
+        const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip);
+        p.mesh.setMatrixAt(n, hidden ? this.zero : this.joints[p.where]);
         if (p.tint) p.mesh.setColorAt(n, c);
       }
       const sinceShot = timeMs - v.lastShotAt;
@@ -174,10 +202,10 @@ export class CharRenderer {
       const back = sinceShot < 130 ? (1 - sinceShot / 130) * 0.06 : 0;
       const gun = this.tmp.copy(this.joints.aim).multiply(new Matrix4().makeTranslation(0.09, -0.045, -0.33 + back)).multiply(new Matrix4().makeScale(1.12, 1.12, 1.12));
       this.guns[w].setMatrixAt(held[w]++, gun);
-      const tip = [-0.78, -0.79, -1.1][w];
+      const tip = this.tips[w];
       const m = this.muzzles.get(v.slot) ?? new Vector3();
       this.muzzles.set(v.slot, m.set(0, 0.01, tip).applyMatrix4(gun));
-      if (sinceShot < 70 && v.alive) {
+      if (sinceShot < 70 && v.alive && !v.zip && !WEAPONS[w].melee) {
         const s = 0.5 + (1 - sinceShot / 70) * 0.8;
         this.flash.setMatrixAt(n, new Matrix4().compose(m, this.q.setFromAxisAngle(new Vector3(0, 0, 1), timeMs), new Vector3(s, s, s * 1.5)));
       } else this.flash.setMatrixAt(n, this.zero);
@@ -215,7 +243,7 @@ export class CharRenderer {
     const at = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(x, y, z);
     const base = new Matrix4().compose(new Vector3(v.x, v.y, v.z), this.q.setFromAxisAngle(new Vector3(0, 1, 0), v.yaw), new Vector3(1, 1, 1));
     if (dead > 0) {
-      const sink = Math.max(0, (dead - 2300) / 600);
+      const sink = this.keepBodies ? 0 : Math.max(0, (dead - 2300) / 600);
       base.multiply(at(0, 0.12 * limp - sink * 0.5, 0)).multiply(rx(1.5 * limp)).multiply(new Matrix4().makeRotationZ((v.slot % 2 ? 1 : -1) * 0.2 * limp));
     }
     const hipY = hipHeight(e, stride, ph);
@@ -236,7 +264,7 @@ export class CharRenderer {
     j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp));
     j.antenna.copy(j.head);
     const lower = v.reloading ? -0.45 : 0;
-    j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(pitch + lower - 0.9 * limp));
+    j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(v.zip ? 0 : pitch + lower - 0.9 * limp));
   }
 
   // A scope pointed at you from far away catches the sun, which is the only warning a sniper gives.

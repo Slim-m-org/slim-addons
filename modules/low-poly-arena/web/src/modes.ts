@@ -1,0 +1,60 @@
+import { ARMS_RACE } from './armsrace.ts';
+import type { Host, HostEnt } from './host.ts';
+import { SURVIVAL } from './survival/rules.ts';
+import type { StateMsg } from './wire.ts';
+
+// What a game mode may change about a match. Every hook runs on the host only; leave one out for the usual rules.
+export interface GameMode {
+  label: string;
+  // The weapon in hand at a spawn, when it is not the map's first.
+  weaponFor?(host: Host, ent: HostEnt): number;
+  // Weapons this player may hold or fire right now, when they are not the map's.
+  loadoutFor?(host: Host, ent: HostEnt): number[];
+  onRoundStart?(host: Host): void;
+  onKill?(host: Host, killer: HostEnt, victim: HostEnt, weapon: number): void;
+  // True once somebody has won; the score limit decides otherwise.
+  won?(host: Host, killer: HostEnt): boolean;
+  step?(host: Host, dt: number): void;
+  // A new host takes over somebody who was holding this weapon.
+  adoptedEnt?(host: Host, ent: HostEnt, weapon: number): void;
+  // The weapons in the order a player climbs them. Further up ranks higher, and every page shows it.
+  ladder?: number[];
+  // The host decides the weapon: players may not switch.
+  fixedLoadout?: boolean;
+  // Reloading never runs out.
+  infiniteAmmo?: boolean;
+  // Not offered on the duel map.
+  noDuel?: boolean;
+  // Killstreak rewards are earned.
+  streaks?: boolean;
+  // Choosing the mode moves everyone to this map, and choosing another map leaves the mode.
+  map?: number;
+  noBots?: boolean;
+  // Players cannot hurt each other.
+  noPvp?: boolean;
+  // Nobody wins a round, and it does not count towards lifetime stats.
+  coop?: boolean;
+  // How many people play at once; the rest watch.
+  seats?: number;
+  // A share of the usual reload time, which the host must expect too.
+  reloadScale?(host: Host, ent: HostEnt): number;
+  onState?(host: Host, ent: HostEnt, msg: StateMsg): void;
+  // Something other than a player on a shot's path: the distance it is hit at, or undefined. `seen` is the moment the shooter saw.
+  pellet?(host: Host, shooter: HostEnt, o: number[], d: number[], limit: number, seen: number, weapon: number): number | undefined;
+  // A grenade went off here, for things other than players.
+  blast?(host: Host, by: HostEnt, at: [number, number, number]): void;
+  shotEnd?(host: Host, shooter: HostEnt, weapon: number): void;
+  // Extra state for each world frame, for the roster, and for a page that has just become the host.
+  frame?(host: Host): unknown;
+  save?(host: Host): unknown;
+  adopted?(host: Host, saved: unknown, seen: unknown): void;
+}
+
+export const MODE_FFA = 0;
+// The order is the number on the wire: add new modes at the end.
+export const MODES: GameMode[] = [{ label: 'Free for all', streaks: true }, ARMS_RACE, SURVIVAL];
+
+// A weapon's place on the mode's ladder, or -1 when the mode has none.
+export const levelOf = (rules: GameMode, weapon: number): number => (rules.ladder ? Math.max(0, rules.ladder.indexOf(weapon)) : -1);
+
+export const modeOf = (id: number): GameMode => MODES[id] ?? MODES[MODE_FFA];

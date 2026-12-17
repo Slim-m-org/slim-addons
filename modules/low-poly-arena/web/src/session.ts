@@ -1,13 +1,18 @@
-import { SNIPER, WEAPONS } from './combat.ts';
+import { SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
+import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
+import { NadeField, type NadeHooks } from './nadefield.ts';
 import { Track, type ViewEnt } from './interp.ts';
-import { navOf, worldOf } from './maps.ts';
+import { instanceOf, navOf } from './maps.ts';
+import { levelOf, modeOf } from './modes.ts';
+import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
+import { SvMirror, type FoeView } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
+  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -18,13 +23,15 @@ export interface Transport { send(to: string, dJson: string): boolean }
 export interface PeerInfo { id: string; name: string }
 export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
-export interface SessionFx {
+export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;
   hitMarker?(head: boolean, kill: boolean): void;
   hurt?(bearing: number, dmg: number): void;
   killFeed?(entry: FeedEntry): void;
+  // A killstreak reward was called in (0), shot down (1), picked up (2) or ran out (3); `mine` when it is yours or you took it.
+  streak?(kind: number, phase: number, who: string, mine: boolean): void;
   pickup?(kind: number): void;
-  round?(phase: number, winner: string): void;
+  round?(phase: number, winner: string, mine: boolean): void;
   died?(): void;
   respawned?(): void;
   fired?(): void;
@@ -36,10 +43,12 @@ export interface SessionFx {
   dry?(): void;
   notice?(text: string): void;
   mapChanged?(world: World): void;
+  pinPulled?(): void;
+  zipped?(how: 'on' | 'jump' | 'drop' | 'end'): void;
 }
 
-export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number }
-export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
+export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
+export interface ScoreRow { level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
 
 export interface SessionOptions {
   transport: Transport;
@@ -62,13 +71,20 @@ export class Session {
   protect = false;
   stress = false;
   bots: number;
-  world: World = worldOf(0);
+  mode = 0;
+  world: World = instanceOf(0);
+  // What the survival mode has told this page.
+  readonly sv = new SvMirror();
   queued = false;
   playing = false;
   watching = true;
   pickupMask = 0xffffffff;
   match = { phase: 0, clockMs: 300000, round: 1, at: 0 };
   hostGeneration = 0;
+  // Who won the round that just ended, as the host named them.
+  roundWinner = '';
+  streaks: StreakFrame = EMPTY_STREAKS;
+  streaksAt = 0;
   private readonly tracks = new Map<number, Track>();
   private roster: RosterMsg | null = null;
   private rosterAt = 0;
@@ -80,7 +96,10 @@ export class Session {
   private shownAt = 0;
   private stateAcc = 0;
   private stateN = 0;
+  private useHeld = false;
   private pendingShots: ShotClaim[] = [];
+  private pendingThrows: GrenadeThrow[] = [];
+  readonly nades = new NadeField();
   private lastRecs = new Map<number, EntRec>();
   private readonly fx: SessionFx;
   private readonly rnd: () => number;
@@ -123,6 +142,7 @@ export class Session {
     this.hostGeneration++;
     this.offset = null;
     for (const t of this.tracks.values()) t.samples = [];
+    this.sv.rebase();
     if (id === this.selfId) {
       this.becomeHost();
     } else if (this.host) {
@@ -133,7 +153,7 @@ export class Session {
   private becomeHost(): void {
     const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
     this.host = host;
-    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt);
+    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks, this.sv.lastFoes());
     else for (const [id, name] of this.peers) host.addHuman(id, name);
     this.fx.notice?.(this.roster ? 'You are the host now' : '');
   }
@@ -162,18 +182,44 @@ export class Session {
   }
 
   // Anyone in the room may change these; the host applies them for everybody.
-  setOption(c: 'map' | 'bots', v: number): void {
+  setOption(c: 'map' | 'bots' | 'mode', v: number): void {
     if (this.host) this.host.handleCmd(this.selfId, { c, v });
     else this.opts.transport.send('host', encode({ t: 'c', c, v }));
   }
 
   private useMap(id: number): void {
-    this.world = worldOf(id);
+    this.world = instanceOf(id);
+    this.sv.reset();
     this.tracks.clear();
     this.lastRecs.clear();
     this.pendingShots = [];
+    this.pendingThrows = [];
+    this.nades.clear();
+    this.me.reloadScale = 1;
     this.me.equip(this.world.loadout);
     this.fx.mapChanged?.(this.world);
+  }
+
+  // A new mode may hand out weapons or ammo differently, so the player starts over under it.
+  private useMode(mode: number): void {
+    this.mode = mode;
+    this.me.infiniteAmmo = modeOf(mode).infiniteAmmo === true;
+    this.me.equip(this.world.loadout);
+  }
+
+  // Calls in a killstreak reward; the host checks it is earned.
+  useStreak(kind: number): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'streak', v: kind });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'streak', v: kind }));
+  }
+
+  mine(): StreakRec | undefined {
+    return this.streaks.ks.find((k) => k.slot === this.mySlot);
+  }
+
+  // The weapon's place on the mode's ladder, counted from 1, or 0 when the mode has none.
+  myLevel(): number {
+    return this.me.placed ? levelOf(modeOf(this.mode), this.me.weapon) + 1 : 0;
   }
 
   setStress(on: boolean): void {
@@ -182,6 +228,7 @@ export class Session {
   }
 
   update(dtSec: number, input: PlayerInput): void {
+    this.useHeld = input.use === true;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
     while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
@@ -191,6 +238,7 @@ export class Session {
       if (++this.moves % MOVE_STEPS === 0) this.fixedStep();
     }
     if (steps === 8 * MOVE_STEPS) this.acc = 0;
+    this.nades.step(this.time, this.fx);
   }
 
   alpha(): number {
@@ -207,6 +255,12 @@ export class Session {
     if (res.slid) this.fx.slid?.();
     if (res.climbed) this.fx.climbed?.();
     if (res.dry) this.fx.dry?.();
+    if (res.pinned) this.fx.pinPulled?.();
+    if (res.zip) this.fx.zipped?.(res.zip.attached ? 'on' : res.zip.left ?? 'end');
+    if (res.threw) {
+      this.pendingThrows.push(res.threw);
+      this.nades.add(this.world, this.mySlot, res.threw, this.time, true, this.fx);
+    }
     for (const s of res.shots) {
       this.pendingShots.push(s);
       this.fx.shot?.({ slot: this.mySlot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }, true);
@@ -241,6 +295,7 @@ export class Session {
     this.acc = 0;
     this.offset = null;
     for (const t of this.tracks.values()) t.samples = [];
+    this.sv.rebase();
   }
 
   private flushHost(): void {
@@ -278,6 +333,9 @@ export class Session {
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
+      ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
+      ...(me.rope.active ? { z: 1 } : {}),
+      ...(this.useHeld ? { v: 1 } : {}),
     };
     if (this.host) {
       const parsed = parseState(msg);
@@ -290,6 +348,7 @@ export class Session {
   private applyRoster(r: RosterMsg): void {
     if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
     this.bots = r.o[1];
+    if (r.o[2] !== this.mode) this.useMode(r.o[2]);
     this.roster = r;
     this.rosterAt = this.time;
     this.roles.clear();
@@ -320,18 +379,33 @@ export class Session {
       }
       if (rec.slot === this.mySlot) this.applyMine(rec);
     }
+    if (w.z) {
+      this.sv.apply(w.T, w.z);
+      this.world.live?.apply(w.z.doors, w.z.boards);
+      this.sv.syncMe(this.me, this.mySlot);
+    }
     this.pickupMask = w.pk;
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
     if (w.part === 0) {
+      this.streaks = w.streaks;
+      this.streaksAt = this.time;
       for (const s of w.sh) this.onShotRec(s);
+      for (const g of w.gr ?? []) this.onThrowRec(g);
       this.applyEvents(w.ev);
     }
+  }
+
+  // The host's word on a throw. This page's own throw is already flying, so the echo of it is dropped.
+  private onThrowRec(r: ThrowRec): void {
+    const mine = r.slot === this.mySlot;
+    const start = r.t + (this.offset ?? 0) + INTERP_DELAY_MS;
+    this.nades.add(this.world, r.slot, r.th, start, mine, this.fx);
   }
 
   private onShotRec(s: ShotRec): void {
     const t = this.tracks.get(s.slot);
     if (t) t.lastShotAt = this.time;
-    if (s.slot !== this.mySlot) this.fx.shot?.(s, false);
+    if (s.slot !== this.mySlot || s.w === SENTRY_GUN) this.fx.shot?.(s, false);
   }
 
   private applyMine(rec: EntRec): void {
@@ -351,6 +425,8 @@ export class Session {
       me.place(rec.x / 100, rec.y / 100, rec.z / 100, rec.yaw / 1000, rec.rc);
       if (revive || !alive) me.refill();
     }
+    me.hand.sync((rec.flags >> GRENADE_SHIFT) & 3);
+    if (modeOf(this.mode).fixedLoadout && rec.w !== me.weapon) me.give(rec.w);
     if (alive && !me.alive) {
       me.alive = true;
       this.fx.respawned?.();
@@ -369,7 +445,7 @@ export class Session {
   private applyEvents(events: GameEvent[]): void {
     for (const e of events) {
       if (e.k === 'kill') {
-        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time, metres: this.apart(e.killer, e.victim) };
+        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time, metres: this.apart(e.killer, e.victim), bot: this.roles.get(e.victim)?.kind === 1 };
         this.feed.push(entry);
         while (this.feed.length > 6) this.feed.shift();
         this.fx.killFeed?.(entry);
@@ -383,9 +459,14 @@ export class Session {
       } else if (e.k === 'pickup' && e.slot === this.mySlot) {
         const kind = this.world.pickups[e.idx]?.kind ?? 0;
         if (kind === 1) for (let i = 0; i < WEAPONS.length; i++) this.me.reserve[i] = WEAPONS[i].reserve;
+        if (kind === 1) this.me.hand.count = GRENADES_PER_LIFE;
         this.fx.pickup?.(kind);
+      } else if (e.k === 'streak') {
+        if (e.phase === 2 && e.slot === this.mySlot) this.me.refill();
+        this.fx.streak?.(e.kind, e.phase, this.nameOf(e.slot), e.slot === this.mySlot);
       } else if (e.k === 'round') {
-        this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '');
+        this.roundWinner = e.winner >= 0 ? this.nameOf(e.winner) : '';
+        this.fx.round?.(e.phase, this.roundWinner, e.winner === this.mySlot);
       }
     }
   }
@@ -406,12 +487,18 @@ export class Session {
     return out;
   }
 
+  // The foes of the survival mode at the moment the other players are drawn.
+  foes(): FoeView[] {
+    return this.sv.views(this.shownAt);
+  }
+
   scoreboard(): ScoreRow[] {
     const rows: ScoreRow[] = [];
     for (const [slot, track] of this.tracks) {
-      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+      const out = (track.rec.flags & (FLAG_WATCH | FLAG_QUEUE)) !== 0;
+      rows.push({ level: out ? -1 : levelOf(modeOf(this.mode), track.rec.w), slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
     }
-    return rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
+    return rows.sort((a, b) => b.level - a.level || b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
   }
 
   clockLeftMs(): number {

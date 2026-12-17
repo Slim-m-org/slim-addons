@@ -31,6 +31,8 @@ export class Fx {
   private readonly tmp = new Matrix4();
   private readonly col = new Color();
   density = 1;
+  // Told where a shot landed; answers true when it dealt with the impact itself.
+  onImpact: ((at: number[]) => boolean) | null = null;
 
   constructor(private readonly scene: Scene, private world: World) {
     const tg = new BoxGeometry(1, 1, 1);
@@ -130,6 +132,7 @@ export class Fx {
 
   // What a bullet does where it lands: chips, dust in the colour of what was hit, and a hole.
   impact(at: number[], n: number[], kind: 'stone' | 'metal' | 'wood' | 'earth' | 'body', big: number): void {
+    if (kind !== 'body' && this.onImpact?.(at)) return;
     const look = {
       stone: { chip: 0xd8d4c8, dust: [0.55, 0.53, 0.49], chips: 5 }, metal: { chip: 0xffc060, dust: [0.32, 0.32, 0.33], chips: 8 }, wood: { chip: 0xb98a52, dust: [0.42, 0.32, 0.22], chips: 6 },
       earth: { chip: 0x6b5638, dust: [0.34, 0.28, 0.19], chips: 5 }, body: { chip: 0xe0483e, dust: [0.5, 0.12, 0.1], chips: 7 },

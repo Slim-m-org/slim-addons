@@ -1,12 +1,12 @@
-import { eyeHeight, lineOfSight, SNIPER } from './combat.ts';
+import { BLADE, eyeHeight, lineOfSight, SNIPER } from './combat.ts';
 import type { MoveInput } from './physics.ts';
 import { findPath, nearestNode, type NavNode } from './nav.ts';
-import { clamp, wrapAngle } from './util.ts';
+import { clamp, mulberry32, wrapAngle } from './util.ts';
 import type { World } from './world.ts';
 
 export interface Other { slot: number; x: number; y: number; z: number; crouch: boolean }
 export interface Spot { x: number; y: number; z: number }
-export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number }
+export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number; nades?: number; fixed?: boolean }
 
 export interface BotOutput {
   input: MoveInput;
@@ -15,6 +15,8 @@ export interface BotOutput {
   weapon: number;
   reload: boolean;
   target: number;
+  // Somebody hidden behind cover that a grenade should land near.
+  lob: Spot | null;
 }
 
 const DEG = Math.PI / 180;
@@ -41,10 +43,15 @@ export class BotBrain {
   private stuckZ = 0;
   private goal: Spot | null = null;
   private jumpLeft = 0;
+  // Its own stream, so choosing to throw never changes how the bot moves and aims.
+  private readonly nadeRnd: () => number;
+  private nadeLeft: number;
 
   constructor(private readonly world: World, private readonly nav: NavNode[], private readonly rnd: () => number, skill: number, yaw = 0) {
     this.skill = skill;
     this.yaw = yaw;
+    this.nadeRnd = mulberry32(Math.floor(skill * 4294967295));
+    this.nadeLeft = 6 + this.nadeRnd() * 9;
   }
 
   think(dt: number, me: SelfView, others: Other[], health: Spot[]): BotOutput {
@@ -61,6 +68,7 @@ export class BotBrain {
       this.lastSeenAge = 0;
     }
     this.reactLeft = Math.max(0, this.reactLeft - dt);
+    this.nadeLeft -= dt;
     this.errLeft -= dt;
     if (this.errLeft <= 0) {
       this.errLeft = 0.35 + this.rnd() * 0.3;
@@ -87,9 +95,9 @@ export class BotBrain {
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch;
       const [main, close] = this.world.loadout;
       const sniping = main === SNIPER && dist >= 14;
-      weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
+      if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
-      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16);
+      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16) && (weapon !== BLADE || dist < 2);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
@@ -98,7 +106,8 @@ export class BotBrain {
       const ux = dx / Math.max(dist, 0.01);
       const uz = dz / Math.max(dist, 0.01);
       let along = 0;
-      if (dist > 20) along = sniping ? 0 : 1;
+      if (weapon === BLADE) along = dist > 1.2 ? 1 : 0;
+      else if (dist > 20) along = sniping ? 0 : 1;
       else if (dist < 7) along = -1;
       if (dist > 26 && !sniping) {
         this.followPathTo(me, tgt.x, tgt.y, tgt.z);
@@ -151,7 +160,18 @@ export class BotBrain {
     const len = Math.hypot(fwd, side);
     const n = len > 1 ? len : 1;
     const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch: false };
-    return { input, pitch: this.pitch, fire, weapon, reload: me.mag === 0, target: visible ? this.target : -1 };
+    return { input, pitch: this.pitch, fire, weapon, reload: me.mag === 0, target: visible ? this.target : -1, lob: visible ? null : this.lobAt(me) };
+  }
+
+  // Somebody seen a moment ago and now behind cover, at a range where a grenade is worth it.
+  private lobAt(me: SelfView): Spot | null {
+    const g = this.lastSeen;
+    if (!g || (me.nades ?? 0) <= 0 || this.nadeLeft > 0 || this.lastSeenAge < 0.5 || this.lastSeenAge > 3) return null;
+    const d = Math.hypot(g.x - me.x, g.z - me.z);
+    if (d < 9 || d > 30 || this.nadeRnd() > 0.02) return null;
+    this.nadeLeft = 14 + this.nadeRnd() * 12;
+    this.lastSeenAge = 99;
+    return g;
   }
 
   private sees(me: SelfView, t: Other): boolean {
@@ -182,7 +202,12 @@ export class BotBrain {
 
   private roam(me: SelfView): void {
     if (this.goal && this.pathIdx < this.path.length) return;
-    const pick = this.nav.length > 0 ? this.nav[Math.floor(this.rnd() * this.nav.length)] : null;
+    let pick = this.nav.length > 0 ? this.nav[Math.floor(this.rnd() * this.nav.length)] : null;
+    // On a map with decks, high ground is what gets fought over, so a bot picks the higher of a few places.
+    for (let i = 0; this.world.tall && pick && i < 1; i++) {
+      const other = this.nav[Math.floor(this.rnd() * this.nav.length)];
+      if (other.links.length > 0 && other.y > pick.y) pick = other;
+    }
     if (!pick || pick.links.length === 0) return;
     this.goal = { x: pick.x, y: pick.y, z: pick.z };
     this.setPath(me, pick.x, pick.y, pick.z);

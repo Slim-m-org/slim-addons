@@ -1,6 +1,6 @@
 # Low Poly Arena
 
-A low poly multiplayer shooter for up to 12 people, with an arena and a 1v1 sniper forest, shipped as one module with a web app.
+A low poly multiplayer shooter for up to 12 people, with two arenas, a 1v1 sniper forest and co-op survival, shipped as one module with a web app.
 Launch it from the apps menu in a channel, press Play, and everyone who presses Play joins the same match.
 The host's page can run bots, so there is something to play alone.
 
@@ -9,6 +9,11 @@ The host's page can run bots, so there is something to play alone.
 - Arena: two levels, ramps, cover and 16 spawn points, five minute matches to 25 kills.
 - Pine Ridge: a 200 by 200 metre forest with hills, two lookouts and two cabins, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
+- Brine Works: a three level salt works in the desert, with three ziplines.
+- Frostline Station: a night map for Long Night, co-op survival for up to four. Foes pull boards off the openings and climb in; hits, kills and repairs earn points for doors, weapons and upgrades.
+- Arms Race: eight weapons in order, one kill each, with a blade kill to win.
+- Killstreak rewards at 3, 5 and 8 kills in free for all: radar, supply drop, guard sentry.
+- Two grenades per life, and lifetime stats with a leaderboard for the space.
 - A VX-7 rifle (hitscan, 30 round magazine) and a Scatter shotgun (8 pellets, close range).
 - A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
 - Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
@@ -29,12 +34,16 @@ The host's page can run bots, so there is something to play alone.
 | Wheel | Change weapon, or scope zoom |
 | R | Reload |
 | 1, 2 or Q | First weapon, second weapon, or the other one |
+| G (hold) | Cook a grenade, let go to throw |
+| X | Grab or let go of a zipline |
+| 3, 4, 5 | Call in a killstreak reward |
+| V | Survival: repair, revive, buy |
 | Tab (hold) | Scoreboard |
 | Esc | Release the mouse and pause |
 | F3 | Performance readout |
 | F4 | Stress test: many extra bots and objects |
 
-Map and bots are on the start screen, and a change applies to everyone in the game.
+Map, mode and bots are on the start screen, and a change applies to everyone in the game.
 Bots are off, only there when you are alone (the default), or filling the empty spots.
 
 Sensitivity, scope sensitivity, field of view, volume, camera motion and quality are on the start screen too.

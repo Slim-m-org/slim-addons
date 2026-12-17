@@ -8,7 +8,7 @@ function candidateHeights(w: World, x: number, z: number): number[] {
   const g = groundAt(w, x, z);
   const hs = new Set<number>([g]);
   for (const b of w.query(x, z, x, z)) {
-    if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + 4) hs.add(Math.round(b.y1 * 1000) / 1000);
+    if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + (w.tall ? 12 : 4)) hs.add(Math.round(b.y1 * 1000) / 1000);
   }
   return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));
 }
@@ -17,7 +17,7 @@ function candidateHeights(w: World, x: number, z: number): number[] {
 export function buildNav(w: World): NavNode[] {
   const nodes: NavNode[] = [];
   const SPACING = w.navSpacing;
-  const rise = w.terrain ? SPACING * 0.7 : 0.75;
+  const rise = w.terrain ? SPACING * 0.7 : (w.tall ? Math.max(0.75, SPACING * 0.56) : 0.75);
   const byXZ = new Map<string, number[]>();
   const half = w.half - 1.5;
   for (let x = -half; x <= half + 0.01; x += SPACING) {
@@ -33,9 +33,12 @@ export function buildNav(w: World): NavNode[] {
     if (Math.abs(a.y - b.y) > rise) return false;
     const body = newBody(a.x, a.y, a.z);
     const yaw = Math.atan2(a.x - b.x, a.z - b.z);
+    const move = { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false };
     for (let i = 0; i < 120; i++) {
-      stepBody(w, body, { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false }, SIM_DT);
-      if (Math.hypot(body.x - b.x, body.z - b.z) < 0.35) return Math.abs(body.y - b.y) < 0.35 && body.onGround;
+      stepBody(w, body, move, SIM_DT);
+      const near = Math.hypot(body.x - b.x, body.z - b.z) < 0.35;
+      // Tall maps have decks to step down off: keep walking until the body lands on the node.
+      if (near && (!w.tall || (body.onGround && Math.abs(body.y - b.y) < 0.35))) return Math.abs(body.y - b.y) < 0.35 && body.onGround;
     }
     return false;
   };

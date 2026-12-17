@@ -1,4 +1,4 @@
-import { SNIPER } from './combat.ts';
+import { BLADE, SNIPER } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
@@ -38,6 +38,7 @@ export class Audio3 {
   private birdLeft = 3;
   private heartLeft = 0;
   private stepAt = 0;
+  private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   volume = 0.7;
 
   start(): void {
@@ -196,20 +197,30 @@ export class Audio3 {
     if (this.hallOf !== map) {
       this.hallOf = map;
       const forest = map === 1;
-      const ir = forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
+      const yard = map === 2;
+      const ir = yard ? room(c.sampleRate, 1.7, [[0.017, 0.6], [0.043, 0.42], [0.071, 0.3], [0.13, 0.18]], 0.16, mulberry32(7)) : forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
       const b = c.createBuffer(2, ir[0].length, c.sampleRate);
       ir.forEach((d, i) => b.copyToChannel(d, i));
       this.hall!.buffer = b;
-      this.echoes!.gain.value = forest ? 0.55 : 0.75;
+      this.echoes!.gain.value = forest ? 0.55 : yard ? 0.6 : 0.75;
     }
     const want = playing ? map : -1;
     if (want !== this.bedOf) {
       this.bedOf = want;
       for (const b of this.beds) b.src.stop();
-      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : [];
+      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : want === 2 ? [this.bed('gust', 0.17, null), this.bed('wind', 0.07, null)] : want === 3 ? [this.bed('wind', 0.34, null), this.bed('hum', 0.04, null)] : [];
     }
     const creek = this.beds[1]?.panner;
     if (creek && stream) this.place(creek, stream);
+    if (want === 2) {
+      this.birdLeft -= dt;
+      if (this.birdLeft > 0) return;
+      this.birdLeft = 3 + Math.random() * 9;
+      const a = Math.random() * 6.28;
+      const r = 5 + Math.random() * 18;
+      this.play('creak', { at: [this.ear[0] + Math.cos(a) * r, this.ear[1] + 1 + Math.random() * 5, this.ear[2] + Math.sin(a) * r], gain: 0.42, near: 6, echo: 0.5, rate: 0.85 + Math.random() * 0.3 });
+      return;
+    }
     if (want !== 1) return;
     this.birdLeft -= dt;
     if (this.birdLeft > 0) return;
@@ -237,17 +248,18 @@ export class Audio3 {
 
   shot(weapon: number, at: Spot | null, muffled: boolean): void {
     const d = at ? this.distance(at) : 0;
-    const gain = [0.42, 0.75, 0.85][weapon] ?? 0.5;
-    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : 7;
+    const gain = [0.42, 0.75, 0.85, 0.5, 0.36, 0.78, 0.8, 0.3, 0.3][weapon] ?? 0.5;
+    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : weapon === 5 ? 18 : weapon === 6 ? 12 : weapon === BLADE ? 3 : 7;
     // A rifle heard across the valley arrives after the bullet does.
     this.play(`shot${weapon}`, { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: weapon === SNIPER ? 0.75 : 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0 });
-    if (at) return;
+    if (at || weapon === BLADE) return;
     if (weapon === 1) this.play('pump', { gain: 0.34, delay: 0.24, echo: 0.1 });
     if (weapon === SNIPER) this.play('bolt', { gain: 0.36, delay: 0.36, echo: 0.1 });
     this.play('brass', { gain: 0.1, delay: (weapon === 0 ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
   }
 
   reload(weapon: number, secs: number): void {
+    if (weapon === BLADE) return;
     const at = (name: string, k: number, gain: number): void => this.play(name, { gain, delay: k * secs, echo: 0.08 });
     if (weapon === 1) {
       for (const k of [0.2, 0.37, 0.54, 0.71]) at('shell', k, 0.34);
@@ -298,6 +310,46 @@ export class Audio3 {
     this.play('hit', { gain: 0.4, echo: 0 });
     if (head) this.play('head', { gain: 0.34, echo: 0.1 });
     if (kill) this.play('kill', { gain: 0.5, delay: 0.03, echo: 0.1 });
+  }
+
+  boom(at: Spot, muffled: boolean): void {
+    const d = this.distance(at);
+    this.play('boom', { at, gain: 1, near: 16, muffled: muffled && d > 5, echo: 0.9, delay: Math.min(0.5, d / REAL_SOUND) });
+  }
+
+  bounce(at: Spot, speed: number): void {
+    this.play('bounce', { at, gain: Math.min(0.55, 0.12 + speed * 0.04), near: 3, echo: 0.2 });
+  }
+
+  // The loop of a ride, louder and higher the faster it goes; false lets it die away.
+  zipRide(riding: boolean, speed: number): void {
+    const c = this.ctx;
+    if (!c || !this.master) return;
+    if (riding && !this.zipVoice) {
+      const src = c.createBufferSource();
+      src.buffer = this.take('zipLoop', 0);
+      src.loop = true;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this.master);
+      src.start();
+      this.zipVoice = { src, gain };
+    }
+    const v = this.zipVoice;
+    if (!v) return;
+    const k = Math.min(1, speed / 13);
+    v.gain.gain.setTargetAtTime(riding ? 0.14 + 0.2 * k : 0, c.currentTime, 0.07);
+    v.src.playbackRate.setTargetAtTime(0.75 + 0.5 * k, c.currentTime, 0.1);
+    if (!riding) {
+      v.src.stop(c.currentTime + 0.5);
+      this.zipVoice = null;
+    }
+  }
+
+  // Somebody else's ride going by.
+  zipPass(at: Spot, muffled: boolean): void {
+    this.play('zipPass', { at, gain: 0.42, near: 5, muffled, echo: 0.3 });
   }
 
   // A sound of the player's own, as it is.

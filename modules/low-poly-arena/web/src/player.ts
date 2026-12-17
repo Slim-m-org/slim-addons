@@ -1,8 +1,11 @@
 import { SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
+import { GrenadeHand } from './grenadehand.ts';
+import type { GrenadeThrow } from './grenades.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
 import type { World } from './world.ts';
+import { ZipRide, type ZipNews } from './zipline.ts';
 
 export interface PlayerInput {
   fwd: number;
@@ -14,6 +17,11 @@ export interface PlayerInput {
   reload: boolean;
   weapon: number;
   aim: boolean;
+  // Hold to cook a grenade and let go to throw it, and a press to grab or leave a zipline.
+  grenade?: boolean;
+  zip?: boolean;
+  // The use key, for modes that have things to use.
+  use?: boolean;
 }
 
 export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -27,6 +35,9 @@ export interface StepResult {
   dry: boolean;
   // Downward speed when the feet met the ground this step, or 0.
   landed: number;
+  threw: GrenadeThrow | null;
+  pinned: boolean;
+  zip: ZipNews | null;
 }
 
 export class LocalPlayer {
@@ -42,13 +53,19 @@ export class LocalPlayer {
   private burst = 0;
   // Where the camera really was when it was last drawn, so a shot leaves from under the crosshair.
   sight: { x: number; y: number; z: number; pitch: number } | null = null;
+  readonly hand = new GrenadeHand();
+  readonly rope = new ZipRide();
   weapon = 0;
   loadout = [0, 1];
   mag = WEAPONS.map((w) => w.mag);
   reserve = WEAPONS.map((w) => w.reserve);
+  // A mode with no ammo shortage: reloads never use up the reserve.
+  infiniteAmmo = false;
   // 0 from the hip, 1 fully aimed.
   aim = 0;
   reloadLeft = 0;
+  // A share of a weapon's reload time, for a mode that makes it quicker.
+  reloadScale = 1;
   switchLeft = 0;
   lastFireMs = -1e9;
   alive = false;
@@ -101,6 +118,8 @@ export class LocalPlayer {
     this.rc = rc;
     this.placed = true;
     this.stepOffset = 0;
+    this.hand.reset();
+    this.rope.reset();
   }
 
   // A new map: forget the old place and take the weapons that map hands out.
@@ -113,10 +132,20 @@ export class LocalPlayer {
     this.refill();
   }
 
+  // The host handed over a weapon and nothing else may be held.
+  give(weapon: number): void {
+    this.loadout = [weapon];
+    this.weapon = weapon;
+    this.aim = 0;
+    this.switchLeft = 0.35;
+    this.refill();
+  }
+
   refill(): void {
     this.mag = WEAPONS.map((w) => w.mag);
     this.reserve = WEAPONS.map((w) => w.reserve);
     this.reloadLeft = 0;
+    this.hand.refill();
   }
 
   // The camera's own spot while it is near the body; the plain eye otherwise.
@@ -146,13 +175,27 @@ export class LocalPlayer {
     this.punchY *= ease;
   }
 
+  // The grenade hand; true while it is busy, and the gun waits.
+  private throwStep(world: World, input: PlayerInput, dt: number, res: StepResult): boolean {
+    const can = this.reloadLeft === 0 && this.switchLeft === 0;
+    const news = this.hand.step(!!input.grenade, can, dt);
+    res.pinned = news.pinned;
+    if (news.release) {
+      const b = this.body;
+      res.threw = this.hand.throwFrom(world, this.muzzleLine(), this.viewYaw(), this.viewPitch(), [b.vx, b.vy, b.vz]);
+    }
+    return this.hand.busy;
+  }
+
   step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number, seenAt = 0): StepResult {
-    const res: StepResult = { shots: [], fired: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0 };
+    const res: StepResult = { shots: [], fired: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.recoil(nowMs, dt);
     this.stepOffset *= Math.exp(-14 * dt);
     if (!this.alive || !this.placed) {
       this.aim = 0;
+      this.hand.reset();
+      this.rope.reset();
       return res;
     }
     const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0;
@@ -162,7 +205,9 @@ export class LocalPlayer {
     const yBefore = this.body.y;
     const groundBefore = this.body.onGround;
     const fall = -this.body.vy;
-    const news = stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
+    const ride = this.rope.step(world, this.body, input, this.yaw, dt);
+    res.zip = ride.attached || ride.left ? ride : null;
+    const news = ride.drove ? { jumped: false, slid: false, climbed: false } : stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
     if (groundBefore && this.body.onGround && this.body.y - yBefore > 0.04) this.stepOffset -= this.body.y - yBefore;
     Object.assign(res, news);
     if (!this.wasGround && this.body.onGround && !news.climbed) res.landed = Math.max(0.1, fall);
@@ -170,7 +215,8 @@ export class LocalPlayer {
     this.wasGround = this.body.onGround;
 
     this.switchLeft = Math.max(0, this.switchLeft - dt);
-    if (input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
+    const handsFull = this.throwStep(world, input, dt, res);
+    if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
       this.reloadLeft = 0;
       this.switchLeft = 0.35;
@@ -182,21 +228,21 @@ export class LocalPlayer {
       if (this.reloadLeft <= 0) {
         const take = Math.min(w.mag - this.mag[this.weapon], this.reserve[this.weapon]);
         this.mag[this.weapon] += take;
-        this.reserve[this.weapon] -= take;
+        if (!this.infiniteAmmo) this.reserve[this.weapon] -= take;
         this.reloadLeft = 0;
       }
-    } else if ((input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
-      this.reloadLeft = w.reload;
+    } else if (!handsFull && (input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
+      this.reloadLeft = w.reload * this.reloadScale;
       res.reloadStarted = true;
     }
 
     if (!input.fire) this.burst = 0;
-    const wantFire = input.fire && (w.auto || !this.fireHeld);
+    const wantFire = input.fire && !handsFull && (w.auto || !this.fireHeld);
     res.dry = input.fire && !this.fireHeld && this.mag[this.weapon] === 0 && this.reserve[this.weapon] === 0;
     this.fireHeld = input.fire;
     if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {
       this.lastFireMs = nowMs;
-      this.mag[this.weapon]--;
+      if (!w.melee) this.mag[this.weapon]--;
       const o = this.muzzleLine();
       const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
       const turn = rnd() * Math.PI * 2;
