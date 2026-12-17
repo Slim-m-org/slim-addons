@@ -23,6 +23,7 @@ export class Input {
   private weapon = -1;
   private wheel = 0;
   private jumpQueued = false;
+  private zipQueued = false;
   locked = false;
   lockFailed = false;
   yawDelta = 0;
@@ -118,6 +119,7 @@ export class Input {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
+      if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       if (!chord && code === 'Digit1') this.weapon = 0;
       if (!chord && code === 'Digit2') this.weapon = 1;
       if (!chord && code === 'KeyQ') this.weapon = -2;
@@ -151,10 +153,13 @@ export class Input {
       reload: this.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
       aim: this.aim || k.has('KeyE'),
+      grenade: k.has('KeyG'),
+      zip: this.zipQueued || k.has('KeyX'),
     };
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
+    this.zipQueued = false;
     this.reload = false;
     this.weapon = -1;
     return { input, dyaw, dpitch, switchToggle, wheel };

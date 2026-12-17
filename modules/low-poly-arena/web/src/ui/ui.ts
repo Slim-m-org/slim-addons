@@ -1,6 +1,7 @@
 import { Board } from './board.ts';
 import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
+import { GRENADE_KILL } from '../grenades.ts';
 import { MAP_LABELS } from '../maps.ts';
 import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
@@ -27,6 +28,8 @@ const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
+  ['G', 'Grenade: hold to cook, let go to throw'],
+  ['X', 'Grab or let go of a zipline'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
   ['F4', 'Stress test'],
@@ -313,7 +316,7 @@ export class Ui {
 
   addFeed(f: FeedEntry): void {
     const row = el('div', '', f.mine ? 'fi mine' : 'fi');
-    row.append(document.createTextNode(f.killer), el('em', '', '', `${f.head ? 'HEADSHOT' : 'ELIMINATED'}${f.weapon === SNIPER ? ` ${Math.round(f.metres)} m` : ''}`), document.createTextNode(f.victim));
+    row.append(document.createTextNode(f.killer), el('em', '', '', `${f.weapon === GRENADE_KILL ? (f.killerSlot === f.victimSlot ? 'BLEW THEMSELVES UP' : 'GRENADE') : f.head ? 'HEADSHOT' : 'ELIMINATED'}${f.weapon === SNIPER ? ` ${Math.round(f.metres)} m` : ''}`), document.createTextNode(f.victim));
     this.feed.appendChild(row);
     while (this.feed.children.length > 5) this.feed.removeChild(this.feed.firstChild!);
     window.setTimeout(() => row.remove(), 7000);

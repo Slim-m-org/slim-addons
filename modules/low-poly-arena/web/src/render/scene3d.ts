@@ -7,6 +7,9 @@ import type { World } from '../world.ts';
 import { CharRenderer } from './chars.ts';
 import { ForestView } from './forestmesh.ts';
 import { Fx } from './fx.ts';
+import { NadeRenderer } from './nades.ts';
+import { buildZiplines } from './zipmesh.ts';
+import type { NadePose } from '../nadefield.ts';
 import { LOOKS, skyHarmonics } from './looks.ts';
 import { buildMap } from './mapmesh.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
@@ -58,6 +61,8 @@ export class Renderer3D {
   readonly camera = new PerspectiveCamera(80, 1, 0.1, 1300);
   readonly chars: CharRenderer;
   readonly fx: Fx;
+  readonly nades: NadeRenderer;
+  private nadeList: NadePose[] = [];
   readonly vm = new ViewModel();
   private readonly sun = new DirectionalLight();
   private readonly ambient = new LightProbe();
@@ -88,6 +93,7 @@ export class Renderer3D {
     this.scene.add(this.ambient, this.sun, this.sun.target, this.sky.mesh);
     this.chars = new CharRenderer(this.scene);
     this.fx = new Fx(this.scene, world);
+    this.nades = new NadeRenderer(this.scene, this.fx);
     this.camera.rotation.order = 'YXZ';
     this.buildMap(world);
     this.setQuality(quality);
@@ -123,7 +129,7 @@ export class Renderer3D {
     const metal = new Mesh(built.metal, dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.45 }), { grain: 0.35 }));
     const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
-    this.map.add(dull, metal, glow, buildSurroundings(world, look));
+    this.map.add(dull, metal, glow, buildSurroundings(world, look), buildZiplines(world));
     this.forest = world.forest ? new ForestView(world) : null;
     if (this.forest) this.map.add(this.forest.group);
     this.scene.add(this.map);
@@ -233,6 +239,7 @@ export class Renderer3D {
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
+    this.nades.update(this.nadeList, dt, this.camera);
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();
@@ -247,6 +254,10 @@ export class Renderer3D {
       gl.depthRange(0, 1);
     }
     this.post.finish(this.renderer, this.camera);
+  }
+
+  setNades(list: NadePose[]): void {
+    this.nadeList = list;
   }
 
   // Where a spent case leaves the gun in hand, in the world.
