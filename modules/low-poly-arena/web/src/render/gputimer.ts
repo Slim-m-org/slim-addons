@@ -15,7 +15,11 @@ export class GpuTimer {
   }
 
   begin(): void {
-    if (!this.ext || this.pending.length >= MAX_PENDING) return;
+    if (!this.ext) return;
+    // A frame that threw before its end must not leave the query open, or every later one fails.
+    this.end();
+    this.collect(this.ext);
+    if (this.pending.length >= MAX_PENDING) return;
     const q = this.gl.createQuery();
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
     this.pending.push(q);
@@ -26,15 +30,19 @@ export class GpuTimer {
     if (!this.ext || !this.open) return;
     this.open = false;
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
-    this.collect(this.ext);
   }
 
   private collect(ext: TimerExt): void {
     const { gl } = this;
-    while (this.pending.length && !(this.open && this.pending.length === 1)) {
+    while (this.pending.length) {
       const q = this.pending[0];
-      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      const ready = gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE);
+      if (ready === false) break;
       this.pending.shift();
+      if (ready === null) {
+        gl.deleteQuery(q);
+        continue;
+      }
       if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) this.last = (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6;
       gl.deleteQuery(q);
     }

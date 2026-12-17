@@ -598,7 +598,7 @@ function frame(nowMs: number): void {
   const traced = QUALITY[r.qualityLevel].traced;
   // A smaller picture comes first; a lower quality level only once that has nothing more to give.
   // Ray traced light is only ever picked, and when it cannot keep up it gives way to Ultra even then.
-  if (traced && r.scaleSpent && perf.shouldStepDown(nowMs)) {
+  if (traced && autoQuality && r.scaleSpent && perf.shouldStepDown(nowMs)) {
     settings.quality = r.setQuality(r.qualityLevel - 1);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
     ui.showNotice('Ray traced light was too slow here, so the game went back to Ultra');
@@ -824,6 +824,7 @@ function exposeTestHooks(): void {
       applySettings();
     },
     drawScale: () => renderer?.drawScale ?? 1,
+    gpuMs: () => renderer?.gpuMs ?? null,
     camera: (c: typeof cameraOverride) => (cameraOverride = c),
     overlay: (on: boolean) => (on ? refreshOverlay() : ui.hideOverlay()),
     clamp,

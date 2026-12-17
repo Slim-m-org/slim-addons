@@ -305,6 +305,11 @@ export class Renderer3D {
     return !this.adaptOn || this.adaptive.exhausted;
   }
 
+  // The card's time for the last measured frame, where the browser reports it.
+  get gpuMs(): number | null {
+    return this.gpu.last;
+  }
+
   get drawScale(): number {
     return this.adaptOn ? this.adaptive.scale : 1;
   }
