@@ -19,6 +19,7 @@ import {
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
+import { insideWall } from './hostbody.ts';
 import { onCable, ZIP_SPEED } from './zipline.ts';
 
 interface Sample extends Pose { t: number }
@@ -413,7 +414,7 @@ export class Host {
     const maxH = (rider ? Math.max(SPRINT * 1.5, ZIP_SPEED * 1.2) : SPRINT * 1.5) * (dtMs / 1000) + 1.2;
     const maxV = 14 * (dtMs / 1000) + 1.2;
     const bad = Math.hypot(x - ent.body.x, z - ent.body.z) > maxH || Math.abs(y - ent.body.y) > maxV
-      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1));
+      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && insideWall(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1));
     if (bad) {
       this.stats.stateRejected++;
       if (++ent.rejects >= 4) {
