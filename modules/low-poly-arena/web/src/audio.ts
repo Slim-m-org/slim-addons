@@ -206,7 +206,7 @@ export class Audio3 {
     if (want !== this.bedOf) {
       this.bedOf = want;
       for (const b of this.beds) b.src.stop();
-      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : [];
+      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : want === 2 ? [this.bed('wind', 0.34, null), this.bed('hum', 0.04, null)] : [];
     }
     const creek = this.beds[1]?.panner;
     if (creek && stream) this.place(creek, stream);

@@ -22,6 +22,8 @@ export interface Look {
   hillsLevel: number;
   hillsTall: number;
   shafts: number;
+  // Hills painted as snow and dark spruce instead of meadow.
+  snow?: boolean;
 }
 
 export const LOOKS: Look[] = [
@@ -32,6 +34,10 @@ export const LOOKS: Look[] = [
   {
     sunAt: [52, 34, 14], sun: [10.2, 7.4, 4.5], zenith: [0.18, 0.37, 0.76], horizon: [0.82, 0.94, 1.0], glow: [1.9, 1.3, 0.75], bounce: [0.24, 0.27, 0.13],
     cover: 0.43, haze: 0.0036, hazeFall: 0.03, exposure: 0.62, hillsFrom: 168, hillsLevel: 4, hillsTall: 1.15, shafts: 0.6,
+  },
+  {
+    sunAt: [-30, 38, 20], sun: [0.9, 1.2, 2.1], zenith: [0.006, 0.014, 0.05], horizon: [0.05, 0.085, 0.17], glow: [0.1, 0.16, 0.3], bounce: [0.5, 0.62, 0.9],
+    cover: 0.7, haze: 0.012, hazeFall: 0.05, exposure: 1.05, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1, shafts: 0, snow: true,
   },
 ];
 

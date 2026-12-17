@@ -4,7 +4,7 @@ import { Host } from './host.ts';
 import { Track, type ViewEnt } from './interp.ts';
 import { instanceOf, navOf } from './maps.ts';
 import type { NavNode } from './nav.ts';
-import { SvMirror } from './survival/mirror.ts';
+import { SvMirror, type FoeView } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
@@ -418,6 +418,11 @@ export class Session {
       if (v) out.push(v);
     }
     return out;
+  }
+
+  // The foes of the survival mode at the moment the other players are drawn.
+  foes(): FoeView[] {
+    return this.sv.views(this.shownAt);
   }
 
   scoreboard(): ScoreRow[] {
