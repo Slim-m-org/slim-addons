@@ -140,6 +140,7 @@ uniform float beamPower;
 uniform vec2 beamStep;
 uniform float exposure;
 uniform float hurt;
+uniform float aoPower;
 uniform float aspect;
 uniform float clock;
 // Stephen Hill's fit of the ACES film curve.
@@ -152,7 +153,7 @@ void main() {
   vec3 c = texture2D( picture, at ).rgb;
   #ifdef USE_DARK
     float ao = texture2D( dark, at ).r;
-    c *= mix( vec3( 0.2, 0.22, 0.28 ), vec3( 1.0 ), ao );
+    c *= mix( vec3( 1.0 ), mix( vec3( 0.2, 0.22, 0.28 ), vec3( 1.0 ), ao ), aoPower );
   #endif
   #ifdef USE_BEAMS
     vec2 b = beamStep * 1.5;
@@ -194,6 +195,8 @@ export class Post {
   private shaftPower = 1;
   private key = '';
   hurt = 0;
+  // With ray traced light the screen space occlusion only fills in what the rays cannot see, so it is eased off.
+  traced = false;
 
   constructor() {
     const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, defines: Record<string, unknown> = {}): ShaderMaterial =>
@@ -208,7 +211,7 @@ export class Post {
     this.shafts = pass(SHAFTS, { depth: { value: null }, sun: texel(), aspect: { value: 1 } });
     this.finishing = pass(FINISH, {
       picture: { value: null }, dark: { value: null }, bright: { value: null }, beams: { value: null }, glow: air.uGlow, beamPower: { value: 0 }, beamStep: texel(),
-      exposure: { value: 1 }, hurt: { value: 0 }, aspect: { value: 1 }, clock: { value: 0 },
+      exposure: { value: 1 }, hurt: { value: 0 }, aoPower: { value: 1 }, aspect: { value: 1 }, clock: { value: 0 },
     });
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
@@ -217,6 +220,14 @@ export class Post {
   setLook(look: Look): void {
     this.finishing.uniforms.exposure.value = look.exposure;
     this.shaftPower = look.shafts;
+  }
+
+  get sceneColor(): Texture | null {
+    return this.picture?.texture ?? null;
+  }
+
+  get sceneDepth(): Texture | null {
+    return this.picture?.depthTexture ?? null;
   }
 
   get size(): string {
@@ -301,6 +312,7 @@ export class Post {
     if (this.mips.length) this.drawBloom(renderer, from);
     const f = this.finishing.uniforms;
     f.hurt.value = this.hurt;
+    f.aoPower.value = this.traced ? 0.5 : 1;
     f.clock.value = (f.clock.value + 5.588238) % 64;
     this.run(renderer, this.finishing, null);
   }

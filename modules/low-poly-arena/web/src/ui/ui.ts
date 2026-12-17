@@ -142,7 +142,7 @@ export class Ui {
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
     this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
     this.slider(sets, 'Camera motion', 0.05, 'motion', onSettings);
-    this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra'], this.settings.quality, (v) => {
+    this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra', 'Ray traced'], this.settings.quality, (v) => {
       this.settings.quality = v;
       this.qualityPicked = true;
       onSettings();

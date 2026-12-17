@@ -124,7 +124,11 @@ const prefs = new Prefs({
 function applySettings(): void {
   head.amount = settings.motion;
   audio.setVolume(settings.volume);
-  renderer?.setQuality(settings.quality);
+  if (renderer && renderer.setQuality(settings.quality) !== settings.quality) {
+    settings.quality = renderer.qualityLevel;
+    if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
+    ui.showNotice('Ray traced light needs more from this graphics card than it has, so the game is using Ultra');
+  }
   perf.reset(performance.now());
 }
 
@@ -383,6 +387,7 @@ function boot(): void {
   }
   try {
     renderer = new Renderer3D(ui.canvas, session.world, settings.quality);
+    if (renderer.qualityLevel !== settings.quality) applySettings();
   } catch {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
@@ -554,7 +559,13 @@ function frame(nowMs: number): void {
   lastFrame = nowMs;
   const dt = dtMs / 1000;
   perf.push(dtMs);
-  if (autoQuality && !ui.qualityPicked && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
+  const traced = QUALITY[r.qualityLevel].traced;
+  // Ray traced light is only ever picked, and when it cannot keep up it gives way to Ultra even then.
+  if (traced && perf.shouldStepDown(dtMs, nowMs)) {
+    settings.quality = r.setQuality(r.qualityLevel - 1);
+    if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
+    ui.showNotice('Ray traced light was too slow here, so the game went back to Ultra');
+  } else if (!traced && autoQuality && !ui.qualityPicked && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
     settings.quality--;
     r.setQuality(settings.quality);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
