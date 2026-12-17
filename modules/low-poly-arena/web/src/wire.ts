@@ -15,7 +15,7 @@ export interface StateMsg {
   sh: ShotClaim[];
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots'; v: number }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode'; v: number }
 
 export interface EntRec {
   slot: number;
@@ -60,8 +60,8 @@ export interface RosterMsg {
   m: [number, number, number];
   pt: number[];
   x: 0 | 1;
-  // Map and bot setting, so a new host and every page agree on them.
-  o: [number, number];
+  // Map, bot setting and mode, so a new host and every page agree on them.
+  o: [number, number, number];
 }
 
 export const FLAG_ALIVE = 1;
@@ -80,6 +80,7 @@ export const FLAG_QUEUE = 256;
 const MAX_COORD = 12000;
 const MAX_WEAPON = 2;
 const MAX_MAP = 1;
+const MAX_MODE = 0;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
 
@@ -145,6 +146,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
   return guard(() => {
     if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
+    if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
@@ -221,14 +223,14 @@ export function parseRoster(d: unknown): RosterMsg | null {
     const slots = new Set(s.map((e) => e.slot));
     if (slots.size !== s.length) throw new Error('dup');
     const m = tuple(d.m, 3);
-    const o = tuple(d.o, 2);
+    const o = tuple(d.o, 3);
     return {
       k: int(d.k, 0, 0x7fffffff),
       s,
       m: [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)],
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
-      o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2)],
+      o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
     };
   });
 }

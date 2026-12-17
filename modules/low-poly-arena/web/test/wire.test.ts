@@ -6,7 +6,7 @@ import { parseCmd, parseRoster, parseShot, parseState, parseWorld } from '../src
 const state = () => ({ t: 's', n: 5, p: [100, 0, -200, 1500, -300], f: 5, w: 1, rc: 3, sh: [[1, 0, 100, 162, -200, 1500, -300, 123456, 0]] });
 const ent = [3, 100, 0, 200, 1000, 0, 5, 80, 0, 4, 2, 1, 314];
 const world = () => ({ t: 'w', k: 7, T: 1000, part: 0, parts: 1, e: [ent], ev: [[1, 0, 3, 0, 1], [2, 1, 3, 14, 0], [3, 3, 1, 14, 100, 100], [4, 2, 3], [5, 1, 2]], sh: [[3, 0, 1, 2, 3, 4, 5, 6]], pk: 1023, m: [0, 250000, 2] });
-const roster = () => ({ t: 'r', k: 1, s: [[0, 0, 'peer1'], [1, 1, 'Bolt']], m: [0, 1000, 1], pt: [0, 5000], x: 0, o: [1, 2] });
+const roster = () => ({ t: 'r', k: 1, s: [[0, 0, 'peer1'], [1, 1, 'Bolt']], m: [0, 1000, 1], pt: [0, 5000], x: 0, o: [1, 2, 0] });
 
 test('well formed messages parse', () => {
   assert.ok(parseState(state()));

@@ -62,6 +62,7 @@ export class Session {
   protect = false;
   stress = false;
   bots: number;
+  mode = 0;
   world: World = worldOf(0);
   queued = false;
   playing = false;
@@ -162,7 +163,7 @@ export class Session {
   }
 
   // Anyone in the room may change these; the host applies them for everybody.
-  setOption(c: 'map' | 'bots', v: number): void {
+  setOption(c: 'map' | 'bots' | 'mode', v: number): void {
     if (this.host) this.host.handleCmd(this.selfId, { c, v });
     else this.opts.transport.send('host', encode({ t: 'c', c, v }));
   }
@@ -290,6 +291,7 @@ export class Session {
   private applyRoster(r: RosterMsg): void {
     if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
     this.bots = r.o[1];
+    this.mode = r.o[2];
     this.roster = r;
     this.rosterAt = this.time;
     this.roles.clear();

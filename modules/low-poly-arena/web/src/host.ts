@@ -5,6 +5,7 @@ import {
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
+import { modeOf, MODE_FFA, type GameMode } from './modes.ts';
 import { navOf, worldOf } from './maps.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
@@ -61,6 +62,7 @@ export class Host {
   clockMs: number;
   stress = false;
   bots: number;
+  mode = MODE_FFA;
   private pkAvail: boolean[] = [];
   private pkRespawn: number[] = [];
   private seatSeq = 0;
@@ -182,6 +184,23 @@ export class Host {
     this.rebalanceBots();
   }
 
+  get rules(): GameMode {
+    return modeOf(this.mode);
+  }
+
+  loadoutOf(ent: HostEnt): number[] {
+    return this.rules.loadoutFor?.(this, ent) ?? this.world.loadout;
+  }
+
+  setMode(mode: number): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.phase = 0;
+    this.newRound();
+    this.round = 1;
+    this.rosterDirty = true;
+  }
+
   setMap(id: number): void {
     if (id === this.world.id || this.t - this.mapChangedAt < MAP_COOLDOWN_MS) return;
     this.mapChangedAt = this.t;
@@ -235,6 +254,7 @@ export class Host {
   handleCmd(_peer: string, cmd: CmdMsg): void {
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
+    else if (cmd.c === 'mode') this.setMode(cmd.v);
     else this.setBots(cmd.v);
   }
 
@@ -256,6 +276,7 @@ export class Host {
     ent.yaw = s.yaw;
     ent.pitch = 0;
     ent.hp = MAX_HP;
+    ent.weapon = this.rules.weaponFor?.(this, ent) ?? ent.weapon;
     ent.alive = true;
     ent.protectUntil = this.t + PROTECT_MS;
     ent.rc = (ent.rc + 1) & 255;
@@ -283,7 +304,7 @@ export class Host {
       this.rosterDirty = true;
       return;
     }
-    if (ent.queued || !this.world.loadout.includes(msg.w)) return;
+    if (ent.queued || !this.loadoutOf(ent).includes(msg.w)) return;
     ent.weapon = msg.w;
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
@@ -322,7 +343,7 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || !this.world.loadout.includes(claim.w)) return;
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || !this.loadoutOf(ent).includes(claim.w)) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
@@ -389,7 +410,8 @@ export class Host {
     victim.respawnAt = this.t + RESPAWN_MS;
     attacker.kills++;
     this.events.push({ k: 'kill', killer: attacker.slot, victim: victim.slot, w: wi, head });
-    if (attacker.kills >= this.world.scoreLimit) this.endRound();
+    this.rules.onKill?.(this, attacker, victim, wi);
+    if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound();
   }
 
   private endRound(): void {
@@ -405,6 +427,7 @@ export class Host {
     this.round = this.round >= ROUND_MAX ? 1 : this.round + 1;
     this.clockMs = this.world.matchMs;
     this.pkAvail.fill(true);
+    this.rules.onRoundStart?.(this);
     for (const e of this.ents.values()) {
       e.kills = 0;
       e.deaths = 0;
@@ -444,6 +467,7 @@ export class Host {
       if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot), health);
     }
     this.stepPickups(list);
+    this.rules.step?.(this, dt);
     this.snapAcc += dt;
     this.rosterTimer += dt;
   }
@@ -554,7 +578,7 @@ export class Host {
     this.rosterTimer = 0;
     const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots] });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode] });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -562,6 +586,7 @@ export class Host {
     this.ents.clear();
     this.world = worldOf(roster.o[0]);
     this.bots = roster.o[1];
+    this.mode = roster.o[2];
     this.stockPickups();
     this.phase = roster.m[0] as 0 | 1;
     this.clockMs = Math.min(this.phase === 0 ? this.world.matchMs : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));

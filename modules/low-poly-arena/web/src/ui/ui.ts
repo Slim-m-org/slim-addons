@@ -1,3 +1,4 @@
+import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
 import { MAP_LABELS } from '../maps.ts';
 import { RANGES, type Settings } from '../prefs.ts';
@@ -41,6 +42,7 @@ export class Ui {
   private readonly scope = el('div', 'scope', 'hidden');
   private readonly zoomTag = el('span');
   private mapSelect: HTMLSelectElement | null = null;
+  private modeSelect: HTMLSelectElement | null = null;
   private botSelect: HTMLSelectElement | null = null;
   private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
@@ -78,7 +80,7 @@ export class Ui {
   private readonly hud = el('div', '', 'hud');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots', v: number) => void) {
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, private readonly onOption: (c: 'map' | 'bots' | 'mode', v: number) => void) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -124,6 +126,7 @@ export class Ui {
     right.appendChild(el('h3', '', '', 'Match'));
     const match = el('div', 'matchset');
     this.mapSelect = this.select(match, 'Map', MAP_LABELS, 0, (v) => this.onOption('map', v));
+    this.modeSelect = this.select(match, 'Mode', MODES.map((m) => m.label), 0, (v) => this.onOption('mode', v));
     this.botSelect = this.select(match, 'Bots', BOT_LABELS, 1, (v) => this.onOption('bots', v));
     match.appendChild(el('p', '', 'hint', 'These apply to everyone in the game.'));
     right.append(match, el('h3', '', '', 'Players'), this.who);
@@ -203,8 +206,8 @@ export class Ui {
     return sel;
   }
 
-  setMatchOptions(map: number, bots: number, enabled: boolean): void {
-    for (const [sel, v] of [[this.mapSelect, map], [this.botSelect, bots]] as const) {
+  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean): void {
+    for (const [sel, v] of [[this.mapSelect, map], [this.modeSelect, mode], [this.botSelect, bots]] as const) {
       if (!sel) continue;
       sel.disabled = !enabled;
       if (document.activeElement !== sel && sel.value !== String(v)) sel.value = String(v);

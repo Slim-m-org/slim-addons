@@ -331,7 +331,7 @@ test('a hostile state from a waiting peer is refused or harmless', () => {
   for (const f of [-1, 256, NaN, '64', null]) assert.equal(parseState({ t: 's', n: 1, p: [0, 0, 0, 0, 0], f, w: 0, rc: 0 }), null);
   h.handleState('nobody', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: 0, sh: [] });
   assert.ok(e.waiting);
-  const bad = parseRoster({ t: 'r', k: 1, s: [[0, 0, 'a'], [0, 0, 'b']], m: [0, 1, 1], pt: [], x: 0, o: [0, 2] });
+  const bad = parseRoster({ t: 'r', k: 1, s: [[0, 0, 'a'], [0, 0, 'b']], m: [0, 1, 1], pt: [], x: 0, o: [0, 2, 0] });
   assert.equal(bad, null);
 });
 
