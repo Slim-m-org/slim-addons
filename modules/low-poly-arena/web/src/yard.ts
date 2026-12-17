@@ -77,8 +77,8 @@ function kiln(b: Box[]): void {
     }
   }
   for (const [x, z] of [[-7, 0], [7, 0], [0, -7]]) addCentered(b, x, z, 0.7, 0.7, L1 - 0.3 - SLAB, Y.post, SLAB);
-  // The two pipes that climb its corners.
-  for (const s of [-2.85, 2.85]) b.push({ x0: s - 0.2, x1: s + 0.2, z0: s - 0.2, z1: s + 0.2, y0: SLAB, y1: L2 - 0.5, color: Y.pipe, hidden: true });
+  // The two pipes that climb its corners, as far as the first gallery so they never pinch a walkway.
+  for (const s of [-2.85, 2.85]) b.push({ x0: s - 0.2, x1: s + 0.2, z0: s - 0.2, z1: s + 0.2, y0: SLAB, y1: L1 - 0.5, color: Y.pipe, hidden: true });
   // Low rails along the outer edge of each gallery, open where something joins it.
   const rail = (x0: number, x1: number, z0: number, z1: number, y: number): void => box(b, x0, x1, z0, z1, y, y + 0.9, Y.rail);
   const T = 0.15;
