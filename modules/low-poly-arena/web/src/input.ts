@@ -8,6 +8,12 @@ export interface InputHandlers {
   lookScale(): number;
 }
 
+// WebKit keeps only the last movement of each frame on the event itself, so a 1000 Hz mouse loses most of its travel; the
+// coalesced samples have all of it. Chromium already adds them up.
+export function dropsCoalescedMovement(userAgent: string): boolean {
+  return userAgent.includes('AppleWebKit') && !userAgent.includes('Chrome');
+}
+
 // Keyboard and mouse state; the game reads it once per frame.
 export class Input {
   private readonly keys = new Set<string>();
@@ -42,17 +48,23 @@ export class Input {
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fire = false;
     });
-    window.addEventListener('mousemove', (e) => {
+    const coalesces = dropsCoalescedMovement(navigator.userAgent);
+    window.addEventListener(coalesces ? 'pointermove' : 'mousemove', (e) => {
       if (!this.locked) return;
-      if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
-      const s = h.lookScale();
-      this.lookYaw -= e.movementX * s;
-      this.lookPitch -= e.movementY * s;
+      const samples = coalesces ? (e as PointerEvent).getCoalescedEvents?.() ?? [] : [];
+      for (const m of samples.length > 0 ? samples : [e as MouseEvent]) this.look(m);
     });
     window.addEventListener('wheel', (e) => {
       if (this.locked) this.weapon = e.deltaY > 0 ? 1 : 0;
     }, { passive: true });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private look(m: MouseEvent): void {
+    if (Math.abs(m.movementX) > 600 || Math.abs(m.movementY) > 600) return;
+    const s = this.h.lookScale();
+    this.lookYaw -= m.movementX * s;
+    this.lookPitch -= m.movementY * s;
   }
 
   requestLock(): void {

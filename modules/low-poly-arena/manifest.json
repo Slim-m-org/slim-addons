@@ -2,10 +2,17 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "summary": "A low poly multiplayer shooter for up to 12 players, with bots to fill the arena.",
   "description": "Launch it from the apps menu and a Play button opens a first person arena shooter inside the app: a flat shaded arena with two levels, a rifle and a shotgun, pickups, a kill feed, a scoreboard and timed matches that restart on their own. Up to 12 people in a channel play together, and the host's page runs bots so the arena is playable alone; they leave as people join. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing and can pass messages between them, nothing else. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.1.1",
+      "changes": [
+        "Fixes very slow aiming on Linux, where most of the mouse movement was being lost.",
+        "The sensitivity slider goes up to 8."
+      ]
+    },
     {
       "version": "0.1.0",
       "changes": [
@@ -26,16 +33,16 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.1.0/module.wasm",
-    "sha256": "ccead4700ace3e3208aa57aeaa1a6333790e55652abb4ad2af3e34fcb3422922"
+    "path": "modules/low-poly-arena/0.1.1/module.wasm",
+    "sha256": "bec0042be00fc3dddc26f715ff153bc4fd36ec91ae44e51343b2df31ccaf69fd"
   },
   "web_app": {
     "title": "Low Poly Arena",
     "permission": "play",
     "max_players": 12,
     "artifact": {
-      "path": "modules/low-poly-arena/0.1.0/app.html",
-      "sha256": "472376d6748d6ccb260cd720662dd0f72a2ced90f4d1788e3322341463e1c954"
+      "path": "modules/low-poly-arena/0.1.1/app.html",
+      "sha256": "f2499899f711e2b5259bb490294efdbac3d009135e8f3cde5d000593c73ed12c"
     }
   },
   "permissions": [

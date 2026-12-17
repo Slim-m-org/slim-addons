@@ -114,7 +114,7 @@ export class Ui {
     right.style.marginTop = '0';
     const sets = el('div');
     sets.style.marginTop = '14px';
-    this.slider(sets, 'Sensitivity', 0.2, 3, 0.05, 'sens', onSettings);
+    this.slider(sets, 'Sensitivity', 0.1, 8, 0.05, 'sens', onSettings);
     this.slider(sets, 'Field of view', 60, 110, 1, 'fov', onSettings);
     this.slider(sets, 'Volume', 0, 1, 0.01, 'volume', onSettings);
     const row = el('div', '', 'set');

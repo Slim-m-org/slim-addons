@@ -167,11 +167,15 @@ class CatalogueTest(unittest.TestCase):
     def test_a_web_app_page_that_does_not_match_its_pin_is_refused(self):
         self.refused_arena(lambda m: m["web_app"]["artifact"].update(sha256="0" * 64), "web_app artifact sha256 does not match")
 
+    def arena_dir(self):
+        arena = self.tmp / "modules" / "low-poly-arena"
+        return arena / json.loads((arena / "manifest.json").read_text())["version"]
+
     def test_a_web_app_page_that_changed_on_disk_is_refused(self):
-        page = self.tmp / "modules" / "low-poly-arena" / "0.1.0" / "app.html"
+        page = self.arena_dir() / "app.html"
         real = page.resolve()
-        (self.tmp / "modules" / "low-poly-arena" / "0.1.0").unlink()
-        copy = self.tmp / "modules" / "low-poly-arena" / "0.1.0"
+        (self.arena_dir()).unlink()
+        copy = self.arena_dir()
         copy.mkdir()
         shutil.copy(real.parent / "module.wasm", copy)
         (copy / "app.html").write_bytes(real.read_bytes() + b"<!-- x -->")
@@ -180,7 +184,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertIn("web_app artifact sha256 does not match", done.stderr)
 
     def test_a_missing_web_app_page_is_refused(self):
-        (self.tmp / "modules" / "low-poly-arena" / "0.1.0").unlink()
+        (self.arena_dir()).unlink()
         done = self.run_check()
         self.assertEqual(done.returncode, 1)
         self.assertIn("is missing", done.stderr)
