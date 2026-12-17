@@ -62,6 +62,69 @@ export class GeoBuilder {
     this.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), tone(-0.1));
   }
 
+  // A box with its edges cut off, so that corners catch the light.
+  block(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, cut = 0.02, shade = 0): void {
+    const c = Math.min(cut, (x1 - x0) * 0.49, (y1 - y0) * 0.49, (z1 - z0) * 0.49);
+    const base = new Color(hex).multiplyScalar(1 + shade);
+    const edge = base.clone().multiplyScalar(1.14);
+    const keep = this.inside;
+    this.inside = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+    const lo = [x0, y0, z0];
+    const hi = [x1, y1, z1];
+    const point = (axis: number, side: number, u: number, v: number): number[] => {
+      const p = [0, 0, 0];
+      const a = (axis + 1) % 3;
+      const b = (axis + 2) % 3;
+      p[axis] = side ? hi[axis] : lo[axis];
+      p[a] = u ? hi[a] - c : lo[a] + c;
+      p[b] = v ? hi[b] - c : lo[b] + c;
+      return p;
+    };
+    for (let axis = 0; axis < 3; axis++) {
+      for (const s of [0, 1]) this.quad(point(axis, s, 0, 0), point(axis, s, 1, 0), point(axis, s, 1, 1), point(axis, s, 0, 1), base);
+      const a = (axis + 1) % 3;
+      for (const s of [0, 1]) {
+        for (const t of [0, 1]) {
+          // The edge between the faces of `axis` and `a`, running along the third axis.
+          this.quad(point(axis, s, t, 0), point(axis, s, t, 1), point(a, t, 1, s), point(a, t, 0, s), edge);
+        }
+      }
+    }
+    for (const x of [0, 1]) for (const y of [0, 1]) for (const z of [0, 1]) this.tri(point(0, x, y, z), point(1, y, z, x), point(2, z, x, y), edge);
+    this.inside = keep;
+  }
+
+  // A round bar between two points.
+  bar(from: number[], to: number[], r0: number, r1: number, sides: number, hex: number, capped = true): void {
+    const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const l = Math.hypot(...d) || 1;
+    const n = d.map((v) => v / l);
+    const ref = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const u = [n[1] * ref[2] - n[2] * ref[1], n[2] * ref[0] - n[0] * ref[2], n[0] * ref[1] - n[1] * ref[0]];
+    const ul = Math.hypot(...u);
+    for (let i = 0; i < 3; i++) u[i] /= ul;
+    const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    const at = (c: number[], r: number, i: number): number[] => {
+      const a = (i / sides) * Math.PI * 2;
+      return [0, 1, 2].map((k) => c[k] + (u[k] * Math.cos(a) + v[k] * Math.sin(a)) * r);
+    };
+    const base = new Color(hex);
+    const keep = this.inside;
+    this.inside = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
+    for (let i = 0; i < sides; i++) {
+      this.quad(at(from, r0, i), at(from, r0, i + 1), at(to, r1, i + 1), at(to, r1, i), base);
+      if (capped) {
+        this.tri(at(from, r0, i), at(from, r0, i + 1), from, base);
+        this.tri(at(to, r1, i), at(to, r1, i + 1), to, base);
+      }
+    }
+    this.inside = keep;
+  }
+
+  get empty(): boolean {
+    return this.pos.length === 0;
+  }
+
   build(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));

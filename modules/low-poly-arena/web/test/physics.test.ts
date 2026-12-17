@@ -74,15 +74,88 @@ test('a low ledge is stepped onto, a high one is not', () => {
   assert.equal(c.y, 0);
 });
 
-test('a jump clears a 1 m crate but not a 1.5 m wall', () => {
-  const crate = withBoxes([{ x0: 2, x1: 30, z0: -3, z1: 3, y0: 0, y1: 1, color: 0 }]);
+test('a jump clears a 1 m crate, and a ledge within reach is climbed, but a 2.6 m container is not', () => {
+  const over = (top: number): Body => {
+    const w = withBoxes([{ x0: 2, x1: 30, z0: -3, z1: 3, y0: 0, y1: top, color: 0 }]);
+    const b = newBody(0, 0, 0);
+    for (let i = 0; i < 200; i++) stepBody(w, b, { ...idle, fwd: 1, yaw: FACE_X, jump: b.x > 0.9 }, SIM_DT);
+    assert.ok(!overlapping(w, b.x, b.y, b.z, STAND_H), `inside the wall at ${b.x} ${b.y}`);
+    return b;
+  };
+  for (const top of [1, 1.4, 2.2]) {
+    const b = over(top);
+    assert.ok(b.x > 2.2 && b.y >= top - 0.01, `${top}: ${b.x} ${b.y}`);
+  }
+  assert.ok(over(2.6).x < 2, 'too high');
+});
+
+test('a ledge with no room on top is not climbed', () => {
+  const w = withBoxes([{ x0: 2, x1: 30, z0: -3, z1: 3, y0: 0, y1: 1.4, color: 0 }, { x0: 2, x1: 30, z0: -3, z1: 3, y0: 2.2, y1: 3, color: 0 }]);
   const b = newBody(0, 0, 0);
-  for (let i = 0; i < 150; i++) stepBody(crate, b, { ...idle, fwd: 1, yaw: FACE_X, jump: b.x > 0.9 }, SIM_DT);
-  assert.ok(b.x > 2.2 && b.y >= 0.99, `${b.x} ${b.y}`);
-  const wall = withBoxes([{ x0: 2, x1: 30, z0: -3, z1: 3, y0: 0, y1: 1.6, color: 0 }]);
+  run(w, b, { fwd: 1, yaw: FACE_X, jump: true }, 2);
+  assert.ok(b.x < 2);
+});
+
+test('crouching at a sprint slides faster than a sprint, then runs out, and cannot be chained at once', () => {
+  const w = flat();
+  const b = newBody(0, 0, 0);
+  run(w, b, { fwd: 1, sprint: true }, 1);
+  assert.ok(stepBody(w, b, { ...idle, fwd: 1, sprint: true, crouch: true }, SIM_DT).slid);
+  assert.ok(b.sliding && b.crouch && Math.hypot(b.vx, b.vz) > SPRINT);
+  run(w, b, { fwd: 1, sprint: true, crouch: true }, 1.5);
+  assert.ok(!b.sliding && Math.hypot(b.vx, b.vz) < SPRINT / 2);
   const c = newBody(0, 0, 0);
-  for (let i = 0; i < 150; i++) stepBody(wall, c, { ...idle, fwd: 1, yaw: FACE_X, jump: true }, SIM_DT);
-  assert.ok(c.x < 2);
+  run(w, c, { fwd: 1, sprint: true }, 1);
+  run(w, c, { fwd: 1, sprint: true, crouch: true }, 0.1);
+  run(w, c, { fwd: 1, sprint: true }, 0.1);
+  assert.ok(!stepBody(w, c, { ...idle, fwd: 1, sprint: true, crouch: true }, SIM_DT).slid);
+});
+
+test('crouching at a walk does not slide', () => {
+  const w = flat();
+  const b = newBody(0, 0, 0);
+  run(w, b, { fwd: 1 }, 1);
+  assert.ok(!stepBody(w, b, { ...idle, fwd: 1, crouch: true }, SIM_DT).slid);
+});
+
+test('a jump just after an edge and just before landing both count', () => {
+  const w = withBoxes([{ x0: -5, x1: 1, z0: -3, z1: 3, y0: 0, y1: 3, color: 0 }]);
+  const late = (wait: number): boolean => {
+    const b = newBody(0, 3, 0);
+    while (b.onGround) stepBody(w, b, { ...idle, fwd: 1, yaw: FACE_X }, SIM_DT);
+    run(w, b, { fwd: 1, yaw: FACE_X }, wait);
+    return stepBody(w, b, { ...idle, jump: true }, SIM_DT).jumped;
+  };
+  assert.ok(late(0.05));
+  assert.ok(!late(0.2));
+  const b = newBody(10, 0.3, 0);
+  b.onGround = false;
+  b.vy = -5;
+  stepBody(w, b, { ...idle, jump: true }, SIM_DT);
+  let jumped = false;
+  for (let i = 0; i < 10; i++) jumped ||= stepBody(w, b, idle, SIM_DT).jumped;
+  assert.ok(jumped, 'the early press is kept');
+});
+
+test('speed is kept through a jump with the keys released', () => {
+  const w = flat();
+  const b = newBody(0, 0, 0);
+  run(w, b, { fwd: 1, sprint: true }, 1);
+  stepBody(w, b, { ...idle, jump: true }, SIM_DT);
+  const before = Math.hypot(b.vx, b.vz);
+  run(w, b, {}, 0.3);
+  assert.ok(!b.onGround && Math.hypot(b.vx, b.vz) > before - 1e-6 && before > 6);
+});
+
+test('holding jump never builds speed past a slide', () => {
+  const w = flat();
+  const b = newBody(0, 0, 0);
+  let top = 0;
+  for (let i = 0; i < 1200; i++) {
+    stepBody(w, b, { ...idle, fwd: 1, side: i % 80 < 40 ? 1 : -1, sprint: true, jump: i % 3 === 0, crouch: i % 100 > 60, yaw: i * 0.01 }, SIM_DT);
+    top = Math.max(top, Math.hypot(b.vx, b.vz));
+  }
+  assert.ok(top <= 12, `top speed ${top}`);
 });
 
 test('a crouched body fits under a low ceiling and stands up only when there is room', () => {

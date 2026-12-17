@@ -1,186 +1,367 @@
 import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../util.ts';
-import { PALETTE, type World } from '../world.ts';
+import { PALETTE, type Box, type World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
+
+// Everything built, sorted by how it takes light: dull, metal, or giving off light itself.
+export interface MapMeshes { dull: BufferGeometry; metal: BufferGeometry; glow: BufferGeometry }
+
+interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
+
+const STEEL = 0x8f979f;
+const DARK = 0x2b3038;
+const CONCRETE = 0xa7a69f;
+const AMBER = 0xffa63d;
+const WARN = 0xe0a62a;
+const CYAN = 0x4fe6ff;
 
 function wedge(g: GeoBuilder, r: World['ramps'][number], hex: number): void {
   const base = new Color(hex);
   const { x0, x1, z0, z1, yHi, yLo } = r;
   const p = (x: number, y: number, z: number): number[] => [x, y, z];
-  const hiHigh = r.axis === 'z' ? (r.hiAt === z0 ? 0 : 1) : r.hiAt === x0 ? 0 : 1;
-  const top = base.clone().multiplyScalar(1.1);
+  g.inside = [(x0 + x1) / 2, yLo + (yHi - yLo) * 0.3, (z0 + z1) / 2];
   const side = base.clone().multiplyScalar(0.85);
-  const back = base.clone().multiplyScalar(0.95);
   if (r.axis === 'z') {
-    const hz = hiHigh === 0 ? z0 : z1;
-    const lz = hiHigh === 0 ? z1 : z0;
-    g.quad(p(x0, yHi, hz), p(x0, yLo, lz), p(x1, yLo, lz), p(x1, yHi, hz), top);
-    g.tri(p(x0, yLo, hz), p(x0, yLo, lz), p(x0, yHi, hz), side);
-    g.tri(p(x1, yLo, lz), p(x1, yLo, hz), p(x1, yHi, hz), side);
-    g.quad(p(x0, yLo, hz), p(x0, yHi, hz), p(x1, yHi, hz), p(x1, yLo, hz), back);
+    const hz = r.hiAt;
+    const lz = r.hiAt === z0 ? z1 : z0;
+    g.quad(p(x0, yHi, hz), p(x0, yLo, lz), p(x1, yLo, lz), p(x1, yHi, hz), base);
+    for (const x of [x0, x1]) g.tri(p(x, yLo, hz), p(x, yLo, lz), p(x, yHi, hz), side);
+    g.quad(p(x0, yLo, hz), p(x0, yHi, hz), p(x1, yHi, hz), p(x1, yLo, hz), side);
   } else {
-    const hx = hiHigh === 0 ? x0 : x1;
-    const lx = hiHigh === 0 ? x1 : x0;
-    g.quad(p(hx, yHi, z0), p(hx, yHi, z1), p(lx, yLo, z1), p(lx, yLo, z0), top);
-    g.tri(p(hx, yLo, z0), p(hx, yHi, z0), p(lx, yLo, z0), side);
-    g.tri(p(lx, yLo, z1), p(hx, yHi, z1), p(hx, yLo, z1), side);
-    g.quad(p(hx, yLo, z0), p(hx, yLo, z1), p(hx, yHi, z1), p(hx, yHi, z0), back);
+    const hx = r.hiAt;
+    const lx = r.hiAt === x0 ? x1 : x0;
+    g.quad(p(hx, yHi, z0), p(hx, yHi, z1), p(lx, yLo, z1), p(lx, yLo, z0), base);
+    for (const z of [z0, z1]) g.tri(p(hx, yLo, z), p(hx, yHi, z), p(lx, yLo, z), side);
+    g.quad(p(hx, yLo, z0), p(hx, yLo, z1), p(hx, yHi, z1), p(hx, yHi, z0), side);
+  }
+  g.inside = null;
+}
+
+// Treads across a ramp, and a kerb along each side.
+function rampTrim(p: Parts, r: World['ramps'][number], rails: number): void {
+  const along = r.axis;
+  const lo = along === 'z' ? (r.hiAt === r.z0 ? r.z1 : r.z0) : r.hiAt === r.x0 ? r.x1 : r.x0;
+  const len = Math.abs(lo - r.hiAt);
+  const sign = Math.sign(lo - r.hiAt);
+  const [s0, s1] = along === 'z' ? [r.x0, r.x1] : [r.z0, r.z1];
+  const n = Math.round(len / 0.62);
+  const y = (t: number): number => r.yHi + (r.yLo - r.yHi) * t;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const c = r.hiAt + sign * len * t;
+    const h = y(t);
+    if (along === 'z') p.metal.box(s0 + 0.15, h - 0.04, c - 0.035, s1 - 0.15, h + 0.018, c + 0.035, rails);
+    else p.metal.box(c - 0.035, h - 0.04, s0 + 0.15, c + 0.035, h + 0.018, s1 - 0.15, rails);
+  }
+  for (const s of [s0 + 0.05, s1 - 0.05]) {
+    const a = along === 'z' ? [s, r.yHi + 0.03, r.hiAt] : [r.hiAt, r.yHi + 0.03, s];
+    const b = along === 'z' ? [s, r.yLo + 0.03, lo] : [lo, r.yLo + 0.03, s];
+    p.metal.bar(a, b, 0.05, 0.05, 6, rails);
   }
 }
 
-function floor(g: GeoBuilder, half: number, rnd: () => number): void {
+function floor(p: Parts, half: number, rnd: () => number): void {
   const n = 16;
   const s = (half * 2) / n;
-  const a = new Color(0x9a9483);
-  const b = new Color(0x8a8575);
+  const gap = 0.025;
+  const base = new Color(0x8f8d86);
+  const flat = (x0: number, z0: number, x1: number, z1: number, y: number, c: Color): void => p.dull.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], c);
+  flat(-half, -half, half, half, -0.02, new Color(0x3d3c39));
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       const x0 = -half + i * s;
       const z0 = -half + j * s;
-      const c = ((i + j) & 1 ? a : b).clone().multiplyScalar(0.96 + rnd() * 0.08);
-      const p = (x: number, z: number): number[] => [x, 0, z];
-      if ((i * 7 + j * 3) & 1) {
-        g.tri(p(x0, z1(z0, s)), p(x0 + s, z1(z0, s)), p(x0 + s, z0), c);
-        g.tri(p(x0, z1(z0, s)), p(x0 + s, z0), p(x0, z0), c.clone().multiplyScalar(0.97));
-      } else {
-        g.tri(p(x0, z0), p(x0, z1(z0, s)), p(x0 + s, z1(z0, s)), c);
-        g.tri(p(x0, z0), p(x0 + s, z1(z0, s)), p(x0 + s, z0), c.clone().multiplyScalar(1.03));
+      flat(x0 + gap, z0 + gap, x0 + s - gap, z0 + s - gap, 0, base.clone().multiplyScalar(0.92 + rnd() * 0.15));
+      if (rnd() < 0.12) {
+        const cx = x0 + s / 2;
+        const cz = z0 + s / 2;
+        p.metal.block(cx - 0.45, -0.02, cz - 0.45, cx + 0.45, 0.012, cz + 0.45, 0x5d6165, 0.01);
+        for (let k = -3; k <= 3; k++) p.metal.box(cx - 0.36, 0.012, cz + k * 0.11 - 0.025, cx + 0.36, 0.016, cz + k * 0.11 + 0.025, DARK);
+      }
+    }
+  }
+  // Paint: a ring road around the deck and a warning border at its foot.
+  const paint = (x0: number, z0: number, x1: number, z1: number, hex: number): void => flat(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), 0.008, new Color(hex).multiplyScalar(0.8));
+  for (const k of [-1, 1]) {
+    for (const [a, b] of [[-19.6, -2.6], [2.6, 19.6]]) {
+      paint(a, k * 19.6, b, k * 19.42, 0xc9c6bb);
+      paint(k * 19.6, a, k * 19.42, b, 0xc9c6bb);
+    }
+    for (let t = -8.6; t < 8.5; t += 0.9) {
+      if (Math.abs(t + 0.22) < 2.4) continue;
+      paint(t, k * 8.95, t + 0.45, k * 8.55, WARN);
+      paint(k * 8.95, t, k * 8.55, t + 0.45, WARN);
+    }
+    for (let t = 20.6; t < 28; t += 1.6) {
+      paint(-0.09, k * t, 0.09, k * (t + 0.8), 0xc9c6bb);
+      paint(k * t, -0.09, k * (t + 0.8), 0.09, 0xc9c6bb);
+    }
+  }
+}
+
+function crate(p: Parts, b: Box, teal: boolean): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  const w = 0.12;
+  if (teal) {
+    p.metal.block(x0 + 0.03, y0, z0 + 0.03, x1 - 0.03, y1, z1 - 0.03, 0x2f7f78, 0.05);
+    for (const y of [y0 + 0.08, y1 - 0.2]) p.metal.block(x0 - 0.01, y, z0 - 0.01, x1 + 0.01, y + 0.12, z1 + 0.01, DARK, 0.025);
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const my = (y0 + y1) / 2;
+    for (const s of [-1, 1]) {
+      p.glow.box(cx - 0.22, my - 0.03, s > 0 ? z1 - 0.032 : z0 + 0.02, cx + 0.22, my + 0.03, s > 0 ? z1 - 0.02 : z0 + 0.032, CYAN, 0.8);
+      p.glow.box(s > 0 ? x1 - 0.032 : x0 + 0.02, my - 0.03, cz - 0.22, s > 0 ? x1 - 0.02 : x0 + 0.032, my + 0.03, cz + 0.22, CYAN, 0.8);
+    }
+    return;
+  }
+  const board = 0xa9713d;
+  const frame = 0x83532b;
+  const rows = Math.max(3, Math.round((y1 - y0) / 0.24));
+  for (let i = 0; i < rows; i++) {
+    const a = y0 + ((y1 - y0) * i) / rows;
+    const c = y0 + ((y1 - y0) * (i + 1)) / rows;
+    p.dull.block(x0 + 0.045, a + 0.008, z0 + 0.045, x1 - 0.045, c - 0.008, z1 - 0.045, board, 0.012, ((i * 7) % 5) * 0.05 - 0.1);
+  }
+  const deck = Math.round((x1 - x0) / 0.3);
+  for (let i = 0; i < deck; i++) {
+    const a = x0 + 0.05 + ((x1 - x0 - 0.1) * i) / deck;
+    p.dull.block(a + 0.006, y1 - 0.04, z0 + 0.05, a + (x1 - x0 - 0.1) / deck - 0.006, y1 - 0.005, z1 - 0.05, board, 0.01, ((i * 5) % 4) * 0.06 - 0.06);
+  }
+  for (const x of [x0, x1 - w]) for (const z of [z0, z1 - w]) p.dull.block(x, y0, z, x + w, y1, z + w, frame, 0.015);
+  for (const y of [y0, y1 - w]) {
+    for (const z of [z0, z1 - w]) p.dull.block(x0 + w, y, z + 0.004, x1 - w, y + w, z + w - 0.004, frame, 0.015, 0.06);
+    for (const x of [x0, x1 - w]) p.dull.block(x + 0.004, y, z0 + w, x + w - 0.004, y + w, z1 - w, frame, 0.015, 0.06);
+  }
+}
+
+function container(p: Parts, b: Box, hex: number): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  const alongX = x1 - x0 > z1 - z0;
+  const body = new Color(hex).multiplyScalar(0.85).getHex();
+  p.metal.box(x0 + 0.06, y0 + 0.1, z0 + 0.06, x1 - 0.06, y1 - 0.06, z1 - 0.06, body);
+  const len = alongX ? x1 - x0 : z1 - z0;
+  const wide = alongX ? z1 - z0 : x1 - x0;
+  // Corrugated sides and roof.
+  const n = Math.round(len / 0.34);
+  for (let i = 0; i < n; i++) {
+    const c = 0.14 + ((len - 0.28) * (i + 0.5)) / n;
+    const h = 0.075;
+    if (alongX) p.metal.block(x0 + c - h, y0 + 0.16, z0 + 0.01, x0 + c + h, y1 - 0.02, z1 - 0.01, body, 0.04, 0.04);
+    else p.metal.block(x0 + 0.01, y0 + 0.16, z0 + c - h, x1 - 0.01, y1 - 0.02, z0 + c + h, body, 0.04, 0.04);
+  }
+  const f = 0.14;
+  const frame = new Color(hex).multiplyScalar(0.62).getHex();
+  for (const x of [x0, x1 - f]) for (const z of [z0, z1 - f]) p.metal.block(x, y0, z, x + f, y1, z + f, frame, 0.02);
+  for (const y of [y0, y1 - f]) {
+    for (const z of [z0, z1 - f]) p.metal.block(x0 + f, y, z, x1 - f, y + f, z + f, frame, 0.02);
+    for (const x of [x0, x1 - f]) p.metal.block(x, y, z0 + f, x + f, y + f, z1 - f, frame, 0.02);
+  }
+  // Door bars on both ends.
+  for (const k of [0.3, 0.42, 0.58, 0.7]) {
+    const o = wide * k;
+    for (const s of [0, 1]) {
+      const a = alongX ? [s ? x1 + 0.005 : x0 - 0.005, y0 + 0.18, z0 + o] : [x0 + o, y0 + 0.18, s ? z1 + 0.005 : z0 - 0.005];
+      p.metal.bar(a, [a[0], y1 - 0.18, a[2]], 0.022, 0.022, 6, STEEL);
+    }
+  }
+}
+
+function pillar(p: Parts, b: Box): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  p.dull.block(x0, y0, z0, x1, y1, z1, CONCRETE, 0.09, -0.08);
+  p.metal.block(x0 - 0.08, y0, z0 - 0.08, x1 + 0.08, y0 + 0.3, z1 + 0.08, DARK, 0.04);
+  if (y1 - y0 < 4) return;
+  p.metal.block(x0 - 0.08, y1 - 0.24, z0 - 0.08, x1 + 0.08, y1 + 0.02, z1 + 0.08, DARK, 0.04);
+  p.glow.box(x0 - 0.03, y1 - 0.5, z0 - 0.03, x1 + 0.03, y1 - 0.42, z1 + 0.03, AMBER, 1.6);
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) p.metal.block(cx - 0.05, y0 + 0.3, cz - 0.05, cx + 0.05, y0 + 1.5, cz + 0.05, WARN, 0.02);
+}
+
+function barrier(p: Parts, b: Box): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  const alongX = x1 - x0 > z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0;
+  const n = Math.max(1, Math.round(len / 2));
+  for (let i = 0; i < n; i++) {
+    const a = (len * i) / n + 0.015;
+    const c = (len * (i + 1)) / n - 0.015;
+    const tone = ((i * 3) % 4) * 0.03 - 0.04;
+    if (alongX) {
+      p.dull.block(x0 + a, y0, z0 + 0.12, x0 + c, y1, z1 - 0.12, CONCRETE, 0.06, tone);
+      p.dull.block(x0 + a, y0, z0, x0 + c, y0 + 0.5, z1, CONCRETE, 0.1, tone);
+      p.dull.block(x0 + a + 0.2, y1 - 0.42, z0 + 0.105, x0 + c - 0.2, y1 - 0.3, z1 - 0.105, WARN, 0.01, -0.15);
+    } else {
+      p.dull.block(x0 + 0.12, y0, z0 + a, x1 - 0.12, y1, z0 + c, CONCRETE, 0.06, tone);
+      p.dull.block(x0, y0, z0 + a, x1, y0 + 0.5, z0 + c, CONCRETE, 0.1, tone);
+      p.dull.block(x0 + 0.105, y1 - 0.42, z0 + a + 0.2, x1 - 0.105, y1 - 0.3, z0 + c - 0.2, WARN, 0.01, -0.15);
+    }
+  }
+}
+
+function rail(p: Parts, b: Box): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  const alongX = x1 - x0 > z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0;
+  const n = Math.max(1, Math.round(len / 1.45));
+  const put = (a: number, c: number, ya: number, yb: number, thick: number, hex: number, cut: number): void => {
+    const m = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    if (alongX) p.metal.block(x0 + a, ya, m - thick, x0 + c, yb, m + thick, hex, cut);
+    else p.metal.block(m - thick, ya, z0 + a, m + thick, yb, z0 + c, hex, cut);
+  };
+  for (let i = 0; i < n; i++) put((len * i) / n + 0.09, (len * (i + 1)) / n - 0.09, y0 + 0.1, y1 - 0.14, 0.05, 0x59636d, 0.02);
+  for (let i = 0; i <= n; i++) put(Math.max(0, (len * i) / n - 0.06), Math.min(len, (len * i) / n + 0.06), y0, y1 - 0.02, 0.1, DARK, 0.02);
+  put(0, len, y1 - 0.1, y1, 0.13, WARN, 0.03);
+  put(0, len, y0, y0 + 0.08, 0.12, DARK, 0.02);
+}
+
+function deck(p: Parts, b: Box): void {
+  const { x0, x1, y0, y1, z0, z1 } = b;
+  p.dull.box(x0 + 0.05, y0 + 0.12, z0 + 0.05, x1 - 0.05, y1 - 0.02, z1 - 0.05, 0x6f7479);
+  const n = 8;
+  const s = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p.dull.block(x0 + i * s + 0.015, y1 - 0.04, z0 + j * s + 0.015, x0 + (i + 1) * s - 0.015, y1, z0 + (j + 1) * s - 0.015, 0x8d9296, 0.012, (((i * 5 + j * 3) % 4) - 1.5) * 0.03);
+  for (const k of [0, 1]) {
+    p.metal.block(x0 - 0.04, y0, k ? z1 - 0.12 : z0 - 0.04, x1 + 0.04, y1 - 0.06, k ? z1 + 0.04 : z0 + 0.12, 0x4a525b, 0.04);
+    p.metal.block(k ? x1 - 0.12 : x0 - 0.04, y0, z0 - 0.04, k ? x1 + 0.04 : x0 + 0.12, y1 - 0.06, z1 + 0.04, 0x4a525b, 0.04);
+    const e = 0.05;
+    p.glow.box(x0 + 0.4, y0 + 0.28, k ? z1 + 0.04 : z0 - e, x1 - 0.4, y0 + 0.34, k ? z1 + e : z0 - 0.04, CYAN, 0.9);
+    p.glow.box(k ? x1 + 0.04 : x0 - e, y0 + 0.28, z0 + 0.4, k ? x1 + e : x0 - 0.04, y0 + 0.34, z1 - 0.4, CYAN, 0.9);
+  }
+  for (const t of [-5, -2.5, 0, 2.5, 5]) {
+    p.metal.box(t - 0.1, y0 - 0.16, z0 + 0.2, t + 0.1, y0 + 0.14, z1 - 0.2, 0x4a525b);
+    if (t === 0) continue;
+    p.glow.box(t - 0.05, y0 - 0.19, -5.5, t + 0.05, y0 - 0.15, -2, 0xfff0d2, 2.2);
+    p.glow.box(t - 0.05, y0 - 0.19, 2, t + 0.05, y0 - 0.15, 5.5, 0xfff0d2, 2.2);
+  }
+}
+
+// The outer wall seen from inside: panels between buttresses, a kick plate, a light strip and a capped top.
+function perimeter(p: Parts, b: Box, at: number): void {
+  const alongX = b.x1 - b.x0 > b.z1 - b.z0;
+  const inner = alongX ? (b.z0 + b.z1 > 0 ? b.z0 : b.z1) : b.x0 + b.x1 > 0 ? b.x0 : b.x1;
+  const s = -Math.sign(inner);
+  const half = Math.abs(inner);
+  p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y1 - 0.2, b.z1, 0x8b8d8c);
+  const put = (g: GeoBuilder, a: number, c: number, ya: number, yb: number, deep: number, hex: number, cut: number, shade = 0): void => {
+    const d0 = Math.min(inner - s * 0.02, inner + s * deep);
+    const d1 = Math.max(inner - s * 0.02, inner + s * deep);
+    if (alongX) g.block(a, ya, d0, c, yb, d1, hex, cut, shade);
+    else g.block(d0, ya, a, d1, yb, c, hex, cut, shade);
+  };
+  const bays = 8;
+  const w = (half * 2) / bays;
+  for (let i = 0; i < bays; i++) {
+    const a = -half + i * w;
+    const tone = (((i + at) * 5) % 4) * 0.025 - 0.04;
+    for (const [y0, y1] of [[0.75, 3.2], [3.75, 6.2]]) {
+      put(p.dull, a + 0.42, a + w / 2 - 0.05, y0, y1, 0.05, 0x9a9b98, 0.04, tone);
+      put(p.dull, a + w / 2 + 0.05, a + w - 0.42, y0, y1, 0.05, 0x9a9b98, 0.04, tone - 0.03);
+    }
+    put(p.dull, a - 0.32, a + 0.32, 0, 6.8, 0.16, 0x7b7e80, 0.08);
+    put(p.glow, a + 0.5, a + w - 0.5, 3.42, 3.52, 0.05, (i + at) % 2 ? AMBER : 0xffe2b0, 0.01, 1.5);
+    if ((i + at) % 3 === 1) {
+      // A vent with slats.
+      put(p.metal, a + 2.6, a + 4.2, 1.3, 2.5, 0.1, 0x50575e, 0.03);
+      for (let k = 0; k < 6; k++) put(p.metal, a + 2.72, a + 4.08, 1.42 + k * 0.17, 1.5 + k * 0.17, 0.13, DARK, 0.01);
+    }
+    if ((i + at) % 4 === 2) {
+      // A banner over the upper panels.
+      put(p.dull, a + w / 2 - 0.9, a + w / 2 + 0.9, 3.9, 6.35, 0.075, at % 2 ? 0x1f7f78 : 0xb4532a, 0.01);
+      put(p.dull, a + w / 2 - 0.9, a + w / 2 + 0.9, 5.15, 5.4, 0.085, 0xe9e4d6, 0.01);
+      put(p.metal, a + w / 2 - 1, a + w / 2 + 1, 6.33, 6.42, 0.12, DARK, 0.02);
+    }
+  }
+  put(p.metal, -half, half, 0, 0.5, 0.09, 0x474d54, 0.04);
+  put(p.metal, -half, half, 3.28, 3.66, 0.04, 0x3a4047, 0.01);
+  const top = 0.28;
+  if (alongX) p.metal.block(b.x0 - 0.1, b.y1 - 0.2, b.z0 - 0.1, b.x1 + 0.1, b.y1 + top - 0.2, b.z1 + 0.1, 0x565d65, 0.05);
+  else p.metal.block(b.x0 - 0.1, b.y1 - 0.2, b.z0, b.x1 + 0.1, b.y1 + top - 0.201, b.z1, 0x565d65, 0.05);
+}
+
+// Floodlight masts behind the corners, out of reach.
+function masts(p: Parts, half: number): void {
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const x = sx * (half + 3.2);
+      const z = sz * (half + 3.2);
+      p.metal.bar([x, 0, z], [x, 15, z], 0.28, 0.16, 8, 0x5d646b);
+      p.metal.block(x - 1.5, 14.6, z - 0.18, x + 1.5, 14.9, z + 0.18, DARK, 0.04);
+      for (let i = -1; i <= 1; i++) {
+        p.metal.block(x + i * 1.05 - 0.42, 14.9, z - 0.28, x + i * 1.05 + 0.42, 15.6, z + 0.28, 0x3a4047, 0.06);
+        const face = z - sz * 0.29;
+        p.glow.box(x + i * 1.05 - 0.34, 14.98, Math.min(face, face - sz * 0.02), x + i * 1.05 + 0.34, 15.52, Math.max(face, face - sz * 0.02), 0xfff1d6, 3.5);
       }
     }
   }
 }
 
-const z1 = (z0: number, s: number): number => z0 + s;
+function pads(p: Parts, world: World): void {
+  for (const s of world.spawns) {
+    const ring = (r: number, w: number, y: number, hex: number, g: GeoBuilder, bright: number): void => {
+      const c = new Color(hex).multiplyScalar(bright);
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const b = ((i + 1) / 24) * Math.PI * 2;
+        const at = (k: number, t: number): number[] => [s.x + Math.cos(t) * k, s.y + y, s.z + Math.sin(t) * k];
+        g.inside = [s.x, s.y - 50, s.z];
+        g.quad(at(r, a), at(r + w, a), at(r + w, b), at(r, b), c);
+        g.inside = null;
+      }
+    };
+    ring(0, 0.95, 0.011, 0x3b4248, p.dull, 1);
+    ring(0.95, 0.07, 0.013, 0x35d6c0, p.glow, 0.9);
+  }
+}
 
-function details(g: GeoBuilder, world: World): void {
+function forestBuildings(p: Parts, world: World, rnd: () => number): void {
   for (const b of world.boxes) {
-    if (b.ramp) continue;
+    if (b.ramp || b.hidden) continue;
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     const h = b.y1 - b.y0;
-    if (b.color === PALETTE.crate || b.color === PALETTE.crateTeal) {
-      g.box(b.x0 + 0.12, b.y1, b.z0 + 0.12, b.x1 - 0.12, b.y1 + 0.03, b.z1 - 0.12, b.color, 0.12);
-      g.box(b.x0 - 0.02, b.y0 + h * 0.4, b.z0 - 0.02, b.x1 + 0.02, b.y0 + h * 0.55, b.z1 + 0.02, 0x3a3a45, -0.15);
-    } else if (b.color === PALETTE.container || b.color === PALETTE.containerRed) {
-      const along = w > d ? 'x' : 'z';
-      const n = Math.floor((along === 'x' ? w : d) / 0.9);
-      for (let i = 1; i < n; i++) {
-        const t = (i / n) * (along === 'x' ? w : d);
-        if (along === 'x') g.box(b.x0 + t - 0.05, b.y0, b.z0 - 0.04, b.x0 + t + 0.05, b.y1, b.z1 + 0.04, b.color, -0.18);
-        else g.box(b.x0 - 0.04, b.y0, b.z0 + t - 0.05, b.x1 + 0.04, b.y1, b.z0 + t + 0.05, b.color, -0.18);
+    const tone = (rnd() - 0.5) * 0.1;
+    // Walls read as stacked logs, floors and roofs as boards.
+    if (h > 0.55 && (w < 0.4 || d < 0.4) && Math.max(w, d) > 0.5) {
+      const n = Math.max(1, Math.round(h / 0.27));
+      for (let i = 0; i < n; i++) {
+        const y0 = b.y0 + (h * i) / n;
+        p.dull.block(b.x0, y0, b.z0, b.x1, y0 + h / n, b.z1, b.color, 0.07, tone + ((i * 7) % 5) * 0.05 - 0.1);
       }
-    } else if (b.color === PALETTE.pillar && h >= 4) {
-      g.box(b.x0 - 0.12, b.y0, b.z0 - 0.12, b.x1 + 0.12, b.y0 + 0.35, b.z1 + 0.12, 0x504a60, 0);
-      g.box(b.x0 - 0.12, b.y1 - 0.3, b.z0 - 0.12, b.x1 + 0.12, b.y1 + 0.02, b.z1 + 0.12, 0xe8c34d, 0);
-    } else if (b.color === PALETTE.concrete) {
-      g.box(b.x0 - 0.03, b.y1 - 0.12, b.z0 - 0.03, b.x1 + 0.03, b.y1, b.z1 + 0.03, 0xd5cfc0, 0.05);
-    }
-  }
-  for (const b of world.boxes) {
-    if (b.y1 !== 7) continue;
-    const alongX = b.x1 - b.x0 > b.z1 - b.z0;
-    const len = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
-    const zIn = alongX ? ((b.z0 + b.z1) / 2 > 0 ? b.z0 : b.z1) : 0;
-    const xIn = alongX ? 0 : ((b.x0 + b.x1) / 2 > 0 ? b.x0 : b.x1);
-    const side = alongX ? Math.sign(-(b.z0 + b.z1)) : Math.sign(-(b.x0 + b.x1));
-    const lo = alongX ? b.x0 + 1.5 : b.z0 + 1.5;
-    const span = len - 3;
-    const strip = (y0: number, y1: number, hex: number, shade: number): void => {
-      if (alongX) g.box(lo, y0, Math.min(zIn, zIn + side * 0.08), lo + span, y1, Math.max(zIn, zIn + side * 0.08), hex, shade);
-      else g.box(Math.min(xIn, xIn + side * 0.08), y0, lo, Math.max(xIn, xIn + side * 0.08), y1, lo + span, hex, shade);
-    };
-    strip(0, 1.1, 0x59638a, 0);
-    strip(3.3, 3.75, 0xe8c34d, 0);
-    strip(6.55, 7, 0xb6bcdc, 0.05);
-    for (let t = 4; t < span; t += 8) {
-      const o = lo + t;
-      if (alongX) g.box(o - 0.08, 1.1, Math.min(zIn, zIn + side * 0.12), o + 0.08, 6.55, Math.max(zIn, zIn + side * 0.12), 0x6f78a0, -0.1);
-      else g.box(Math.min(xIn, xIn + side * 0.12), 1.1, o - 0.08, Math.max(xIn, xIn + side * 0.12), 6.55, o + 0.08, 0x6f78a0, -0.1);
-    }
-  }
-  for (const s of world.spawns) {
-    const c = new Color(0x3fae9d);
-    const r = 1.1;
-    const pts: number[][] = [];
-    for (let i = 0; i < 6; i++) pts.push([s.x + Math.cos((i * Math.PI) / 3) * r, s.y + 0.02, s.z + Math.sin((i * Math.PI) / 3) * r]);
-    for (let i = 0; i < 6; i++) g.tri([s.x, s.y + 0.02, s.z], pts[(i + 1) % 6], pts[i], c.clone().multiplyScalar(i & 1 ? 1 : 0.9));
+    } else if (h < 0.55 && Math.min(w, d) > 1.2) {
+      const n = Math.max(2, Math.round(w / 0.36));
+      for (let i = 0; i < n; i++) p.dull.block(b.x0 + (w * i) / n, b.y0, b.z0, b.x0 + (w * (i + 1)) / n - 0.012, b.y1, b.z1, b.color, 0.02, tone + ((i * 5) % 7) * 0.035 - 0.1);
+    } else p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.03, tone);
   }
 }
 
-export function buildMapGeometry(world: World): BufferGeometry {
-  const rnd = mulberry32(42);
-  const g = new GeoBuilder();
-  if (!world.terrain) floor(g, world.half, rnd);
+function arenaBuildings(p: Parts, world: World): void {
+  let wall = 0;
   for (const b of world.boxes) {
-    if (!b.ramp && !b.hidden) g.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, (rnd() - 0.5) * 0.08);
+    if (b.ramp || b.hidden) continue;
+    if (b.y1 === 7) perimeter(p, b, wall++);
+    else if (b.color === PALETTE.crate) crate(p, b, false);
+    else if (b.color === PALETTE.crateTeal) crate(p, b, true);
+    else if (b.color === PALETTE.container || b.color === PALETTE.containerRed) container(p, b, b.color);
+    else if (b.color === PALETTE.pillar) pillar(p, b);
+    else if (b.color === PALETTE.concrete) barrier(p, b);
+    else if (b.color === PALETTE.rail) rail(p, b);
+    else if (b.color === PALETTE.deck) deck(p, b);
+    else p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.04);
+  }
+  masts(p, world.half);
+  pads(p, world);
+}
+
+export function buildMap(world: World): MapMeshes {
+  const rnd = mulberry32(42);
+  const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
+  if (world.terrain) forestBuildings(p, world, rnd);
+  else {
+    floor(p, world.half, rnd);
+    arenaBuildings(p, world);
   }
   for (const r of world.ramps) {
-    g.inside = [(r.x0 + r.x1) / 2, r.yLo + (r.yHi - r.yLo) * 0.3, (r.z0 + r.z1) / 2];
-    wedge(g, r, r.color);
-    g.inside = null;
+    wedge(p.dull, r, world.terrain ? r.color : 0x7f858a);
+    rampTrim(p, r, world.terrain ? 0x4c3a29 : 0x4a525b);
   }
-  if (!world.terrain) details(g, world);
-  return g.build();
-}
-
-export interface BackdropLook { ground: number; level: number; zenith: number; horizon: number; segments: number; far: number }
-
-export function buildBackdrop(look: BackdropLook): { sky: BufferGeometry; land: BufferGeometry; clouds: BufferGeometry } {
-  const rnd = mulberry32(7);
-  const land = new GeoBuilder();
-  const ground = new Color(look.ground);
-  const R = 900;
-  land.quad([-R, look.level, -R], [-R, look.level, R], [R, look.level, R], [R, look.level, -R], ground);
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2 + rnd() * 0.2;
-    const dist = (150 + rnd() * 90) * look.far;
-    const h = (28 + rnd() * 50) * look.far;
-    const r = 30 + rnd() * 30;
-    const cx = Math.cos(a) * dist;
-    const cz = Math.sin(a) * dist;
-    const sides = 5;
-    const col = new Color().setHSL(0.58 + rnd() * 0.06, 0.25, 0.42 + rnd() * 0.12);
-    const ring: number[][] = [];
-    for (let k = 0; k < sides; k++) ring.push([cx + Math.cos((k / sides) * Math.PI * 2) * r, 0, cz + Math.sin((k / sides) * Math.PI * 2) * r]);
-    for (let k = 0; k < sides; k++) {
-      const shade = col.clone().multiplyScalar(0.8 + ((k * 37) % 5) * 0.08);
-      land.tri(ring[k], ring[(k + 1) % sides], [cx, h, cz], shade);
-    }
-    const snow = new Color(0xf2f6ff);
-    const cap = 0.78;
-    for (let k = 0; k < sides; k++) {
-      const a0 = ring[k];
-      const a1 = ring[(k + 1) % sides];
-      const lerp3 = (p: number[]): number[] => [cx + (p[0] - cx) * (1 - cap) * 1.04, h * cap, cz + (p[2] - cz) * (1 - cap) * 1.04];
-      land.tri(lerp3(a0), lerp3(a1), [cx, h + 0.4, cz], snow.clone().multiplyScalar(0.9 + (k & 1) * 0.1));
-    }
-  }
-  const sky = new GeoBuilder();
-  const zen = new Color(look.zenith);
-  const hor = new Color(look.horizon);
-  const rings = Math.round(look.segments * 0.45);
-  const seg = look.segments;
-  for (let r = 0; r < rings; r++) {
-    for (let s = 0; s < seg; s++) {
-      const el0 = (r / rings) * (Math.PI / 2);
-      const el1 = ((r + 1) / rings) * (Math.PI / 2);
-      const az0 = (s / seg) * Math.PI * 2;
-      const az1 = ((s + 1) / seg) * Math.PI * 2;
-      const P = (el: number, az: number): number[] => [Math.cos(az) * Math.cos(el) * 700, Math.sin(el) * 700 - 20, Math.sin(az) * Math.cos(el) * 700];
-      const col = (el: number): Color => hor.clone().lerp(zen, Math.pow(el / (Math.PI / 2), 0.7));
-      sky.quadBlend(P(el0, az0), P(el0, az1), P(el1, az1), P(el1, az0), col(el0), col(el0), col(el1), col(el1));
-    }
-  }
-  const clouds = new GeoBuilder();
-  for (let i = 0; i < 12; i++) {
-    const cx = (rnd() - 0.5) * 700;
-    const cz = (rnd() - 0.5) * 700;
-    const cy = 90 + rnd() * 60;
-    for (let k = 0; k < 4; k++) {
-      const w = 22 + rnd() * 26;
-      const ox = cx + (k - 1.5) * w * 0.7;
-      clouds.box(ox - w / 2, cy, cz - w * 0.3, ox + w / 2, cy + 4 + rnd() * 3, cz + w * 0.3, 0xffffff, rnd() * 0.05 - 0.05);
-    }
-  }
-  return { sky: sky.build(), land: land.build(), clouds: clouds.build() };
+  return { dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() };
 }

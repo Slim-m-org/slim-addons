@@ -21,7 +21,13 @@ export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: f
 const AIM_SECONDS = 0.16;
 const AIM_SPEED = 0.5;
 
-export interface StepResult { shots: ShotClaim[]; fired: boolean; reloadStarted: boolean; landed: boolean }
+export interface StepResult {
+  shots: ShotClaim[]; fired: boolean; reloadStarted: boolean; jumped: boolean; slid: boolean; climbed: boolean;
+  // Pulled the trigger on an empty gun.
+  dry: boolean;
+  // Downward speed when the feet met the ground this step, or 0.
+  landed: number;
+}
 
 export class LocalPlayer {
   body: Body = newBody(0, 0, 0);
@@ -43,6 +49,8 @@ export class LocalPlayer {
   placed = false;
   rc = 0;
   stepOffset = 0;
+  // Metres covered on foot; footsteps and the bob of the gun both follow it.
+  walked = 0;
   private shotN = 0;
   private fireHeld = false;
   private wasGround = true;
@@ -97,7 +105,7 @@ export class LocalPlayer {
   }
 
   step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number): StepResult {
-    const res: StepResult = { shots: [], fired: false, reloadStarted: false, landed: false };
+    const res: StepResult = { shots: [], fired: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0 };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.punchP *= Math.exp(-9 * dt);
     this.punchY *= Math.exp(-9 * dt);
@@ -112,9 +120,12 @@ export class LocalPlayer {
 
     const yBefore = this.body.y;
     const groundBefore = this.body.onGround;
-    stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
+    const fall = -this.body.vy;
+    const news = stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
     if (groundBefore && this.body.onGround && this.body.y - yBefore > 0.04) this.stepOffset -= this.body.y - yBefore;
-    res.landed = !this.wasGround && this.body.onGround;
+    Object.assign(res, news);
+    if (!this.wasGround && this.body.onGround && !news.climbed) res.landed = Math.max(0.1, fall);
+    if (groundBefore && this.body.onGround) this.walked += Math.hypot(this.body.x - this.prev.x, this.body.z - this.prev.z);
     this.wasGround = this.body.onGround;
 
     this.switchLeft = Math.max(0, this.switchLeft - dt);
@@ -139,6 +150,7 @@ export class LocalPlayer {
     }
 
     const wantFire = input.fire && (w.auto || !this.fireHeld);
+    res.dry = input.fire && !this.fireHeld && this.mag[this.weapon] === 0 && this.reserve[this.weapon] === 0;
     this.fireHeld = input.fire;
     if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {
       this.lastFireMs = nowMs;

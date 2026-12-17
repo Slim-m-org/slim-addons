@@ -1,138 +1,255 @@
 import {
-  AdditiveBlending, BoxGeometry, Color, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4,
-  MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, Quaternion, Vector3, type BufferGeometry, type Material, type Scene,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
 import { SNIPER } from '../combat.ts';
 import type { ViewEnt } from '../interp.ts';
+import { GeoBuilder } from './geo.ts';
+import { rifle, shotgun, sniper } from './guns.ts';
+import { dress } from './surface.ts';
 
 const CAP = 64;
-const HIP = 0.78;
-const SKIN = 0xf0c8a0;
-const DARK = 0x2a2f45;
+const HIP = 0.9;
+const THIGH = 0.43;
+const CLOTH = 0x3a3f47;
+const GEAR = 0x23272e;
+const WHITE = 0xe9e9e9;
 
-interface Part {
-  mesh: InstancedMesh;
-  local: Matrix4;
-  swing: -1 | 0 | 1;
-  tint: boolean;
+type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
+
+interface Part { mesh: InstancedMesh; where: Where; tint: boolean }
+
+// One geometry out of a gun's parts, for seeing it in somebody else's hands.
+function whole(gun: Group): BufferGeometry {
+  const geos: BufferGeometry[] = [];
+  gun.traverse((o) => (o as Mesh).isMesh && geos.push((o as Mesh).geometry));
+  const out = new BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) {
+    const total = geos.reduce((n, g) => n + g.getAttribute(name).array.length, 0);
+    const all = new Float32Array(total);
+    let at = 0;
+    for (const g of geos) {
+      all.set(g.getAttribute(name).array as Float32Array, at);
+      at += g.getAttribute(name).array.length;
+    }
+    out.setAttribute(name, new BufferAttribute(all, 3));
+  }
+  return out;
 }
 
-function boxAt(w: number, h: number, d: number, y0: number): BoxGeometry {
-  const g = new BoxGeometry(w, h, d);
-  g.translate(0, y0 + h / 2, 0);
-  return g;
+function leg(): { thigh: BufferGeometry; shin: BufferGeometry } {
+  const thigh = new GeoBuilder();
+  thigh.bar([0, 0.02, 0], [0, -THIGH, 0], 0.105, 0.078, 8, CLOTH);
+  thigh.block(-0.075, -0.3, -0.04, 0.075, -0.14, 0.06, GEAR, 0.02);
+  const shin = new GeoBuilder();
+  shin.bar([0, 0.02, 0], [0, -0.36, 0.01], 0.078, 0.06, 8, CLOTH);
+  shin.block(-0.062, -0.06, -0.1, 0.062, 0.07, -0.03, GEAR, 0.025);
+  shin.block(-0.065, -0.47, -0.17, 0.065, -0.36, 0.085, 0x191c21, 0.03);
+  shin.block(-0.06, -0.38, -0.07, 0.06, -0.24, 0.075, 0x191c21, 0.025);
+  return { thigh: thigh.build(), shin: shin.build() };
+}
+
+function torso(): { tinted: BufferGeometry; fixed: BufferGeometry } {
+  const t = new GeoBuilder();
+  t.block(-0.2, 0.08, -0.115, 0.2, 0.56, 0.115, WHITE, 0.07);
+  t.block(-0.27, 0.42, -0.085, -0.15, 0.57, 0.085, WHITE, 0.05);
+  t.block(0.15, 0.42, -0.085, 0.27, 0.57, 0.085, WHITE, 0.05);
+  const f = new GeoBuilder();
+  f.block(-0.165, -0.04, -0.11, 0.165, 0.12, 0.11, CLOTH, 0.04);
+  f.block(-0.18, 0.07, -0.125, 0.18, 0.12, 0.125, GEAR, 0.015);
+  f.block(-0.155, 0.17, -0.16, 0.155, 0.48, -0.09, GEAR, 0.035);
+  for (const x of [-0.1, 0, 0.1]) f.block(x - 0.042, 0.14, -0.195, x + 0.042, 0.27, -0.145, 0x2d323a, 0.014);
+  f.block(-0.145, 0.14, 0.09, 0.145, 0.5, 0.23, 0x2d323a, 0.045);
+  f.block(-0.1, 0.18, 0.21, 0.1, 0.34, 0.27, GEAR, 0.025);
+  f.bar([0, 0.52, 0], [0, 0.64, -0.01], 0.06, 0.055, 8, 0xc99b76);
+  return { tinted: t.build(), fixed: f.build() };
+}
+
+function head(): { fixed: BufferGeometry; tinted: BufferGeometry; visor: BufferGeometry } {
+  const f = new GeoBuilder();
+  f.block(-0.092, 0.0, -0.105, 0.092, 0.2, 0.085, 0xd1a37d, 0.04);
+  f.block(-0.07, -0.012, -0.125, 0.07, 0.07, -0.05, GEAR, 0.025);
+  f.block(-0.128, 0.045, -0.055, -0.1, 0.14, 0.04, GEAR, 0.012);
+  f.block(0.1, 0.045, -0.055, 0.128, 0.14, 0.04, GEAR, 0.012);
+  const t = new GeoBuilder();
+  t.block(-0.122, 0.13, -0.135, 0.122, 0.275, 0.13, WHITE, 0.06);
+  t.block(-0.118, 0.04, 0.03, 0.118, 0.17, 0.128, WHITE, 0.035);
+  const v = new GeoBuilder();
+  v.block(-0.098, 0.078, -0.137, 0.098, 0.142, -0.085, 0x45d8f5, 0.02);
+  return { fixed: f.build(), tinted: t.build(), visor: v.build() };
+}
+
+// Arms bent around a gun, hung from the shoulders so that they rise and fall with the aim.
+function arms(): { tinted: BufferGeometry; fixed: BufferGeometry } {
+  const t = new GeoBuilder();
+  const f = new GeoBuilder();
+  const limb = (s: number[], e: number[], h: number[]): void => {
+    t.bar(s, e, 0.072, 0.056, 8, WHITE);
+    f.bar(e, h, 0.056, 0.04, 8, CLOTH);
+    f.block(e[0] - 0.055, e[1] - 0.055, e[2] - 0.05, e[0] + 0.055, e[1] + 0.055, e[2] + 0.05, GEAR, 0.025);
+    f.block(h[0] - 0.04, h[1] - 0.045, h[2] - 0.05, h[0] + 0.04, h[1] + 0.045, h[2] + 0.04, GEAR, 0.018);
+  };
+  limb([0.215, -0.01, 0], [0.27, -0.25, -0.09], [0.11, -0.13, -0.27]);
+  limb([-0.215, -0.01, 0], [-0.16, -0.22, -0.27], [0.075, -0.1, -0.6]);
+  return { tinted: t.build(), fixed: f.build() };
 }
 
 export class CharRenderer {
   private readonly parts: Part[] = [];
+  private readonly guns: InstancedMesh[];
   private readonly flash: InstancedMesh;
-  private readonly antenna: InstancedMesh;
   private readonly glint: InstancedMesh;
-  private readonly long = new Matrix4().makeScale(1.1, 1, 1.75);
   private readonly phase = new Map<number, number>();
   private readonly deadAt = new Map<number, number>();
-  private readonly m = new Matrix4();
-  private readonly base = new Matrix4();
-  private readonly swingM = new Matrix4();
+  private readonly ease = new Map<number, { crouch: number; slide: number; air: number; run: number }>();
+  private readonly muzzles = new Map<number, Vector3>();
+  private readonly zero = new Matrix4().makeScale(0, 0, 0);
   private readonly tmp = new Matrix4();
   private readonly q = new Quaternion();
-  private readonly color = new Color();
-  private readonly zero = new Matrix4().makeScale(0, 0, 0);
+  private readonly joints: Record<Where, Matrix4>;
+  // Told when a foot comes down, for footsteps that can be heard.
+  onStep: ((v: ViewEnt) => void) | null = null;
 
   constructor(scene: Scene) {
-    const mat = (hex: number): MeshLambertMaterial => new MeshLambertMaterial({ color: hex, flatShading: true });
-    const add = (geo: BufferGeometry, material: Material, local: Matrix4, swing: -1 | 0 | 1, tint: boolean, cast = true): InstancedMesh => {
+    const joint = (): Matrix4 => new Matrix4();
+    this.joints = { thighL: joint(), thighR: joint(), shinL: joint(), shinR: joint(), torso: joint(), head: joint(), aim: joint(), antenna: joint() };
+    const make = (geo: BufferGeometry, material: Material, cast = true): InstancedMesh => {
       const mesh = new InstancedMesh(geo, material, CAP);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
       mesh.frustumCulled = false;
-      mesh.castShadow = cast;
+      mesh.castShadow = mesh.receiveShadow = cast;
       mesh.count = 0;
       scene.add(mesh);
-      this.parts.push({ mesh, local, swing, tint });
       return mesh;
     };
-    const T = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(x, y, z);
-    const arm = (x: number, rx: number): Matrix4 => T(x, 1.38, 0).multiply(new Matrix4().makeRotationX(rx));
-    add(boxAt(0.2, 0.78, 0.22, -0.78), mat(DARK), T(-0.13, HIP, 0), -1, false);
-    add(boxAt(0.2, 0.78, 0.22, -0.78), mat(DARK), T(0.13, HIP, 0), 1, false);
-    add(boxAt(0.52, 0.66, 0.3, 0), mat(0xffffff), T(0, HIP, 0), 0, true);
-    add(new IcosahedronGeometry(0.2, 0).translate(0, 0.2, 0), mat(SKIN), T(0, 1.42, 0), 0, false);
-    add(boxAt(0.15, 0.55, 0.15, -0.5), mat(0xffffff), arm(0.34, -1.35), 0, true);
-    add(boxAt(0.15, 0.55, 0.15, -0.5), mat(0xffffff), arm(-0.3, -1.2).multiply(new Matrix4().makeRotationY(-0.35)), 0, true);
-    add(boxAt(0.09, 0.12, 0.62, 0).translate(0, 0, -0.05), mat(0x1d2030), T(0.22, 1.2, -0.38), 0, false);
-    add(boxAt(0.27, 0.07, 0.07, 0).translate(0, 0, -0.17), new MeshBasicMaterial({ color: 0x66e8ff }), T(0, 1.55, 0), 0, false, false);
-    this.antenna = add(boxAt(0.03, 0.3, 0.03, 0), new MeshBasicMaterial({ color: 0xff5a4a }), T(0.1, 1.76, 0.02), 0, false, false);
-    this.flash = new InstancedMesh(new OctahedronGeometry(0.2, 0), new MeshBasicMaterial({ color: 0xffd36a, blending: AdditiveBlending, depthWrite: false, transparent: true }), CAP);
-    this.flash.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.flash.frustumCulled = false;
-    this.flash.count = 0;
-    scene.add(this.flash);
-    this.glint = new InstancedMesh(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: 0xfff6d8, blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false }), CAP);
-    this.glint.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.glint.frustumCulled = false;
-    this.glint.count = 0;
-    scene.add(this.glint);
+    const cloth = dress(new MeshLambertMaterial({ vertexColors: true }));
+    const shell = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
+    const steel = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5 }));
+    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint });
+    const l = leg();
+    for (const w of ['thighL', 'thighR'] as const) add(l.thigh, cloth, w);
+    for (const w of ['shinL', 'shinR'] as const) add(l.shin, cloth, w);
+    const b = torso();
+    add(b.tinted, cloth, 'torso', true);
+    add(b.fixed, cloth, 'torso');
+    const h = head();
+    add(h.tinted, shell, 'head', true);
+    add(h.fixed, cloth, 'head');
+    add(h.visor, new MeshBasicMaterial({ vertexColors: true, color: new Color(1.9, 1.9, 1.9) }), 'head', false, false);
+    const a = arms();
+    add(a.tinted, cloth, 'aim', true);
+    add(a.fixed, cloth, 'aim');
+    const mast = new GeoBuilder();
+    mast.bar([0.08, 0.24, 0.05], [0.08, 0.46, 0.07], 0.008, 0.005, 5, GEAR);
+    mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
+    add(mast.build(), new MeshBasicMaterial({ vertexColors: true }), 'antenna', false, false);
+    const plain = { dull: steel, metal: steel, glow: steel };
+    this.guns = [rifle, shotgun, sniper].map((g) => make(whole(g(plain).group), steel));
+
+    this.flash = make(new OctahedronGeometry(0.2, 0), new MeshBasicMaterial({ color: new Color(7, 4, 1.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
+    this.glint = make(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: new Color(6, 5.6, 4.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
   }
 
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
-    const list = views.slice(0, CAP);
     let n = 0;
     let glints = 0;
-    for (const v of list) {
+    const held = [0, 0, 0];
+    for (const v of views.slice(0, CAP)) {
       if (v.watching) continue;
       let dead = 0;
       if (!v.alive) {
         if (!this.deadAt.has(v.slot)) this.deadAt.set(v.slot, timeMs);
         dead = timeMs - this.deadAt.get(v.slot)!;
-        if (dead > 2800) continue;
+        if (dead > 2900) continue;
       } else this.deadAt.delete(v.slot);
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
-
-      const ph = (this.phase.get(v.slot) ?? 0) + v.speed * dt * 2.1;
-      this.phase.set(v.slot, ph);
-      const amp = Math.min(1, v.speed / 4.5) * 0.75;
-      const fall = Math.min(1, dead / 380);
-      const crouchScale = v.crouch ? 0.74 : 1;
-      this.q.setFromAxisAngle(new Vector3(0, 1, 0), v.yaw);
-      this.base.compose(new Vector3(v.x, v.y, v.z), this.q, new Vector3(1, crouchScale, 1));
-      if (fall > 0) {
-        this.base.multiply(this.m.makeRotationX(fall * 1.45 * (1 - 0.15 * fall)));
-        this.base.multiply(this.tmp.makeTranslation(0, -0.2 * fall, 0));
-      }
+      this.pose(v, dead, dt, timeMs);
       const c = color(v.slot, v.bot);
-      const size = this.glintSize(v, eye);
-      if (size > 0) this.glint.setMatrixAt(glints++, this.m.copy(this.base).multiply(this.tmp.makeTranslation(0.16, 1.5, -0.4)).multiply(this.swingM.makeScale(size, size, size)));
       for (const p of this.parts) {
-        this.m.copy(this.base).multiply(p.local);
-        if (p === this.parts[6] && v.weapon === SNIPER) this.m.multiply(this.long);
-        if (p.swing !== 0) this.m.multiply(this.swingM.makeRotationX(Math.sin(ph) * amp * p.swing));
-        p.mesh.setMatrixAt(n, p === this.parts[8] && !v.bot ? this.zero : this.m);
+        p.mesh.setMatrixAt(n, p.where === 'antenna' && !v.bot ? this.zero : this.joints[p.where]);
         if (p.tint) p.mesh.setColorAt(n, c);
       }
       const sinceShot = timeMs - v.lastShotAt;
+      const w = Math.min(this.guns.length - 1, Math.max(0, v.weapon));
+      const back = sinceShot < 130 ? (1 - sinceShot / 130) * 0.06 : 0;
+      const gun = this.tmp.copy(this.joints.aim).multiply(new Matrix4().makeTranslation(0.09, -0.045, -0.33 + back)).multiply(new Matrix4().makeScale(1.12, 1.12, 1.12));
+      this.guns[w].setMatrixAt(held[w]++, gun);
+      const tip = [-0.78, -0.79, -1.1][w];
+      const m = this.muzzles.get(v.slot) ?? new Vector3();
+      this.muzzles.set(v.slot, m.set(0, 0.01, tip).applyMatrix4(gun));
       if (sinceShot < 70 && v.alive) {
-        const s = 0.7 + (1 - sinceShot / 70) * 0.9;
-        this.m.copy(this.base).multiply(this.tmp.makeTranslation(0.22, 1.2, -0.78)).multiply(this.swingM.makeScale(s, s, s));
-        this.flash.setMatrixAt(n, this.m);
+        const s = 0.5 + (1 - sinceShot / 70) * 0.8;
+        this.flash.setMatrixAt(n, new Matrix4().compose(m, this.q.setFromAxisAngle(new Vector3(0, 0, 1), timeMs), new Vector3(s, s, s * 1.5)));
       } else this.flash.setMatrixAt(n, this.zero);
+      const size = this.glintSize(v, eye);
+      if (size > 0) this.glint.setMatrixAt(glints++, new Matrix4().makeScale(size, size, size).setPosition(new Vector3(0, 0.09, -0.35).applyMatrix4(gun)));
       n++;
     }
-    for (const p of this.parts) {
-      p.mesh.count = n;
-      p.mesh.instanceMatrix.needsUpdate = true;
-      if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
+    const show = (mesh: InstancedMesh, count: number): void => {
+      mesh.count = count;
+      mesh.visible = count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    };
+    for (const p of this.parts) show(p.mesh, n);
+    this.guns.forEach((g, i) => show(g, held[i]));
+    show(this.flash, n);
+    show(this.glint, glints);
+  }
+
+  private pose(v: ViewEnt, dead: number, dt: number, timeMs: number): void {
+    const was = this.phase.get(v.slot) ?? 0;
+    const ph = was + v.speed * dt * 1.42;
+    this.phase.set(v.slot, ph);
+    if (v.alive && v.ground && v.speed > 2.2 && Math.floor(ph / Math.PI) !== Math.floor(was / Math.PI)) this.onStep?.(v);
+    const e = this.ease.get(v.slot) ?? { crouch: 0, slide: 0, air: 0, run: 0 };
+    this.ease.set(v.slot, e);
+    const k = Math.min(1, dt * 12);
+    const sliding = v.crouch && v.speed > 5;
+    e.crouch += ((v.crouch && !sliding ? 1 : 0) - e.crouch) * k;
+    e.slide += ((sliding ? 1 : 0) - e.slide) * k;
+    e.air += ((v.ground || !v.alive ? 0 : 1) - e.air) * k;
+    e.run += (Math.min(1, v.speed / 7) - e.run) * k;
+    const fall = Math.min(1, dead / 420);
+    const limp = fall * fall * (3 - 2 * fall);
+    const on = (1 - e.slide) * (1 - e.air) * (1 - limp);
+    const stride = Math.min(1, v.speed / 4.5) * (0.72 - 0.35 * e.crouch) * on;
+    const s = Math.sin(ph);
+
+    const j = this.joints;
+    const rx = (a: number): Matrix4 => new Matrix4().makeRotationX(a);
+    const at = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(x, y, z);
+    const base = new Matrix4().compose(new Vector3(v.x, v.y, v.z), this.q.setFromAxisAngle(new Vector3(0, 1, 0), v.yaw), new Vector3(1, 1, 1));
+    if (dead > 0) {
+      const sink = Math.max(0, (dead - 2300) / 600);
+      base.multiply(at(0, 0.12 * limp - sink * 0.5, 0)).multiply(rx(1.5 * limp)).multiply(new Matrix4().makeRotationZ((v.slot % 2 ? 1 : -1) * 0.2 * limp));
     }
-    this.glint.count = glints;
-    this.glint.instanceMatrix.needsUpdate = true;
-    this.flash.count = n;
-    this.flash.instanceMatrix.needsUpdate = true;
-    void this.color;
+    const bounce = Math.abs(Math.cos(ph)) * 0.035 * stride;
+    const hipY = HIP - 0.4 * e.crouch - 0.58 * e.slide - bounce;
+    const hips = base.clone().multiply(at(0, hipY, 0));
+    const legPose = (side: 1 | -1, thigh: Matrix4, shin: Matrix4): void => {
+      const w = s * side;
+      const a = w * stride + 1.2 * e.crouch + (side > 0 ? 1.45 : 1.15) * e.slide + (side > 0 ? 0.75 : 0.15) * e.air + (side > 0 ? 0.35 : -0.1) * limp;
+      const bend = -(Math.max(0, -Math.cos(ph) * side) * 1.05 * stride + 0.12 * on) - 1.95 * e.crouch - (side > 0 ? 0.15 : 0.9) * e.slide - 0.9 * e.air - (side > 0 ? 0.7 : 0.2) * limp;
+      thigh.copy(hips).multiply(at(0.1 * side, 0, 0)).multiply(rx(a));
+      shin.copy(thigh).multiply(at(0, -THIGH, 0)).multiply(rx(bend));
+    };
+    legPose(1, j.thighR, j.shinR);
+    legPose(-1, j.thighL, j.shinL);
+    const lean = -(0.17 * e.run * on) - 0.42 * e.crouch + 0.45 * e.slide - 0.1 * e.air;
+    const breathe = Math.sin(timeMs * 0.0017 + v.slot) * 0.006;
+    j.torso.copy(hips).multiply(rx(lean)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
+    const pitch = (v.pitch - lean) * (1 - limp);
+    j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp));
+    j.antenna.copy(j.head);
+    const lower = v.reloading ? -0.45 : 0;
+    j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(pitch + lower - 0.9 * limp));
   }
 
   // A scope pointed at you from far away catches the sun, which is the only warning a sniper gives.
   private glintSize(v: ViewEnt, eye: { x: number; y: number; z: number }): number {
-    if (!v.scoped || !v.alive) return 0;
+    if (!v.scoped || !v.alive || v.weapon !== SNIPER) return 0;
     const dx = eye.x - v.x;
     const dz = eye.z - v.z;
     const d = Math.hypot(dx, dz);
@@ -142,10 +259,7 @@ export class CharRenderer {
   }
 
   muzzle(v: ViewEnt): [number, number, number] {
-    const s = Math.sin(v.yaw);
-    const c = Math.cos(v.yaw);
-    const lx = 0.22;
-    const lz = -0.75;
-    return [v.x + lx * c + lz * s, v.y + (v.crouch ? 0.9 : 1.2), v.z - lx * s + lz * c];
+    const m = this.muzzles.get(v.slot);
+    return m ? [m.x, m.y, m.z] : [v.x, v.y + 1.3, v.z];
   }
 }

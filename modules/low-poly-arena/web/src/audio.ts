@@ -1,13 +1,44 @@
 import { SNIPER } from './combat.ts';
+import { render, SOUNDS, takesOf } from './sound/bank.ts';
+import { room } from './sound/synth.ts';
+import type { Surface } from './surfaces.ts';
+import { mulberry32 } from './util.ts';
 
-// Every sound is synthesised here: noise bursts and short oscillators, so the page needs no audio files.
+export type Spot = [number, number, number];
+
+interface PlayOpts {
+  gain?: number;
+  rate?: number;
+  // Where it comes from; without it the sound is the player's own.
+  at?: Spot;
+  // Metres at which it is still at full strength.
+  near?: number;
+  // Something solid is in the way.
+  muffled?: boolean;
+  // How much of it the surroundings answer with.
+  echo?: number;
+  delay?: number;
+}
+
+const MAX_VOICES = 56;
+const REAL_SOUND = 343;
 
 export class Audio3 {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
+  private echoes: GainNode | null = null;
+  private hall: ConvolverNode | null = null;
+  private readonly waves = new Map<string, AudioBuffer[]>();
+  private readonly lastTake = new Map<string, number>();
+  private voices = 0;
+  private hallOf = -1;
+  private ear: Spot = [0, 0, 0];
+  private beds: Array<{ src: AudioBufferSourceNode; gain: GainNode; panner: PannerNode | null }> = [];
+  private bedOf = -1;
+  private birdLeft = 3;
+  private heartLeft = 0;
+  private stepAt = 0;
   volume = 0.7;
-  private stepLeft = 0;
 
   start(): void {
     if (this.ctx) {
@@ -17,19 +48,33 @@ export class Audio3 {
     try {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
-      this.ctx = new Ctor();
-      const comp = this.ctx.createDynamicsCompressor();
-      this.master = this.ctx.createGain();
+      const c = new Ctor({ latencyHint: 'interactive' });
+      this.ctx = c;
+      const limit = c.createDynamicsCompressor();
+      limit.threshold.value = -14;
+      limit.ratio.value = 6;
+      limit.attack.value = 0.002;
+      limit.release.value = 0.16;
+      this.master = c.createGain();
       this.master.gain.value = this.volume;
-      this.master.connect(comp);
-      comp.connect(this.ctx.destination);
-      const len = this.ctx.sampleRate;
-      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.master.connect(limit);
+      limit.connect(c.destination);
+      this.echoes = c.createGain();
+      this.hall = c.createConvolver();
+      this.echoes.connect(this.hall);
+      this.hall.connect(this.master);
+      this.warm([...SOUNDS]);
     } catch {
       this.ctx = null;
     }
+  }
+
+  // Works the sounds out a few at a time, so the first shot does not stall a frame.
+  private warm(left: string[]): void {
+    const name = left.shift();
+    if (!name || !this.ctx) return;
+    this.take(name, 0);
+    window.setTimeout(() => this.warm(left), 12);
   }
 
   setVolume(v: number): void {
@@ -37,172 +82,226 @@ export class Audio3 {
     if (this.master) this.master.gain.value = v;
   }
 
-  private out(gain: number, pan: number): { g: GainNode; end: AudioNode } | null {
-    const c = this.ctx;
-    if (!c || !this.master || gain < 0.01) return null;
-    const g = c.createGain();
-    g.gain.value = gain;
-    if (c.createStereoPanner) {
-      const p = c.createStereoPanner();
-      p.pan.value = Math.max(-1, Math.min(1, pan));
-      g.connect(p);
-      p.connect(this.master);
-      return { g, end: p };
+  private take(name: string, i: number): AudioBuffer {
+    const c = this.ctx!;
+    const list = this.waves.get(name) ?? [];
+    this.waves.set(name, list);
+    if (!list[i]) {
+      const wave = render(name, c.sampleRate, mulberry32(i * 7919 + name.length * 131 + name.charCodeAt(0)));
+      list[i] = c.createBuffer(1, wave.length, c.sampleRate);
+      list[i].copyToChannel(wave, 0);
     }
-    g.connect(this.master);
-    return { g, end: g };
+    return list[i];
   }
 
-  private burst(dur: number, freq: number, q: number, gain: number, pan: number, type: BiquadFilterType = 'lowpass', sweep = 0.4): void {
+  private pick(name: string): AudioBuffer {
+    const n = takesOf(name);
+    let i = Math.floor(Math.random() * n);
+    // The same take twice running is what makes footsteps sound like a machine.
+    if (n > 1 && i === this.lastTake.get(name)) i = (i + 1) % n;
+    this.lastTake.set(name, i);
+    return this.take(name, i);
+  }
+
+  private distance(at: Spot): number {
+    return Math.hypot(at[0] - this.ear[0], at[1] - this.ear[1], at[2] - this.ear[2]);
+  }
+
+  play(name: string, o: PlayOpts = {}): void {
     const c = this.ctx;
-    const o = this.out(gain, pan);
-    if (!c || !o || !this.noise) return;
+    if (!c || !this.master || !this.echoes || this.voices >= MAX_VOICES) return;
+    const { gain = 1, rate = 1, at, near = 3, muffled = false, echo = 0.25, delay = 0 } = o;
+    const d = at ? this.distance(at) : 0;
+    if (at && (gain * near) / Math.max(near, d) < 0.006) return;
     const src = c.createBufferSource();
-    src.buffer = this.noise;
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(freq, c.currentTime);
-    f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * sweep), c.currentTime + dur);
-    o.g.gain.setValueAtTime(gain, c.currentTime);
-    o.g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    src.connect(f);
-    f.connect(o.g);
-    src.start(c.currentTime, Math.random() * 0.5);
-    src.stop(c.currentTime + dur + 0.05);
-  }
-
-  private tone(freq: number, to: number, dur: number, gain: number, pan: number, type: OscillatorType = 'sine'): void {
-    const c = this.ctx;
-    const o = this.out(gain, pan);
-    if (!c || !o) return;
-    const osc = c.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, c.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), c.currentTime + dur);
-    o.g.gain.setValueAtTime(gain, c.currentTime);
-    o.g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    osc.connect(o.g);
-    osc.start();
-    osc.stop(c.currentTime + dur + 0.02);
-  }
-
-  shot(weapon: number, dist: number, pan: number): void {
-    if (weapon === SNIPER) {
-      // A rifle heard across the valley arrives after the bullet does.
-      window.setTimeout(() => this.longShot(dist, pan), (dist / 343) * 1000);
-      return;
-    }
-    const g = 1 / (1 + dist / 10);
-    if (weapon === 0) {
-      this.burst(0.16, 5200, 0.8, 0.5 * g, pan, 'lowpass', 0.12);
-      this.tone(180, 55, 0.12, 0.45 * g, pan, 'triangle');
-    } else {
-      this.burst(0.34, 3200, 0.7, 0.8 * g, pan, 'lowpass', 0.07);
-      this.tone(120, 38, 0.3, 0.7 * g, pan, 'sawtooth');
-    }
-  }
-
-  private longShot(dist: number, pan: number): void {
-    const g = 1 / (1 + dist / 70);
-    this.burst(0.12, 7000, 0.7, 0.9 * g, pan, 'lowpass', 0.2);
-    this.burst(0.9, 1500, 0.6, 0.5 * g, pan, 'lowpass', 0.08);
-    this.tone(150, 34, 0.35, 0.7 * g, pan, 'triangle');
-    if (dist < 1) window.setTimeout(() => this.bolt(), 420);
-  }
-
-  private bolt(): void {
-    this.burst(0.05, 2600, 3, 0.3, 0.1, 'bandpass', 0.7);
-    window.setTimeout(() => this.burst(0.05, 1900, 3, 0.34, 0.1, 'bandpass', 0.7), 260);
-  }
-
-  // Wind in the trees and a bird now and then.
-  private wind: AudioBufferSourceNode | null = null;
-  private birdLeft = 4;
-
-  ambience(on: boolean, dt: number): void {
-    const c = this.ctx;
-    if (!c || !this.master || !this.noise) return;
-    if (!on) {
-      this.wind?.stop();
-      this.wind = null;
-      return;
-    }
-    if (!this.wind) {
-      const src = c.createBufferSource();
-      src.buffer = this.noise;
-      src.loop = true;
+    src.buffer = this.pick(name);
+    src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    const level = c.createGain();
+    level.gain.value = gain * (muffled ? 0.5 : 1);
+    src.connect(level);
+    let end: AudioNode = level;
+    // Air takes the top off distant sounds, and walls take more.
+    const open = Math.min(muffled ? 850 : 20000, 20000 / (1 + (d / 55) ** 1.4));
+    if (open < 15000) {
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
-      f.frequency.value = 320;
-      const g = c.createGain();
-      g.gain.value = 0.05;
-      src.connect(f);
-      f.connect(g);
-      g.connect(this.master);
-      src.start();
-      this.wind = src;
+      f.frequency.value = open;
+      end.connect(f);
+      end = f;
     }
+    if (at) {
+      const p = this.panner(at, near);
+      end.connect(p);
+      end = p;
+    }
+    end.connect(this.master);
+    if (echo > 0) {
+      const send = c.createGain();
+      // Far things are heard mostly by what comes back off the walls.
+      send.gain.value = echo * (1 + Math.min(2, d / 40));
+      end.connect(send);
+      send.connect(this.echoes);
+    }
+    this.voices++;
+    src.onended = () => {
+      this.voices--;
+      end.disconnect();
+    };
+    src.start(c.currentTime + delay);
+  }
+
+  private panner(at: Spot, near: number): PannerNode {
+    const p = this.ctx!.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = near;
+    p.rolloffFactor = 1;
+    this.place(p, at);
+    return p;
+  }
+
+  private place(p: PannerNode, at: Spot): void {
+    if (p.positionX) {
+      p.positionX.value = at[0];
+      p.positionY.value = at[1];
+      p.positionZ.value = at[2];
+    } else p.setPosition(...at);
+  }
+
+  listen(at: Spot, yaw: number, pitch: number): void {
+    this.ear = at;
+    const l = this.ctx?.listener;
+    if (!l) return;
+    const f: Spot = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    if (l.positionX) {
+      l.positionX.value = at[0];
+      l.positionY.value = at[1];
+      l.positionZ.value = at[2];
+      l.forwardX.value = f[0];
+      l.forwardY.value = f[1];
+      l.forwardZ.value = f[2];
+      l.upX.value = 0;
+      l.upY.value = 1;
+      l.upZ.value = 0;
+    } else {
+      l.setPosition(...at);
+      l.setOrientation(...f, 0, 1, 0);
+    }
+  }
+
+  // Wind, birds and the stream in the forest; the plant room's hum in the arena.
+  ambience(map: number, playing: boolean, stream: Spot | null, dt: number): void {
+    const c = this.ctx;
+    if (!c || !this.master) return;
+    if (this.hallOf !== map) {
+      this.hallOf = map;
+      const forest = map === 1;
+      const ir = forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
+      const b = c.createBuffer(2, ir[0].length, c.sampleRate);
+      ir.forEach((d, i) => b.copyToChannel(d, i));
+      this.hall!.buffer = b;
+      this.echoes!.gain.value = forest ? 0.55 : 0.75;
+    }
+    const want = playing ? map : -1;
+    if (want !== this.bedOf) {
+      this.bedOf = want;
+      for (const b of this.beds) b.src.stop();
+      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : [];
+    }
+    const creek = this.beds[1]?.panner;
+    if (creek && stream) this.place(creek, stream);
+    if (want !== 1) return;
     this.birdLeft -= dt;
     if (this.birdLeft > 0) return;
-    this.birdLeft = 5 + Math.random() * 9;
-    const pan = Math.random() * 1.6 - 0.8;
-    const pitch = 2300 + Math.random() * 1200;
-    for (let i = 0; i < 3; i++) window.setTimeout(() => this.tone(pitch, pitch * (i & 1 ? 1.25 : 0.82), 0.09, 0.035, pan), i * 130);
+    this.birdLeft = 2.5 + Math.random() * 8;
+    const a = Math.random() * 6.28;
+    const r = 14 + Math.random() * 30;
+    this.play('bird', { at: [this.ear[0] + Math.cos(a) * r, this.ear[1] + 8, this.ear[2] + Math.sin(a) * r], gain: 0.22, near: 12, echo: 0.6, rate: 0.9 + Math.random() * 0.2 });
+  }
+
+  private bed(name: string, gain: number, at: Spot | null): { src: AudioBufferSourceNode; gain: GainNode; panner: PannerNode | null } {
+    const c = this.ctx!;
+    const src = c.createBufferSource();
+    src.buffer = this.take(name, 0);
+    src.loop = true;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, c.currentTime);
+    g.gain.linearRampToValueAtTime(gain, c.currentTime + 1.5);
+    src.connect(g);
+    const panner = at ? this.panner(at, 2.5) : null;
+    if (panner) g.connect(panner);
+    (panner ?? g).connect(this.master!);
+    src.start();
+    return { src, gain: g, panner };
+  }
+
+  shot(weapon: number, at: Spot | null, muffled: boolean): void {
+    const d = at ? this.distance(at) : 0;
+    const gain = [0.42, 0.75, 0.85][weapon] ?? 0.5;
+    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : 7;
+    // A rifle heard across the valley arrives after the bullet does.
+    this.play(`shot${weapon}`, { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: weapon === SNIPER ? 0.75 : 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0 });
+    if (at) return;
+    if (weapon === 1) this.play('pump', { gain: 0.34, delay: 0.24, echo: 0.1 });
+    if (weapon === SNIPER) this.play('bolt', { gain: 0.36, delay: 0.36, echo: 0.1 });
+    this.play('brass', { gain: 0.1, delay: (weapon === 0 ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
+  }
+
+  reload(weapon: number, secs: number): void {
+    const at = (name: string, k: number, gain: number): void => this.play(name, { gain, delay: k * secs, echo: 0.08 });
+    if (weapon === 1) {
+      for (const k of [0.2, 0.37, 0.54, 0.71]) at('shell', k, 0.34);
+      at('pump', 0.86, 0.42);
+      return;
+    }
+    at('magOut', 0.12, 0.36);
+    at('magIn', 0.62, 0.46);
+    at(weapon === SNIPER ? 'bolt' : 'rack', 0.8, 0.42);
+  }
+
+  impact(kind: 'stone' | 'metal' | 'wood' | 'earth' | 'body', at: Spot): void {
+    this.play(`impact-${kind}`, { at, gain: 0.32, near: 3, echo: 0.15 });
+  }
+
+  whiz(at: Spot): void {
+    this.play('whiz', { at, gain: 0.5, near: 2.5, echo: 0.05 });
+  }
+
+  step(on: Surface, at: Spot | null, muffled: boolean, loud: number): void {
+    this.play(`step-${on}`, { at: at ?? undefined, gain: (at ? 0.62 : 0.2) * loud, near: 2.6, muffled, echo: 0.12, rate: 0.94 + Math.random() * 0.12 });
+  }
+
+  // The player's own feet, kept to the same stride as the bob of the gun.
+  walk(walked: number, speed: number, on: Surface, quiet: boolean): void {
+    const n = Math.floor((walked * 1.42) / Math.PI);
+    if (n === this.stepAt) return;
+    this.stepAt = n;
+    if (speed > 1) this.step(on, null, false, (0.55 + speed / 14) * (quiet ? 0.3 : 1));
+  }
+
+  land(force: number, on: Surface): void {
+    const k = Math.min(1, force / 11);
+    this.play('land', { gain: 0.1 + 0.4 * k, echo: 0.15 });
+    this.step(on, null, false, 0.8 + k);
+  }
+
+  // Beats while health is low, faster as it falls.
+  heartbeat(hp: number, dt: number): void {
+    if (hp <= 0 || hp > 35) return;
+    this.heartLeft -= dt;
+    if (this.heartLeft > 0) return;
+    this.heartLeft = 0.6 + hp / 70;
+    this.play('heart', { gain: 0.55 * (1 - hp / 50), echo: 0 });
   }
 
   hit(head: boolean, kill: boolean): void {
-    this.tone(kill ? 1100 : head ? 1500 : 900, kill ? 1500 : head ? 1500 : 700, kill ? 0.18 : 0.06, 0.3, 0, 'square');
-    if (kill) this.tone(1500, 1900, 0.2, 0.2, 0, 'triangle');
+    this.play('hit', { gain: 0.4, echo: 0 });
+    if (head) this.play('head', { gain: 0.34, echo: 0.1 });
+    if (kill) this.play('kill', { gain: 0.5, delay: 0.03, echo: 0.1 });
   }
 
-  hurt(): void {
-    this.burst(0.18, 700, 1.5, 0.5, 0, 'lowpass', 0.3);
-    this.tone(140, 70, 0.2, 0.35, 0, 'sawtooth');
-  }
-
-  pickup(kind: number): void {
-    this.tone(kind === 0 ? 520 : 380, kind === 0 ? 880 : 640, 0.16, 0.3, 0, 'triangle');
-    window.setTimeout(() => this.tone(kind === 0 ? 880 : 640, kind === 0 ? 1320 : 900, 0.14, 0.25, 0, 'triangle'), 80);
-  }
-
-  reload(): void {
-    this.burst(0.05, 2400, 3, 0.35, 0, 'bandpass', 0.7);
-    window.setTimeout(() => this.burst(0.06, 1800, 3, 0.4, 0, 'bandpass', 0.6), 650);
-    window.setTimeout(() => this.burst(0.05, 3000, 3, 0.35, 0, 'bandpass', 0.6), 1150);
-  }
-
-  death(): void {
-    this.tone(260, 50, 0.7, 0.4, 0, 'sawtooth');
-    this.burst(0.5, 900, 1, 0.3, 0, 'lowpass', 0.2);
-  }
-
-  spawn(): void {
-    this.tone(300, 900, 0.3, 0.2, 0, 'sine');
-  }
-
-  round(win: boolean): void {
-    const notes = win ? [523, 659, 784, 1047] : [392, 330, 262];
-    notes.forEach((f, i) => window.setTimeout(() => this.tone(f, f, 0.22, 0.25, 0, 'triangle'), i * 140));
-  }
-
-  jump(): void {
-    this.burst(0.08, 900, 1, 0.12, 0, 'bandpass', 0.7);
-  }
-
-  land(): void {
-    this.burst(0.1, 500, 1, 0.3, 0, 'lowpass', 0.4);
-  }
-
-  footstep(dt: number, speed: number, grounded: boolean): void {
-    if (!grounded || speed < 1) {
-      this.stepLeft = 0.1;
-      return;
-    }
-    this.stepLeft -= dt * speed;
-    if (this.stepLeft <= 0) {
-      this.stepLeft = 2.2;
-      this.burst(0.07, 420 + Math.random() * 120, 1, 0.12, 0, 'lowpass', 0.5);
-    }
+  // A sound of the player's own, as it is.
+  own(name: string, gain: number): void {
+    this.play(name, { gain, echo: 0.12 });
   }
 }

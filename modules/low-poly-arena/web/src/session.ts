@@ -27,7 +27,11 @@ export interface SessionFx {
   respawned?(): void;
   fired?(): void;
   reloadStarted?(): void;
-  landed?(): void;
+  landed?(force: number): void;
+  jumped?(): void;
+  slid?(): void;
+  climbed?(): void;
+  dry?(): void;
   notice?(text: string): void;
   mapChanged?(world: World): void;
 }
@@ -192,7 +196,11 @@ export class Session {
     const res = this.me.step(this.world, input, this.time, SIM_DT, this.rnd);
     if (res.fired) this.fx.fired?.();
     if (res.reloadStarted) this.fx.reloadStarted?.();
-    if (res.landed) this.fx.landed?.();
+    if (res.landed > 0) this.fx.landed?.(res.landed);
+    if (res.jumped) this.fx.jumped?.();
+    if (res.slid) this.fx.slid?.();
+    if (res.climbed) this.fx.climbed?.();
+    if (res.dry) this.fx.dry?.();
     for (const s of res.shots) {
       this.pendingShots.push(s);
       this.fx.shot?.({ slot: this.mySlot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }, true);
