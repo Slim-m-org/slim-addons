@@ -20,7 +20,7 @@ const store = createStore((frame) => send(frame));
 const send = connect({
   onFrame(frame) {
     if (store.receive(frame)) return;
-    if (frame.t === 'welcome') start();
+    if (frame.t === 'welcome') start().catch(explain);
   },
   onDrop() {
     store.closed();
@@ -41,7 +41,7 @@ async function start() {
   pad.disabled = false;
   say(store.limits ? '' : 'This server cannot keep scores yet, so nothing is saved.');
   if (!store.limits) return;
-  await Promise.all([showHistory(), showBoard()]).catch(explain);
+  await Promise.all([showHistory(), showBoard()]);
 }
 
 function explain(error) {

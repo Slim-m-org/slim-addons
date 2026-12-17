@@ -13,8 +13,16 @@ const ENDINGS = {
   module_off: 'This app was turned off or updated.',
 };
 
+/** The socket the app named, which must be on the server this page came from. */
+function socketAddress(text) {
+  const url = new URL(text);
+  if (url.host !== location.host || !/^wss?:$/.test(url.protocol)) throw new Error('not this server');
+  return `${url.protocol}//${location.host}${url.pathname}`;
+}
+
 export function connect({ onFrame, onDrop, onEnd }) {
   const params = new URLSearchParams(location.hash.slice(1));
+  const address = socketAddress(params.get('s'));
   let opening = { ticket: params.get('t') };
   let socket = null;
   let resume = null;
@@ -27,7 +35,7 @@ export function connect({ onFrame, onDrop, onEnd }) {
   }
 
   function open() {
-    const ws = new WebSocket(params.get('s'));
+    const ws = new WebSocket(address);
     socket = ws;
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: 1, ...opening }));
     ws.onmessage = ({ data }) => {

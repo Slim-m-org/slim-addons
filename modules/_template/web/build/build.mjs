@@ -22,8 +22,8 @@ const result = await build({
   charset: 'ascii',
 });
 // A script element ends at the first closing tag or comment opener, so neither may appear in the code.
-const code = result.outputFiles[0].text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
-const html = readFileSync(resolve(root, 'src/page.html'), 'utf8').replace('__CODE__', () => code);
+const code = result.outputFiles[0].text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
+const html = readFileSync(resolve(root, 'src/page.html'), 'utf8').replace('/* code */', () => code);
 
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, html);

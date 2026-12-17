@@ -126,7 +126,7 @@ export function createStore(send) {
     /** Call when the socket closes, so nothing waits for an answer that will not come. */
     closed() {
       limits = null;
-      for (const id of [...waiting.keys()]) settle(id)?.reject(new StoreError('unavailable'));
+      for (const id of waiting.keys()) settle(id)?.reject(new StoreError('unavailable'));
     },
   };
 }
