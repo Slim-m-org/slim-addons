@@ -83,3 +83,9 @@ test('the ray traced quality level is kept, one past it is not', () => {
   assert.deepEqual(cleanSettings({ quality: 4 }), { quality: 4 });
   assert.deepEqual(cleanSettings({ quality: 5 }), {});
 });
+
+test('the adaptive resolution setting is kept, and an older save without it still loads', () => {
+  assert.deepEqual(cleanSettings({ sens: 2, adaptive: false }), { sens: 2, adaptive: false });
+  assert.deepEqual(cleanSettings({ sens: 2 }), { sens: 2 });
+  assert.deepEqual(cleanSettings({ adaptive: 'no' }), {});
+});

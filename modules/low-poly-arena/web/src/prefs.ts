@@ -7,7 +7,7 @@ export const RANGES = {
   motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number; adaptive: boolean }
 
 const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;
@@ -26,6 +26,7 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
   }
   const q = o.quality;
   if (typeof q === 'number' && Number.isInteger(q) && q >= 0 && q < QUALITIES) out.quality = q;
+  if (typeof o.adaptive === 'boolean') out.adaptive = o.adaptive;
   return out;
 }
 

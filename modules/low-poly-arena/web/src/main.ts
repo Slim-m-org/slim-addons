@@ -66,7 +66,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2 };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2, adaptive: true };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -138,6 +138,7 @@ function applySettings(): void {
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
     ui.showNotice('Ray traced light needs more from this graphics card than it has, so the game is using Ultra');
   }
+  renderer?.setAdaptive(settings.adaptive, performance.now());
   perf.reset(performance.now());
 }
 
@@ -417,7 +418,7 @@ function boot(): void {
   }
   try {
     renderer = new Renderer3D(ui.canvas, session.world, settings.quality);
-    if (renderer.qualityLevel !== settings.quality) applySettings();
+    if (renderer.qualityLevel !== settings.quality || !settings.adaptive) applySettings();
   } catch {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
@@ -589,17 +590,19 @@ function frame(nowMs: number): void {
   requestAnimationFrame(frame);
   const r = renderer;
   if (!r) return;
+  const frameStart = performance.now();
   const dtMs = Math.min(100, nowMs - lastFrame);
   lastFrame = nowMs;
   const dt = dtMs / 1000;
   perf.push(dtMs);
   const traced = QUALITY[r.qualityLevel].traced;
+  // A smaller picture comes first; a lower quality level only once that has nothing more to give.
   // Ray traced light is only ever picked, and when it cannot keep up it gives way to Ultra even then.
-  if (traced && perf.shouldStepDown(dtMs, nowMs)) {
+  if (traced && r.scaleSpent && perf.shouldStepDown(nowMs)) {
     settings.quality = r.setQuality(r.qualityLevel - 1);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
     ui.showNotice('Ray traced light was too slow here, so the game went back to Ultra');
-  } else if (!traced && autoQuality && !ui.qualityPicked && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
+  } else if (!traced && r.scaleSpent && autoQuality && !ui.qualityPicked && perf.shouldStepDown(nowMs) && settings.quality > 0) {
     settings.quality--;
     r.setQuality(settings.quality);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
@@ -666,6 +669,7 @@ function frame(nowMs: number): void {
     updatePerf(nowMs);
   }
   ui.setPerf(perfText, showPerf, stressLocal);
+  if (r.adapt(dtMs, performance.now() - frameStart, nowMs)) perf.holdOff(nowMs);
 }
 
 function updateGear(camYaw: number, speed: number, dt: number): void {
@@ -815,6 +819,11 @@ function exposeTestHooks(): void {
       settings.quality = q;
       applySettings();
     },
+    setAdaptive: (on: boolean) => {
+      settings.adaptive = on;
+      applySettings();
+    },
+    drawScale: () => renderer?.drawScale ?? 1,
     camera: (c: typeof cameraOverride) => (cameraOverride = c),
     overlay: (on: boolean) => (on ? refreshOverlay() : ui.hideOverlay()),
     clamp,

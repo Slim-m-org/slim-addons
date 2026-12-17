@@ -151,6 +151,10 @@ export class Ui {
       this.qualityPicked = true;
       onSettings();
     });
+    this.adaptiveSelect = this.select(sets, 'Adaptive resolution', ['Off', 'On'], this.settings.adaptive ? 1 : 0, (v) => {
+      this.settings.adaptive = v === 1;
+      onSettings();
+    });
     cols.append(left, right, sets);
     card.append(h1, this.sub, this.play, this.warn, cols, this.board.box);
     card.addEventListener('click', (e) => e.stopPropagation());
@@ -158,19 +162,21 @@ export class Ui {
   }
 
   qualitySelect: HTMLSelectElement | null = null;
+  private adaptiveSelect: HTMLSelectElement | null = null;
   private readonly sliders: Array<() => void> = [];
 
   // Shows settings that changed underneath the controls.
   syncSettings(qualityPicked: boolean): void {
     for (const show of this.sliders) show();
     if (this.qualitySelect) this.qualitySelect.value = String(this.settings.quality);
+    if (this.adaptiveSelect) this.adaptiveSelect.value = this.settings.adaptive ? '1' : '0';
     if (qualityPicked) this.qualityPicked = true;
   }
 
   // Set once the player chooses, so the game stops choosing for them.
   qualityPicked = false;
 
-  private slider(parent: HTMLElement, label: string, step: number, key: keyof Omit<Settings, 'quality'>, onChange: () => void): void {
+  private slider(parent: HTMLElement, label: string, step: number, key: keyof typeof RANGES, onChange: () => void): void {
     const row = el('div', '', 'set');
     const input = el('input');
     input.type = 'range';
