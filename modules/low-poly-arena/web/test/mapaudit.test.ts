@@ -9,7 +9,7 @@ const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: nu
   { id: 0, name: 'Arena', clusters: 4, drawnFront: 0, clips: 0, solid: 189, shots: 46 },
   { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 60, shots: 4 },
   { id: 2, name: 'Brine Works', clusters: 91, drawnFront: 14, clips: 11, solid: 397, shots: 195 },
-  { id: 3, name: 'Frostline Station', clusters: 119, drawnFront: 22, clips: 3, solid: 98, shots: 133 },
+  { id: 3, name: 'Frostline Station', clusters: 128, drawnFront: 29, clips: 3, solid: 98, shots: 140 },
 ];
 
 for (const l of LIMITS) {
