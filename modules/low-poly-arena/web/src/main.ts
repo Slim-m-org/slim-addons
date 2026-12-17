@@ -13,6 +13,7 @@ import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { HeadMotion, type BodyNews } from './motion.ts';
 import { creekZ, surfaceAt, type Surface } from './surfaces.ts';
 import { air } from './render/surface.ts';
+import { aimFriction } from './gamepad.ts';
 import { Input } from './input.ts';
 import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
@@ -433,6 +434,8 @@ function boot(): void {
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
+  input.pad.onStart = onPadStart;
+  input.pad.friction = () => aimFriction(views, [session.me.body.x, session.me.body.y + 1.6, session.me.body.z], session.me.yaw, session.me.pitch);
   window.addEventListener('resize', onResize);
   onResize();
   ui.stressBtn.addEventListener('click', toggleStress);
@@ -459,11 +462,21 @@ function beginPlay(): void {
   if (!input.locked) window.setTimeout(() => settlePlayState(), 250);
 }
 
+// The controller's menu button plays from the start screen, and pauses and resumes in a match.
+function onPadStart(): void {
+  if (ui.fatalVisible()) return;
+  if (!started || ui.overlayVisible()) beginPlay();
+  else {
+    document.exitPointerLock?.();
+    refreshOverlay();
+  }
+}
+
 function settlePlayState(): void {
   if (input.locked) return;
   if (input.lockFailed) {
     ui.hideOverlay();
-    ui.showNotice('Mouse lock is not available here. Use the arrow keys to look and F to fire.');
+    if (!input.pad.inUse) ui.showNotice('Mouse lock is not available here. Use the arrow keys to look and F to fire.');
   }
 }
 

@@ -1,4 +1,6 @@
+import { DEFAULT_SENS, Gamepad, PadHints } from './gamepad.ts';
 import type { PlayerInput } from './player.ts';
+import { DEG_PER_COUNT } from './view.ts';
 
 export interface InputHandlers {
   onLockChange(locked: boolean): void;
@@ -32,6 +34,9 @@ export class Input {
   private lookYaw = 0;
   private lookPitch = 0;
   active = false;
+  readonly pad = new Gamepad();
+  private padHints: PadHints | null = null;
+  private padScore = false;
 
   constructor(private readonly el: HTMLElement, private readonly h: InputHandlers) {
     document.addEventListener('pointerlockchange', () => {
@@ -43,6 +48,7 @@ export class Input {
       this.lockFailed = true;
       h.onLockChange(false);
     });
+    this.pad.lookScale = () => h.lookScale() / ((DEG_PER_COUNT * Math.PI * DEFAULT_SENS) / 180);
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
     window.addEventListener('blur', () => this.releaseAll());
@@ -68,6 +74,7 @@ export class Input {
   }
 
   private look(m: MouseEvent): void {
+    this.pad.keyboardUsed();
     if (Math.abs(m.movementX) > 600 || Math.abs(m.movementY) > 600) return;
     const s = this.h.lookScale();
     this.lookYaw -= m.movementX * s;
@@ -97,6 +104,7 @@ export class Input {
 
   private key(e: KeyboardEvent, down: boolean): void {
     const code = e.code;
+    if (down) this.pad.keyboardUsed();
     const chord = e.altKey || e.ctrlKey || e.metaKey;
     if (code === 'Tab') {
       if (down && chord) return;
@@ -143,21 +151,30 @@ export class Input {
     if (this.keys.has('ArrowUp')) dpitch += 1.6 * dt;
     if (this.keys.has('ArrowDown')) dpitch -= 1.6 * dt;
     const k = this.keys;
-    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
-    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    const switchToggle = this.weapon === -2;
+    const g = this.pad.poll(dt);
+    dyaw += g.dyaw;
+    dpitch += g.dpitch;
+    if (g.score !== this.padScore) {
+      this.padScore = g.score;
+      this.h.onToggleScore(g.score);
+    }
+    const hint = this.pad.hint(!this.active);
+    if (hint || this.padHints) (this.padHints ??= new PadHints(document.body)).update(hint);
+    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) || g.fwd;
+    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) || g.side;
+    const switchToggle = this.weapon === -2 || g.switchToggle;
     const input: PlayerInput = {
       fwd, side,
-      jump: this.jumpQueued || k.has('Space'),
-      sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
-      crouch: k.has('ControlLeft') || k.has('KeyC'),
-      fire: this.fire || k.has('KeyF'),
-      reload: this.reload,
+      jump: this.jumpQueued || k.has('Space') || g.jump,
+      sprint: k.has('ShiftLeft') || k.has('ShiftRight') || g.sprint,
+      crouch: k.has('ControlLeft') || k.has('KeyC') || g.crouch,
+      fire: this.fire || k.has('KeyF') || g.fire,
+      reload: this.reload || g.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
-      aim: this.aim || k.has('KeyE'),
-      grenade: k.has('KeyG'),
-      zip: this.zipQueued || k.has('KeyX'),
-      use: k.has('KeyV'),
+      aim: this.aim || k.has('KeyE') || g.aim,
+      grenade: k.has('KeyG') || g.grenade,
+      zip: this.zipQueued || k.has('KeyX') || g.zip,
+      use: k.has('KeyV') || g.use,
     };
     const wheel = this.wheel;
     this.wheel = 0;
@@ -165,7 +182,7 @@ export class Input {
     this.zipQueued = false;
     this.reload = false;
     this.weapon = -1;
-    const streak = this.streak;
+    const streak = this.streak >= 0 ? this.streak : g.streak;
     this.streak = -1;
     return { input, dyaw, dpitch, switchToggle, wheel, streak };
   }
