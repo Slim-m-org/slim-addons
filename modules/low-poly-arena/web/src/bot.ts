@@ -135,6 +135,12 @@ export class BotBrain {
     const threat = visible && tgt ? tgt : this.lastSeenAge < 3 ? this.lastSeen : null;
     if (hurt && threat && !this.cover && this.coverCooldown <= 0 && !this.walker.riding) this.seekCover(me, threat);
     if (!hurt && this.cover) this.cover = null;
+    // Seen while holding a spot that was meant to hide it, the bot gives the spot up sooner.
+    if (this.cover && this.atCover(me)) this.cover.hold -= visible ? dt * 3 : dt;
+    if (this.cover && this.cover.hold <= 0) {
+      this.cover = null;
+      this.coverCooldown = 7;
+    }
 
     if (visible && tgt) {
       const dx = tgt.x - me.x;
@@ -191,13 +197,8 @@ export class BotBrain {
       this.burst(dt, false, weapon);
       const held = this.cover !== null && this.atCover(me);
       if (held && this.cover) {
-        this.cover.hold -= dt;
         crouch = true;
         if (this.lastSeen) wantYaw = Math.atan2(-(this.lastSeen.x - me.x), -(this.lastSeen.z - me.z));
-        if (this.cover.hold <= 0) {
-          this.cover = null;
-          this.coverCooldown = 7;
-        }
       } else {
         const wantsHealth = me.hp < 45 && !this.cover ? nearestSpot(health, me) : null;
         const chase = this.lastSeen !== null && this.lastSeenAge < 4 && !this.mission ? this.lastSeen : null;
