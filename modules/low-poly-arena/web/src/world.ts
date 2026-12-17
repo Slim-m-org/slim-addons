@@ -22,6 +22,7 @@ export interface Ramp {
   color: number;
 }
 
+// A cable to ride, from its high end to its low end.
 export interface Zipline { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 
 export interface Spawn { x: number; y: number; z: number; yaw: number }
@@ -40,6 +41,8 @@ export interface MapRules {
   sight: number;
   spawnFar: number;
   navSpacing: number;
+  // Walkable levels more than 4 m up, which the nav graph must look for and bots must be able to step down from.
+  tall?: boolean;
 }
 
 export interface World extends MapRules {

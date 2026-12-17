@@ -197,20 +197,30 @@ export class Audio3 {
     if (this.hallOf !== map) {
       this.hallOf = map;
       const forest = map === 1;
-      const ir = forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
+      const yard = map === 2;
+      const ir = yard ? room(c.sampleRate, 1.7, [[0.017, 0.6], [0.043, 0.42], [0.071, 0.3], [0.13, 0.18]], 0.16, mulberry32(7)) : forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
       const b = c.createBuffer(2, ir[0].length, c.sampleRate);
       ir.forEach((d, i) => b.copyToChannel(d, i));
       this.hall!.buffer = b;
-      this.echoes!.gain.value = forest ? 0.55 : 0.75;
+      this.echoes!.gain.value = forest ? 0.55 : yard ? 0.6 : 0.75;
     }
     const want = playing ? map : -1;
     if (want !== this.bedOf) {
       this.bedOf = want;
       for (const b of this.beds) b.src.stop();
-      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : [];
+      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : want === 2 ? [this.bed('gust', 0.17, null), this.bed('wind', 0.07, null)] : [];
     }
     const creek = this.beds[1]?.panner;
     if (creek && stream) this.place(creek, stream);
+    if (want === 2) {
+      this.birdLeft -= dt;
+      if (this.birdLeft > 0) return;
+      this.birdLeft = 3 + Math.random() * 9;
+      const a = Math.random() * 6.28;
+      const r = 5 + Math.random() * 18;
+      this.play('creak', { at: [this.ear[0] + Math.cos(a) * r, this.ear[1] + 1 + Math.random() * 5, this.ear[2] + Math.sin(a) * r], gain: 0.42, near: 6, echo: 0.5, rate: 0.85 + Math.random() * 0.3 });
+      return;
+    }
     if (want !== 1) return;
     this.birdLeft -= dt;
     if (this.birdLeft > 0) return;

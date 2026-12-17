@@ -25,16 +25,16 @@ const run = (p: LocalPlayer, input: Partial<PlayerInput>, seconds: number, now =
   for (let i = 0; i < seconds / DT; i++) p.step(world, { ...idle, ...input }, (now.t += DT * 1000), DT, Math.random);
 };
 
-test('the Arena has two ziplines with room under them, and the other map has none', () => {
-  assert.equal(world.ziplines.length, 2);
-  assert.deepEqual(worldOf(1).ziplines, []);
-  for (const z of world.ziplines) {
-    const c = cableOf(z);
-    for (let s = ZIP_ENDS; s <= c.len - ZIP_ENDS; s += 0.1) {
-      const x = c.ax + c.ux * s;
-      const y = c.ay + c.uy * s - ZIP_HANG;
-      const zz = c.az + c.uz * s;
-      assert.ok(!overlapping(world, x, y + 0.05, zz, 1.7), `a rider is inside something at ${x.toFixed(1)}, ${zz.toFixed(1)}`);
+test('every cable on every map has room under it for a rider, all the way along', () => {
+  assert.deepEqual([0, 1, 2].map((id) => worldOf(id).ziplines.length), [2, 0, 3]);
+  for (const id of [0, 2]) {
+    const w = worldOf(id);
+    for (const z of w.ziplines) {
+      const c = cableOf(z);
+      for (let s = ZIP_ENDS; s <= c.len - ZIP_ENDS; s += 0.1) {
+        const [x, y, zz] = [c.ax + c.ux * s, c.ay + c.uy * s - ZIP_HANG, c.az + c.uz * s];
+        assert.ok(!overlapping(w, x, y + 0.05, zz, 1.7), `map ${id}: a rider is inside something at ${x.toFixed(1)}, ${y.toFixed(1)}, ${zz.toFixed(1)}`);
+      }
     }
   }
 });

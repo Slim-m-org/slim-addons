@@ -533,10 +533,10 @@ function tickClock(): void {
 function overviewCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
   const w = session.world;
   const a = session.time / 24000 + 0.7;
-  const r = w.terrain ? 62 : 25;
+  const r = w.terrain ? 62 : w.id === 2 ? 16 : 25;
   const x = Math.sin(a) * r;
   const z = Math.cos(a) * r;
-  return { x, y: w.terrain ? groundAt(w, x, z) + 21 : 13, z, yaw: a, pitch: w.terrain ? -0.28 : -0.45, roll: 0 };
+  return { x, y: w.terrain ? groundAt(w, x, z) + 21 : w.id === 2 ? 15 : 13, z, yaw: a, pitch: w.terrain ? -0.28 : -0.45, roll: 0 };
 }
 
 // Waiting for a seat: look over the shoulder of somebody who is playing.
