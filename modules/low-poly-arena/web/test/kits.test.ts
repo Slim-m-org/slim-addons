@@ -171,20 +171,23 @@ function claimAt(e: HostEnt, target: HostEnt, weapon: number, n: number): ShotCl
   return { n, w: weapon, o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)], yaw: Math.round(Math.atan2(-dx, -dz) * SHOT_ANGLE), pitch: Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * SHOT_ANGLE), seed: n, at: 0x7fffffff };
 }
 
-test('a gun that fires faster than a state message can put two shots in one, and no more than two', () => {
+test('a gun that fires faster than a state message can put two shots in one', () => {
   const { h, a, b } = pair();
   h.handleCmd('a', { c: 'kit', p: SMG, s: PISTOL });
   const send = (claims: ShotClaim[]): void => h.handleState('a', { n: 9, p: [2800, 0, 900, 0, 0], f: 4, w: SMG, rc: a.rc, sh: claims });
-  send([claimAt(a, b, SMG, 1), claimAt(a, b, SMG, 2), claimAt(a, b, SMG, 3)]);
+  send([claimAt(a, b, SMG, 1), claimAt(a, b, SMG, 2)]);
   assert.equal(h.stats.shotsAccepted, 2);
-  assert.equal(h.stats.shotsRejected, 1);
+  assert.equal(h.stats.shotsRejected, 0);
   for (let i = 0; i < 40; i++) h.step(1 / 60);
   send([claimAt(a, b, SMG, 4)]);
   assert.equal(h.stats.shotsAccepted, 3, 'after a pause the next one counts');
 });
 
-test('a slower gun still gets only one shot in a message', () => {
+test('a blade still gets only one blow in a message', () => {
   const { h, a, b } = pair();
-  h.handleState('a', { n: 9, p: [2800, 0, 900, 0, 0], f: 4, w: 0, rc: a.rc, sh: [claimAt(a, b, 0, 1), claimAt(a, b, 0, 2)] });
+  h.handleCmd('a', { c: 'kit', p: SMG, s: BLADE });
+  h.handleState('a', { n: 9, p: [2800, 0, 900, 0, 0], f: 4, w: BLADE, rc: a.rc, sh: [claimAt(a, b, BLADE, 1), claimAt(a, b, BLADE, 2)] });
+  assert.equal(h.stats.shotsAccepted, 1);
+});
   assert.equal(h.stats.shotsAccepted, 1);
 });

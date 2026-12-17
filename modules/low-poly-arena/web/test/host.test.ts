@@ -62,14 +62,27 @@ test('a valid claim hurts the target, a head shot hurts more', () => {
   assert.equal(b.hp, MAX_HP - 14 - 28);
 });
 
-test('shots faster than the weapon allows are dropped', () => {
+test('shots faster than the weapon allows are dropped, but a late bunch of honest ones is not', () => {
   const h = bare();
   const a = place(h, 'a', 28, 0, 9);
-  const b = place(h, 'b', 28, 0, 19);
+  place(h, 'b', 28, 0, 19);
   h.buildSnapshot();
-  send(h, 'a', [claim(a, 28, 1, 19, 1), claim(a, 28, 1, 19, 2), claim(a, 28, 1, 19, 3)]);
-  assert.equal(b.hp, MAX_HP - 14);
-  assert.equal(h.stats.shotsRejected, 2);
+  send(h, 'a', Array.from({ length: 12 }, (_, i) => claim(a, 28, 1, 19, i + 1)));
+  assert.equal(h.stats.shotsAccepted, 7, 'a stalled line may deliver half a second of shots at once');
+  assert.equal(h.stats.shotsRejected, 5);
+});
+
+test('a steady rifle never trips the rate check, even when its claims arrive in bunches', () => {
+  const h = bare();
+  const a = place(h, 'a', 28, 0, 9);
+  place(h, 'b', 28, 0, 19);
+  h.buildSnapshot();
+  let n = 0;
+  for (let burst = 0; burst < 7; burst++) {
+    send(h, 'a', Array.from({ length: 4 }, () => claim(a, 28, 1, 19, ++n)));
+    advance(h, 4 * 110);
+  }
+  assert.equal(h.stats.shotsRejected, 0);
 });
 
 test('a repeated shot number is ignored', () => {

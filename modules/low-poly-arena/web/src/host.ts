@@ -1,11 +1,12 @@
 import { BotBrain, type Other } from './bot.ts';
+import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
 import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
-  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STATE_HZ, STRESS_BOTS,
+  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
-import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo } from './grenades.ts';
+import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo, type GrenadeThrow } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
 import { chooseKit } from './loadout.ts';
 import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
@@ -19,6 +20,7 @@ import {
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
+import { insideWall } from './hostbody.ts';
 import { onCable, ZIP_SPEED } from './zipline.ts';
 
 interface Sample extends Pose { t: number }
@@ -40,6 +42,8 @@ export interface HostEnt {
   protectUntil: number;
   rc: number;
   lastFire: number[];
+  // When each weapon is next due by the claimed rate; a late burst of claims may run this far ahead.
+  fireTat: number[];
   mag: number[];
   reloadUntil: number[];
   hist: Sample[];
@@ -65,7 +69,11 @@ export interface HostEnt {
   ks?: KsState;
 }
 
-export interface HostOptions { rnd?: () => number; bots?: number }
+// A bad line delivers a stalled second's claims in one go, and this is how many of them are believed at once.
+const FIRE_SLACK_MS = 550;
+const MELEE_SLACK_MS = 150;
+
+export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
 
 export class Host {
   t = 0;
@@ -75,6 +83,7 @@ export class Host {
   clockMs: number;
   stress = false;
   bots: number;
+  level = LEVEL_NORMAL;
   mode = MODE_FFA;
   // What a mode keeps for itself, by name.
   readonly ext: Record<string, unknown> = {};
@@ -107,6 +116,7 @@ export class Host {
   constructor(public world: World, opts: HostOptions = {}) {
     this.rnd = opts.rnd ?? Math.random;
     this.bots = opts.bots ?? BOTS_FILL;
+    this.level = opts.level ?? LEVEL_NORMAL;
     this.clockMs = world.matchMs;
     this.stockPickups();
   }
@@ -140,7 +150,7 @@ export class Host {
   private makeEnt(kind: 0 | 1, peer: string, name: string, slot: number): HostEnt {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
-      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
+      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
       hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
@@ -311,10 +321,29 @@ export class Host {
     const free = BOT_NAMES.filter((n) => !used.has(n));
     const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
     const ent = this.makeEnt(1, '', nm, slot);
-    const skill = 0.35 + this.rnd() * 0.5;
-    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill);
+    ent.brain = this.newBrain();
     this.spawn(ent);
     return ent;
+  }
+
+  private newBrain(): BotBrain {
+    const p = profileOf(this.level);
+    const skill = p.skillMin + this.rnd() * (p.skillMax - p.skillMin);
+    return new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill, 0, this.level);
+  }
+
+  setLevel(level: number): void {
+    if (this.level === level) return;
+    this.level = level;
+    for (const e of this.ents.values()) if (e.kind === 1) e.brain = this.newBrain();
+    this.rosterDirty = true;
+  }
+
+  adoptNades(flying: Array<{ slot: number; th: GrenadeThrow; leftMs: number }>): void {
+    for (const g of flying) {
+      const by = this.ents.get(g.slot);
+      if (by) this.bombs.adopt(by, g.th, g.leftMs);
+    }
   }
 
   setStress(on: boolean): void {
@@ -331,6 +360,7 @@ export class Host {
       const ent = this.byPeer(peer);
       if (ent) chooseKit(this, ent, cmd.p, cmd.s);
     }
+    else if (cmd.c === 'level') this.setLevel(cmd.v);
     else if (cmd.c === 'streak') {
       const ent = this.byPeer(peer);
       if (ent) this.streaks.use(ent, cmd.v);
@@ -368,7 +398,7 @@ export class Host {
     ent.hist = [];
     ent.stance = { ...UPRIGHT };
     ent.rejects = 0;
-    if (ent.brain) ent.brain.yaw = s.yaw;
+    ent.brain?.respawn(s.yaw);
   }
 
   handleState(peer: string, msg: StateMsg): void {
@@ -409,7 +439,7 @@ export class Host {
     const maxH = (rider ? Math.max(SPRINT * 1.5, ZIP_SPEED * 1.2) : SPRINT * 1.5) * (dtMs / 1000) + 1.2;
     const maxV = 14 * (dtMs / 1000) + 1.2;
     const bad = Math.hypot(x - ent.body.x, z - ent.body.z) > maxH || Math.abs(y - ent.body.y) > maxV
-      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1));
+      || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && insideWall(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1));
     if (bad) {
       this.stats.stateRejected++;
       if (++ent.rejects >= 4) {
@@ -434,7 +464,7 @@ export class Host {
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
-    const gapMs = w.interval * 1000 * 0.7;
+    const tat = Math.max(ent.fireTat[claim.w], this.t);
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
     const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 1.4;
@@ -443,13 +473,14 @@ export class Host {
       ent.reloadUntil[claim.w] = 0;
     }
     const unlimited = w.melee || this.rules.infiniteAmmo;
-    if (ent.lastFire[claim.w] + gapMs > this.t || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
+    // Two blade blows at once would kill outright, so a late bunch only counts for guns.
+    if (tat - this.t > (w.melee ? MELEE_SLACK_MS : FIRE_SLACK_MS) || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
       this.stats.shotsRejected++;
       return;
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
-    // A message covers a whole state interval, so a gun faster than that puts two shots in one; later ones are still counted from the first.
-    ent.lastFire[claim.w] = Math.max(ent.lastFire[claim.w] + gapMs, this.t - 1000 / STATE_HZ);
+    ent.lastFire[claim.w] = this.t;
+    ent.fireTat[claim.w] = tat + w.interval * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
@@ -605,7 +636,8 @@ export class Host {
     const brain = e.brain!;
     const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true }, others, health);
     if (out.lob) this.botThrow(e, out.lob);
-    stepBody(this.world, e.body, out.input, dt);
+    brain.move(e.body, out, dt);
+    e.zip = brain.riding;
     e.yaw = out.input.yaw;
     e.pitch = out.pitch;
     if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300 && this.loadoutOf(e).includes(out.weapon)) e.weapon = out.weapon;
@@ -725,7 +757,7 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -734,6 +766,7 @@ export class Host {
     this.bombs.clear();
     if (this.world.id !== roster.o[0]) this.world = instanceOf(roster.o[0]);
     this.bots = roster.o[1];
+    this.level = roster.dl ?? LEVEL_NORMAL;
     this.mode = this.world.duel && modeOf(roster.o[2]).noDuel ? MODE_FFA : roster.o[2];
     this.stockPickups();
     this.phase = roster.m[0] as 0 | 1;
@@ -790,7 +823,7 @@ export class Host {
 
   private addBotAt(slot: number, name: string): HostEnt {
     const ent = this.makeEnt(1, '', cleanName(name, 16), slot);
-    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), 0.35 + this.rnd() * 0.5);
+    ent.brain = this.newBrain();
     return ent;
   }
 

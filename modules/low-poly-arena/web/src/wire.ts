@@ -24,7 +24,7 @@ export interface StateMsg {
   v?: number;
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number } | { c: 'kit'; p: number; s: number }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number }
 
 export interface EntRec {
   slot: number;
@@ -82,6 +82,8 @@ export interface RosterMsg {
   x: 0 | 1;
   // Map, bot setting and mode, so a new host and every page agree on them.
   o: [number, number, number];
+  // Bot difficulty; left out when it is normal.
+  dl?: number;
   sv?: SvSave;
   // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
   tm?: number[];
@@ -192,6 +194,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (d.c === 'kit') return { c: 'kit', p: int(d.p, 0, MAX_WEAPON), s: int(d.s, 0, MAX_WEAPON) };
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
+    if (d.c === 'level') return { c: 'level', v: int(d.v, 0, 2) };
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
   });
@@ -289,6 +292,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
+      ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
       ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
       ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),

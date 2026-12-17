@@ -90,7 +90,7 @@ export class Ui {
   readonly extras = el('div');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, onOption: (c: 'map' | 'bots' | 'mode', v: number) => void, onKit: (kit: Kit) => void) {
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, onOption: (c: 'map' | 'bots' | 'mode' | 'level', v: number) => void, onKit: (kit: Kit) => void) {
     this.start = new StartScreen({ option: onOption, kit: onKit });
     const style = document.createElement('style');
     style.textContent = CSS + START_CSS;
@@ -229,8 +229,8 @@ export class Ui {
     return sel;
   }
 
-  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean): void {
-    this.start.sync(map, mode, bots, enabled);
+  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
+    this.start.sync(map, mode, bots, enabled, level);
   }
 
   // The weapon choice, shown only where the mode and map hand out a choice.

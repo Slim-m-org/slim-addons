@@ -1,3 +1,4 @@
+import { LEVEL_LABELS } from '../botlevel.ts';
 import { WEAPONS } from '../combat.ts';
 import { DEFAULT_KIT, PRIMARIES, SECONDARIES, type Kit } from '../loadout.ts';
 import { MODES } from '../modes.ts';
@@ -67,7 +68,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''
 };
 
 export interface StartHandlers {
-  option(c: 'map' | 'bots' | 'mode', v: number): void;
+  option(c: 'map' | 'bots' | 'mode' | 'level', v: number): void;
   kit(kit: Kit): void;
 }
 
@@ -77,6 +78,7 @@ export class StartScreen {
   private readonly modes: Choice;
   private readonly maps: Choice;
   private readonly bots: Choice;
+  private readonly skill: Choice;
   private readonly primary: Choice;
   private readonly secondary: Choice;
   private readonly kitBox = make('section', 'pick');
@@ -89,10 +91,12 @@ export class StartScreen {
     this.modes = new Choice('Mode', (v) => this.pickMode(v), 'cards');
     this.maps = new Choice('Map', (v) => on.option('map', v), 'cards3');
     this.bots = new Choice('Bots', (v) => on.option('bots', v), 'seg');
+    this.skill = new Choice('Bot skill', (v) => on.option('level', v), 'seg');
     this.primary = new Choice('Primary weapon', (v) => this.pickKit(v, this.kit[1]), 'seg');
     this.secondary = new Choice('Secondary weapon', (v) => this.pickKit(this.kit[0], v), 'seg');
     this.modes.setItems(MODE_INFO.map((m) => ({ value: m.id, title: m.title, line: m.line })));
     this.bots.setItems(BOT_INFO);
+    this.skill.setItems(LEVEL_LABELS.map((title, value) => ({ value, title })));
     const weapons = (ids: readonly number[]): ChoiceItem[] => ids.map((w) => ({ value: w, title: WEAPONS[w].name }));
     this.primary.setItems(weapons(PRIMARIES));
     this.secondary.setItems(weapons(SECONDARIES));
@@ -104,10 +108,12 @@ export class StartScreen {
     const kitRows = make('div', 'kitrows');
     kitRows.append(make('span', '', 'Primary'), this.primary.root, make('span', '', 'Secondary'), this.secondary.root);
     this.kitBox.append(make('h3', '', 'Weapons'), kitRows, this.kitLine);
+    const botRows = make('div', 'kitrows');
+    botRows.append(make('span', '', 'Play'), this.bots.root, make('span', '', 'Skill'), this.skill.root);
     this.root.append(
       section(make('h3', '', 'Mode'), this.modes.root),
       section(this.mapTitle, this.maps.root),
-      section(make('h3', '', 'Bots'), this.bots.root),
+      section(make('h3', '', 'Bots'), botRows),
       this.kitBox,
     );
   }
@@ -129,7 +135,7 @@ export class StartScreen {
   }
 
   // Follows what the host says is in play; a game that cannot be changed from here leaves every choice disabled.
-  sync(map: number, mode: number, bots: number, enabled: boolean): void {
+  sync(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
     this.map = map;
     const maps = mapsFor(mode);
     this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line })));
@@ -137,6 +143,7 @@ export class StartScreen {
     this.modes.setValue(mode, enabled);
     this.maps.setValue(map, enabled && maps.length > 1);
     this.bots.setValue(bots, enabled && MODES[mode]?.noBots !== true);
+    this.skill.setValue(level, enabled && bots !== 0 && MODES[mode]?.noBots !== true);
   }
 
   // The weapon choice only exists where the mode and map let players carry it.
