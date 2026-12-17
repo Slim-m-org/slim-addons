@@ -88,7 +88,22 @@ test('the duel map does not offer it', () => {
   const h = mk(0, worldOf(1));
   join(h, 'a');
   h.setMode(MODE_TDM);
-  assert.notEqual(h.mode, MODE_TDM);
+  assert.deepEqual([h.mode, h.world.id], [MODE_TDM, 0], 'the room moves to a map that can host it');
+});
+
+test('a switch made too soon after the last one happens a moment later, and only the newest counts', () => {
+  const h = mk(0);
+  join(h, 'a');
+  h.setMode(MODE_TDM);
+  h.setMode(1);
+  h.setMode(0);
+  assert.equal(h.mode, MODE_TDM);
+  advance(h, 1700);
+  assert.equal(h.mode, 0);
+  h.setMode(MODE_TDM);
+  h.setMode(0);
+  advance(h, 1700);
+  assert.equal(h.mode, 0, 'picking what is already on cancels the waiting one');
 });
 
 test('people and bots are dealt out evenly as they come and go', () => {

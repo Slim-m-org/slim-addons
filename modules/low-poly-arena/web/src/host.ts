@@ -92,6 +92,8 @@ export class Host {
   private seatSeq = 0;
   private mapChangedAt = -1e9;
   private modeChangedAt = -Infinity;
+  // A switch asked for too soon after the last one; only the newest is kept.
+  private later: { at: number; go: () => void } | null = null;
   private events: GameEvent[] = [];
   readonly streaks = new Streaks(this);
   private shots: ShotRec[] = [];
@@ -260,13 +262,19 @@ export class Host {
   }
 
   setMode(mode: number): void {
-    if (this.mode === mode || (this.world.duel && modeOf(mode).noDuel)) return;
-    if (this.t - this.modeChangedAt < MAP_COOLDOWN_MS) return;
+    this.later = null;
+    if (this.mode === mode) return;
+    const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
+    if (this.t < ready) {
+      this.later = { at: ready, go: () => this.setMode(mode) };
+      return;
+    }
     this.modeChangedAt = this.t;
     const left = this.rules.map;
     this.mode = mode;
     this.phase = 0;
-    const map = this.rules.map ?? (left === this.world.id ? 0 : undefined);
+    const misfit = left === this.world.id || (this.world.duel && this.rules.noDuel);
+    const map = this.rules.map ?? (misfit ? 0 : undefined);
     if (map !== undefined && map !== this.world.id) this.setMap(map, true);
     else {
       this.newRound();
@@ -276,7 +284,13 @@ export class Host {
   }
 
   setMap(id: number, force = false): void {
-    if (id === this.world.id || (!force && this.t - this.mapChangedAt < MAP_COOLDOWN_MS)) return;
+    if (!force) this.later = null;
+    if (id === this.world.id) return;
+    const ready = this.mapChangedAt + MAP_COOLDOWN_MS;
+    if (!force && this.t < ready) {
+      this.later = { at: ready, go: () => this.setMap(id) };
+      return;
+    }
     const owner = MODES.findIndex((m) => m.map === id);
     if (owner >= 0 && owner !== this.mode) {
       this.setMode(owner);
@@ -611,6 +625,7 @@ export class Host {
 
   step(dt = SIM_DT): void {
     this.t += dt * 1000;
+    if (this.later && this.t >= this.later.at) this.later.go();
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0) {

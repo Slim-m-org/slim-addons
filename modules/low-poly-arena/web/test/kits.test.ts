@@ -7,7 +7,7 @@ import { worldOf } from '../src/maps.ts';
 import { MODES, MODE_TDM } from '../src/modes.ts';
 import { cleanSettings } from '../src/prefs.ts';
 import { PLAYING_BIT } from '../src/teams.ts';
-import { DUEL_MAPS, mapBefore, mapsFor, MAP_INFO, MODE_INFO, works } from '../src/ui/start.ts';
+import { DUEL_MAPS, mapsFor, MAP_INFO, MODE_INFO, works } from '../src/ui/start.ts';
 import { parseCmd, type ShotClaim } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 
@@ -132,9 +132,6 @@ test('the start screen only offers what the host accepts', () => {
   assert.deepEqual(mapsFor(MODE_TDM).map((m) => m.id), [0, 2]);
   assert.deepEqual(mapsFor(1).map((m) => m.id), [0, 2]);
   assert.deepEqual(mapsFor(2).map((m) => m.id), [3]);
-  assert.equal(mapBefore(MODE_TDM, 1), 0);
-  assert.equal(mapBefore(0, 1), undefined);
-  assert.equal(mapBefore(2, 1), undefined, 'survival moves the room itself');
   assert.deepEqual(MODE_INFO.map((m) => m.id).sort(), MODES.map((_, i) => i));
 });
 

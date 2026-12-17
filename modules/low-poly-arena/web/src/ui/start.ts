@@ -54,12 +54,6 @@ export function mapsFor(mode: number): MapInfo[] {
   return MAP_INFO.filter((m) => works(mode, m.id));
 }
 
-// The map to move to first, when the one in play cannot host the mode; undefined when it can, or the host moves it itself.
-export function mapBefore(mode: number, map: number): number | undefined {
-  if (works(mode, map) || MODES[mode]?.map !== undefined) return undefined;
-  return mapsFor(mode)[0]?.id;
-}
-
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -84,11 +78,10 @@ export class StartScreen {
   private readonly kitBox = make('section', 'pick');
   private readonly kitLine = make('p', 'hint');
   private readonly mapTitle = make('h3', '', 'Map');
-  private map = 0;
   private kit: Kit = [...DEFAULT_KIT];
 
   constructor(private readonly on: StartHandlers) {
-    this.modes = new Choice('Mode', (v) => this.pickMode(v), 'cards');
+    this.modes = new Choice('Mode', (v) => on.option('mode', v), 'cards');
     this.maps = new Choice('Map', (v) => on.option('map', v), 'cards3');
     this.bots = new Choice('Bots', (v) => on.option('bots', v), 'seg');
     this.skill = new Choice('Bot skill', (v) => on.option('level', v), 'seg');
@@ -118,12 +111,6 @@ export class StartScreen {
     );
   }
 
-  private pickMode(mode: number): void {
-    const first = mapBefore(mode, this.map);
-    if (first !== undefined) this.on.option('map', first);
-    this.on.option('mode', mode);
-  }
-
   private pickKit(primary: number, secondary: number): void {
     this.kit = [primary, secondary];
     this.on.kit(this.kit);
@@ -136,7 +123,6 @@ export class StartScreen {
 
   // Follows what the host says is in play; a game that cannot be changed from here leaves every choice disabled.
   sync(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
-    this.map = map;
     const maps = mapsFor(mode);
     this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line })));
     this.mapTitle.textContent = maps.length > 1 ? 'Map' : 'Map (this mode has one)';
