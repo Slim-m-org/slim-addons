@@ -396,6 +396,8 @@ export class RayLight {
 
   dispose(): void {
     this.free();
+    this.quad.geometry.dispose();
+    for (const m of [this.normals, this.trace, this.denoise]) m.dispose();
     for (const t of this.owned) t.dispose();
     this.blue.dispose();
     for (const u of [rtu.uBvh, rtu.uTris, rtu.uHeight, rtu.uRtA, rtu.uRtB]) u.value = null;
