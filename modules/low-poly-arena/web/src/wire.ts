@@ -1,0 +1,223 @@
+import { MAX_SLOTS } from './consts.ts';
+
+// Every peer message is hostile input: these parsers return a clean value or null, and never throw.
+
+export interface ShotClaim { n: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
+
+export interface StateMsg {
+  n: number;
+  p: [number, number, number, number, number];
+  f: number;
+  w: number;
+  rc: number;
+  sh: ShotClaim[];
+}
+
+export interface CmdMsg { c: 'stress'; v: 0 | 1 }
+
+export interface EntRec {
+  slot: number;
+  x: number; y: number; z: number;
+  yaw: number; pitch: number;
+  flags: number;
+  hp: number;
+  w: number;
+  kills: number;
+  deaths: number;
+  rc: number;
+}
+
+export type GameEvent =
+  | { k: 'kill'; killer: number; victim: number; w: number; head: boolean }
+  | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean }
+  | { k: 'hurt'; victim: number; attacker: number; dmg: number; ox: number; oz: number }
+  | { k: 'pickup'; idx: number; slot: number }
+  | { k: 'round'; phase: number; winner: number };
+
+export interface ShotRec { slot: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
+
+export interface WorldMsg {
+  k: number;
+  T: number;
+  part: number;
+  parts: number;
+  e: EntRec[];
+  ev: GameEvent[];
+  sh: ShotRec[];
+  pk: number;
+  m: [number, number, number];
+}
+
+export interface RosterEntry { slot: number; kind: 0 | 1; ref: string }
+
+export interface RosterMsg {
+  k: number;
+  s: RosterEntry[];
+  m: [number, number, number];
+  pt: number[];
+  x: 0 | 1;
+}
+
+export const FLAG_ALIVE = 1;
+export const FLAG_CROUCH = 2;
+export const FLAG_GROUND = 4;
+export const FLAG_PROTECT = 8;
+export const FLAG_BOT = 16;
+export const FLAG_RELOAD = 32;
+// In a world record: the player has not pressed Play yet. In a state message: the player has.
+export const FLAG_WATCH = 64;
+export const FLAG_PLAYING = 64;
+
+const MAX_COORD = 6000;
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function int(v: unknown, lo: number, hi: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('num');
+  const r = Math.round(v);
+  if (r < lo || r > hi) throw new Error('range');
+  return r;
+}
+
+function arr(v: unknown, max: number): unknown[] {
+  if (!Array.isArray(v) || v.length > max) throw new Error('arr');
+  return v;
+}
+
+function tuple(v: unknown, n: number): unknown[] {
+  if (!Array.isArray(v) || v.length !== n) throw new Error('tuple');
+  return v;
+}
+
+function guard<T>(fn: () => T): T | null {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+}
+
+export function parseShot(v: unknown): ShotClaim {
+  const a = tuple(v, 8);
+  return {
+    n: int(a[0], 0, 0xffffff),
+    w: int(a[1], 0, 1),
+    o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
+    yaw: int(a[5], -20000, 20000),
+    pitch: int(a[6], -1600, 1600),
+    seed: int(a[7], 0, 0xffffffff),
+  };
+}
+
+export function parseState(d: unknown): StateMsg | null {
+  return guard(() => {
+    if (!isObj(d) || d.t !== 's') throw new Error('t');
+    const p = tuple(d.p, 5);
+    const sh = d.sh === undefined ? [] : arr(d.sh, 6).map(parseShot);
+    return {
+      n: int(d.n, 0, 0xffffff),
+      p: [int(p[0], -MAX_COORD, MAX_COORD), int(p[1], -2000, 4000), int(p[2], -MAX_COORD, MAX_COORD), int(p[3], -20000, 20000), int(p[4], -1600, 1600)],
+      f: int(d.f, 0, 255),
+      w: int(d.w, 0, 1),
+      rc: int(d.rc, 0, 255),
+      sh,
+    };
+  });
+}
+
+export function parseCmd(d: unknown): CmdMsg | null {
+  return guard(() => {
+    if (!isObj(d) || d.t !== 'c' || d.c !== 'stress') throw new Error('cmd');
+    return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
+  });
+}
+
+function parseEnt(v: unknown): EntRec {
+  const a = tuple(v, 12);
+  return {
+    slot: int(a[0], 0, MAX_SLOTS - 1),
+    x: int(a[1], -MAX_COORD, MAX_COORD), y: int(a[2], -2000, 4000), z: int(a[3], -MAX_COORD, MAX_COORD),
+    yaw: int(a[4], -20000, 20000), pitch: int(a[5], -1600, 1600),
+    flags: int(a[6], 0, 255), hp: int(a[7], 0, 100), w: int(a[8], 0, 1),
+    kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255),
+  };
+}
+
+function parseEvent(v: unknown): GameEvent {
+  const a = arr(v, 8);
+  const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
+  switch (a[0]) {
+    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, 1), head: a[4] === 1 };
+    case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 };
+    case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
+    case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
+    case 5: return { k: 'round', phase: int(a[1], 0, 1), winner: int(a[2], -1, MAX_SLOTS - 1) };
+    default: throw new Error('ev');
+  }
+}
+
+function parseShotRec(v: unknown): ShotRec {
+  const a = tuple(v, 8);
+  return {
+    slot: int(a[0], 0, MAX_SLOTS - 1), w: int(a[1], 0, 1),
+    o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
+    yaw: int(a[5], -20000, 20000), pitch: int(a[6], -1600, 1600), seed: int(a[7], 0, 0xffffffff),
+  };
+}
+
+function parseMatch(v: unknown): [number, number, number] {
+  const m = tuple(v, 3);
+  return [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)];
+}
+
+export function parseWorld(d: unknown): WorldMsg | null {
+  return guard(() => {
+    if (!isObj(d) || d.t !== 'w') throw new Error('t');
+    const part = int(d.part ?? 0, 0, 7);
+    const parts = int(d.parts ?? 1, 1, 8);
+    if (part >= parts) throw new Error('part');
+    return {
+      k: int(d.k, 0, 0x7fffffff),
+      T: int(d.T, 0, 0x7fffffff),
+      part,
+      parts,
+      e: arr(d.e, MAX_SLOTS).map(parseEnt),
+      ev: arr(d.ev ?? [], 32).map(parseEvent),
+      sh: arr(d.sh ?? [], 48).map(parseShotRec),
+      pk: int(d.pk, 0, 0xffffffff),
+      m: parseMatch(d.m),
+    };
+  });
+}
+
+export function parseRoster(d: unknown): RosterMsg | null {
+  return guard(() => {
+    if (!isObj(d) || d.t !== 'r') throw new Error('t');
+    const s = arr(d.s, MAX_SLOTS).map((v): RosterEntry => {
+      const a = tuple(v, 3);
+      const kind = int(a[1], 0, 1) as 0 | 1;
+      if (typeof a[2] !== 'string' || a[2].length > 64) throw new Error('ref');
+      return { slot: int(a[0], 0, MAX_SLOTS - 1), kind, ref: a[2] };
+    });
+    const slots = new Set(s.map((e) => e.slot));
+    if (slots.size !== s.length) throw new Error('dup');
+    const m = tuple(d.m, 3);
+    return {
+      k: int(d.k, 0, 0x7fffffff),
+      s,
+      m: [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)],
+      pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
+      x: int(d.x, 0, 1) as 0 | 1,
+    };
+  });
+}
+
+export function encode(msg: unknown): string {
+  return JSON.stringify(msg);
+}
+
+export function shotToWire(s: ShotClaim): number[] {
+  return [s.n, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed];
+}

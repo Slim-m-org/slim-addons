@@ -8,7 +8,9 @@
 #
 # Reads `id` and `version` from the module's manifest.json, builds the release
 # wasm, copies it to modules/<id>/<version>/module.wasm, and rewrites the
-# manifest's artifact.path + artifact.sha256 to match. Then add/update the
+# manifest's artifact.path + artifact.sha256 to match. A manifest with a
+# `web_app` also gets its page built from <module-dir>/web (needs node and npm)
+# to modules/<id>/<version>/app.html, pinned the same way. Then add/update the
 # module's row in index.json and commit.
 set -euo pipefail
 
@@ -41,6 +43,15 @@ json.dump(m, open(manifest, "w"), indent=2)
 open(manifest, "a").write("\n")
 PY
 
+# A module with a web app also carries one self-contained page, built from its web/ directory.
+if python3 -c "import json,sys;sys.exit(0 if 'web_app' in json.load(open('$manifest')) else 1)"; then
+  [[ -f "$dir/web/package.json" ]] || { echo "the manifest has a web_app but $dir/web has no package.json" >&2; exit 1; }
+  (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund)
+  node "$dir/web/build/build.mjs" --out "modules/$id/$version/app.html" --pin "$manifest"
+  web_artifact="modules/$id/$version/app.html"
+fi
+
 echo "done. Now add/update $id in index.json and commit:"
 echo "  $artifact_path"
+[[ -z "${web_artifact:-}" ]] || echo "  $web_artifact"
 echo "  $manifest"

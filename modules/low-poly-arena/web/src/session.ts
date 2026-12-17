@@ -1,0 +1,389 @@
+import { WEAPONS } from './combat.ts';
+import { INTERP_DELAY_MS, SIM_DT, STATE_HZ } from './consts.ts';
+import { Host } from './host.ts';
+import { Track, type ViewEnt } from './interp.ts';
+import type { NavNode } from './nav.ts';
+import { LocalPlayer, type PlayerInput } from './player.ts';
+import { cleanName, wrapAngle } from './util.ts';
+import {
+  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_RELOAD, parseCmd, parseRoster, parseState, parseWorld, shotToWire,
+  type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
+} from './wire.ts';
+import type { World } from './world.ts';
+
+export interface Transport { send(to: string, dJson: string): boolean }
+export interface PeerInfo { id: string; name: string }
+export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
+
+export interface SessionFx {
+  shot?(rec: ShotRec, mine: boolean): void;
+  hitMarker?(head: boolean, kill: boolean): void;
+  hurt?(bearing: number, dmg: number): void;
+  killFeed?(entry: FeedEntry): void;
+  pickup?(kind: number): void;
+  round?(phase: number, winner: string): void;
+  died?(): void;
+  respawned?(): void;
+  fired?(): void;
+  reloadStarted?(): void;
+  landed?(): void;
+  notice?(text: string): void;
+}
+
+export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number }
+export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; kills: number; deaths: number; me: boolean }
+
+export interface SessionOptions {
+  world: World;
+  getNav: () => NavNode[];
+  transport: Transport;
+  fx?: SessionFx;
+  rnd?: () => number;
+}
+
+export class Session {
+  readonly me = new LocalPlayer();
+  readonly peers = new Map<string, string>();
+  readonly feed: FeedEntry[] = [];
+  time = 0;
+  selfId = '';
+  hostPeer = '';
+  host: Host | null = null;
+  mySlot = -1;
+  hp = 100;
+  protect = false;
+  stress = false;
+  playing = false;
+  watching = true;
+  pickupMask = 0xffffffff;
+  match = { phase: 0, clockMs: 300000, round: 1, at: 0 };
+  hostGeneration = 0;
+  private readonly tracks = new Map<number, Track>();
+  private roster: RosterMsg | null = null;
+  private rosterAt = 0;
+  private readonly roles = new Map<number, { kind: number; ref: string }>();
+  private offset: number | null = null;
+  private acc = 0;
+  private stateAcc = 0;
+  private stateN = 0;
+  private pendingShots: ShotClaim[] = [];
+  private lastRecs = new Map<number, EntRec>();
+  private readonly fx: SessionFx;
+  private readonly rnd: () => number;
+
+  constructor(private readonly opts: SessionOptions) {
+    this.fx = opts.fx ?? {};
+    this.rnd = opts.rnd ?? Math.random;
+  }
+
+  get isHost(): boolean {
+    return this.host !== null;
+  }
+
+  get world(): World {
+    return this.opts.world;
+  }
+
+  onWelcome(w: WelcomeInfo): void {
+    this.selfId = w.you;
+    this.peers.clear();
+    for (const p of w.peers) this.peers.set(p.id, cleanName(p.name));
+    this.setHost(w.host);
+  }
+
+  onJoin(p: PeerInfo): void {
+    this.peers.set(p.id, cleanName(p.name));
+    this.host?.addHuman(p.id, cleanName(p.name));
+  }
+
+  onLeave(id: string): void {
+    this.peers.delete(id);
+    this.host?.removeHuman(id);
+  }
+
+  onHost(id: string): void {
+    this.setHost(id);
+  }
+
+  private setHost(id: string): void {
+    const changed = id !== this.hostPeer;
+    this.hostPeer = id;
+    if (!changed && (this.host !== null) === (id === this.selfId)) return;
+    this.hostGeneration++;
+    this.offset = null;
+    for (const t of this.tracks.values()) t.samples = [];
+    if (id === this.selfId) {
+      this.becomeHost();
+    } else if (this.host) {
+      this.host = null;
+    }
+  }
+
+  private becomeHost(): void {
+    const host = new Host(this.world, this.opts.getNav(), { rnd: this.rnd });
+    this.host = host;
+    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt);
+    else for (const [id, name] of this.peers) host.addHuman(id, name);
+    this.fx.notice?.(this.roster ? 'You are the host now' : '');
+  }
+
+  onMsg(from: string, d: unknown): void {
+    if (typeof d !== 'object' || d === null) return;
+    const t = (d as { t?: unknown }).t;
+    if (from === this.hostPeer && from !== this.selfId) {
+      if (t === 'w') {
+        const w = parseWorld(d);
+        if (w) this.applyWorld(w);
+      } else if (t === 'r') {
+        const r = parseRoster(d);
+        if (r) this.applyRoster(r);
+      }
+    }
+    if (this.host && from !== this.selfId) {
+      if (t === 's') {
+        const s = parseState(d);
+        if (s) this.host.handleState(from, s);
+      } else if (t === 'c') {
+        const c = parseCmd(d);
+        if (c) this.host.handleCmd(from, c);
+      }
+    }
+  }
+
+  setStress(on: boolean): void {
+    if (this.host) this.host.setStress(on);
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'stress', v: on ? 1 : 0 }));
+  }
+
+  update(dtSec: number, input: PlayerInput): void {
+    this.acc += Math.min(dtSec, 0.1);
+    let steps = 0;
+    while (this.acc >= SIM_DT && steps < 8) {
+      this.acc -= SIM_DT;
+      steps++;
+      this.fixedStep(input);
+    }
+    if (steps === 8) this.acc = 0;
+  }
+
+  alpha(): number {
+    return this.acc / SIM_DT;
+  }
+
+  private fixedStep(input: PlayerInput): void {
+    this.time += SIM_DT * 1000;
+    const res = this.me.step(this.world, input, this.time, SIM_DT, this.rnd);
+    if (res.fired) this.fx.fired?.();
+    if (res.reloadStarted) this.fx.reloadStarted?.();
+    if (res.landed) this.fx.landed?.();
+    for (const s of res.shots) {
+      this.pendingShots.push(s);
+      this.fx.shot?.({ slot: this.mySlot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }, true);
+    }
+    if (this.host) {
+      this.host.step(SIM_DT);
+    }
+    this.stateAcc += SIM_DT;
+    if (this.stateAcc >= 1 / STATE_HZ - 1e-9) {
+      this.stateAcc = 0;
+      this.sendState();
+      this.flushHost();
+    }
+  }
+
+  // A host about to hand over sends its freshest roster and world so the next host continues from them.
+  flushForYield(): void {
+    const host = this.host;
+    if (!host) return;
+    const roster = host.buildRoster();
+    this.opts.transport.send('all', roster);
+    this.onMsgSelf(roster);
+    for (const frame of host.buildSnapshot()) {
+      this.opts.transport.send('all', frame);
+      this.onMsgSelf(frame);
+    }
+  }
+
+  // After a long time hidden the clocks are far apart: drop the offset estimate and never replay the gap.
+  resync(): void {
+    this.acc = 0;
+    this.offset = null;
+    for (const t of this.tracks.values()) t.samples = [];
+  }
+
+  private flushHost(): void {
+    const host = this.host;
+    if (!host || !host.snapshotDue()) return;
+    if (host.rosterDue()) {
+      const roster = host.buildRoster();
+      this.opts.transport.send('all', roster);
+      this.onMsgSelf(roster);
+    }
+    for (const frame of host.buildSnapshot()) {
+      this.opts.transport.send('all', frame);
+      this.onMsgSelf(frame);
+    }
+  }
+
+  private onMsgSelf(frame: string): void {
+    const d: unknown = JSON.parse(frame);
+    const t = (d as { t: string }).t;
+    if (t === 'w') {
+      const w = parseWorld(d);
+      if (w) this.applyWorld(w);
+    } else if (t === 'r') {
+      const r = parseRoster(d);
+      if (r) this.applyRoster(r);
+    }
+  }
+
+  private sendState(): void {
+    const me = this.me;
+    const flags = (me.alive ? FLAG_ALIVE : 0) | (me.body.crouch ? FLAG_CROUCH : 0) | (me.body.onGround ? FLAG_GROUND : 0) | (me.reloading ? FLAG_RELOAD : 0) | (this.playing ? FLAG_PLAYING : 0);
+    const msg = {
+      t: 's', n: ++this.stateN & 0xffffff,
+      p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
+      f: flags, w: me.weapon, rc: me.rc,
+      ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(shotToWire) } : {}),
+    };
+    if (this.host) {
+      const parsed = parseState(msg);
+      if (parsed) this.host.handleState(this.selfId, parsed);
+    } else {
+      this.opts.transport.send('host', encode(msg));
+    }
+  }
+
+  private applyRoster(r: RosterMsg): void {
+    this.roster = r;
+    this.rosterAt = this.time;
+    this.roles.clear();
+    for (const e of r.s) this.roles.set(e.slot, { kind: e.kind, ref: e.ref });
+    this.mySlot = r.s.find((e) => e.kind === 0 && e.ref === this.selfId)?.slot ?? -1;
+    for (const slot of [...this.tracks.keys()]) if (!this.roles.has(slot)) this.tracks.delete(slot);
+    this.stress = r.x === 1;
+    this.match.phase = r.m[0];
+  }
+
+  nameOf(slot: number): string {
+    const role = this.roles.get(slot);
+    if (!role) return '?';
+    return role.kind === 0 ? this.peers.get(role.ref) ?? 'Player' : cleanName(role.ref, 16);
+  }
+
+  private applyWorld(w: WorldMsg): void {
+    const sample = this.time - w.T;
+    this.offset = this.offset === null || sample < this.offset ? sample : this.offset + (sample - this.offset) * 0.01;
+    for (const rec of w.e) {
+      this.lastRecs.set(rec.slot, rec);
+      const track = this.tracks.get(rec.slot);
+      if (track) track.push(w.T, rec);
+      else {
+        const t = new Track(rec);
+        t.push(w.T, rec);
+        this.tracks.set(rec.slot, t);
+      }
+      if (rec.slot === this.mySlot) this.applyMine(rec);
+    }
+    this.pickupMask = w.pk;
+    this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
+    if (w.part === 0) {
+      for (const s of w.sh) this.onShotRec(s);
+      this.applyEvents(w.ev);
+    }
+  }
+
+  private onShotRec(s: ShotRec): void {
+    const t = this.tracks.get(s.slot);
+    if (t) t.lastShotAt = this.time;
+    if (s.slot !== this.mySlot) this.fx.shot?.(s, false);
+  }
+
+  private applyMine(rec: EntRec): void {
+    const me = this.me;
+    const alive = (rec.flags & FLAG_ALIVE) !== 0;
+    this.watching = (rec.flags & FLAG_WATCH) !== 0;
+    if (this.watching) return;
+    this.hp = rec.hp;
+    this.protect = (rec.flags & 8) !== 0;
+    if (!me.placed || rec.rc !== me.rc) {
+      const revive = !me.alive;
+      me.place(rec.x / 100, rec.y / 100, rec.z / 100, rec.yaw / 1000, rec.rc);
+      if (revive || !alive) me.refill();
+    }
+    if (alive && !me.alive) {
+      me.alive = true;
+      this.fx.respawned?.();
+    } else if (!alive && me.alive) {
+      me.alive = false;
+      this.fx.died?.();
+    }
+  }
+
+  private applyEvents(events: GameEvent[]): void {
+    for (const e of events) {
+      if (e.k === 'kill') {
+        const entry = { killer: this.nameOf(e.killer), victim: this.nameOf(e.victim), killerSlot: e.killer, victimSlot: e.victim, weapon: e.w, head: e.head, mine: e.killer === this.mySlot || e.victim === this.mySlot, at: this.time };
+        this.feed.push(entry);
+        while (this.feed.length > 6) this.feed.shift();
+        this.fx.killFeed?.(entry);
+      } else if (e.k === 'hit' && e.shooter === this.mySlot) {
+        const kill = events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
+        this.fx.hitMarker?.(e.head, kill);
+      } else if (e.k === 'hurt' && e.victim === this.mySlot) {
+        const dx = e.ox / 100 - this.me.body.x;
+        const dz = e.oz / 100 - this.me.body.z;
+        this.fx.hurt?.(Math.atan2(-dx, -dz) - this.me.yaw, e.dmg);
+      } else if (e.k === 'pickup' && e.slot === this.mySlot) {
+        const kind = this.world.pickups[e.idx]?.kind ?? 0;
+        if (kind === 1) for (let i = 0; i < WEAPONS.length; i++) this.me.reserve[i] = WEAPONS[i].reserve;
+        this.fx.pickup?.(kind);
+      } else if (e.k === 'round') {
+        this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '');
+      }
+    }
+  }
+
+  renderHostTime(): number {
+    return this.time - (this.offset ?? 0) - INTERP_DELAY_MS;
+  }
+
+  views(): ViewEnt[] {
+    const t = this.renderHostTime();
+    const out: ViewEnt[] = [];
+    for (const [slot, track] of this.tracks) {
+      if (slot === this.mySlot) continue;
+      const v = track.view(t, this.nameOf(slot));
+      if (v) out.push(v);
+    }
+    return out;
+  }
+
+  scoreboard(): ScoreRow[] {
+    const rows: ScoreRow[] = [];
+    for (const [slot, track] of this.tracks) {
+      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+    }
+    return rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
+  }
+
+  clockLeftMs(): number {
+    return Math.max(0, this.match.clockMs - (this.time - this.match.at));
+  }
+
+  ready(): boolean {
+    return this.mySlot >= 0 && this.me.placed;
+  }
+
+  humanCount(): number {
+    return this.roster ? this.roster.s.filter((e) => e.kind === 0).length : this.peers.size;
+  }
+
+  botCount(): number {
+    return this.roster ? this.roster.s.filter((e) => e.kind === 1).length : 0;
+  }
+
+  getNavForAi(): NavNode[] {
+    return this.opts.getNav();
+  }
+}
