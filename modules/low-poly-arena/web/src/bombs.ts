@@ -16,6 +16,8 @@ export interface BombHost {
   open(): boolean;
   ents(): Iterable<HostEnt>;
   hurt(victim: HostEnt, amount: number, by: HostEnt, x: number, z: number): void;
+  // What else the mode has for the blast to reach; true when it must not reach players at all.
+  blast(by: HostEnt, at: [number, number, number]): boolean;
 }
 
 // The host's grenades: it accepts a throw, owns the fuse, and decides who the blast reaches.
@@ -71,7 +73,7 @@ export class Bombs {
     const [bx, by, bz] = blastAt(g.flight);
     const world = this.host.world();
     const members = [...this.host.ents()];
-    if (!members.includes(g.by)) return;
+    if (!members.includes(g.by) || this.host.blast(g.by, [bx, by, bz])) return;
     for (const e of members) {
       if (!e.alive || e.waiting || e.queued) continue;
       const top = e.body.y + (e.body.crouch ? 1.05 : 1.55);

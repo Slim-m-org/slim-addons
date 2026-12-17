@@ -1,4 +1,5 @@
 import type { Surface } from '../surfaces.ts';
+import { STATION_SOUNDS } from '../survival/sounds.ts';
 import { Sheet, type Rnd, type Wave } from './synth.ts';
 
 type Maker = (rate: number, rnd: Rnd) => Wave;
@@ -247,6 +248,7 @@ const ENTRIES: Record<string, Entry> = {
 };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'grass', 'water'] as const) ENTRIES[`step-${k}`] = { takes: 5, make: step(k) };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'body'] as const) ENTRIES[`impact-${k}`] = { takes: 3, make: impact(k) };
+Object.assign(ENTRIES, STATION_SOUNDS);
 
 export const SOUNDS = Object.keys(ENTRIES);
 export const takesOf = (name: string): number => ENTRIES[name].takes;

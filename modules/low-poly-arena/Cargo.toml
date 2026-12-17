@@ -3,7 +3,7 @@
 # copies whatever .wasm this produces to modules/<id>/<version>/module.wasm.
 [package]
 name = "low-poly-arena"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "MIT"
 publish = false

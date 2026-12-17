@@ -14,6 +14,9 @@ import { LOOKS, skyHarmonics } from './looks.ts';
 import { buildMap } from './mapmesh.ts';
 import { buildYardMesh } from './yardmesh.ts';
 import { buildDesert, buildDust } from './yardscape.ts';
+import { SurvivalView } from './survivalview.ts';
+import { SURVIVAL_MAP } from '../survival/layout.ts';
+import type { FoeView } from '../survival/mirror.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
 import { RayLight, SOLID_LAYER } from './rtpass.ts';
 import { rtState } from './rtshared.ts';
@@ -87,12 +90,15 @@ export class Renderer3D {
   private traceGeo: BufferGeometry[] = [];
   private map = new Group();
   private forest: ForestView | null = null;
+  private survival: SurvivalView | null = null;
+  private foeViews: FoeView[] = [];
   private readonly sunDir = new Vector3();
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly focus = new Vector3();
   private quality = 2;
   private shadowSize = 0;
+  private drawnHeight = 720;
   private width = 1;
   private height = 1;
   private readonly teamColors = new Map<number, Color>();
@@ -154,6 +160,12 @@ export class Renderer3D {
     this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
     if (yard) this.map.add(buildDust());
     this.forest?.water.detach(this.scene, this.waterScene);
+    this.chars.keepBodies = world.id === SURVIVAL_MAP;
+    this.survival = world.id === SURVIVAL_MAP ? new SurvivalView(world) : null;
+    if (this.survival) {
+      this.map.add(this.survival.group);
+      this.survival.setPixels(this.drawnHeight);
+    }
     this.forest = world.forest ? new ForestView(world) : null;
     if (this.forest) this.map.add(this.forest.group);
     this.scene.add(this.map);
@@ -245,6 +257,11 @@ export class Renderer3D {
     return this.quality;
   }
 
+  // The foes of the survival mode, as the page sees them this frame.
+  setFoes(views: FoeView[]): void {
+    this.foeViews = views;
+  }
+
   // 0 in good health, 1 at death's door: the picture loses colour.
   set hurt(v: number) {
     this.post.hurt = v;
@@ -269,6 +286,8 @@ export class Renderer3D {
     this.rays?.resize(this.canvas.width, this.canvas.height, drawn[0], drawn[1]);
     this.fx.setPixels(drawn[1]);
     this.drawn.set(drawn[0], drawn[1]);
+    this.drawnHeight = drawn[1];
+    this.survival?.setPixels(drawn[1]);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.vm.resize(this.width / this.height, this.camera.fov);
@@ -303,6 +322,7 @@ export class Renderer3D {
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.nades.update(this.nadeList, dt, this.camera);
+    this.survival?.update(this.foeViews, dt);
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();

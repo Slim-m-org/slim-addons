@@ -1,0 +1,147 @@
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
+import { mulberry32 } from '../util.ts';
+import type { World } from '../world.ts';
+import { DOORS, OPENINGS } from '../survival/layout.ts';
+import type { FoeView } from '../survival/mirror.ts';
+import { FoeRenderer } from './foemesh.ts';
+import { air, dress } from './surface.ts';
+import { LAMPS } from './stationmesh.ts';
+
+const FLAKES = 1100;
+const DEBRIS = 10;
+
+interface Gate { mesh: Mesh; gate: number; slat: number; was: boolean }
+interface Chip { mesh: Mesh; life: number; vx: number; vy: number; vz: number; spin: number }
+
+function snowfall(): Points {
+  const rnd = mulberry32(31);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(FLAKES * 3).map(() => rnd() * 40), 3));
+  const mat = new ShaderMaterial({
+    uniforms: { uTime: air.uTime, tall: { value: 720 } },
+    vertexShader: 'uniform float uTime; uniform float tall; varying float vA; void main() { vec3 drift = vec3(uTime * 2.2 + sin(uTime * 0.7 + position.y) * 0.8, -uTime * (1.1 + 0.5 * fract(position.x * 7.1)), uTime * 0.4 + cos(uTime * 0.5 + position.x) * 0.7); vec3 at = mod(position + drift - cameraPosition, 40.0) - 20.0; float d = length(at); vA = smoothstep(20.0, 12.0, d) * smoothstep(0.3, 1.2, d); vec4 p = viewMatrix * vec4(at + cameraPosition, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, 0.02 * tall * projectionMatrix[1][1] / -p.z); }',
+    fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(1.3, 1.45, 1.7), vA * max(0.0, 1.0 - d) * 0.85); }',
+    transparent: true, depthWrite: false, blending: AdditiveBlending,
+  });
+  const p = new Points(g, mat);
+  p.frustumCulled = false;
+  p.renderOrder = 22;
+  return p;
+}
+
+function stars(): Points {
+  const rnd = mulberry32(77);
+  const pos = new Float32Array(500 * 3);
+  for (let i = 0; i < 500; i++) {
+    const y = 0.12 + rnd() * 0.88;
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(1 - y * y);
+    pos.set([Math.cos(a) * r * 1000, y * 1000, Math.sin(a) * r * 1000], i * 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  const mat = new ShaderMaterial({
+    vertexShader: 'void main() { vec4 p = viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w * 0.9999; gl_PointSize = 1.0 + 1.4 * fract(position.x * 0.137); }',
+    fragmentShader: 'void main() { gl_FragColor = vec4(vec3(0.7, 0.85, 1.3), 0.8); }',
+    transparent: true, depthWrite: false,
+  });
+  const p = new Points(g, mat);
+  p.frustumCulled = false;
+  p.renderOrder = -1;
+  return p;
+}
+
+// Everything about the station that moves or glows: boards and doors, the lamps, the foes, the snow in the air.
+export class SurvivalView {
+  readonly group = new Group();
+  private readonly gates: Gate[] = [];
+  private readonly chips: Chip[] = [];
+  private readonly foes = new FoeRenderer();
+  private readonly snow = snowfall();
+  private readonly lights: PointLight[] = [];
+  private flicker = 0;
+
+  constructor(private readonly world: World) {
+    const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
+    const plank = planks[0];
+    const door = dress(new MeshLambertMaterial({ color: new Color(0x59646e) }), { grain: 0.3 });
+    for (const b of world.boxes) {
+      if (b.gate === undefined) continue;
+      const isDoor = b.gate < DOORS.length;
+      const mesh = new Mesh(new BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), isDoor ? door : planks[(b.slat ?? 0) % 2]);
+      mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+      this.gates.push({ mesh, gate: b.gate, slat: b.slat ?? 0, was: true });
+    }
+    const chipMesh = new BoxGeometry(1.4, 0.14, 0.16);
+    for (let i = 0; i < DEBRIS; i++) {
+      const mesh = new Mesh(chipMesh, plank);
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.chips.push({ mesh, life: 0, vx: 0, vy: 0, vz: 0, spin: 0 });
+    }
+    for (const l of LAMPS) {
+      const light = new PointLight(l.color, l.power, l.reach, 1.6);
+      light.position.set(l.x, l.y, l.z);
+      this.group.add(light);
+      this.lights.push(light);
+    }
+    this.group.add(this.foes.group, this.snow, stars());
+  }
+
+  private open(gate: number): boolean {
+    const live = this.world.live;
+    if (!live) return false;
+    return gate < DOORS.length ? (live.doors & (1 << gate)) !== 0 : false;
+  }
+
+  private shown(g: Gate): boolean {
+    const live = this.world.live;
+    if (!live) return true;
+    return g.gate < DOORS.length ? !this.open(g.gate) : g.slat < live.boards[g.gate - DOORS.length];
+  }
+
+  setPixels(tall: number): void {
+    (this.snow.material as ShaderMaterial).uniforms.tall.value = tall;
+  }
+
+  update(views: FoeView[], dt: number): void {
+    for (const g of this.gates) {
+      const now = this.shown(g);
+      if (g.was && !now && g.gate >= DOORS.length) this.throwChip(g);
+      g.was = now;
+      g.mesh.visible = now;
+    }
+    for (const c of this.chips) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      c.vy = c.mesh.position.y > 0.08 ? c.vy - 9 * dt : 0;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y = Math.max(0.07, c.mesh.position.y + c.vy * dt);
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.z += c.spin * dt;
+      if (c.life <= 0) c.mesh.visible = false;
+    }
+    this.flicker += dt;
+    this.lights.forEach((l, i) => {
+      const base = LAMPS[i].power;
+      const warm = i < 3;
+      l.intensity = base * (warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1);
+    });
+    this.foes.update(views, dt);
+  }
+
+  private throwChip(g: Gate): void {
+    const o = OPENINGS[g.gate - DOORS.length];
+    const c = this.chips.find((k) => k.life <= 0) ?? this.chips[0];
+    c.mesh.position.copy(g.mesh.position);
+    c.mesh.rotation.set(0, o.dx === 0 ? 0 : Math.PI / 2, 0);
+    c.life = 3;
+    c.vx = -o.dx * (1.5 + Math.random() * 1.5) + (Math.random() - 0.5) * 0.8;
+    c.vz = -o.dz * (1.5 + Math.random() * 1.5) + (Math.random() - 0.5) * 0.8;
+    c.vy = 1.5 + Math.random();
+    c.spin = (Math.random() - 0.5) * 8;
+    c.mesh.visible = true;
+  }
+}

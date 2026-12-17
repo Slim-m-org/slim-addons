@@ -3,6 +3,7 @@ import { MAX_SLOTS } from './consts.ts';
 import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
 import { MODES } from './modes.ts';
 import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts';
+import { parseFrame, parseSave, type SvFrame, type SvSave } from './survival/pack.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -19,6 +20,8 @@ export interface StateMsg {
   // Grenades thrown since the last message, and whether the player hangs from a zipline.
   g?: GrenadeThrow[];
   z?: 0 | 1;
+  // 1 while the use key is held.
+  v?: number;
 }
 
 export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number }
@@ -63,6 +66,8 @@ export interface WorldMsg {
   pk: number;
   m: [number, number, number];
   streaks: StreakFrame;
+  // What the game mode adds to each frame.
+  z?: SvFrame;
 }
 
 export interface RosterEntry { slot: number; kind: 0 | 1; ref: string }
@@ -75,6 +80,7 @@ export interface RosterMsg {
   x: 0 | 1;
   // Map, bot setting and mode, so a new host and every page agree on them.
   o: [number, number, number];
+  sv?: SvSave;
 }
 
 export const FLAG_ALIVE = 1;
@@ -95,7 +101,7 @@ export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = WEAPONS.length - 1;
-const MAX_MAP = 2;
+const MAX_MAP = 3;
 const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
@@ -168,6 +174,7 @@ export function parseState(d: unknown): StateMsg | null {
       sh,
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
+      ...(d.v === undefined ? {} : { v: int(d.v, 0, 1) }),
     };
   });
 }
@@ -246,6 +253,7 @@ export function parseWorld(d: unknown): WorldMsg | null {
       pk: int(d.pk, 0, 0xffffffff),
       m: parseMatch(d.m),
       streaks: parseStreakFrame(d),
+      ...(d.z === undefined ? {} : { z: parseFrame(d.z) }),
     };
   });
 }
@@ -270,6 +278,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
+      ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
     };
   });
 }

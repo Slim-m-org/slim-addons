@@ -10,6 +10,16 @@ export interface Box {
   ramp?: boolean;
   // Solid, but drawn by something else or not at all.
   hidden?: boolean;
+  // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
+  gate?: number;
+  slat?: number;
+}
+
+// What a map with doors and boards keeps up to date from the host's frames.
+export interface LiveGates {
+  doors: number;
+  boards: number[];
+  apply(doors: number, boards: number[]): void;
 }
 
 export interface Ramp {
@@ -54,6 +64,7 @@ export interface World extends MapRules {
   half: number;
   terrain: Terrain | null;
   forest: ForestProps | null;
+  live?: LiveGates;
   query(minx: number, minz: number, maxx: number, maxz: number): Box[];
   queryRay(ox: number, oz: number, dx: number, dz: number, maxT: number): Box[];
 }

@@ -125,7 +125,7 @@ test('a third page in a duel is told to wait, then plays when a seat opens', () 
 
 test('option commands and rosters outside the known maps and modes are refused', () => {
   assert.deepEqual(parseCmd({ t: 'c', c: 'map', v: 1 }), { c: 'map', v: 1 });
-  for (const v of [-1, 3, NaN, '1', null]) assert.equal(parseCmd({ t: 'c', c: 'map', v }), null);
+  for (const v of [-1, 4, NaN, '1', null]) assert.equal(parseCmd({ t: 'c', c: 'map', v }), null);
   for (const v of [-1, 3]) assert.equal(parseCmd({ t: 'c', c: 'bots', v }), null);
   const r = { t: 'r', k: 1, s: [], m: [0, 1, 1], pt: [], x: 0 };
   for (const o of [undefined, [9, 0], [0, 9], [0], 'x']) assert.equal(parseRoster({ ...r, o }), null);

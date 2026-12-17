@@ -30,6 +30,7 @@ const CONTROLS: Array<[string, string]> = [
   ['R', 'Reload'],
   ['G', 'Grenade: hold to cook, let go to throw'],
   ['X', 'Grab or let go of a zipline'],
+  ['V', 'Use: repair, revive, buy'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
   ['F4', 'Stress test'],
@@ -312,6 +313,11 @@ export class Ui {
     else this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
     setText(this.wname, name);
     this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
+  }
+
+  // A mode with no clock or kill limit takes the panel away.
+  showMatch(on: boolean): void {
+    this.clock.parentElement?.classList.toggle('hidden', !on);
   }
 
   setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean, goal = `first to ${limit}`): void {

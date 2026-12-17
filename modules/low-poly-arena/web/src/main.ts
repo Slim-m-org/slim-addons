@@ -29,6 +29,7 @@ import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from '.
 import { MAP_LABELS } from './maps.ts';
 import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
+import { SurvivalClient } from './survival/client.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -74,6 +75,7 @@ let readyBefore = 0;
 let input: Input;
 let started = false;
 let session: Session;
+let survival: SurvivalClient;
 let net: Net | null = null;
 let views: ViewEnt[] = [];
 let showScore = false;
@@ -326,6 +328,11 @@ function onShot(rec: ShotRec, mine: boolean): void {
         hitEnt = true;
       }
     }
+    const foe = survival.hit(o, d, best);
+    if (foe !== null) {
+      best = foe;
+      hitEnt = true;
+    }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
     if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
@@ -402,6 +409,7 @@ function startNet(): void {
 
 function boot(): void {
   session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
+  survival = new SurvivalClient(session, audio);
   if (!hasWebGl()) {
     ui.fatal('WebGL is not available', 'This game draws in 3D with WebGL, and this browser or device has it turned off or does not support it. Try another browser, or enable hardware acceleration.');
     return;
@@ -636,6 +644,7 @@ function frame(nowMs: number): void {
   if (me.alive && me.body.onGround && !me.body.sliding) audio.walk(me.walked, speed, underfoot(), me.body.crouch);
   if (me.alive && me.placed) audio.heartbeat(session.hp, dt);
   r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
+  survival.frame(r, views, Math.ceil(session.clockLeftMs() / 1000));
   const w = WEAPONS[me.weapon];
   r.setNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);
@@ -689,14 +698,21 @@ function updateHud(weaponName: string, reload: number): void {
   ui.setPlaced(me.placed);
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
-  const mine = rows.find((r) => r.me);
-  const top = rows[0];
-  ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
-  const ended = session.match.phase === 1;
-  ui.setScoreboard(rows, showScore && !ended);
-  ui.setEnd(ended, session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000));
-  if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
-  else ui.setDeath(null, 0);
+  ui.showMatch(!survival.active);
+  if (survival.active) {
+    ui.setScoreboard(rows, false);
+    ui.setEnd(false, '', rows, 0);
+    ui.setDeath(null, 0);
+  } else {
+    const mine = rows.find((r) => r.me);
+    const top = rows[0];
+    ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
+    const ended = session.match.phase === 1;
+    ui.setScoreboard(rows, showScore && !ended);
+    ui.setEnd(ended, session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000));
+    if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
+    else ui.setDeath(null, 0);
+  }
   const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
   const r = renderer!;
   for (const v of views) {

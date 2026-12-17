@@ -174,6 +174,9 @@ export class CharRenderer {
     this.glint = make(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: new Color(6, 5.6, 4.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
   }
 
+  // A mode where the fallen can be got up again leaves them lying.
+  keepBodies = false;
+
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
     let glints = 0;
@@ -184,7 +187,7 @@ export class CharRenderer {
       if (!v.alive) {
         if (!this.deadAt.has(v.slot)) this.deadAt.set(v.slot, timeMs);
         dead = timeMs - this.deadAt.get(v.slot)!;
-        if (dead > 2900) continue;
+        if (dead > 2900 && !this.keepBodies) continue;
       } else this.deadAt.delete(v.slot);
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
       this.pose(v, dead, dt, timeMs);
@@ -240,7 +243,7 @@ export class CharRenderer {
     const at = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(x, y, z);
     const base = new Matrix4().compose(new Vector3(v.x, v.y, v.z), this.q.setFromAxisAngle(new Vector3(0, 1, 0), v.yaw), new Vector3(1, 1, 1));
     if (dead > 0) {
-      const sink = Math.max(0, (dead - 2300) / 600);
+      const sink = this.keepBodies ? 0 : Math.max(0, (dead - 2300) / 600);
       base.multiply(at(0, 0.12 * limp - sink * 0.5, 0)).multiply(rx(1.5 * limp)).multiply(new Matrix4().makeRotationZ((v.slot % 2 ? 1 : -1) * 0.2 * limp));
     }
     const hipY = hipHeight(e, stride, ph);

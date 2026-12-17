@@ -1,7 +1,9 @@
 import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../util.ts';
 import { PALETTE, type Box, type World } from '../world.ts';
+import { SURVIVAL_MAP } from '../survival/layout.ts';
 import { GeoBuilder } from './geo.ts';
+import { buildStationMeshes } from './stationmesh.ts';
 
 // Everything built, sorted by how it takes light: dull, metal, or giving off light itself.
 export interface MapMeshes { dull: BufferGeometry; metal: BufferGeometry; glow: BufferGeometry }
@@ -352,6 +354,7 @@ function arenaBuildings(p: Parts, world: World): void {
 }
 
 export function buildMap(world: World): MapMeshes {
+  if (world.id === SURVIVAL_MAP) return buildStationMeshes(world);
   const rnd = mulberry32(42);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   if (world.terrain) forestBuildings(p, world, rnd);

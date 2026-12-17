@@ -4,10 +4,11 @@ import { Host } from './host.ts';
 import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
 import { NadeField, type NadeHooks } from './nadefield.ts';
 import { Track, type ViewEnt } from './interp.ts';
-import { navOf, worldOf } from './maps.ts';
+import { instanceOf, navOf } from './maps.ts';
 import { levelOf, modeOf } from './modes.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
+import { SvMirror, type FoeView } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
@@ -71,7 +72,9 @@ export class Session {
   stress = false;
   bots: number;
   mode = 0;
-  world: World = worldOf(0);
+  world: World = instanceOf(0);
+  // What the survival mode has told this page.
+  readonly sv = new SvMirror();
   queued = false;
   playing = false;
   watching = true;
@@ -93,6 +96,7 @@ export class Session {
   private shownAt = 0;
   private stateAcc = 0;
   private stateN = 0;
+  private useHeld = false;
   private pendingShots: ShotClaim[] = [];
   private pendingThrows: GrenadeThrow[] = [];
   readonly nades = new NadeField();
@@ -148,7 +152,7 @@ export class Session {
   private becomeHost(): void {
     const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
     this.host = host;
-    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks);
+    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks, this.sv.lastFoes());
     else for (const [id, name] of this.peers) host.addHuman(id, name);
     this.fx.notice?.(this.roster ? 'You are the host now' : '');
   }
@@ -183,7 +187,8 @@ export class Session {
   }
 
   private useMap(id: number): void {
-    this.world = worldOf(id);
+    this.world = instanceOf(id);
+    this.sv.reset();
     this.tracks.clear();
     this.lastRecs.clear();
     this.pendingShots = [];
@@ -221,6 +226,7 @@ export class Session {
   }
 
   update(dtSec: number, input: PlayerInput): void {
+    this.useHeld = input.use === true;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
     while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
@@ -326,6 +332,7 @@ export class Session {
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
       ...(me.rope.active ? { z: 1 } : {}),
+      ...(this.useHeld ? { v: 1 } : {}),
     };
     if (this.host) {
       const parsed = parseState(msg);
@@ -368,6 +375,11 @@ export class Session {
         this.tracks.set(rec.slot, t);
       }
       if (rec.slot === this.mySlot) this.applyMine(rec);
+    }
+    if (w.z) {
+      this.sv.apply(w.T, w.z);
+      this.world.live?.apply(w.z.doors, w.z.boards);
+      this.sv.syncMe(this.me, this.mySlot);
     }
     this.pickupMask = w.pk;
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
@@ -470,6 +482,11 @@ export class Session {
       if (v) out.push(v);
     }
     return out;
+  }
+
+  // The foes of the survival mode at the moment the other players are drawn.
+  foes(): FoeView[] {
+    return this.sv.views(this.shownAt);
   }
 
   scoreboard(): ScoreRow[] {

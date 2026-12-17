@@ -157,6 +157,7 @@ export class Input {
       aim: this.aim || k.has('KeyE'),
       grenade: k.has('KeyG'),
       zip: this.zipQueued || k.has('KeyX'),
+      use: k.has('KeyV'),
     };
     const wheel = this.wheel;
     this.wheel = 0;

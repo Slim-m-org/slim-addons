@@ -37,9 +37,9 @@ export function buildHills(look: Look, open: boolean): Hills {
 
   const rnd = mulberry32(7);
   const g = new GeoBuilder();
-  const meadow = new Color(0x6d8a48);
-  const wood = new Color(0x35502f);
-  const rock = new Color(0x6f7076);
+  const meadow = new Color(look.snow ? 0xdce5f2 : 0x6d8a48);
+  const wood = new Color(look.snow ? 0x2a3a40 : 0x35502f);
+  const rock = new Color(look.snow ? 0x4f5663 : 0x6f7076);
   const snow = new Color(0xf4f6fb);
   const at = (r: number, s: number): number[] => {
     const a = ((s % SPOKES) / SPOKES) * Math.PI * 2 + (r & 1 ? Math.PI / SPOKES : 0);
@@ -63,7 +63,7 @@ export function buildHills(look: Look, open: boolean): Hills {
     return col.multiplyScalar(0.9 + rnd() * 0.2);
   };
   g.inside = [0, -1e5, 0];
-  const mid = new Color(0x728c4c);
+  const mid = new Color(look.snow ? 0xdce5f2 : 0x728c4c);
   if (!open) for (let s = 0; s < SPOKES; s++) g.tri(at(0, s), at(0, s + 1), [0, look.hillsLevel, 0], mid);
   for (let r = 0; r < RINGS; r++) {
     for (let s = 0; s < SPOKES; s++) {

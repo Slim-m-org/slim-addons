@@ -15,7 +15,7 @@ export const ARMS_RACE: GameMode = {
   ladder: ARMS_ORDER,
   weaponFor: (_host, ent) => weaponAt(ent.level ?? 0),
   loadoutFor: (_host, ent) => [weaponAt(ent.level ?? 0)],
-  adopted: (_host, ent, weapon) => {
+  adoptedEnt: (_host, ent, weapon) => {
     ent.level = Math.max(0, ARMS_ORDER.indexOf(weapon));
     ent.weapon = weaponAt(ent.level);
   },
