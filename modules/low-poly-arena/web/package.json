@@ -8,7 +8,7 @@
     "build": "node build/build.mjs",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
-    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test-reporter=spec --test-force-exit --test test/*.test.ts"
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test-reporter=spec --test test/*.test.ts"
   },
   "dependencies": {
     "three": "0.187.0"
