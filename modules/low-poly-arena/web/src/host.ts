@@ -1,4 +1,5 @@
 import { BotBrain, type Other } from './bot.ts';
+import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
 import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import {
@@ -64,7 +65,7 @@ export interface HostEnt {
   ks?: KsState;
 }
 
-export interface HostOptions { rnd?: () => number; bots?: number }
+export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
 
 export class Host {
   t = 0;
@@ -74,6 +75,7 @@ export class Host {
   clockMs: number;
   stress = false;
   bots: number;
+  level = LEVEL_NORMAL;
   mode = MODE_FFA;
   // What a mode keeps for itself, by name.
   readonly ext: Record<string, unknown> = {};
@@ -106,6 +108,7 @@ export class Host {
   constructor(public world: World, opts: HostOptions = {}) {
     this.rnd = opts.rnd ?? Math.random;
     this.bots = opts.bots ?? BOTS_FILL;
+    this.level = opts.level ?? LEVEL_NORMAL;
     this.clockMs = world.matchMs;
     this.stockPickups();
   }
@@ -291,10 +294,22 @@ export class Host {
     const free = BOT_NAMES.filter((n) => !used.has(n));
     const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
     const ent = this.makeEnt(1, '', nm, slot);
-    const skill = 0.35 + this.rnd() * 0.5;
-    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill);
+    ent.brain = this.newBrain();
     this.spawn(ent);
     return ent;
+  }
+
+  private newBrain(): BotBrain {
+    const p = profileOf(this.level);
+    const skill = p.skillMin + this.rnd() * (p.skillMax - p.skillMin);
+    return new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), skill, 0, this.level);
+  }
+
+  setLevel(level: number): void {
+    if (this.level === level) return;
+    this.level = level;
+    for (const e of this.ents.values()) if (e.kind === 1) e.brain = this.newBrain();
+    this.rosterDirty = true;
   }
 
   setStress(on: boolean): void {
@@ -307,6 +322,7 @@ export class Host {
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
     else if (cmd.c === 'mode') this.setMode(cmd.v);
+    else if (cmd.c === 'level') this.setLevel(cmd.v);
     else if (cmd.c === 'streak') {
       const ent = this.byPeer(peer);
       if (ent) this.streaks.use(ent, cmd.v);
@@ -344,7 +360,7 @@ export class Host {
     ent.hist = [];
     ent.stance = { ...UPRIGHT };
     ent.rejects = 0;
-    if (ent.brain) ent.brain.yaw = s.yaw;
+    ent.brain?.respawn(s.yaw);
   }
 
   handleState(peer: string, msg: StateMsg): void {
@@ -580,7 +596,8 @@ export class Host {
     const brain = e.brain!;
     const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true }, others, health);
     if (out.lob) this.botThrow(e, out.lob);
-    stepBody(this.world, e.body, out.input, dt);
+    brain.move(e.body, out, dt);
+    e.zip = brain.riding;
     e.yaw = out.input.yaw;
     e.pitch = out.pitch;
     if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300 && this.loadoutOf(e).includes(out.weapon)) e.weapon = out.weapon;
@@ -696,7 +713,7 @@ export class Host {
     const s = [...this.ents.values()].map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(sv === undefined ? {} : { sv }) });
+    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -705,6 +722,7 @@ export class Host {
     this.bombs.clear();
     if (this.world.id !== roster.o[0]) this.world = instanceOf(roster.o[0]);
     this.bots = roster.o[1];
+    this.level = roster.dl ?? LEVEL_NORMAL;
     this.mode = this.world.duel && modeOf(roster.o[2]).noDuel ? MODE_FFA : roster.o[2];
     this.stockPickups();
     this.phase = roster.m[0] as 0 | 1;
@@ -760,7 +778,7 @@ export class Host {
 
   private addBotAt(slot: number, name: string): HostEnt {
     const ent = this.makeEnt(1, '', cleanName(name, 16), slot);
-    ent.brain = new BotBrain(this.world, navOf(this.world.id), mulberry32(Math.floor(this.rnd() * 0xffffffff)), 0.35 + this.rnd() * 0.5);
+    ent.brain = this.newBrain();
     return ent;
   }
 

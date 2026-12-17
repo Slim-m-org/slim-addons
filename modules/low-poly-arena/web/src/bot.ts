@@ -1,11 +1,13 @@
-import { BLADE, eyeHeight, lineOfSight, SNIPER } from './combat.ts';
-import type { MoveInput } from './physics.ts';
-import { findPath, nearestNode, type NavNode } from './nav.ts';
+import { BLADE, eyeHeight, lineOfSight, SNIPER, WEAPONS } from './combat.ts';
+import type { NavNode } from './nav.ts';
+import { stepBody, type Body, type MoveInput } from './physics.ts';
+import { BotWalker, type Spot } from './botwalk.ts';
+import { LEVEL_NORMAL, profileOf, type BotProfile } from './botlevel.ts';
 import { clamp, mulberry32, wrapAngle } from './util.ts';
 import type { World } from './world.ts';
 
+export type { Spot };
 export interface Other { slot: number; x: number; y: number; z: number; crouch: boolean }
-export interface Spot { x: number; y: number; z: number }
 export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number; nades?: number; fixed?: boolean }
 
 export interface BotOutput {
@@ -15,19 +17,26 @@ export interface BotOutput {
   weapon: number;
   reload: boolean;
   target: number;
-  // Somebody hidden behind cover that a grenade should land near.
+  // Somebody a grenade should land near: hidden behind cover, or standing out in the open.
   lob: Spot | null;
+  // Press the zipline key this frame.
+  zip: boolean;
 }
 
 const DEG = Math.PI / 180;
+// The host fires a bot's gun no faster than this many times the weapon's own interval.
+const BOT_RATE = 1.8;
+
+interface Track { x: number; z: number; speed: number }
 
 // A bot is only a brain: the owner applies its inputs with the same movement and shot code as a person.
 export class BotBrain {
   yaw: number;
   pitch = 0;
   readonly skill: number;
-  private path: number[] = [];
-  private pathIdx = 0;
+  readonly level: number;
+  private readonly profile: BotProfile;
+  private readonly walker: BotWalker;
   private target = -1;
   private lastSeen: Spot | null = null;
   private lastSeenAge = 99;
@@ -38,25 +47,63 @@ export class BotBrain {
   private errYaw = 0;
   private errPitch = 0;
   private errLeft = 0;
-  private stuckLeft = 1.5;
-  private stuckX = 0;
-  private stuckZ = 0;
-  private goal: Spot | null = null;
-  private jumpLeft = 0;
+  private recoil = 0;
+  private burstLeft = 0;
+  private pauseLeft = 0;
+  private tracks = new Map<number, Track>();
+  private mySpeed = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  // A bot on a mission keeps heading for where it was going while it fights, and does not chase.
+  private mission = false;
+  private cover: { spot: Spot; hold: number } | null = null;
+  private coverCooldown = 0;
   // Its own stream, so choosing to throw never changes how the bot moves and aims.
   private readonly nadeRnd: () => number;
   private nadeLeft: number;
 
-  constructor(private readonly world: World, private readonly nav: NavNode[], private readonly rnd: () => number, skill: number, yaw = 0) {
+  constructor(private readonly world: World, nav: NavNode[], private readonly rnd: () => number, skill: number, yaw = 0, level = LEVEL_NORMAL) {
     this.skill = skill;
     this.yaw = yaw;
+    this.level = level;
+    this.profile = profileOf(level);
+    this.walker = new BotWalker(world, nav, rnd);
     this.nadeRnd = mulberry32(Math.floor(skill * 4294967295));
-    this.nadeLeft = 6 + this.nadeRnd() * 9;
+    this.nadeLeft = (6 + this.nadeRnd() * 9) / this.profile.nades;
+  }
+
+  get riding(): boolean {
+    return this.walker.riding;
+  }
+
+  respawn(yaw: number): void {
+    this.yaw = yaw;
+    this.walker.reset();
+    this.cover = null;
+    this.lastSeen = null;
+    this.lastSeenAge = 99;
+    this.target = -1;
+    this.recoil = 0;
+  }
+
+  // Applies one step of the bot's own movement: a cable ride when it is on one, otherwise the ordinary walk.
+  move(body: Body, out: BotOutput, dt: number): void {
+    const ride = this.walker.rope.step(this.world, body, { zip: out.zip, jump: out.input.jump }, out.input.yaw, dt);
+    if (!ride.drove) stepBody(this.world, body, out.input, dt);
+  }
+
+  // 0 for a bot with the lowest skill of its level and 1 for the highest.
+  private get rank(): number {
+    const p = this.profile;
+    return clamp((this.skill - p.skillMin) / Math.max(0.01, p.skillMax - p.skillMin), 0, 1);
   }
 
   think(dt: number, me: SelfView, others: Other[], health: Spot[]): BotOutput {
+    const p = this.profile;
+    this.track(dt, me, others);
     this.thinkLeft -= dt;
     this.lastSeenAge += dt;
+    this.coverCooldown -= dt;
     if (this.thinkLeft <= 0) {
       this.thinkLeft = 0.2 + this.rnd() * 0.1;
       this.pickTarget(me, others);
@@ -70,21 +117,24 @@ export class BotBrain {
     this.reactLeft = Math.max(0, this.reactLeft - dt);
     this.nadeLeft -= dt;
     this.errLeft -= dt;
-    if (this.errLeft <= 0) {
-      this.errLeft = 0.35 + this.rnd() * 0.3;
-      const sigma = (me.weapon === SNIPER ? (1 - this.skill) * 1.1 + 0.25 : (1 - this.skill) * 4.5 + 0.7) * DEG;
-      this.errYaw = (this.rnd() - 0.5) * 2 * sigma;
-      this.errPitch = (this.rnd() - 0.5) * 2 * sigma * 0.7;
-    }
+    const tspeed = tgt ? this.tracks.get(tgt.slot)?.speed ?? 0 : 0;
+    const dist0 = tgt ? Math.hypot(tgt.x - me.x, tgt.z - me.z) : 0;
+    if (this.errLeft <= 0) this.resampleError(me, dist0, tspeed);
 
     let moveX = 0;
     let moveZ = 0;
     let moving = false;
     let fire = false;
+    let crouch = false;
     let weapon = me.weapon;
     const eyeY = me.y + eyeHeight(me.crouch);
     let wantYaw = this.yaw;
     let wantPitch = this.pitch;
+    let zip = false;
+    const hurt = me.hp < p.coverHp;
+    const threat = visible && tgt ? tgt : this.lastSeenAge < 3 ? this.lastSeen : null;
+    if (hurt && threat && !this.cover && this.coverCooldown <= 0 && !this.walker.riding) this.seekCover(me, threat);
+    if (!hurt && this.cover) this.cover = null;
 
     if (visible && tgt) {
       const dx = tgt.x - me.x;
@@ -92,12 +142,13 @@ export class BotBrain {
       const dist = Math.hypot(dx, dz);
       const aimY = tgt.y + (tgt.crouch ? 0.8 : 1.3);
       wantYaw = Math.atan2(-dx, -dz) + this.errYaw;
-      wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch;
+      wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch + this.recoil * DEG;
       const [main, close] = this.world.loadout;
       const sniping = main === SNIPER && dist >= 14;
       if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
-      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16) && (weapon !== BLADE || dist < 2);
+      const aligned = err < (sniping ? 0.3 : 2.5 + (1 - this.rank) * 3) * DEG;
+      fire = this.burst(dt, this.reactLeft <= 0 && aligned && (weapon !== 1 || dist < 16) && (weapon !== BLADE || dist < 2), weapon);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
@@ -109,49 +160,74 @@ export class BotBrain {
       if (weapon === BLADE) along = dist > 1.2 ? 1 : 0;
       else if (dist > 20) along = sniping ? 0 : 1;
       else if (dist < 7) along = -1;
-      if (dist > 26 && !sniping) {
-        this.followPathTo(me, tgt.x, tgt.y, tgt.z);
-        const w = this.waypointDir(me);
-        moveX = w[0];
-        moveZ = w[1];
+      if (this.cover && !this.atCover(me)) {
+        const s = this.walker.steer(dt, me);
+        moveX = s.dir[0];
+        moveZ = s.dir[1];
+      } else if (dist > 26 && !sniping) {
+        this.walker.goTo(me, tgt.x, tgt.y, tgt.z);
+        const s = this.walker.steer(dt, me);
+        moveX = s.dir[0];
+        moveZ = s.dir[1];
+        zip = s.zip;
+        if (s.yaw !== null) this.yaw = s.yaw;
+      } else if (this.mission && dist > 9 && !sniping && this.walker.hasPath) {
+        const s = this.walker.steer(dt, me);
+        moveX = s.dir[0];
+        moveZ = s.dir[1];
+        zip = s.zip;
+        if (s.yaw !== null) this.yaw = s.yaw;
       } else {
         moveX = ux * along + -uz * this.strafe * 0.8;
         moveZ = uz * along + ux * this.strafe * 0.8;
       }
-      moving = !sniping || this.strafe !== 0;
+      if (this.cover && this.atCover(me)) {
+        moveX = 0;
+        moveZ = 0;
+        crouch = true;
+      }
+      moving = Math.hypot(moveX, moveZ) > 0.01 && (!sniping || this.strafe !== 0);
     } else {
-      const wantsHealth = me.hp < 45 ? nearestSpot(health, me) : null;
-      const chase = this.lastSeen !== null && this.lastSeenAge < 4 ? this.lastSeen : null;
-      const goal = wantsHealth ?? chase;
-      if (goal) this.followPathTo(me, goal.x, goal.y, goal.z);
-      else this.roam(me);
-      const w = this.waypointDir(me);
-      moveX = w[0];
-      moveZ = w[1];
-      moving = Math.hypot(w[0], w[1]) > 0.01;
-      if (moving) {
-        wantYaw = Math.atan2(-moveX, -moveZ);
-        wantPitch = 0;
+      this.burst(dt, false, weapon);
+      const held = this.cover !== null && this.atCover(me);
+      if (held && this.cover) {
+        this.cover.hold -= dt;
+        crouch = true;
+        if (this.lastSeen) wantYaw = Math.atan2(-(this.lastSeen.x - me.x), -(this.lastSeen.z - me.z));
+        if (this.cover.hold <= 0) {
+          this.cover = null;
+          this.coverCooldown = 7;
+        }
+      } else {
+        const wantsHealth = me.hp < 45 && !this.cover ? nearestSpot(health, me) : null;
+        const chase = this.lastSeen !== null && this.lastSeenAge < 4 && !this.mission ? this.lastSeen : null;
+        const goal = this.cover ? this.cover.spot : wantsHealth ?? chase;
+        if (goal) this.walker.goTo(me, goal.x, goal.y, goal.z);
+        else this.walker.roam(me);
+        const s = this.walker.steer(dt, me);
+        moveX = s.dir[0];
+        moveZ = s.dir[1];
+        zip = s.zip;
+        if (s.yaw !== null) this.yaw = s.yaw;
+        moving = Math.hypot(s.dir[0], s.dir[1]) > 0.01;
+        if (moving) {
+          wantYaw = Math.atan2(-moveX, -moveZ);
+          wantPitch = 0;
+        }
       }
     }
 
-    const rate = (260 + this.skill * 340) * DEG * dt;
+    const rate = (p.turnBase + this.rank * p.turnSkill) * DEG * dt;
     this.yaw += clamp(wrapAngle(wantYaw - this.yaw), -rate, rate);
     this.pitch = clamp(this.pitch + clamp(wantPitch - this.pitch, -rate, rate), -1.5, 1.5);
+    this.recoil = clamp(this.recoil + (fire ? p.recoil * dt : -p.recover * dt), 0, 7);
 
-    this.stuckLeft -= dt;
-    if (this.stuckLeft <= 0) {
-      this.stuckLeft = 1.5;
-      if (moving && Math.hypot(me.x - this.stuckX, me.z - this.stuckZ) < 0.35) {
-        this.path = [];
-        this.goal = null;
-        this.jumpLeft = 0.4;
-      }
-      this.stuckX = me.x;
-      this.stuckZ = me.z;
+    const unstick = this.walker.watch(dt, me, moving);
+    if (unstick.side !== 0) {
+      moveX += unstick.side * 0.8;
+      moving = true;
     }
-    this.jumpLeft -= dt;
-    const jump = this.jumpLeft > 0 || (visible && me.weapon !== SNIPER && this.rnd() < 0.004);
+    const jump = !this.walker.riding && (unstick.jump || (visible && me.weapon !== SNIPER && this.rnd() < 0.004));
 
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
@@ -159,17 +235,85 @@ export class BotBrain {
     const side = cy * moveX + -sy * moveZ;
     const len = Math.hypot(fwd, side);
     const n = len > 1 ? len : 1;
-    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch: false };
-    return { input, pitch: this.pitch, fire, weapon, reload: me.mag === 0, target: visible ? this.target : -1, lob: visible ? null : this.lobAt(me) };
+    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch };
+    const holding = this.cover !== null && this.atCover(me);
+    return {
+      input, pitch: this.pitch, fire, weapon, zip,
+      reload: me.mag === 0 || (holding && !visible && me.mag < WEAPONS[me.weapon].mag * 0.6),
+      target: visible ? this.target : -1,
+      lob: this.lobAt(me, visible ? tgt : undefined, tspeed),
+    };
   }
 
-  // Somebody seen a moment ago and now behind cover, at a range where a grenade is worth it.
-  private lobAt(me: SelfView): Spot | null {
+  private track(dt: number, me: SelfView, others: Other[]): void {
+    this.mySpeed = Math.hypot(me.x - this.lastX, me.z - this.lastZ) / Math.max(dt, 1e-3);
+    this.lastX = me.x;
+    this.lastZ = me.z;
+    for (const o of others) {
+      const t = this.tracks.get(o.slot);
+      if (t) {
+        const v = Math.min(12, Math.hypot(o.x - t.x, o.z - t.z) / Math.max(dt, 1e-3));
+        t.speed += (v - t.speed) * Math.min(1, dt * 6);
+        t.x = o.x;
+        t.z = o.z;
+      } else this.tracks.set(o.slot, { x: o.x, z: o.z, speed: 0 });
+    }
+  }
+
+  // Aim error grows with range and with how fast either side is moving; a few uniform draws make it bell shaped.
+  private resampleError(me: SelfView, dist: number, tspeed: number): void {
+    const p = this.profile;
+    this.errLeft = 0.25 + this.rnd() * 0.25;
+    const scoped = me.weapon === SNIPER ? 0.2 : 1;
+    const base = p.sigma + p.perRange * (dist / 20) + p.perTargetSpeed * tspeed + p.perOwnSpeed * Math.min(this.mySpeed, 8);
+    const sigma = base * (1.25 - 0.5 * this.rank) * scoped * DEG;
+    const bell = (): number => (this.rnd() + this.rnd() + this.rnd() - 1.5) * 1.15;
+    this.errYaw = bell() * sigma;
+    this.errPitch = bell() * sigma * 0.7;
+  }
+
+  // Short bursts with a pause between them; true while a burst is open and the bot has a shot lined up.
+  private burst(dt: number, ready: boolean, weapon: number): boolean {
+    const p = this.profile;
+    if (this.pauseLeft > 0) {
+      this.pauseLeft -= dt;
+      return false;
+    }
+    if (!ready) return false;
+    if (this.burstLeft <= 0) this.burstLeft = (p.burstMin + this.rnd() * (p.burstMax - p.burstMin)) * WEAPONS[weapon].interval * BOT_RATE;
+    this.burstLeft -= dt;
+    if (this.burstLeft <= 0) this.pauseLeft = p.pauseMin + this.rnd() * (p.pauseMax - p.pauseMin);
+    return true;
+  }
+
+  private seekCover(me: SelfView, threat: Spot): void {
+    const spot = this.walker.coverFrom(me, threat, (n) => !lineOfSight(this.world, threat.x, threat.y + 1.5, threat.z, n.x, n.y + 1.2, n.z));
+    this.coverCooldown = 2;
+    if (!spot) return;
+    this.cover = { spot, hold: 2.2 + this.rnd() * 1.5 };
+    this.walker.goTo(me, spot.x, spot.y, spot.z, true);
+  }
+
+  private atCover(me: SelfView): boolean {
+    const c = this.cover;
+    return c !== null && Math.hypot(c.spot.x - me.x, c.spot.z - me.z) < 1.1 && Math.abs(c.spot.y - me.y) < 1;
+  }
+
+  // Somebody seen a moment ago and now behind cover, or standing in the open at a range where a grenade is worth it.
+  private lobAt(me: SelfView, tgt: Other | undefined, tspeed: number): Spot | null {
+    if ((me.nades ?? 0) <= 0 || this.nadeLeft > 0 || me.hp < 25) return null;
+    const rate = this.profile.nades;
+    if (tgt) {
+      const d = Math.hypot(tgt.x - me.x, tgt.z - me.z);
+      if (d < 10 || d > 26 || tspeed > 2.5 || this.reactLeft > 0 || this.nadeRnd() > 0.004 * rate) return null;
+      this.nadeLeft = (16 + this.nadeRnd() * 12) / rate;
+      return { x: tgt.x, y: tgt.y, z: tgt.z };
+    }
     const g = this.lastSeen;
-    if (!g || (me.nades ?? 0) <= 0 || this.nadeLeft > 0 || this.lastSeenAge < 0.5 || this.lastSeenAge > 3) return null;
+    if (!g || this.lastSeenAge < 0.5 || this.lastSeenAge > 3) return null;
     const d = Math.hypot(g.x - me.x, g.z - me.z);
-    if (d < 9 || d > 30 || this.nadeRnd() > 0.02) return null;
-    this.nadeLeft = 14 + this.nadeRnd() * 12;
+    if (d < 9 || d > 30 || this.nadeRnd() > 0.02 * rate) return null;
+    this.nadeLeft = (14 + this.nadeRnd() * 12) / rate;
     this.lastSeenAge = 99;
     return g;
   }
@@ -195,48 +339,11 @@ export class BotBrain {
       }
     }
     if (best !== this.target) {
+      const p = this.profile;
       this.target = best;
-      this.reactLeft = 0.25 + (1 - this.skill) * 0.55 + this.rnd() * 0.2 + (this.world.loadout[0] === SNIPER ? 0.9 : 0);
+      this.mission = this.rnd() < 0.75;
+      this.reactLeft = p.reactMin + (1 - this.rank) * p.reactSpread * 0.7 + this.rnd() * p.reactSpread * 0.5 + (this.world.loadout[0] === SNIPER ? 0.9 : 0);
     }
-  }
-
-  private roam(me: SelfView): void {
-    if (this.goal && this.pathIdx < this.path.length) return;
-    let pick = this.nav.length > 0 ? this.nav[Math.floor(this.rnd() * this.nav.length)] : null;
-    // On a map with decks, high ground is what gets fought over, so a bot picks the higher of a few places.
-    for (let i = 0; this.world.tall && pick && i < 1; i++) {
-      const other = this.nav[Math.floor(this.rnd() * this.nav.length)];
-      if (other.links.length > 0 && other.y > pick.y) pick = other;
-    }
-    if (!pick || pick.links.length === 0) return;
-    this.goal = { x: pick.x, y: pick.y, z: pick.z };
-    this.setPath(me, pick.x, pick.y, pick.z);
-  }
-
-  private followPathTo(me: SelfView, x: number, y: number, z: number): void {
-    const g = this.goal;
-    if (g && Math.hypot(g.x - x, g.z - z) < 4 && this.pathIdx < this.path.length) return;
-    this.goal = { x, y, z };
-    this.setPath(me, x, y, z);
-  }
-
-  private setPath(me: SelfView, x: number, y: number, z: number): void {
-    this.path = findPath(this.nav, nearestNode(this.nav, me.x, me.y, me.z), nearestNode(this.nav, x, y, z));
-    this.pathIdx = 0;
-  }
-
-  private waypointDir(me: SelfView): [number, number] {
-    while (this.pathIdx < this.path.length) {
-      const n = this.nav[this.path[this.pathIdx]];
-      const d = Math.hypot(n.x - me.x, n.z - me.z);
-      if (d < Math.max(0.7, this.world.navSpacing * 0.3) && Math.abs(n.y - me.y) < Math.max(0.8, this.world.navSpacing * 0.4)) this.pathIdx++;
-      else return [(n.x - me.x) / d, (n.z - me.z) / d];
-    }
-    if (this.goal && this.path.length === 0) {
-      const d = Math.hypot(this.goal.x - me.x, this.goal.z - me.z);
-      if (d > 1) return [(this.goal.x - me.x) / d, (this.goal.z - me.z) / d];
-    }
-    return [0, 0];
   }
 }
 

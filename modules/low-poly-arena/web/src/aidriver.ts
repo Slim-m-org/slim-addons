@@ -33,7 +33,7 @@ export class AiDriver {
     const out = this.brain.think(dt, { x: me.body.x, y: me.body.y, z: me.body.z, crouch: false, hp: s.hp, weapon: me.weapon, mag: me.mag[me.weapon] }, others, health);
     me.yaw = out.input.yaw;
     me.pitch = out.pitch;
-    return { fwd: out.input.fwd, side: out.input.side, jump: out.input.jump, sprint: out.input.sprint, crouch: false, fire: out.fire, reload: false, weapon: out.weapon, aim: out.target >= 0 };
+    return { fwd: out.input.fwd, side: out.input.side, jump: out.input.jump, sprint: out.input.sprint, crouch: false, fire: out.fire, reload: false, weapon: out.weapon, aim: out.target >= 0, zip: out.zip };
   }
 }
 

@@ -71,6 +71,8 @@ export class Session {
   protect = false;
   stress = false;
   bots: number;
+  // Bot difficulty: 0 easy, 1 normal, 2 hard.
+  level = 1;
   mode = 0;
   world: World = instanceOf(0);
   // What the survival mode has told this page.
@@ -151,7 +153,7 @@ export class Session {
   }
 
   private becomeHost(): void {
-    const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
+    const host = new Host(this.world, { rnd: this.rnd, bots: this.bots, level: this.level });
     this.host = host;
     if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks, this.sv.lastFoes());
     else for (const [id, name] of this.peers) host.addHuman(id, name);
@@ -182,7 +184,7 @@ export class Session {
   }
 
   // Anyone in the room may change these; the host applies them for everybody.
-  setOption(c: 'map' | 'bots' | 'mode', v: number): void {
+  setOption(c: 'map' | 'bots' | 'mode' | 'level', v: number): void {
     if (this.host) this.host.handleCmd(this.selfId, { c, v });
     else this.opts.transport.send('host', encode({ t: 'c', c, v }));
   }
@@ -348,6 +350,7 @@ export class Session {
   private applyRoster(r: RosterMsg): void {
     if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
     this.bots = r.o[1];
+    this.level = r.dl ?? 1;
     if (r.o[2] !== this.mode) this.useMode(r.o[2]);
     this.roster = r;
     this.rosterAt = this.time;

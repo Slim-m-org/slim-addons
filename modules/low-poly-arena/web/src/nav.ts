@@ -1,8 +1,9 @@
 import { overlapping, newBody, stepBody } from './physics.ts';
 import { SIM_DT, STAND_H } from './consts.ts';
 import { groundAt, type World } from './world.ts';
+import { addZipLinks, type ZipLink } from './navzip.ts';
 
-export interface NavNode { x: number; y: number; z: number; links: number[] }
+export interface NavNode { x: number; y: number; z: number; links: number[]; zips?: ZipLink[] }
 
 function candidateHeights(w: World, x: number, z: number): number[] {
   const g = groundAt(w, x, z);
@@ -52,6 +53,7 @@ export function buildNav(w: World): NavNode[] {
       }
     }
   }
+  addZipLinks(w, nodes);
   return nodes;
 }
 
@@ -91,8 +93,9 @@ export function findPath(nodes: NavNode[], from: number, to: number): number[] {
     }
     if (closed.has(cur)) continue;
     closed.add(cur);
-    for (const nb of nodes[cur].links) {
-      const step = Math.hypot(nodes[cur].x - nodes[nb].x, nodes[cur].z - nodes[nb].z, nodes[cur].y - nodes[nb].y);
+    const edges: Array<[number, number]> = nodes[cur].links.map((nb) => [nb, Math.hypot(nodes[cur].x - nodes[nb].x, nodes[cur].z - nodes[nb].z, nodes[cur].y - nodes[nb].y)]);
+    for (const z of nodes[cur].zips ?? []) edges.push([z.to, z.cost]);
+    for (const [nb, step] of edges) {
       const ng = g.get(cur)! + step;
       if (ng < (g.get(nb) ?? Infinity)) {
         g.set(nb, ng);
