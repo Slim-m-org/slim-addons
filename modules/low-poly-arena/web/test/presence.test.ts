@@ -154,3 +154,38 @@ test('Alt, Ctrl and Meta chords never toggle the perf readout, the stress test o
   key('F3');
   assert.deepEqual(hits, ['stress', 'perf']);
 });
+
+function lookRig(userAgent: string) {
+  const listeners = new Map<string, Array<(e: unknown) => void>>();
+  const target = { addEventListener: (t: string, fn: (e: unknown) => void) => { listeners.set(t, [...(listeners.get(t) ?? []), fn]); } };
+  Object.assign(globalThis, { window: target, document: { ...target, pointerLockElement: null } });
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent }, configurable: true });
+  const emit = (t: string, e: unknown) => { for (const fn of listeners.get(t) ?? []) fn(e); };
+  return { emit };
+}
+
+const look = { onLockChange: () => undefined, onToggleScore: () => undefined, onTogglePerf: () => undefined, onToggleStress: () => undefined, lookScale: () => 1 };
+
+test('on WebKit the look adds up every coalesced sample, as the event itself carries only the last', async () => {
+  const { emit } = lookRig('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15');
+  const { Input } = await import('../src/input.ts');
+  const input = new Input({ addEventListener: () => undefined } as unknown as HTMLElement, look);
+  input.locked = true;
+  const sample = { movementX: 3, movementY: -1 };
+  emit('mousemove', sample);
+  emit('pointermove', { ...sample, getCoalescedEvents: () => Array(16).fill(sample) });
+  emit('pointermove', { ...sample, getCoalescedEvents: () => [] });
+  const { dyaw, dpitch } = input.poll(0);
+  assert.equal(dyaw, -51);
+  assert.equal(dpitch, 17);
+});
+
+test('on Chromium the look is the mousemove alone, which already carries the whole frame', async () => {
+  const { emit } = lookRig('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0');
+  const { Input } = await import('../src/input.ts');
+  const input = new Input({ addEventListener: () => undefined } as unknown as HTMLElement, look);
+  input.locked = true;
+  emit('pointermove', { movementX: 48, movementY: 0, getCoalescedEvents: () => [{ movementX: 48, movementY: 0 }] });
+  emit('mousemove', { movementX: 48, movementY: 0 });
+  assert.equal(input.poll(0).dyaw, -48);
+});
