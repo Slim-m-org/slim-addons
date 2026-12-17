@@ -14,7 +14,10 @@ import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type SessionFx, type Transport } from './session.ts';
+import { GearHud, type Threat } from './ui/gearhud.ts';
 import { Ui } from './ui/ui.ts';
+import { BLAST_R, FUSE_MS } from './grenades.ts';
+import { ZipRide } from './zipline.ts';
 import { clamp, dirFrom } from './util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
@@ -72,6 +75,8 @@ let stressLocal = false;
 let deathBy: string | null = null;
 let deathAt = 0;
 const head = new HeadMotion();
+let gear: GearHud;
+let zipPassAt = 0;
 let sunlit = 1;
 let sunCheck = 0;
 let streak = 0;
@@ -178,6 +183,17 @@ const fx: SessionFx = {
   },
   climbed: () => audio.own('climb', 0.3),
   dry: () => audio.own('dry', 0.35),
+  pinPulled: () => audio.own('pin', 0.45),
+  thrown: (at, mine) => {
+    if (mine) audio.own('toss', 0.4);
+    else audio.play('toss', { at, gain: 0.3, near: 4 });
+  },
+  bounced: (at, speed) => audio.bounce(at, speed),
+  boomed: (at, slot) => blastAt(at, slot),
+  zipped: (how) => {
+    audio.own(how === 'on' ? 'zipOn' : 'zipOff', 0.4);
+    if (how === 'on') ui.showNotice('Space to jump off, X to let go');
+  },
   notice: (t) => t && ui.showNotice(t),
   mapChanged: (w) => {
     renderer?.setWorld(w);
@@ -186,6 +202,19 @@ const fx: SessionFx = {
     ui.showNotice(`Map: ${MAP_LABELS[w.id]}`);
   },
 };
+
+function blastAt(at: [number, number, number], slot: number): void {
+  renderer?.nades.explode(at);
+  audio.boom(at, heardThroughWalls(at[0], at[1] + 0.3, at[2]));
+  if (!session.me.placed) return;
+  const d = Math.hypot(at[0] - session.me.body.x, at[1] - session.me.body.y - 1, at[2] - session.me.body.z);
+  if (d < BLAST_R * 1.6 && session.me.alive) {
+    const k = 1 - d / (BLAST_R * 1.6);
+    head.land(10 * k);
+    renderer?.vm.land(k * 2);
+  }
+  void slot;
+}
 
 function underfoot(): Surface {
   const b = session.me.body;
@@ -342,6 +371,7 @@ function boot(): void {
     return;
   }
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
+  gear = new GearHud(ui.root);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
     onToggleScore: (on) => (showScore = on),
@@ -554,10 +584,12 @@ function frame(nowMs: number): void {
   if (me.alive && me.placed) audio.heartbeat(session.hp, dt);
   r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
   const w = WEAPONS[me.weapon];
+  r.setNades(session.nades.poses(session.time));
+  updateGear(cam.yaw, speed, dt);
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
   ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
@@ -567,6 +599,33 @@ function frame(nowMs: number): void {
     updatePerf(nowMs);
   }
   ui.setPerf(perfText, showPerf, stressLocal);
+}
+
+function updateGear(camYaw: number, speed: number, dt: number): void {
+  const me = session.me;
+  const live = me.alive && me.placed;
+  gear.setGrenades(me.hand.count, live, me.hand.busy ? Math.max(0, 1 - me.hand.cookMs / FUSE_MS) : -1);
+  const riding = me.rope.active;
+  const grab = live && !riding && ZipRide.reach(session.world, me.body, me.yaw) !== null;
+  gear.setHint('X', riding ? 'Space jumps off, X lets go' : grab ? 'Ride the zipline' : null);
+  audio.zipRide(riding && live, speed);
+  const threats: Threat[] = [];
+  const eye = me.eye();
+  if (live) {
+    for (const p of session.nades.poses(session.time)) {
+      const dx = p.at[0] - eye[0];
+      const dz = p.at[2] - eye[2];
+      const metres = Math.hypot(dx, p.at[1] - eye[1], dz);
+      if (metres > 15 || p.age < 0.45 || p.fuseLeft <= 0) continue;
+      const pt = renderer!.project(p.at[0], p.at[1], p.at[2]);
+      threats.push({ x: pt.x, y: pt.y, visible: pt.visible, bearing: camYaw - Math.atan2(-dx, -dz), metres });
+    }
+  }
+  gear.setThreats(threats, window.innerWidth, window.innerHeight);
+  zipPassAt -= dt;
+  if (zipPassAt > 0) return;
+  zipPassAt = 0.5;
+  for (const v of views) if (v.zip && v.alive && Math.hypot(v.x - eye[0], v.z - eye[2]) < 45) audio.zipPass([v.x, v.y + 2, v.z], heardThroughWalls(v.x, v.y + 2, v.z));
 }
 
 function updateHud(weaponName: string, reload: number): void {

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { GeoBuilder } from './geo.ts';
 import { rifle, shotgun, sniper, type Gun } from './guns.ts';
+import { NadeView, type NadeVm } from './nadeview.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../util.ts';
 
@@ -25,6 +26,8 @@ export interface VmState {
   sunlit: number;
   // How much the camera and gun move on their own, 0 to 1.
   motion: number;
+  // The grenade hand, when it is in use.
+  nade?: NadeVm;
 }
 
 const SCALE = 0.6;
@@ -67,6 +70,7 @@ export class ViewModel {
   private readonly probe = new LightProbe();
   private readonly flash = new Group();
   private readonly flashMat: MeshBasicMaterial;
+  private readonly nadeView: NadeView;
   private readonly left: Group;
   private readonly right: Group;
   private readonly materials: MeshStandardMaterial[];
@@ -99,6 +103,8 @@ export class ViewModel {
     this.left = this.hand(cloth, [-0.2, -0.2, 0.3], false);
     this.right = this.hand(cloth, [0.12, -0.22, 0.28], true);
     this.holder.add(this.left, this.right);
+    this.nadeView = new NadeView(this.hand(cloth, [0.12, -0.22, 0.28], true), this.hand(cloth, [-0.2, -0.2, 0.3], false), std(0.55, 0.3), SCALE);
+    this.rig.add(this.nadeView.group);
     this.flashMat = new MeshBasicMaterial({ map: glowTexture(), color: new Color(9, 5.2, 2), blending: AdditiveBlending, depthWrite: false, transparent: true });
     for (const turn of [0, Math.PI / 2]) {
       const long = new Mesh(new PlaneGeometry(0.13, 0.26), this.flashMat);
@@ -195,6 +201,10 @@ export class ViewModel {
     this.flash.visible = this.flashLeft > 0 && s.alive;
     this.flashMat.opacity = clamp(this.flashLeft / 0.05, 0, 1);
 
+    const was = this.nadeView.blend;
+    this.nadeView.update(dt, s.nade, this.t);
+    if (was > 0.5 && this.nadeView.blend <= 0.5) this.raise = 0;
+    this.holder.visible = this.nadeView.blend < 0.9;
     const aim = ease(s.aim);
     const hip = HIP[this.weapon];
     const still = (1 - aim * 0.88) * s.motion;
@@ -218,7 +228,7 @@ export class ViewModel {
 
     this.holder.position.set(
       hip[0] * (1 - aim) + bobX + sx - run * 0.02 - slide * 0.02,
-      hip[1] * (1 - aim) - gun.sight * SCALE * aim + bobY + breathe + sy + down * 0.16 - raise * 0.22 - tilt * 0.015 - run * 0.012 - climb * 0.09,
+      hip[1] * (1 - aim) - this.nadeView.blend * 0.3 - gun.sight * SCALE * aim + bobY + breathe + sy + down * 0.16 - raise * 0.22 - tilt * 0.015 - run * 0.012 - climb * 0.09,
       hip[2] * (1 - aim) + AIM_Z[this.weapon] * aim + kz * 0.055 * (1 - aim * 0.45) + run * 0.02,
     );
     this.holder.rotation.set(

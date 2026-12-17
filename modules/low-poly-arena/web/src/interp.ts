@@ -1,5 +1,5 @@
 import { EXTRAPOLATE_MS } from './consts.ts';
-import { FLAG_ALIVE, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, type EntRec } from './wire.ts';
+import { FLAG_ALIVE, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, FLAG_ZIP, type EntRec } from './wire.ts';
 import { lerp, lerpAngle } from './util.ts';
 
 interface Sample { t: number; x: number; y: number; z: number; yaw: number; pitch: number; flags: number; phase: number }
@@ -19,6 +19,8 @@ export interface ViewEnt {
   ground: boolean;
   protect: boolean;
   reloading: boolean;
+  // Hanging from a zipline.
+  zip?: boolean;
   hp: number;
   weapon: number;
   kills: number;
@@ -82,7 +84,7 @@ export class Track {
       slot: r.slot, name, bot: (r.flags & FLAG_BOT) !== 0,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, speed: p.speed, phase: p.phase,
       alive: (r.flags & FLAG_ALIVE) !== 0, watching: (r.flags & (FLAG_WATCH | FLAG_QUEUE)) !== 0, scoped: (f & FLAG_SCOPE) !== 0, crouch: (f & FLAG_CROUCH) !== 0, ground: (f & FLAG_GROUND) !== 0,
-      protect: (r.flags & FLAG_PROTECT) !== 0, reloading: (f & FLAG_RELOAD) !== 0,
+      protect: (r.flags & FLAG_PROTECT) !== 0, reloading: (f & FLAG_RELOAD) !== 0, zip: (r.flags & FLAG_ZIP) !== 0,
       hp: r.hp, weapon: r.w, kills: r.kills, deaths: r.deaths, lastShotAt: this.lastShotAt,
     };
   }

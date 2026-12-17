@@ -1,12 +1,12 @@
 import { eyeHeight, lineOfSight, SNIPER } from './combat.ts';
 import type { MoveInput } from './physics.ts';
 import { findPath, nearestNode, type NavNode } from './nav.ts';
-import { clamp, wrapAngle } from './util.ts';
+import { clamp, mulberry32, wrapAngle } from './util.ts';
 import type { World } from './world.ts';
 
 export interface Other { slot: number; x: number; y: number; z: number; crouch: boolean }
 export interface Spot { x: number; y: number; z: number }
-export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number }
+export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number; nades?: number }
 
 export interface BotOutput {
   input: MoveInput;
@@ -15,6 +15,8 @@ export interface BotOutput {
   weapon: number;
   reload: boolean;
   target: number;
+  // Somebody hidden behind cover that a grenade should land near.
+  lob: Spot | null;
 }
 
 const DEG = Math.PI / 180;
@@ -41,10 +43,15 @@ export class BotBrain {
   private stuckZ = 0;
   private goal: Spot | null = null;
   private jumpLeft = 0;
+  // Its own stream, so choosing to throw never changes how the bot moves and aims.
+  private readonly nadeRnd: () => number;
+  private nadeLeft: number;
 
   constructor(private readonly world: World, private readonly nav: NavNode[], private readonly rnd: () => number, skill: number, yaw = 0) {
     this.skill = skill;
     this.yaw = yaw;
+    this.nadeRnd = mulberry32(Math.floor(skill * 4294967295));
+    this.nadeLeft = 6 + this.nadeRnd() * 9;
   }
 
   think(dt: number, me: SelfView, others: Other[], health: Spot[]): BotOutput {
@@ -61,6 +68,7 @@ export class BotBrain {
       this.lastSeenAge = 0;
     }
     this.reactLeft = Math.max(0, this.reactLeft - dt);
+    this.nadeLeft -= dt;
     this.errLeft -= dt;
     if (this.errLeft <= 0) {
       this.errLeft = 0.35 + this.rnd() * 0.3;
@@ -151,7 +159,18 @@ export class BotBrain {
     const len = Math.hypot(fwd, side);
     const n = len > 1 ? len : 1;
     const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch: false };
-    return { input, pitch: this.pitch, fire, weapon, reload: me.mag === 0, target: visible ? this.target : -1 };
+    return { input, pitch: this.pitch, fire, weapon, reload: me.mag === 0, target: visible ? this.target : -1, lob: visible ? null : this.lobAt(me) };
+  }
+
+  // Somebody seen a moment ago and now behind cover, at a range where a grenade is worth it.
+  private lobAt(me: SelfView): Spot | null {
+    const g = this.lastSeen;
+    if (!g || (me.nades ?? 0) <= 0 || this.nadeLeft > 0 || this.lastSeenAge < 0.5 || this.lastSeenAge > 3) return null;
+    const d = Math.hypot(g.x - me.x, g.z - me.z);
+    if (d < 9 || d > 30 || this.nadeRnd() > 0.02) return null;
+    this.nadeLeft = 14 + this.nadeRnd() * 12;
+    this.lastSeenAge = 99;
+    return g;
   }
 
   private sees(me: SelfView, t: Other): boolean {

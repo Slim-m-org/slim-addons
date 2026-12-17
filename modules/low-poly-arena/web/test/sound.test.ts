@@ -7,7 +7,7 @@ import { mulberry32 } from '../src/util.ts';
 import { worldOf } from '../src/maps.ts';
 
 const RATE = 48000;
-const LOOPS = ['wind', 'creek', 'hum'];
+const LOOPS = ['wind', 'creek', 'hum', 'zipLoop'];
 
 test('every sound is finite, uses its range, does not clip and ends in silence', () => {
   for (const name of SOUNDS) {

@@ -1,13 +1,15 @@
 import { SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
+import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
+import { NadeField, type NadeHooks } from './nadefield.ts';
 import { Track, type ViewEnt } from './interp.ts';
 import { navOf, worldOf } from './maps.ts';
 import type { NavNode } from './nav.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
+  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -18,7 +20,7 @@ export interface Transport { send(to: string, dJson: string): boolean }
 export interface PeerInfo { id: string; name: string }
 export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
-export interface SessionFx {
+export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;
   hitMarker?(head: boolean, kill: boolean): void;
   hurt?(bearing: number, dmg: number): void;
@@ -36,6 +38,8 @@ export interface SessionFx {
   dry?(): void;
   notice?(text: string): void;
   mapChanged?(world: World): void;
+  pinPulled?(): void;
+  zipped?(how: 'on' | 'jump' | 'drop' | 'end'): void;
 }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number }
@@ -82,6 +86,8 @@ export class Session {
   private stateAcc = 0;
   private stateN = 0;
   private pendingShots: ShotClaim[] = [];
+  private pendingThrows: GrenadeThrow[] = [];
+  readonly nades = new NadeField();
   private lastRecs = new Map<number, EntRec>();
   private readonly fx: SessionFx;
   private readonly rnd: () => number;
@@ -173,6 +179,8 @@ export class Session {
     this.tracks.clear();
     this.lastRecs.clear();
     this.pendingShots = [];
+    this.pendingThrows = [];
+    this.nades.clear();
     this.me.equip(this.world.loadout);
     this.fx.mapChanged?.(this.world);
   }
@@ -192,6 +200,7 @@ export class Session {
       if (++this.moves % MOVE_STEPS === 0) this.fixedStep();
     }
     if (steps === 8 * MOVE_STEPS) this.acc = 0;
+    this.nades.step(this.time, this.fx);
   }
 
   alpha(): number {
@@ -208,6 +217,12 @@ export class Session {
     if (res.slid) this.fx.slid?.();
     if (res.climbed) this.fx.climbed?.();
     if (res.dry) this.fx.dry?.();
+    if (res.pinned) this.fx.pinPulled?.();
+    if (res.zip) this.fx.zipped?.(res.zip.attached ? 'on' : res.zip.left ?? 'end');
+    if (res.threw) {
+      this.pendingThrows.push(res.threw);
+      this.nades.add(this.world, this.mySlot, res.threw, this.time, true, this.fx);
+    }
     for (const s of res.shots) {
       this.pendingShots.push(s);
       this.fx.shot?.({ slot: this.mySlot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }, true);
@@ -279,6 +294,8 @@ export class Session {
       p: [Math.round(me.body.x * 100), Math.round(me.body.y * 100), Math.round(me.body.z * 100), Math.round(wrapAngle(me.yaw) * 1000), Math.round(me.pitch * 1000)],
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
+      ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
+      ...(me.rope.active ? { z: 1 } : {}),
     };
     if (this.host) {
       const parsed = parseState(msg);
@@ -326,8 +343,16 @@ export class Session {
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
     if (w.part === 0) {
       for (const s of w.sh) this.onShotRec(s);
+      for (const g of w.gr ?? []) this.onThrowRec(g);
       this.applyEvents(w.ev);
     }
+  }
+
+  // The host's word on a throw. This page's own throw is already flying, so the echo of it is dropped.
+  private onThrowRec(r: ThrowRec): void {
+    const mine = r.slot === this.mySlot;
+    const start = r.t + (this.offset ?? 0) + INTERP_DELAY_MS;
+    this.nades.add(this.world, r.slot, r.th, start, mine, this.fx);
   }
 
   private onShotRec(s: ShotRec): void {
@@ -353,6 +378,7 @@ export class Session {
       me.place(rec.x / 100, rec.y / 100, rec.z / 100, rec.yaw / 1000, rec.rc);
       if (revive || !alive) me.refill();
     }
+    me.hand.sync((rec.flags >> GRENADE_SHIFT) & 3);
     if (alive && !me.alive) {
       me.alive = true;
       this.fx.respawned?.();
@@ -385,6 +411,7 @@ export class Session {
       } else if (e.k === 'pickup' && e.slot === this.mySlot) {
         const kind = this.world.pickups[e.idx]?.kind ?? 0;
         if (kind === 1) for (let i = 0; i < WEAPONS.length; i++) this.me.reserve[i] = WEAPONS[i].reserve;
+        if (kind === 1) this.me.hand.count = GRENADES_PER_LIFE;
         this.fx.pickup?.(kind);
       } else if (e.k === 'round') {
         this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '');

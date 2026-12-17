@@ -1,5 +1,6 @@
 import { SHOT_ANGLE } from './combat.ts';
 import { MAX_SLOTS } from './consts.ts';
+import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -13,6 +14,9 @@ export interface StateMsg {
   w: number;
   rc: number;
   sh: ShotClaim[];
+  // Grenades thrown since the last message, and whether the player hangs from a zipline.
+  g?: GrenadeThrow[];
+  z?: 0 | 1;
 }
 
 export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode'; v: number }
@@ -40,6 +44,9 @@ export type GameEvent =
 
 export interface ShotRec { slot: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
 
+// A throw the host accepted, with the host's time of it.
+export interface ThrowRec { slot: number; th: GrenadeThrow; t: number }
+
 export interface WorldMsg {
   k: number;
   T: number;
@@ -48,6 +55,7 @@ export interface WorldMsg {
   e: EntRec[];
   ev: GameEvent[];
   sh: ShotRec[];
+  gr?: ThrowRec[];
   pk: number;
   m: [number, number, number];
 }
@@ -76,6 +84,9 @@ export const FLAG_PLAYING = 64;
 export const FLAG_SCOPE = 128;
 // World records only: playing, but waiting for a seat in a duel.
 export const FLAG_QUEUE = 256;
+// World records only: hanging from a zipline, and the grenades left, in two bits.
+export const FLAG_ZIP = 512;
+export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = 2;
@@ -126,11 +137,23 @@ export function parseShot(v: unknown): ShotClaim {
   };
 }
 
+function parseThrow(v: unknown): GrenadeThrow {
+  const a = tuple(v, 8);
+  const speed = (i: number): number => int(a[i], -3000, 3000);
+  return {
+    n: int(a[0], 0, 0xffffff),
+    o: [int(a[1], -MAX_COORD, MAX_COORD), int(a[2], -2000, 4000), int(a[3], -MAX_COORD, MAX_COORD)],
+    v: [speed(4), speed(5), speed(6)],
+    fuse: int(a[7], 0, FUSE_MS),
+  };
+}
+
 export function parseState(d: unknown): StateMsg | null {
   return guard(() => {
     if (!isObj(d) || d.t !== 's') throw new Error('t');
     const p = tuple(d.p, 5);
     const sh = d.sh === undefined ? [] : arr(d.sh, 6).map(parseShot);
+    const g = d.g === undefined ? [] : arr(d.g, 2).map(parseThrow);
     return {
       n: int(d.n, 0, 0xffffff),
       p: [int(p[0], -MAX_COORD, MAX_COORD), int(p[1], -2000, 4000), int(p[2], -MAX_COORD, MAX_COORD), int(p[3], -20000, 20000), int(p[4], -1600, 1600)],
@@ -138,6 +161,8 @@ export function parseState(d: unknown): StateMsg | null {
       w: int(d.w, 0, MAX_WEAPON),
       rc: int(d.rc, 0, 255),
       sh,
+      ...(g.length ? { g } : {}),
+      ...(d.z === 1 ? { z: 1 as const } : {}),
     };
   });
 }
@@ -159,7 +184,7 @@ function parseEnt(v: unknown): EntRec {
     slot: int(a[0], 0, MAX_SLOTS - 1),
     x: int(a[1], -MAX_COORD, MAX_COORD), y: int(a[2], -2000, 4000), z: int(a[3], -MAX_COORD, MAX_COORD),
     yaw: int(a[4], -20000, 20000), pitch: int(a[5], -1600, 1600),
-    flags: int(a[6], 0, 511), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
+    flags: int(a[6], 0, 4095), hp: int(a[7], 0, 100), w: int(a[8], 0, MAX_WEAPON),
     kills: int(a[9], 0, 9999), deaths: int(a[10], 0, 9999), rc: int(a[11], 0, 255), ph: int(a[12], 0, 629),
   };
 }
@@ -168,7 +193,7 @@ function parseEvent(v: unknown): GameEvent {
   const a = arr(v, 8);
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
-    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, MAX_WEAPON), head: a[4] === 1 };
+    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, GRENADE_KILL), head: a[4] === 1 };
     case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 };
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
@@ -184,6 +209,11 @@ function parseShotRec(v: unknown): ShotRec {
     o: [int(a[2], -MAX_COORD, MAX_COORD), int(a[3], -2000, 4000), int(a[4], -MAX_COORD, MAX_COORD)],
     yaw: int(a[5], -MAX_YAW, MAX_YAW), pitch: int(a[6], -MAX_PITCH, MAX_PITCH), seed: int(a[7], 0, 0xffffffff),
   };
+}
+
+function parseThrowRec(v: unknown): ThrowRec {
+  const a = tuple(v, 10);
+  return { slot: int(a[0], 0, MAX_SLOTS - 1), th: parseThrow(a.slice(1, 9)), t: int(a[9], 0, 0x7fffffff) };
 }
 
 function parseMatch(v: unknown): [number, number, number] {
@@ -205,6 +235,7 @@ export function parseWorld(d: unknown): WorldMsg | null {
       e: arr(d.e, MAX_SLOTS).map(parseEnt),
       ev: arr(d.ev ?? [], 32).map(parseEvent),
       sh: arr(d.sh ?? [], 48).map(parseShotRec),
+      gr: arr(d.gr ?? [], 12).map(parseThrowRec),
       pk: int(d.pk, 0, 0xffffffff),
       m: parseMatch(d.m),
     };
@@ -245,4 +276,12 @@ export function claimToWire(s: ShotClaim): number[] {
 
 export function shotToWire(s: ShotRec): number[] {
   return [s.slot, s.w, s.o[0], s.o[1], s.o[2], s.yaw, s.pitch, s.seed];
+}
+
+export function throwToWire(slot: number, th: GrenadeThrow, t: number): number[] {
+  return [slot, th.n, th.o[0], th.o[1], th.o[2], th.v[0], th.v[1], th.v[2], th.fuse, Math.round(t)];
+}
+
+export function throwClaimToWire(th: GrenadeThrow): number[] {
+  return [th.n, th.o[0], th.o[1], th.o[2], th.v[0], th.v[1], th.v[2], th.fuse];
 }

@@ -38,6 +38,7 @@ export class Audio3 {
   private birdLeft = 3;
   private heartLeft = 0;
   private stepAt = 0;
+  private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   volume = 0.7;
 
   start(): void {
@@ -298,6 +299,46 @@ export class Audio3 {
     this.play('hit', { gain: 0.4, echo: 0 });
     if (head) this.play('head', { gain: 0.34, echo: 0.1 });
     if (kill) this.play('kill', { gain: 0.5, delay: 0.03, echo: 0.1 });
+  }
+
+  boom(at: Spot, muffled: boolean): void {
+    const d = this.distance(at);
+    this.play('boom', { at, gain: 1, near: 16, muffled: muffled && d > 5, echo: 0.9, delay: Math.min(0.5, d / REAL_SOUND) });
+  }
+
+  bounce(at: Spot, speed: number): void {
+    this.play('bounce', { at, gain: Math.min(0.55, 0.12 + speed * 0.04), near: 3, echo: 0.2 });
+  }
+
+  // The loop of a ride, louder and higher the faster it goes; false lets it die away.
+  zipRide(riding: boolean, speed: number): void {
+    const c = this.ctx;
+    if (!c || !this.master) return;
+    if (riding && !this.zipVoice) {
+      const src = c.createBufferSource();
+      src.buffer = this.take('zipLoop', 0);
+      src.loop = true;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this.master);
+      src.start();
+      this.zipVoice = { src, gain };
+    }
+    const v = this.zipVoice;
+    if (!v) return;
+    const k = Math.min(1, speed / 13);
+    v.gain.gain.setTargetAtTime(riding ? 0.14 + 0.2 * k : 0, c.currentTime, 0.07);
+    v.src.playbackRate.setTargetAtTime(0.75 + 0.5 * k, c.currentTime, 0.1);
+    if (!riding) {
+      v.src.stop(c.currentTime + 0.5);
+      this.zipVoice = null;
+    }
+  }
+
+  // Somebody else's ride going by.
+  zipPass(at: Spot, muffled: boolean): void {
+    this.play('zipPass', { at, gain: 0.42, near: 5, muffled, echo: 0.3 });
   }
 
   // A sound of the player's own, as it is.

@@ -135,7 +135,47 @@ const humLoop: Maker = (rate, r) => {
   return s.loop(0.6, 1);
 };
 
+// A blast: a hit of air, a crack, the low body of it and then the walls giving it back.
+const boom: Maker = (rate, r) => {
+  const s = new Sheet(rate, 3.2, r);
+  s.noise({ gain: 3, fade: 0.012, from: 7000, type: 'high', rise: 0.0002 });
+  s.noise({ gain: 2.4, fade: 0.05, from: vary(r, 2600), to: 500, q: 0.6 });
+  s.tone({ gain: 3, fade: 0.28, from: vary(r, 78, 0.06), to: 26, bend: 0.2 });
+  s.noise({ gain: 1.6, fade: 0.5, from: 240, to: 90, type: 'low', rise: 0.01 });
+  s.noise({ gain: 0.7, fade: 0.9, from: 900, to: 220, q: 0.5, at: 0.08, rise: 0.05 });
+  s.grains(0.25, 2.2, 38, (at, k) => s.noise({ at, gain: 0.3 * (1 - k * 0.8) * r(), fade: 0.004 + r() * 0.01, from: 1200 + r() * 3800, q: 1.3 }));
+  return s.finish(0.98, 2.4);
+};
+
+// The pin leaving and the lever springing: two small steel sounds.
+const pin: Maker = (rate, r) => new Sheet(rate, 0.3, r).struck(0, 0.7, [vary(r, 2400, 0.04), 3700, 5200], 0.04, 1.4).struck(0.07, 0.5, [vary(r, 1500, 0.05), 2300], 0.03, 1.3).finish(0.7, 1.3);
+
+// An arm going through the air with something in it.
+const toss: Maker = (rate, r) => new Sheet(rate, 0.45, r).noise({ gain: 1, fade: 0.1, rise: 0.07, from: vary(r, 700), to: 2200, q: 0.8 }).noise({ gain: 0.5, fade: 0.05, rise: 0.05, at: 0.05, from: 3400, q: 1.2 }).finish(0.6);
+
+const bounce: Maker = (rate, r) => new Sheet(rate, 0.35, r).struck(0, 0.7, [vary(r, 760, 0.12), 1330, 2150], 0.045, 1.2).tone({ gain: 0.7, fade: 0.04, from: vary(r, 170, 0.1), to: 80, bend: 0.02 }).finish(0.7, 1.3);
+
+// A pulley wheel on a taut cable: a steady whine over the roll of the wheel, which repeats without a seam.
+const zipLoop: Maker = (rate, r) => {
+  const s = new Sheet(rate, 3, r);
+  s.noise({ gain: 0.5, fade: 1e6, from: 2300, q: 2.6 }).noise({ gain: 0.35, fade: 1e6, from: 520, q: 0.7 });
+  s.tone({ gain: 0.18, fade: 1e6, from: 610 }).tone({ gain: 0.08, fade: 1e6, from: 1230 });
+  for (let i = 0; i < s.d.length; i++) {
+    const t = i / rate;
+    s.d[i] *= 0.72 + 0.28 * Math.sin(t * Math.PI * 2 * 22) * Math.sin(t * Math.PI * 2 * 1.667);
+  }
+  return s.loop(0.7, 0.4);
+};
+
 const ENTRIES: Record<string, Entry> = {
+  boom: { takes: 2, make: boom },
+  pin: { takes: 2, make: pin },
+  toss: { takes: 2, make: toss },
+  bounce: { takes: 3, make: bounce },
+  zipOn: { takes: 2, make: clack([1100, 1900, 3100], { slide: 0.05, second: 0.09, weight: 0.8 }) },
+  zipOff: { takes: 2, make: clack([900, 1500, 2600], { slide: 0.02, weight: 0.6 }) },
+  zipLoop: { takes: 1, make: zipLoop },
+  zipPass: { takes: 3, make: (rate, r) => new Sheet(rate, 0.5, r).noise({ gain: 0.8, fade: 0.14, rise: 0.08, from: vary(r, 2100), to: 1500, q: 2.4 }).tone({ gain: 0.2, fade: 0.14, from: vary(r, 640, 0.06), rise: 0.06 }).finish(0.5) },
   shot0: { takes: 4, make: gun(0.42, { crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true }) },
   shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [2.4, 118, 0.12], tail: [1.1, 1300, 0.16], drive: 2, peak: 0.95, action: false }) },
   shot2: { takes: 3, make: gun(1.6, { crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false }) },
