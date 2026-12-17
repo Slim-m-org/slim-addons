@@ -142,7 +142,7 @@ export function conveyor(p: Parts, b: Box, r: Rnd): void {
   // A drive motor at one end and salt spilled on the belt.
   const mx = alongX ? x1 - 0.5 : (x0 + x1) / 2;
   const mz = alongX ? (z0 + z1) / 2 : z1 - 0.5;
-  p.metal.block(mx - 0.3, y0 - 0.35, mz - 0.3, mx + 0.3, y0 + 0.1, mz + 0.3, C.blue, 0.06);
+  p.metal.block(mx - 0.3, y0 - 0.04, mz - 0.3, mx + 0.3, y0 + 0.1, mz + 0.3, C.blue, 0.06);
   for (let i = 0; i < 4; i++) {
     const t = len * (0.15 + 0.7 * r());
     if (alongX) p.dull.box(x0 + t, y1 - 0.06, z0 + rail, x0 + t + 0.5, y1 - 0.01, z1 - rail, C.salt);

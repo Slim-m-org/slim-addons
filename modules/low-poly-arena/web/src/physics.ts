@@ -98,7 +98,7 @@ function slipPast(w: World, b: Body, axis: 'x' | 'z', delta: number, h: number):
   }
   const shift = plus <= minus ? plus : -minus;
   if (Math.abs(shift) > SLIP || shift === 0) return false;
-  const step = Math.sign(shift) * Math.min(Math.abs(shift) + 0.001, Math.abs(delta) * 1.2 + 0.004);
+  const step = Math.sign(shift) * Math.min(Math.abs(shift) + 0.001, Math.max(Math.abs(delta) * 1.2 + 0.004, 0.02));
   const full = shift + Math.sign(shift) * 0.001;
   const fullX = axis === 'x' ? b.x + delta : b.x + full;
   const fullZ = axis === 'x' ? b.z + full : b.z + delta;
