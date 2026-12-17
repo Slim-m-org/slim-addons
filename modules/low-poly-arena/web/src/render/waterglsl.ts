@@ -80,7 +80,7 @@ vec3 rings( vec2 p, int count ) {
     float band = dist - radius;
     float env = exp( - band * band * 28.0 ) * exp( - age * 1.5 ) * r.w;
     slope += d / dist * cos( band * 22.0 ) * env * 0.5;
-    foam += exp( - band * band * 260.0 ) * exp( - age * 3.2 ) * r.w * step( dist, 1.0 );
+    foam += exp( - band * band * 1100.0 ) * exp( - age * 2.4 ) * r.w * smoothstep( 0.08, 0.3, radius ) * step( dist, 1.4 );
   }
   return vec3( slope, foam );
 }
@@ -125,15 +125,18 @@ void main() {
     thick = mix( thick, thick2, 0.7 );
   #endif
 
-  vec3 absorb = exp( - thick * vec3( 4.6, 1.7, 1.25 ) * 1.35 );
-  vec3 deep = vec3( 0.012, 0.045, 0.05 ) * ( 0.55 + 0.7 * max( uSunDir.y, 0.0 ) );
+  vec3 absorb = exp( - thick * vec3( 3.2, 1.9, 2.1 ) );
+  vec3 deep = vec3( 0.02, 0.034, 0.03 ) * ( 0.55 + 0.7 * max( uSunDir.y, 0.0 ) );
   float clear = 1.0 - clamp( dot( absorb, vec3( 0.333 ) ), 0.0, 1.0 );
 
   #if LEVEL >= 1
     vec3 r = rings( vWorldP.xz, int( uRipN ) );
-    float fine = texture2D( uNoise, vWorldP.xz * 0.55 + vec2( uTime * 0.05, uTime * 0.02 ) ).g;
-    foam = smoothstep( 0.5, 0.85, fine ) * ( 1.0 - smoothstep( 0.01, 0.14, thick ) ) * 0.8 + r.z * 0.9;
-    foam *= 1.0 - 0.15 * ( 1.0 - fine );
+    // A thin line where the water meets the bed or a rock, broken up by slow noise, with a fainter line just inside it.
+    float drift = texture2D( uNoise, vWorldP.xz * 0.35 + vec2( - uTime * 0.04, uTime * 0.015 ) ).g;
+    float breakup = smoothstep( 0.35, 0.7, drift );
+    float line = ( 1.0 - smoothstep( 0.0, 0.02, thick ) ) * smoothstep( 0.0015, 0.01, fwidth( thick ) );
+    float second = exp( - pow( ( thick - 0.085 ) / 0.02, 2.0 ) ) * 0.3;
+    foam = ( line * ( 0.45 + 0.55 * breakup ) + second * breakup ) * 0.8 + r.z * 0.6;
   #endif
 
   vec3 sky = rtSky( R );
@@ -172,11 +175,11 @@ void main() {
   #if LEVEL >= 2
     body = under * absorb + deep * ( 1.0 - absorb ) * 1.2;
   #else
-    body = vec3( 0.045, 0.095, 0.09 ) * mix( 0.5, 1.4, clamp( thick * 2.5, 0.0, 1.0 ) ) + vec3( 0.02, 0.04, 0.03 );
+    body = mix( vec3( 0.09, 0.08, 0.05 ), vec3( 0.025, 0.04, 0.035 ), clamp( thick * 3.0, 0.0, 1.0 ) );
   #endif
   vec3 c = mix( body, sky, fres );
   c += uSunColor * ( glintLobe * 3.5 + spread * 0.012 ) * ( 0.4 + 0.6 * clear );
-  c = mix( c, vec3( 0.86, 0.92, 0.94 ) * ( 0.6 + 0.4 * max( uSunDir.y, 0.0 ) ) * 1.6, clamp( foam, 0.0, 1.0 ) * 0.75 );
+  c = mix( c, vec3( 0.86, 0.92, 0.94 ) * ( 0.6 + 0.4 * max( uSunDir.y, 0.0 ) ) * 1.6, clamp( foam, 0.0, 1.0 ) * 0.7 );
   c = throughAir( c, vWorldP );
 
   #if LEVEL >= 2

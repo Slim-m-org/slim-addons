@@ -13,6 +13,8 @@ import type { World } from '../world.ts';
 // Layer of everything solid, which is what the depth and normal pass draws.
 export const SOLID_LAYER = 2;
 const BLUE = 32;
+// Rays are traced at this fraction of the screen's size.
+const TRACE_DIV = 1;
 
 const QUAD = 'varying vec2 at; void main() { at = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
@@ -110,7 +112,7 @@ void main() {
     open = 1.0 - reach;
     vec3 Q = O + d * t + hn * 0.03;
     float seen = dot( hn, uSunDir ) > 0.0 && ! rtBlocked( Q, sunCone( blue2( 2 ) ), 60.0 ) ? 1.0 : 0.0;
-    bounce = rtLeaving( hn, alb, seen ) * reach * 0.4;
+    bounce = rtLeaving( hn, alb, seen ) * reach * 0.22;
   }
   vec4 sA = vec4( bounce, open );
   vec4 sB = vec4( vis, 0.0, 0.0, 0.0 );
@@ -309,8 +311,8 @@ export class RayLight {
   }
 
   resize(sw: number, sh: number, drawnW: number, drawnH: number): void {
-    const w = Math.max(1, Math.ceil(sw / 2));
-    const h = Math.max(1, Math.ceil(sh / 2));
+    const w = Math.max(1, Math.ceil(sw / TRACE_DIV));
+    const h = Math.max(1, Math.ceil(sh / TRACE_DIV));
     rtu.uDrawn.value.set(drawnW, drawnH);
     if (w === this.w && h === this.h && this.pre) return;
     this.free();
