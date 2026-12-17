@@ -1,8 +1,10 @@
-import { SNIPER, WEAPONS } from './combat.ts';
+import { SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { Track, type ViewEnt } from './interp.ts';
 import { navOf, worldOf } from './maps.ts';
+import { levelOf, modeOf } from './modes.ts';
+import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
@@ -23,6 +25,8 @@ export interface SessionFx {
   hitMarker?(head: boolean, kill: boolean): void;
   hurt?(bearing: number, dmg: number): void;
   killFeed?(entry: FeedEntry): void;
+  // A killstreak reward was called in (0), shot down (1), picked up (2) or ran out (3); `mine` when it is yours or you took it.
+  streak?(kind: number, phase: number, who: string, mine: boolean): void;
   pickup?(kind: number): void;
   round?(phase: number, winner: string): void;
   died?(): void;
@@ -39,7 +43,7 @@ export interface SessionFx {
 }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number }
-export interface ScoreRow { slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
+export interface ScoreRow { level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
 
 export interface SessionOptions {
   transport: Transport;
@@ -70,6 +74,10 @@ export class Session {
   pickupMask = 0xffffffff;
   match = { phase: 0, clockMs: 300000, round: 1, at: 0 };
   hostGeneration = 0;
+  // Who won the round that just ended, as the host named them.
+  roundWinner = '';
+  streaks: StreakFrame = EMPTY_STREAKS;
+  streaksAt = 0;
   private readonly tracks = new Map<number, Track>();
   private roster: RosterMsg | null = null;
   private rosterAt = 0;
@@ -134,7 +142,7 @@ export class Session {
   private becomeHost(): void {
     const host = new Host(this.world, { rnd: this.rnd, bots: this.bots });
     this.host = host;
-    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt);
+    if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks);
     else for (const [id, name] of this.peers) host.addHuman(id, name);
     this.fx.notice?.(this.roster ? 'You are the host now' : '');
   }
@@ -175,6 +183,28 @@ export class Session {
     this.pendingShots = [];
     this.me.equip(this.world.loadout);
     this.fx.mapChanged?.(this.world);
+  }
+
+  // A new mode may hand out weapons or ammo differently, so the player starts over under it.
+  private useMode(mode: number): void {
+    this.mode = mode;
+    this.me.infiniteAmmo = modeOf(mode).infiniteAmmo === true;
+    this.me.equip(this.world.loadout);
+  }
+
+  // Calls in a killstreak reward; the host checks it is earned.
+  useStreak(kind: number): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'streak', v: kind });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'streak', v: kind }));
+  }
+
+  mine(): StreakRec | undefined {
+    return this.streaks.ks.find((k) => k.slot === this.mySlot);
+  }
+
+  // The weapon's place on the mode's ladder, counted from 1, or 0 when the mode has none.
+  myLevel(): number {
+    return this.me.placed ? levelOf(modeOf(this.mode), this.me.weapon) + 1 : 0;
   }
 
   setStress(on: boolean): void {
@@ -291,7 +321,7 @@ export class Session {
   private applyRoster(r: RosterMsg): void {
     if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
     this.bots = r.o[1];
-    this.mode = r.o[2];
+    if (r.o[2] !== this.mode) this.useMode(r.o[2]);
     this.roster = r;
     this.rosterAt = this.time;
     this.roles.clear();
@@ -325,6 +355,8 @@ export class Session {
     this.pickupMask = w.pk;
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
     if (w.part === 0) {
+      this.streaks = w.streaks;
+      this.streaksAt = this.time;
       for (const s of w.sh) this.onShotRec(s);
       this.applyEvents(w.ev);
     }
@@ -333,7 +365,7 @@ export class Session {
   private onShotRec(s: ShotRec): void {
     const t = this.tracks.get(s.slot);
     if (t) t.lastShotAt = this.time;
-    if (s.slot !== this.mySlot) this.fx.shot?.(s, false);
+    if (s.slot !== this.mySlot || s.w === SENTRY_GUN) this.fx.shot?.(s, false);
   }
 
   private applyMine(rec: EntRec): void {
@@ -353,6 +385,7 @@ export class Session {
       me.place(rec.x / 100, rec.y / 100, rec.z / 100, rec.yaw / 1000, rec.rc);
       if (revive || !alive) me.refill();
     }
+    if (modeOf(this.mode).fixedLoadout && rec.w !== me.weapon) me.give(rec.w);
     if (alive && !me.alive) {
       me.alive = true;
       this.fx.respawned?.();
@@ -386,8 +419,12 @@ export class Session {
         const kind = this.world.pickups[e.idx]?.kind ?? 0;
         if (kind === 1) for (let i = 0; i < WEAPONS.length; i++) this.me.reserve[i] = WEAPONS[i].reserve;
         this.fx.pickup?.(kind);
+      } else if (e.k === 'streak') {
+        if (e.phase === 2 && e.slot === this.mySlot) this.me.refill();
+        this.fx.streak?.(e.kind, e.phase, this.nameOf(e.slot), e.slot === this.mySlot);
       } else if (e.k === 'round') {
-        this.fx.round?.(e.phase, e.winner >= 0 ? this.nameOf(e.winner) : '');
+        this.roundWinner = e.winner >= 0 ? this.nameOf(e.winner) : '';
+        this.fx.round?.(e.phase, this.roundWinner);
       }
     }
   }
@@ -411,9 +448,9 @@ export class Session {
   scoreboard(): ScoreRow[] {
     const rows: ScoreRow[] = [];
     for (const [slot, track] of this.tracks) {
-      rows.push({ slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
+      rows.push({ level: levelOf(modeOf(this.mode), track.rec.w), slot, name: this.nameOf(slot), bot: this.roles.get(slot)?.kind === 1, watching: (track.rec.flags & FLAG_WATCH) !== 0, queued: (track.rec.flags & FLAG_QUEUE) !== 0, kills: track.rec.kills, deaths: track.rec.deaths, me: slot === this.mySlot });
     }
-    return rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
+    return rows.sort((a, b) => b.level - a.level || b.kills - a.kills || a.deaths - b.deaths || a.slot - b.slot);
   }
 
   clockLeftMs(): number {

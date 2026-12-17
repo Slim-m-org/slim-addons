@@ -1,4 +1,4 @@
-import { eyeHeight, lineOfSight, SNIPER } from './combat.ts';
+import { BLADE, eyeHeight, lineOfSight, SNIPER } from './combat.ts';
 import type { MoveInput } from './physics.ts';
 import { findPath, nearestNode, type NavNode } from './nav.ts';
 import { clamp, wrapAngle } from './util.ts';
@@ -6,7 +6,7 @@ import type { World } from './world.ts';
 
 export interface Other { slot: number; x: number; y: number; z: number; crouch: boolean }
 export interface Spot { x: number; y: number; z: number }
-export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number }
+export interface SelfView { x: number; y: number; z: number; crouch: boolean; hp: number; weapon: number; mag: number; fixed?: boolean }
 
 export interface BotOutput {
   input: MoveInput;
@@ -87,9 +87,9 @@ export class BotBrain {
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch;
       const [main, close] = this.world.loadout;
       const sniping = main === SNIPER && dist >= 14;
-      weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
+      if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
-      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16);
+      fire = this.reactLeft <= 0 && err < (sniping ? 0.3 : 4 + (1 - this.skill) * 5) * DEG && (weapon !== 1 || dist < 16) && (weapon !== BLADE || dist < 2);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
@@ -98,7 +98,8 @@ export class BotBrain {
       const ux = dx / Math.max(dist, 0.01);
       const uz = dz / Math.max(dist, 0.01);
       let along = 0;
-      if (dist > 20) along = sniping ? 0 : 1;
+      if (weapon === BLADE) along = dist > 1.2 ? 1 : 0;
+      else if (dist > 20) along = sniping ? 0 : 1;
       else if (dist < 7) along = -1;
       if (dist > 26 && !sniping) {
         this.followPathTo(me, tgt.x, tgt.y, tgt.z);

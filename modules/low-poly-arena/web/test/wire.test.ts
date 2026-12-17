@@ -19,14 +19,14 @@ test('a state with the wrong type, size or range is refused', () => {
   const bad: unknown[] = [
     null, 5, 'x', [], {}, { ...state(), t: 'w' }, { ...state(), n: -1 }, { ...state(), n: 'a' }, { ...state(), p: [1, 2, 3] },
     { ...state(), p: [1e9, 0, 0, 0, 0] }, { ...state(), p: [NaN, 0, 0, 0, 0] }, { ...state(), p: [Infinity, 0, 0, 0, 0] },
-    { ...state(), w: 3 }, { ...state(), f: 999 }, { ...state(), rc: 256 }, { ...state(), sh: new Array(500).fill([1, 0, 0, 0, 0, 0, 0, 0, 0]) },
+    { ...state(), w: 9 }, { ...state(), f: 999 }, { ...state(), rc: 256 }, { ...state(), sh: new Array(500).fill([1, 0, 0, 0, 0, 0, 0, 0, 0]) },
     { ...state(), sh: [[1, 0, 0]] }, { ...state(), sh: 'x' }, { ...state(), p: ['1', '2', '3', '4', '5'] },
   ];
   for (const b of bad) assert.equal(parseState(b), null, JSON.stringify(b)?.slice(0, 80));
 });
 
 test('a shot with an impossible origin or weapon is refused', () => {
-  assert.throws(() => parseShot([1, 5, 0, 0, 0, 0, 0, 0, 0]));
+  assert.throws(() => parseShot([1, 9, 0, 0, 0, 0, 0, 0, 0]));
   assert.throws(() => parseShot([1, 0, 99999, 0, 0, 0, 0, 0, 0]));
   assert.throws(() => parseShot([1, 0, 0, 0, 0, 0, 999999, 0, 0]));
 });

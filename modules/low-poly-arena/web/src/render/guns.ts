@@ -22,7 +22,7 @@ const GREY = 0x565d67;
 const STEEL = 0x8b939d;
 const ORANGE = 0xd9762b;
 
-class Kit {
+export class Kit {
   readonly dull = new GeoBuilder();
   readonly metal = new GeoBuilder();
   readonly glow = new GeoBuilder();
@@ -34,7 +34,7 @@ class Kit {
   }
 }
 
-function rail(g: GeoBuilder, y: number, from: number, to: number): void {
+export function rail(g: GeoBuilder, y: number, from: number, to: number): void {
   g.block(-0.011, y, from, 0.011, y + 0.006, to, GREY, 0.002);
   const n = Math.round((to - from) / 0.02);
   for (let i = 0; i < n; i++) g.box(-0.0125, y + 0.006, from + i * 0.02, 0.0125, y + 0.0105, from + i * 0.02 + 0.01, GREY);

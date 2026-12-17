@@ -1,4 +1,4 @@
-import { SNIPER } from './combat.ts';
+import { BLADE, SNIPER } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
@@ -237,17 +237,18 @@ export class Audio3 {
 
   shot(weapon: number, at: Spot | null, muffled: boolean): void {
     const d = at ? this.distance(at) : 0;
-    const gain = [0.42, 0.75, 0.85][weapon] ?? 0.5;
-    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : 7;
+    const gain = [0.42, 0.75, 0.85, 0.5, 0.36, 0.78, 0.8, 0.3, 0.3][weapon] ?? 0.5;
+    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : weapon === 5 ? 18 : weapon === 6 ? 12 : weapon === BLADE ? 3 : 7;
     // A rifle heard across the valley arrives after the bullet does.
     this.play(`shot${weapon}`, { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: weapon === SNIPER ? 0.75 : 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0 });
-    if (at) return;
+    if (at || weapon === BLADE) return;
     if (weapon === 1) this.play('pump', { gain: 0.34, delay: 0.24, echo: 0.1 });
     if (weapon === SNIPER) this.play('bolt', { gain: 0.36, delay: 0.36, echo: 0.1 });
     this.play('brass', { gain: 0.1, delay: (weapon === 0 ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
   }
 
   reload(weapon: number, secs: number): void {
+    if (weapon === BLADE) return;
     const at = (name: string, k: number, gain: number): void => this.play(name, { gain, delay: k * secs, echo: 0.08 });
     if (weapon === 1) {
       for (const k of [0.2, 0.37, 0.54, 0.71]) at('shell', k, 0.34);

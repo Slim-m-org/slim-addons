@@ -1,5 +1,7 @@
-import { SHOT_ANGLE } from './combat.ts';
+import { SHOT_ANGLE, WEAPONS } from './combat.ts';
 import { MAX_SLOTS } from './consts.ts';
+import { MODES } from './modes.ts';
+import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -15,7 +17,7 @@ export interface StateMsg {
   sh: ShotClaim[];
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode'; v: number }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak'; v: number }
 
 export interface EntRec {
   slot: number;
@@ -36,7 +38,9 @@ export type GameEvent =
   | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean }
   | { k: 'hurt'; victim: number; attacker: number; dmg: number; ox: number; oz: number }
   | { k: 'pickup'; idx: number; slot: number }
-  | { k: 'round'; phase: number; winner: number };
+  | { k: 'round'; phase: number; winner: number }
+  // A killstreak reward: phase 0 called in, 1 destroyed, 2 collected, 3 ran out.
+  | { k: 'streak'; slot: number; kind: number; phase: number };
 
 export interface ShotRec { slot: number; w: number; o: [number, number, number]; yaw: number; pitch: number; seed: number }
 
@@ -50,6 +54,7 @@ export interface WorldMsg {
   sh: ShotRec[];
   pk: number;
   m: [number, number, number];
+  streaks: StreakFrame;
 }
 
 export interface RosterEntry { slot: number; kind: 0 | 1; ref: string }
@@ -78,9 +83,9 @@ export const FLAG_SCOPE = 128;
 export const FLAG_QUEUE = 256;
 
 const MAX_COORD = 12000;
-const MAX_WEAPON = 2;
+const MAX_WEAPON = WEAPONS.length - 1;
 const MAX_MAP = 1;
-const MAX_MODE = 0;
+const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
 
@@ -147,6 +152,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
     if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
+    if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
@@ -173,6 +179,7 @@ function parseEvent(v: unknown): GameEvent {
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
     case 5: return { k: 'round', phase: int(a[1], 0, 1), winner: int(a[2], -1, MAX_SLOTS - 1) };
+    case 6: return { k: 'streak', slot: slot(a[1]), kind: int(a[2], 0, KIND_COUNT - 1), phase: int(a[3], 0, 3) };
     default: throw new Error('ev');
   }
 }
@@ -207,6 +214,7 @@ export function parseWorld(d: unknown): WorldMsg | null {
       sh: arr(d.sh ?? [], 48).map(parseShotRec),
       pk: int(d.pk, 0, 0xffffffff),
       m: parseMatch(d.m),
+      streaks: parseStreakFrame(d),
     };
   });
 }

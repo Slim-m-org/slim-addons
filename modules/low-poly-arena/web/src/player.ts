@@ -46,6 +46,8 @@ export class LocalPlayer {
   loadout = [0, 1];
   mag = WEAPONS.map((w) => w.mag);
   reserve = WEAPONS.map((w) => w.reserve);
+  // A mode with no ammo shortage: reloads never use up the reserve.
+  infiniteAmmo = false;
   // 0 from the hip, 1 fully aimed.
   aim = 0;
   reloadLeft = 0;
@@ -110,6 +112,15 @@ export class LocalPlayer {
     this.alive = false;
     this.placed = false;
     this.aim = 0;
+    this.refill();
+  }
+
+  // The host handed over a weapon and nothing else may be held.
+  give(weapon: number): void {
+    this.loadout = [weapon];
+    this.weapon = weapon;
+    this.aim = 0;
+    this.switchLeft = 0.35;
     this.refill();
   }
 
@@ -182,7 +193,7 @@ export class LocalPlayer {
       if (this.reloadLeft <= 0) {
         const take = Math.min(w.mag - this.mag[this.weapon], this.reserve[this.weapon]);
         this.mag[this.weapon] += take;
-        this.reserve[this.weapon] -= take;
+        if (!this.infiniteAmmo) this.reserve[this.weapon] -= take;
         this.reloadLeft = 0;
       }
     } else if ((input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
@@ -196,7 +207,7 @@ export class LocalPlayer {
     this.fireHeld = input.fire;
     if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {
       this.lastFireMs = nowMs;
-      this.mag[this.weapon]--;
+      if (!w.melee) this.mag[this.weapon]--;
       const o = this.muzzleLine();
       const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
       const turn = rnd() * Math.PI * 2;
