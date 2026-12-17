@@ -1,4 +1,5 @@
 import { Board } from './board.ts';
+import { HitMarker, type HitShape } from './hitmarker.ts';
 import { MODES } from '../modes.ts';
 import { SNIPER } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
@@ -50,7 +51,6 @@ export class Ui {
   readonly board = new Board();
   private modeSelect: HTMLSelectElement | null = null;
   private botSelect: HTMLSelectElement | null = null;
-  private readonly hitm = el('div', 'hitm');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
   private readonly dmg = el('div', 'dmg');
@@ -80,7 +80,7 @@ export class Ui {
   readonly perfBox = el('div', 'perf', 'panel hidden');
   readonly stressBtn = el('button', '', '', 'Stress: off');
   private readonly perfText = el('span');
-  private hitTimer = 0;
+  private hits!: HitMarker;
   private vigTimer = 0;
   private noticeTimer = 0;
   private readonly hud = el('div', '', 'hud');
@@ -97,7 +97,6 @@ export class Ui {
     this.root.append(this.canvas, this.names, this.hud);
     this.ctx2d = this.names.getContext('2d');
     this.cross.append(el('i'), el('i'), el('i'), el('i'));
-    this.hitm.append(el('i'), el('i'), el('i'), el('i'));
     const vitals = this.vitals;
     vitals.append(this.hpnum, Object.assign(el('div', '', 'bar'), {}), el('span'));
     const bar = vitals.querySelector('.bar') as HTMLElement;
@@ -109,8 +108,9 @@ export class Ui {
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
     this.hud.append(this.extras);
+    this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
     this.hud.append(this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -336,10 +336,8 @@ export class Ui {
     window.setTimeout(() => row.remove(), 7000);
   }
 
-  hitMarker(head: boolean, kill: boolean): void {
-    this.hitm.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`;
-    window.clearTimeout(this.hitTimer);
-    this.hitTimer = window.setTimeout(() => (this.hitm.className = ''), 70);
+  hitMarker(shape: HitShape, guess = false): void {
+    this.hits.show(shape, guess);
   }
 
   praise(title: string, how: string): void {
@@ -365,14 +363,15 @@ export class Ui {
 
   private gap = 6;
 
-  damageFlash(bearing: number): void {
+  damageFlash(bearing: number, dmg = 20): void {
     this.vig.classList.add('on');
     window.clearTimeout(this.vigTimer);
     this.vigTimer = window.setTimeout(() => this.vig.classList.remove('on'), 80);
     const b = el('b');
     b.style.transform = `rotate(${(-bearing * 180) / Math.PI}deg)`;
+    b.style.scale = String(0.8 + Math.min(dmg, 60) / 50);
     this.dmg.appendChild(b);
-    window.setTimeout(() => b.remove(), 900);
+    window.setTimeout(() => b.remove(), 1100);
     while (this.dmg.children.length > 4) this.dmg.removeChild(this.dmg.firstChild!);
   }
 

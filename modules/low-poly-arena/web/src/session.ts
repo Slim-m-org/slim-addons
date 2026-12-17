@@ -25,7 +25,7 @@ export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;
-  hitMarker?(head: boolean, kill: boolean): void;
+  hitMarker?(head: boolean, kill: boolean, info: HitInfo): void;
   hurt?(bearing: number, dmg: number): void;
   killFeed?(entry: FeedEntry): void;
   // A killstreak reward was called in (0), shot down (1), picked up (2) or ran out (3); `mine` when it is yours or you took it.
@@ -46,6 +46,9 @@ export interface SessionFx extends NadeHooks {
   pinPulled?(): void;
   zipped?(how: 'on' | 'jump' | 'drop' | 'end'): void;
 }
+
+// Who was hit, as the host reported it: a foe of the survival mode, or a player whose armour took part of it.
+export interface HitInfo { victim: number; foe: boolean; armored: boolean }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
 export interface ScoreRow { level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
@@ -85,6 +88,7 @@ export class Session {
   roundWinner = '';
   streaks: StreakFrame = EMPTY_STREAKS;
   streaksAt = 0;
+  private streaksBefore: StreakFrame = EMPTY_STREAKS;
   private readonly tracks = new Map<number, Track>();
   private roster: RosterMsg | null = null;
   private rosterAt = 0;
@@ -387,6 +391,7 @@ export class Session {
     this.pickupMask = w.pk;
     this.match = { phase: w.m[0], clockMs: w.m[1], round: w.m[2], at: this.time };
     if (w.part === 0) {
+      this.streaksBefore = this.streaks;
       this.streaks = w.streaks;
       this.streaksAt = this.time;
       for (const s of w.sh) this.onShotRec(s);
@@ -436,6 +441,12 @@ export class Session {
     }
   }
 
+  // Armour that stood on either side of the hit counts, since the hit may be what used it up.
+  private armorBefore(slot: number): boolean {
+    const armor = (f: StreakFrame): number => f.ks.find((k) => k.slot === slot)?.armor ?? 0;
+    return armor(this.streaksBefore) > 0 || armor(this.streaks) > 0;
+  }
+
   private apart(a: number, b: number): number {
     const p = this.tracks.get(a)?.rec;
     const q = this.tracks.get(b)?.rec;
@@ -451,7 +462,7 @@ export class Session {
         this.fx.killFeed?.(entry);
       } else if (e.k === 'hit' && e.shooter === this.mySlot) {
         const kill = events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
-        this.fx.hitMarker?.(e.head, kill);
+        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: this.armorBefore(e.victim) });
       } else if (e.k === 'hurt' && e.victim === this.mySlot) {
         const dx = e.ox / 100 - this.me.body.x;
         const dz = e.oz / 100 - this.me.body.z;

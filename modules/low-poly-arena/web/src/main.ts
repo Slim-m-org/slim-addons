@@ -3,6 +3,8 @@ import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
 import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
+import { HitFeel } from './hitfeel.ts';
+import { HIT_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
@@ -85,6 +87,7 @@ let deathBy: string | null = null;
 let deathAt = 0;
 const head = new HeadMotion();
 let gear: GearHud;
+let hitFeel: HitFeel | null = null;
 let zipPassAt = 0;
 let sunlit = 1;
 let sunCheck = 0;
@@ -151,13 +154,10 @@ function setStatusUi(): void {
 
 const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
-  hitMarker: (head, kill) => {
-    ui.hitMarker(head, kill);
-    audio.hit(head, kill);
-  },
-  hurt: (bearing) => {
-    ui.damageFlash(bearing);
-    audio.own('hurt', 0.5);
+  hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
+  hurt: (bearing, dmg) => {
+    ui.damageFlash(bearing, dmg);
+    audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
   killFeed: (f) => {
@@ -316,10 +316,13 @@ function onShot(rec: ShotRec, mine: boolean): void {
   const dirs = pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
   const shown = rec.w === 1 ? 4 : 1;
+  let guessed = false;
   for (let i = 0; i < Math.min(shown, dirs.length); i++) {
     const d = dirs[i];
     let best = w.range;
     let hitEnt = false;
+    let victim = -1;
+    let shielded = false;
     const wall = raycastWorld(world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
     if (wall) best = wall.t;
     for (const v of views) {
@@ -328,14 +331,21 @@ function onShot(rec: ShotRec, mine: boolean): void {
       if (h && h.t < best) {
         best = h.t;
         hitEnt = true;
+        victim = v.slot;
+        shielded = v.protect;
       }
     }
     const foe = survival.hit(o, d, best);
     if (foe !== null) {
       best = foe;
       hitEnt = true;
+      victim = -1;
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+    if (mine && hitEnt && !guessed && !shielded && (victim < 0 || !modeOf(session.mode).noPvp)) {
+      guessed = true;
+      hitFeel?.predicted(end, victim, victim < 0);
+    }
     if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
@@ -425,6 +435,17 @@ function boot(): void {
   }
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
+  hitFeel = new HitFeel({
+    marker: (shape, guess) => ui.hitMarker(shape, guess),
+    cue: (name, gain) => audio.own(name, gain),
+    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5),
+    flinch: (slot) => renderer?.chars.flinch(slot, session.time),
+    chest: (slot) => {
+      const v = views.find((q) => q.slot === slot);
+      return v ? [v.x, v.y + (v.crouch ? 0.8 : 1.3), v.z] : null;
+    },
+    now: () => session.time,
+  });
   gear = new GearHud(ui.root);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
