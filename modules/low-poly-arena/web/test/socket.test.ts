@@ -33,6 +33,8 @@ test('twelve peers over real sockets stay inside the relay limits, with stress b
         onHost: (id) => session.onHost(id),
         onMsg: (from, d) => session.onMsg(from, d),
         onStatus: () => {},
+        onSaved: () => {},
+        onStored: () => {},
       }, (url) => new WebSocket(url) as unknown as WsLike, () => Date.now());
       net.connect();
       peers.push({ name, net, session, ai: new AiDriver(session, i + 5) });

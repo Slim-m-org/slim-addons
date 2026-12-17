@@ -20,6 +20,8 @@ export function startServer(opts = {}) {
   const moduleId = 'low-poly-arena';
   const tickets = new Map();
   const rooms = new Map();
+  // What each user's page saved; `saves: false` behaves like a server from before saves existed.
+  const saves = opts.saves === false ? null : new Map();
   const stats = { rateKicks: 0, sizeKicks: 0, msgsRelayed: 0, bytesRelayed: 0, peakIn: 0, peakOut: 0, maxFrameIn: 0, maxFrameOut: 0, peakBytesOut: 0 };
   const windows = new WeakMap();
   // Per-peer messages and bytes in the current second; the peaks are what the real relay's limits are measured against.
@@ -211,6 +213,12 @@ export function startServer(opts = {}) {
       p.yielded = msg.off !== true;
       relieve(p.room);
       return;
+    }
+    if (saves && msg.t === 'load') return sendTo(p, { t: 'saved', d: saves.get(p.user) ?? null });
+    if (saves && msg.t === 'save') {
+      const ok = JSON.stringify(msg.d ?? null).length <= 2048;
+      if (ok) saves.set(p.user, msg.d ?? null);
+      return sendTo(p, { t: 'stored', ok });
     }
     if (msg.t !== 'send') return;
     const r = p.room;

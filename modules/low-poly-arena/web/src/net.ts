@@ -10,6 +10,8 @@ export interface NetHandlers {
   onHost(id: string): void;
   onMsg(from: string, d: unknown): void;
   onStatus(status: NetStatus, detail: string): void;
+  onSaved(d: unknown): void;
+  onStored(ok: boolean): void;
 }
 
 export interface WsLike {
@@ -167,6 +169,8 @@ export class Net implements Transport {
         }
         break;
       }
+      case 'saved': this.h.onSaved(o.d); break;
+      case 'stored': this.h.onStored(o.ok === true); break;
       case 'bye': {
         this.closedForGood = true;
         this.set('closed', typeof o.reason === 'string' ? o.reason.slice(0, 32) : 'going_away');
@@ -233,6 +237,15 @@ export class Net implements Transport {
     this.bytesOut += frame.length;
     if (frame.length > this.maxFrameOut) this.maxFrameOut = frame.length;
     return true;
+  }
+
+  // Asks for what this player saved last time; a server without storage never answers.
+  load(): boolean {
+    return this.raw('{"t":"load"}');
+  }
+
+  save(d: unknown): boolean {
+    return this.raw(JSON.stringify({ t: 'save', d }));
   }
 
   send(to: string, dJson: string): boolean {
