@@ -24,10 +24,14 @@ export interface Member {
 // An in-process stand-in for the relay: same routing and host rules as the 0149 socket.
 export class FakeRoom {
   members: Member[] = [];
-  private queue: Array<{ to: Member; from: string; d: unknown }> = [];
+  private queue: Array<{ to: Member; from: string; d: unknown; at: number }> = [];
   private seq = 0;
   hostId = '';
   now = 0;
+  // A bad line: one-way delay and jitter in ms, and the chance that a message stalls the link for a retransmit.
+  link = { delay: 0, jitter: 0, stall: 0, stallMs: 220 };
+  private lastAt = new Map<string, number>();
+  private lineRnd = mulberry32(99);
 
   join(name: string, ai = true, fx?: SessionFx): Member {
     const id = `p${++this.seq}`;
@@ -42,7 +46,7 @@ export class FakeRoom {
         const d: unknown = JSON.parse(dJson);
         if ((d as { t?: string }).t === 'w') m.worldFramesSent++;
         const targets = to === 'all' ? this.members.filter((x) => x !== m) : to === 'host' ? this.members.filter((x) => x.id === this.hostId) : this.members.filter((x) => x.id === to);
-        for (const t of targets) this.queue.push({ to: t, from: id, d });
+        for (const t of targets) this.queue.push({ to: t, from: id, d, at: this.arrival(id, t.id) });
         return true;
       },
     };
@@ -54,6 +58,17 @@ export class FakeRoom {
     m.session.onWelcome({ you: id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name })) });
     for (const o of this.members) if (o !== m) o.session.onJoin({ id, name });
     return m;
+  }
+
+  // The relay is a websocket, so a link never reorders: a late message holds back the ones behind it.
+  private arrival(from: string, to: string): number {
+    const l = this.link;
+    if (l.delay === 0 && l.jitter === 0 && l.stall === 0) return this.now;
+    const key = `${from}>${to}`;
+    const stall = this.lineRnd() < l.stall ? l.stallMs : 0;
+    const at = Math.max(this.lastAt.get(key) ?? 0, this.now + l.delay + this.lineRnd() * l.jitter * 2 - l.jitter + stall);
+    this.lastAt.set(key, at);
+    return at;
   }
 
   leave(m: Member): void {
@@ -84,8 +99,9 @@ export class FakeRoom {
       const input = m.manual ?? m.ai?.input(dt) ?? { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
       m.session.update(dt, input);
     }
-    while (this.queue.length) {
-      const q = this.queue.shift()!;
+    const ready = this.queue.filter((q) => q.at <= this.now);
+    this.queue = this.queue.filter((q) => q.at > this.now);
+    for (const q of ready) {
       q.to.recv++;
       q.to.session.onMsg(q.from, q.d);
     }

@@ -40,6 +40,8 @@ export interface HostEnt {
   protectUntil: number;
   rc: number;
   lastFire: number[];
+  // When each weapon is next due by the claimed rate; a late burst of claims may run this far ahead.
+  fireTat: number[];
   mag: number[];
   reloadUntil: number[];
   hist: Sample[];
@@ -64,6 +66,9 @@ export interface HostEnt {
   level?: number;
   ks?: KsState;
 }
+
+// A bad line delivers a stalled second's claims in one go, and this is how many of them are believed at once.
+const FIRE_SLACK_MS = 550;
 
 export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
 
@@ -142,7 +147,7 @@ export class Host {
   private makeEnt(kind: 0 | 1, peer: string, name: string, slot: number): HostEnt {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
-      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
+      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
       hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
@@ -433,7 +438,7 @@ export class Host {
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
-    const sinceMs = this.t - ent.lastFire[claim.w];
+    const tat = Math.max(ent.fireTat[claim.w], this.t);
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
     const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 1.4;
@@ -442,12 +447,13 @@ export class Host {
       ent.reloadUntil[claim.w] = 0;
     }
     const unlimited = w.melee || this.rules.infiniteAmmo;
-    if (sinceMs < w.interval * 1000 * 0.7 || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
+    if (tat - this.t > FIRE_SLACK_MS || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
       this.stats.shotsRejected++;
       return;
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
     ent.lastFire[claim.w] = this.t;
+    ent.fireTat[claim.w] = tat + w.interval * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
