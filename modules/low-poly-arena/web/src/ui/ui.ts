@@ -333,9 +333,11 @@ export class Ui {
   }
 
   // The crosshair opens with movement and fire, as wide as the shot may stray.
-  setSpread(aim: number, speed: number, grounded: boolean, sinceShotMs: number, spreadDeg: number): void {
-    const px = 4 + spreadDeg * 3.2 + Math.min(1, speed / 8) * 5 * (1 - aim) + (grounded ? 0 : 6) + Math.max(0, 1 - sinceShotMs / 180) * 6;
-    this.gap += (px - this.gap) * 0.3;
+  // The gap is the real cone a shot can land in, drawn at the size it has on screen.
+  setSpread(deg: number, fov: number): void {
+    const rad = Math.PI / 180;
+    const px = 3 + ((Math.tan(deg * rad) / Math.tan((fov * rad) / 2)) * window.innerHeight) / 2;
+    this.gap += (px - this.gap) * 0.4;
     this.cross.style.setProperty('--gap', `${this.gap.toFixed(1)}px`);
   }
 

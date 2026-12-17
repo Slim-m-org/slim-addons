@@ -1,19 +1,20 @@
 import { BotBrain, type Other } from './bot.ts';
-import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, rayEntity, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
-  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, SIM_DT, SPRINT, STRESS_BOTS,
+  PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
+import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
 import { navOf, worldOf } from './maps.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
-import { dirFrom, mulberry32, cleanName, wrapAngle } from './util.ts';
+import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
 import {
   encode, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
 
-interface Sample { t: number; x: number; y: number; z: number; crouch: boolean }
+interface Sample extends Pose { t: number }
 
 export interface HostEnt {
   slot: number;
@@ -35,6 +36,8 @@ export interface HostEnt {
   mag: number[];
   reloadUntil: number[];
   hist: Sample[];
+  stance: Stance;
+  phase: number;
   lastStateT: number;
   rejects: number;
   seen: number[];
@@ -100,7 +103,7 @@ export class Host {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
       respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
-      hist: [], lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
+      hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
     };
     this.ents.set(slot, ent);
     return ent;
@@ -260,6 +263,7 @@ export class Host {
     ent.reloadUntil = WEAPONS.map(() => 0);
     ent.scoped = false;
     ent.hist = [];
+    ent.stance = { ...UPRIGHT };
     ent.rejects = 0;
     if (ent.brain) ent.brain.yaw = s.yaw;
   }
@@ -325,7 +329,7 @@ export class Host {
     const sinceMs = this.t - ent.lastFire[claim.w];
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
-    const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 2.4;
+    const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 1.4;
     if (ent.reloadUntil[claim.w] > 0 && this.t >= ent.reloadUntil[claim.w]) {
       ent.mag[claim.w] = w.mag;
       ent.reloadUntil[claim.w] = 0;
@@ -338,30 +342,26 @@ export class Host {
     ent.lastFire[claim.w] = this.t;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
-    this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, true);
+    this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
   }
 
-  private resolveShot(shooter: HostEnt, o: [number, number, number], yaw: number, pitch: number, seed: number, wi: number, lag: boolean): void {
+  private resolveShot(shooter: HostEnt, o: [number, number, number], yaw: number, pitch: number, seed: number, wi: number, at: number): void {
     const w = WEAPONS[wi];
-    const pad = lag ? w.pad : 0.08;
+    const seen = Math.max(this.t - REWIND_MS, Math.min(this.t, at));
     const dmg = new Map<number, { dmg: number; head: boolean }>();
-    const targets = [...this.ents.values()].filter((e) => e !== shooter && e.alive && this.t >= e.protectUntil);
+    const targets = [...this.ents.values()].filter((e) => e !== shooter && e.alive && this.t >= e.protectUntil).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
     for (const d of pelletDirs(yaw, pitch, seed, w)) {
       const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
       const limit = wall ? wall.t : w.range;
       let best = limit;
       let bestEnt: HostEnt | null = null;
       let bestHead = false;
-      for (const e of targets) {
-        if (Math.hypot(e.body.x - o[0], e.body.z - o[2]) > limit + 2) continue;
-        const poses = lag ? [...e.hist.map((h) => h), { t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }] : [{ t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }];
-        for (const p of poses) {
-          const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], p, pad);
-          if (hit && hit.t < best) {
-            best = hit.t;
-            bestEnt = e;
-            bestHead = hit.head;
-          }
+      for (const { e, pose } of targets) {
+        const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], pose);
+        if (hit && hit.t < best) {
+          best = hit.t;
+          bestEnt = e;
+          bestHead = hit.head;
         }
       }
       if (bestEnt) {
@@ -470,7 +470,7 @@ export class Host {
     const seed = Math.floor(this.rnd() * 0xffffffff);
     e.scoped = e.weapon === SNIPER;
     this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * SHOT_ANGLE), pitch: Math.round(e.pitch * SHOT_ANGLE), seed });
-    this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, false);
+    this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, this.t);
   }
 
   private stepPickups(list: HostEnt[]): void {
@@ -502,7 +502,7 @@ export class Host {
     return {
       slot: e.slot, x: Math.round(e.body.x * 100), y: Math.round(e.body.y * 100), z: Math.round(e.body.z * 100),
       yaw: Math.round(wrapAngle(e.yaw) * 1000), pitch: Math.round(e.pitch * 1000), flags: this.flagsOf(e), hp: Math.round(e.hp), w: e.weapon,
-      kills: Math.min(e.kills, COUNT_MAX), deaths: Math.min(e.deaths, COUNT_MAX), rc: e.rc,
+      kills: Math.min(e.kills, COUNT_MAX), deaths: Math.min(e.deaths, COUNT_MAX), rc: e.rc, ph: Math.round(e.phase * 100),
     };
   }
 
@@ -523,12 +523,17 @@ export class Host {
     this.snapAcc = 0;
     this.tick++;
     for (const e of this.ents.values()) {
-      e.hist.push({ t: this.t, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch });
+      const last = e.hist[e.hist.length - 1];
+      const gap = last ? Math.max(1, this.t - last.t) : 50;
+      const speed = last ? (Math.hypot(e.body.x - last.x, e.body.z - last.z) / gap) * 1000 : 0;
+      e.phase = (e.phase + (speed * gap * STRIDE) / 1000) % TAU;
+      e.stance = easeStance(e.stance, { crouch: e.body.crouch, ground: e.body.onGround, speed }, gap / 1000);
+      e.hist.push({ t: this.t, speed, ...standing(e) });
       while (e.hist.length && this.t - e.hist[0].t > HISTORY_MS) e.hist.shift();
     }
     const recs = [...this.ents.values()].map((e) => encode(shotlessRec(this.recordOf(e))));
     const ev = this.events.splice(0, 24).map(eventToWire);
-    const sh = this.shots.splice(0, 30).map((s) => shotToWire({ n: s.slot, w: s.w, o: s.o, yaw: s.yaw, pitch: s.pitch, seed: s.seed }));
+    const sh = this.shots.splice(0, 30).map(shotToWire);
     const extra = encode(ev).length + encode(sh).length;
     const chunks: string[][] = [[]];
     let size = extra + 140;
@@ -617,8 +622,30 @@ export class Host {
   }
 }
 
+function standing(e: HostEnt): Omit<Sample, 't' | 'speed'> {
+  return { x: e.body.x, y: e.body.y, z: e.body.z, yaw: e.yaw, pitch: e.pitch, phase: e.phase, ...e.stance };
+}
+
+// Where somebody was at a past moment, blended between the same samples the shooter's screen was blending.
+function poseAt(e: HostEnt, now: number, at: number): Pose {
+  const h = e.hist;
+  const last = h[h.length - 1];
+  const b: Sample = { t: now, speed: last?.speed ?? 0, ...standing(e) };
+  if (!last || at >= now) return b;
+  if (at <= h[0].t) return h[0];
+  const i = h.findIndex((s) => s.t > at);
+  const to = i < 0 ? b : h[i];
+  const from = i < 0 ? last : h[i - 1];
+  const f = (at - from.t) / Math.max(1, to.t - from.t);
+  const mix = (k: keyof Omit<Sample, 'yaw' | 'phase'>): number => lerp(from[k], to[k], f);
+  return {
+    x: mix('x'), y: mix('y'), z: mix('z'), yaw: lerpAngle(from.yaw, to.yaw, f), pitch: mix('pitch'), phase: lerpAngle(from.phase, to.phase, f), speed: to.speed,
+    crouch: mix('crouch'), slide: mix('slide'), air: mix('air'), run: mix('run'),
+  };
+}
+
 function shotlessRec(r: EntRec): number[] {
-  return [r.slot, r.x, r.y, r.z, r.yaw, r.pitch, r.flags, r.hp, r.w, r.kills, r.deaths, r.rc];
+  return [r.slot, r.x, r.y, r.z, r.yaw, r.pitch, r.flags, r.hp, r.w, r.kills, r.deaths, r.rc, r.ph];
 }
 
 export function eventToWire(e: GameEvent): number[] {

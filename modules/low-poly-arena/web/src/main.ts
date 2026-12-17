@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { lineOfSight, pelletDirs, rayEntity, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { rayEntity } from './hitbox.ts';
+import { lineOfSight, looseness, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { Prefs, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
@@ -254,7 +255,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
     if (wall) best = wall.t;
     for (const v of views) {
       if (!v.alive || v.slot === rec.slot) continue;
-      const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], v, 0.05);
+      const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
       if (h && h.t < best) {
         best = h.t;
         hitEnt = true;
@@ -446,7 +447,9 @@ function cameraState(alpha: number): { x: number; y: number; z: number; yaw: num
     roll = 1.05 * fall;
   }
   const yaw = me.viewYaw();
-  return { x: x + Math.cos(yaw) * ride.side, y: y + eye, z: z - Math.sin(yaw) * ride.side, yaw, pitch: clamp(me.viewPitch() + ride.pitch, -1.56, 1.56), roll };
+  const at = { x: x + Math.cos(yaw) * ride.side, y: y + eye, z: z - Math.sin(yaw) * ride.side };
+  me.sight = me.alive ? { ...at, pitch: ride.pitch } : null;
+  return { ...at, yaw, pitch: clamp(me.viewPitch() + ride.pitch, -1.56, 1.56), roll };
 }
 
 function bodyNews(): BodyNews {
@@ -557,7 +560,7 @@ function frame(nowMs: number): void {
     { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(me.aim, speed, me.body.onGround, session.time - me.lastFireMs, w.spreadDeg);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
   updateHud(w.name, w.reload);
   if (nowMs - perfAt > 250) {
     perfAt = nowMs;

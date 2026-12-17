@@ -1,4 +1,4 @@
-import { SHOT_ANGLE, WEAPONS, eyeHeight } from './combat.ts';
+import { SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
@@ -34,8 +34,14 @@ export class LocalPlayer {
   prev = { x: 0, y: 0, z: 0 };
   yaw = 0;
   pitch = 0;
+  // Recoil: how far the gun has pushed the view, and the part of the last kick still to come.
   punchP = 0;
   punchY = 0;
+  private kickP = 0;
+  private kickY = 0;
+  private burst = 0;
+  // Where the camera really was when it was last drawn, so a shot leaves from under the crosshair.
+  sight: { x: number; y: number; z: number; pitch: number } | null = null;
   weapon = 0;
   loadout = [0, 1];
   mag = WEAPONS.map((w) => w.mag);
@@ -72,8 +78,13 @@ export class LocalPlayer {
   }
 
   look(dyaw: number, dpitch: number): void {
-    this.yaw += dyaw;
-    this.pitch = clamp(this.pitch + dpitch, -1.5, 1.5);
+    // Pulling against the recoil uses it up, so the view does not sink below the target once it settles.
+    const eatP = dpitch < 0 ? Math.min(-dpitch, Math.max(0, this.punchP)) : 0;
+    const eatY = dyaw * this.punchY < 0 ? Math.sign(dyaw) * Math.min(Math.abs(dyaw), Math.abs(this.punchY)) : 0;
+    this.punchP -= eatP;
+    this.punchY += eatY;
+    this.yaw += dyaw - eatY;
+    this.pitch = clamp(this.pitch + dpitch + eatP, -1.5, 1.5);
   }
 
   place(x: number, y: number, z: number, yaw: number, rc: number): void {
@@ -83,6 +94,10 @@ export class LocalPlayer {
     this.pitch = 0;
     this.punchP = 0;
     this.punchY = 0;
+    this.kickP = 0;
+    this.kickY = 0;
+    this.burst = 0;
+    this.sight = null;
     this.rc = rc;
     this.placed = true;
     this.stepOffset = 0;
@@ -104,11 +119,37 @@ export class LocalPlayer {
     this.reloadLeft = 0;
   }
 
-  step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number): StepResult {
+  // The camera's own spot while it is near the body; the plain eye otherwise.
+  private muzzleLine(): [number, number, number] {
+    const eye = this.eye();
+    const s = this.sight;
+    return s && Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) < 0.7 ? [s.x, s.y, s.z] : eye;
+  }
+
+  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
+  private kick(w: WeaponDef, rnd: () => number): void {
+    const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
+    this.kickP += Math.min(w.kick + w.climb * this.burst, w.kick * 2) * steady * (0.9 + rnd() * 0.2);
+    this.kickY += w.sway * steady * (Math.sin(this.burst * 0.55 + 0.4) + (rnd() - 0.5) * 0.8);
+    this.burst++;
+  }
+
+  private recoil(nowMs: number, dt: number): void {
+    const push = 1 - Math.exp(-60 * dt);
+    this.punchP += this.kickP * push;
+    this.punchY += this.kickY * push;
+    this.kickP -= this.kickP * push;
+    this.kickY -= this.kickY * push;
+    const settling = nowMs - this.lastFireMs > WEAPONS[this.weapon].interval * 1000 + 40 || WEAPONS[this.weapon].interval > 0.5;
+    const ease = Math.exp(-(settling ? 7 : 1.2) * dt);
+    this.punchP *= ease;
+    this.punchY *= ease;
+  }
+
+  step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number, seenAt = 0): StepResult {
     const res: StepResult = { shots: [], fired: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0 };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
-    this.punchP *= Math.exp(-9 * dt);
-    this.punchY *= Math.exp(-9 * dt);
+    this.recoil(nowMs, dt);
     this.stepOffset *= Math.exp(-14 * dt);
     if (!this.alive || !this.placed) {
       this.aim = 0;
@@ -149,14 +190,15 @@ export class LocalPlayer {
       res.reloadStarted = true;
     }
 
+    if (!input.fire) this.burst = 0;
     const wantFire = input.fire && (w.auto || !this.fireHeld);
     res.dry = input.fire && !this.fireHeld && this.mag[this.weapon] === 0 && this.reserve[this.weapon] === 0;
     this.fireHeld = input.fire;
     if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {
       this.lastFireMs = nowMs;
       this.mag[this.weapon]--;
-      const o = this.eye();
-      const loose = ((w.hipDeg * Math.PI) / 180) * (this.body.onGround ? 1 - this.aim : 1);
+      const o = this.muzzleLine();
+      const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
       const turn = rnd() * Math.PI * 2;
       const miss = Math.sqrt(rnd()) * loose;
       res.shots.push({
@@ -164,13 +206,12 @@ export class LocalPlayer {
         w: this.weapon,
         o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
         yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
-        pitch: Math.round(clamp(this.viewPitch() + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
+        pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
         seed: Math.floor(rnd() * 0xffffffff),
+        at: seenAt,
       });
       res.fired = true;
-      const kick = (w.recoil * Math.PI) / 180;
-      this.punchP += kick * (0.8 + rnd() * 0.4);
-      this.punchY += kick * (rnd() - 0.5) * 0.9;
+      this.kick(w, rnd);
     }
     return res;
   }

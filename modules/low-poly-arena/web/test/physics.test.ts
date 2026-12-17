@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newBody, overlapping, stepBody, type Body, type MoveInput } from '../src/physics.ts';
-import { raycastWorld, rayBox, lineOfSight } from '../src/combat.ts';
-import { SIM_DT, SPRINT, STAND_H } from '../src/consts.ts';
+import { raycastWorld, lineOfSight } from '../src/combat.ts';
+import { rayBox } from '../src/rays.ts';
+import { MOVE_STEPS, SIM_DT, SPRINT, STAND_H } from '../src/consts.ts';
+import { worldOf } from '../src/maps.ts';
 import { buildWorld, type World } from '../src/world.ts';
 
 const idle: MoveInput = { fwd: 0, side: 0, yaw: 0, jump: false, sprint: false, crouch: false };
@@ -224,4 +226,24 @@ test('cover blocks line of sight and open ground does not', () => {
   assert.ok(lineOfSight(w, -28, 1.6, 9, -28, 1.6, 20));
   assert.ok(!lineOfSight(w, 15, 1.0, 0, 29, 1.0, 0));
   assert.ok(lineOfSight(w, 15, 1.7, 0, 29, 1.7, 0));
+});
+
+test('a key press moves the body at once and a release stops it', () => {
+  const w = worldOf(0);
+  const s = w.spawns[0];
+  const b = newBody(s.x, s.y, s.z);
+  const dt = SIM_DT / MOVE_STEPS;
+  const still = { fwd: 0, side: 0, yaw: s.yaw, jump: false, sprint: false, crouch: false };
+  let ms = 0;
+  while (Math.hypot(b.vx, b.vz) < 5.5 && ms < 500) {
+    stepBody(w, b, { ...still, fwd: 1 }, dt);
+    ms += dt * 1000;
+  }
+  assert.ok(ms < 60, `full speed after ${ms.toFixed(0)} ms`);
+  ms = 0;
+  while (Math.hypot(b.vx, b.vz) > 0.05 && ms < 500) {
+    stepBody(w, b, still, dt);
+    ms += dt * 1000;
+  }
+  assert.ok(ms < 70, `stopped after ${ms.toFixed(0)} ms`);
 });
