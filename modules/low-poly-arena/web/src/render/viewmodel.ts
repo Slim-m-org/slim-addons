@@ -138,7 +138,7 @@ export class ViewModel {
   setLight(harmonics: Array<[number, number, number]>, sunDir: Vector3, sun: [number, number, number], env: Texture): void {
     harmonics.forEach((c, i) => this.probe.sh.coefficients[i].set(...c));
     this.sun.position.copy(sunDir);
-    this.sun.color.setRGB(sun[0] / sun[0], sun[1] / sun[0], sun[2] / sun[0]);
+    this.sun.color.setRGB(1, sun[1] / sun[0], sun[2] / sun[0]);
     this.sunPower = sun[0] * 0.85;
     for (const m of this.materials) {
       m.envMap = env;

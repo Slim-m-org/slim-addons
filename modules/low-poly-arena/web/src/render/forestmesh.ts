@@ -91,11 +91,11 @@ function addGround(g: GeoBuilder, t: Terrain): BufferGeometry {
   const point = (i: number, j: number): number[] => [i * t.cell - t.extent, t.at(i, j), j * t.cell - t.extent];
   for (let j = 0; j + 1 < t.n; j++) {
     for (let i = 0; i + 1 < t.n; i++) {
-      const [a, b, c, d] = [point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1)];
+      const [here, east, south, far] = [point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1)];
       const k = j * t.n + i;
       const [ca, cb, cc, cd] = [paints[k], paints[k + 1], paints[k + t.n], paints[k + t.n + 1]];
-      g.tri(a, c, b, ca, [ca, cc, cb]);
-      g.tri(b, c, d, cb, [cb, cc, cd]);
+      g.tri(here, south, east, ca, [ca, cc, cb]);
+      g.tri(east, south, far, cb, [cb, cc, cd]);
     }
   }
   const geo = g.build();

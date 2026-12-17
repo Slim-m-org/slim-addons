@@ -67,7 +67,7 @@
     "max_players": 12,
     "artifact": {
       "path": "modules/low-poly-arena/0.3.0/app.html",
-      "sha256": "d673e1dae55c2101ec93ee77bbb358e02d053b56d9fbe82302594ff29f1fd8b0"
+      "sha256": "9338bf7ff75dc5c02391913b6b7914318e56b77bc695c340766029ca84459181"
     }
   },
   "permissions": [
