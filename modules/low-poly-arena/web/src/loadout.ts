@@ -24,10 +24,12 @@ const chosen = new WeakMap<HostEnt, Chosen>();
 const usesKits = (host: Host, ent: HostEnt): boolean => ent.kind === 0 && !host.world.duel && host.rules.kits === true;
 
 // The page asked for these; they are held from the next spawn, or at once for somebody the host has no record of.
-export function chooseKit(host: Host, ent: HostEnt, primary: number, secondary: number): void {
+// `held` is what the page has in hand now. It wins, since a choice can cross a spawn or a change of host on the way.
+export function chooseKit(host: Host, ent: HostEnt, primary: number, secondary: number, held?: Kit): void {
   if (!usesKits(host, ent) || !validKit(primary, secondary)) return;
   const rec = chosen.get(ent) ?? { pending: [primary, secondary] as Kit, active: null };
   rec.pending = [primary, secondary];
+  if (held && validKit(held[0], held[1])) rec.active = held;
   rec.active ??= rec.pending;
   chosen.set(ent, rec);
 }

@@ -1,4 +1,5 @@
 import { lineOfSight, SENTRY_GUN, WEAPONS } from './combat.ts';
+import { MAX_DMG } from './consts.ts';
 import type { Host, HostEnt } from './host.ts';
 import { overlapping } from './physics.ts';
 import { rayBox } from './rays.ts';
@@ -131,7 +132,7 @@ export class Streaks {
 
   hurtSentry(s: Sentry, dmg: number, attacker: HostEnt): void {
     s.hp -= dmg;
-    this.host.emit({ k: 'hit', shooter: attacker.slot, victim: s.owner, dmg: Math.round(dmg), head: false });
+    this.host.emit({ k: 'hit', shooter: attacker.slot, victim: s.owner, dmg: Math.min(MAX_DMG, Math.round(dmg)), head: false, post: true });
     if (s.hp > 0) return;
     this.remove(s);
     this.host.emit({ k: 'streak', slot: s.owner, kind: SENTRY, phase: 1 });

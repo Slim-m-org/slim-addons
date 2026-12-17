@@ -1,7 +1,7 @@
 import { BLADE, MELEE, SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
-import { LUNGE, Melee } from './melee.ts';
+import { LUNGE, LUNGE_TOP, Melee } from './melee.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
@@ -171,8 +171,10 @@ export class LocalPlayer {
   private strike(res: StepResult, nowMs: number, rnd: () => number, seenAt: number): void {
     const b = this.body;
     if (b.onGround) {
-      b.vx -= Math.sin(this.yaw) * LUNGE;
-      b.vz -= Math.cos(this.yaw) * LUNGE;
+      const ahead = -Math.sin(this.yaw) * b.vx - Math.cos(this.yaw) * b.vz;
+      const push = clamp(LUNGE_TOP - ahead, 0, LUNGE);
+      b.vx -= Math.sin(this.yaw) * push;
+      b.vz -= Math.cos(this.yaw) * push;
     }
     this.reloadLeft = 0;
     const o = this.muzzleLine();

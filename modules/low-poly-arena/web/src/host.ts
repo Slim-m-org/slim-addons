@@ -1,7 +1,7 @@
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, STRESS_BOTS,
@@ -13,11 +13,11 @@ import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
-import { MAX_SPEED, WIRE_SLACK } from './consts.ts';
+import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
 import {
-  encode, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -44,6 +44,8 @@ export interface HostEnt {
   lastFire: number[];
   // When each weapon is next due by the claimed rate; a late burst of claims may run this far ahead.
   fireTat: number[];
+  // Metres the body may still cover before it counts as too fast.
+  ground: number;
   mag: number[];
   reloadUntil: number[];
   hist: Sample[];
@@ -72,6 +74,7 @@ export interface HostEnt {
 // A bad line delivers a stalled second's claims in one go, and this is how many of them are believed at once.
 const FIRE_SLACK_MS = 550;
 const MELEE_SLACK_MS = 150;
+const SLOW_GUN_SLACK_MS = 300;
 
 export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
 
@@ -152,7 +155,7 @@ export class Host {
   private makeEnt(kind: 0 | 1, peer: string, name: string, slot: number): HostEnt {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
-      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
+      respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), ground: MAX_SPEED, mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0),
       hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
@@ -372,7 +375,7 @@ export class Host {
     else if (cmd.c === 'mode') this.setMode(cmd.v);
     else if (cmd.c === 'kit') {
       const ent = this.byPeer(peer);
-      if (ent) chooseKit(this, ent, cmd.p, cmd.s);
+      if (ent) chooseKit(this, ent, cmd.p, cmd.s, cmd.h);
     }
     else if (cmd.c === 'level') this.setLevel(cmd.v);
     else if (cmd.c === 'streak') {
@@ -450,9 +453,13 @@ export class Host {
     const z = msg.p[2] / 100;
     // Only somebody hanging within reach of a cable may move at its speed; the posts and the cable's own pull are why the body test is skipped.
     const rider = msg.z === 1 && onCable(this.world, x, y, z);
-    const maxH = (rider ? Math.max(MAX_SPEED * 1.1, ZIP_SPEED * 1.2) : MAX_SPEED * 1.1) * (dtMs / 1000) + 1.2;
+    const rate = rider ? Math.max(MAX_SPEED * 1.1, ZIP_SPEED * 1.2) : MAX_SPEED * 1.1;
+    const maxH = rate * (dtMs / 1000) + 1.2;
+    const moved = Math.hypot(x - ent.body.x, z - ent.body.z);
+    // The slack of a single message would add up to a lot of speed, so the ground covered over a second is counted too.
+    ent.ground = Math.min(rate + 1.2, ent.ground + rate * (dtMs / 1000));
     const maxV = 14 * (dtMs / 1000) + 1.2;
-    const bad = Math.hypot(x - ent.body.x, z - ent.body.z) > maxH || Math.abs(y - ent.body.y) > maxV
+    const bad = moved > maxH || moved > ent.ground || Math.abs(y - ent.body.y) > maxV
       || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1, WIRE_SLACK));
     if (bad) {
       this.stats.stateRejected++;
@@ -463,6 +470,7 @@ export class Host {
       return;
     }
     ent.rejects = 0;
+    ent.ground -= moved;
     ent.zip = rider;
     ent.body.x = x;
     ent.body.y = y;
@@ -478,7 +486,9 @@ export class Host {
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
-    const tat = Math.max(ent.fireTat[claim.w], this.t);
+    // The blade and the quick strike are one pair of hands.
+    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE]) : ent.fireTat[claim.w], this.t);
+    const slack = w.melee ? MELEE_SLACK_MS : w.interval > 0.5 ? SLOW_GUN_SLACK_MS : FIRE_SLACK_MS;
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
     const tooFar = Math.hypot(o[0] - eye.x, o[1] - eye.y, o[2] - eye.z) > 1.4;
@@ -488,13 +498,13 @@ export class Host {
     }
     const unlimited = w.melee || this.rules.infiniteAmmo;
     // Two blade blows at once would kill outright, so a late bunch only counts for guns.
-    if (tat - this.t > (w.melee ? MELEE_SLACK_MS : FIRE_SLACK_MS) || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
+    if (tat - this.t > slack || tooFar || (!unlimited && ent.mag[claim.w] <= 0)) {
       this.stats.shotsRejected++;
       return;
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
     ent.lastFire[claim.w] = this.t;
-    ent.fireTat[claim.w] = tat + w.interval * 1000 * 0.8;
+    for (const i of w.melee ? [BLADE, MELEE] : [claim.w]) ent.fireTat[i] = tat + w.interval * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
@@ -504,6 +514,7 @@ export class Host {
     const w = WEAPONS[wi];
     const seen = Math.max(this.t - REWIND_MS, Math.min(this.t, at));
     const dmg = new Map<number, { dmg: number; head: boolean }>();
+    const posts = new Map<Sentry, number>();
     const targets = [...this.ents.values()].filter((e) => !this.rules.noPvp && e !== shooter && e.alive && this.t >= e.protectUntil && !this.allied(shooter, e)).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
     for (const d of w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, seed, w)) {
       const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
@@ -532,7 +543,10 @@ export class Host {
         bestEnt = null;
         bestSentry = null;
       }
-      if (bestSentry) this.streaks.hurtSentry(bestSentry, damageAt(w, best), shooter);
+      if (bestSentry) {
+        const had = posts.get(bestSentry) ?? 0;
+        posts.set(bestSentry, w.melee ? Math.max(had, damageAt(w, best)) : had + damageAt(w, best));
+      }
       else if (bestEnt) {
         const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
         cur.dmg = w.melee ? Math.max(cur.dmg, damageAt(w, best)) : cur.dmg + damageAt(w, best) * (bestHead ? w.headMul : 1);
@@ -540,6 +554,7 @@ export class Host {
         dmg.set(bestEnt.slot, cur);
       }
     }
+    for (const [post, d] of posts) this.streaks.hurtSentry(post, d, shooter);
     for (const [slot, d] of dmg) {
       const victim = this.ents.get(slot);
       if (victim) this.damage(victim, d.dmg, shooter, wi, d.head, o);
@@ -551,8 +566,8 @@ export class Host {
     if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil || this.allied(attacker, victim)) return;
     const dmg = Math.max(1, Math.round(this.streaks.absorb(victim, amount)));
     victim.hp = Math.max(0, victim.hp - dmg);
-    if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg, head });
-    this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg, ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
+    if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg: Math.min(MAX_DMG, dmg), head });
+    this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg: Math.min(MAX_DMG, dmg), ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
     if (victim.hp > 0) return;
     victim.alive = false;
     victim.deaths++;
@@ -772,7 +787,7 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: PROTO, k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -816,7 +831,7 @@ export class Host {
         ent.queued = entry.kind === 0 && !ent.waiting && (rec.flags & FLAG_QUEUE) !== 0;
         ent.seatOrder = ent.waiting ? 0 : ++this.seatSeq + (ent.queued ? MAX_SLOTS : 0);
         ent.alive = !ent.waiting && !ent.queued && (rec.flags & FLAG_ALIVE) !== 0;
-        ent.kills = Math.min(rec.kills, this.world.scoreLimit);
+        ent.kills = Math.min(rec.kills, this.rules.won ? COUNT_MAX : this.world.scoreLimit);
         ent.deaths = Math.min(rec.deaths, COUNT_MAX - 1);
         ent.rc = rec.rc;
         ent.weapon = this.world.loadout.includes(rec.w) ? rec.w : this.world.loadout[0];
@@ -876,7 +891,7 @@ function shotlessRec(r: EntRec): number[] {
 export function eventToWire(e: GameEvent): number[] {
   switch (e.k) {
     case 'kill': return [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
-    case 'hit': return [2, e.shooter, e.victim, e.dmg, (e.head ? 1 : 0) + (e.kill ? 2 : 0)];
+    case 'hit': return [2, e.shooter, e.victim, e.dmg, e.post ? 4 : (e.head ? 1 : 0) + (e.kill ? 2 : 0)];
     case 'hurt': return [3, e.victim, e.attacker, e.dmg, e.ox, e.oz];
     case 'pickup': return [4, e.idx, e.slot];
     case 'round': return [5, e.phase, e.winner];

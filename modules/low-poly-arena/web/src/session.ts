@@ -5,7 +5,7 @@ import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
 import { NadeField, type NadeHooks } from './nadefield.ts';
 import { Track, type ViewEnt } from './interp.ts';
 import { instanceOf, navOf } from './maps.ts';
-import { DEFAULT_KIT, type Kit } from './loadout.ts';
+import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
 import { levelOf, modeOf } from './modes.ts';
 import { TeamView } from './teamview.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
@@ -14,13 +14,14 @@ import { SvMirror, type FoeView } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import {
-  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire,
+  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
 
 const MOVE_DT = SIM_DT / MOVE_STEPS;
 const KIT_RESEND_MS = 3000;
+const VERSION_NOTICE_MS = 8000;
 
 export interface Transport { send(to: string, dJson: string): boolean }
 export interface PeerInfo { id: string; name: string }
@@ -52,8 +53,8 @@ export interface SessionFx extends NadeHooks {
   zipped?(how: 'on' | 'jump' | 'drop' | 'end'): void;
 }
 
-// Who was hit, as the host reported it: a foe of the survival mode, or a player whose armour took part of it.
-export interface HitInfo { victim: number; foe: boolean; armored: boolean }
+// Who was hit, as the host reported it: a foe of the survival mode, a player whose armour took part of it, or a player's sentry.
+export interface HitInfo { victim: number; foe: boolean; armored: boolean; post?: boolean }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
 export interface ScoreRow { team: number; level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
@@ -185,6 +186,7 @@ export class Session {
         const w = parseWorld(d);
         if (w) this.applyWorld(w);
       } else if (t === 'r') {
+        if (!sameVersion(d)) this.wrongVersion();
         const r = parseRoster(d);
         if (r) this.applyRoster(r);
       }
@@ -236,10 +238,20 @@ export class Session {
     this.sendKit();
   }
 
+  private versionToldAt = -1e9;
+
+  private wrongVersion(): void {
+    if (this.time - this.versionToldAt < VERSION_NOTICE_MS) return;
+    this.versionToldAt = this.time;
+    this.fx.notice?.('Players here have different versions of the game. Everyone should close it and open it again.');
+  }
+
   // Sent again every few seconds, so a host that has just taken over hears it too.
   private sendKit(): void {
     this.kitSentAt = this.time;
-    const cmd = { c: 'kit' as const, p: this.kit[0], s: this.kit[1] };
+    const [a, b] = this.me.loadout;
+    const held = this.me.alive && validKit(a, b) ? { h: [a, b] as Kit } : {};
+    const cmd = { c: 'kit' as const, p: this.kit[0], s: this.kit[1], ...held };
     if (this.host) this.host.handleCmd(this.selfId, cmd);
     else this.opts.transport.send('host', encode({ t: 'c', ...cmd }));
   }
@@ -264,7 +276,12 @@ export class Session {
     else this.opts.transport.send('host', encode({ t: 'c', c: 'stress', v: on ? 1 : 0 }));
   }
 
-  update(dtSec: number, input: PlayerInput): void {
+  // A press that came in a frame too short to move in, kept for the next one.
+  private late: PlayerInput | null = null;
+
+  update(dtSec: number, now: PlayerInput): void {
+    const p = this.late;
+    const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
     this.useHeld = input.use === true;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
@@ -274,6 +291,7 @@ export class Session {
       this.moveStep(input);
       if (++this.moves % MOVE_STEPS === 0) this.fixedStep();
     }
+    this.late = steps === 0 ? input : null;
     if (steps === 8 * MOVE_STEPS) this.acc = 0;
     this.nades.step(this.time, this.fx);
   }
@@ -466,13 +484,17 @@ export class Session {
     }
     if (this.watching || this.queued) return;
     this.hp = rec.hp;
+    const shielded = this.protect;
     this.protect = (rec.flags & 8) !== 0;
     if (!me.placed || rec.rc !== me.rc) {
       const revive = !me.alive;
       me.place(rec.x / 100, rec.y / 100, rec.z / 100, rec.yaw / 1000, rec.rc);
       if (revive || !alive) me.refill();
-      // A correction of the host's mid-life is not a spawn, so it keeps what is in hand.
-      if (this.usesKits && revive) me.arm([...this.kit]);
+      // A correction of the host's mid-life is not a spawn, so it keeps what is in hand. A new round is one, for the living too.
+      if (this.usesKits && alive && (revive || (this.protect && !shielded))) {
+        me.arm([...this.kit]);
+        this.kitSentAt = -1e9;
+      }
     }
     me.hand.sync((rec.flags >> GRENADE_SHIFT) & 3);
     if (modeOf(this.mode).fixedLoadout && rec.w !== me.weapon) me.give(rec.w);
@@ -506,7 +528,7 @@ export class Session {
         this.fx.killFeed?.(entry);
       } else if (e.k === 'hit' && e.shooter === this.mySlot) {
         const kill = e.kill === true || events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
-        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: this.armorBefore(e.victim) });
+        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: !e.post && this.armorBefore(e.victim), ...(e.post ? { post: true } : {}) });
       } else if (e.k === 'hurt' && e.victim === this.mySlot) {
         const dx = e.ox / 100 - this.me.body.x;
         const dz = e.oz / 100 - this.me.body.z;

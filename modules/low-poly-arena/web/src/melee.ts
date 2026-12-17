@@ -3,6 +3,8 @@ import { MELEE, WEAPONS } from './combat.ts';
 // How long one swing is on screen, how much forward speed it adds on the ground, and the pause before the next.
 export const SWING_SECONDS = 0.34;
 export const LUNGE = 8.5;
+// A lunge brings the body up to this speed and no further, so striking again and again is not a way to run.
+export const LUNGE_TOP = 9.5;
 export const MELEE_COOLDOWN = WEAPONS[MELEE].interval;
 
 // The page's side of the quick strike: a press starts a swing when the last one is over.

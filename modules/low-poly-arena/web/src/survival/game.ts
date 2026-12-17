@@ -1,5 +1,5 @@
 import { damageAt, WEAPONS } from '../combat.ts';
-import { MAX_HP } from '../consts.ts';
+import { MAX_DMG, MAX_HP } from '../consts.ts';
 import { blastDamage, exposure, GRENADES_PER_LIFE } from '../grenades.ts';
 import type { Host, HostEnt } from '../host.ts';
 import { newBody } from '../physics.ts';
@@ -354,7 +354,8 @@ export class SurvivalGame {
     if (!hit) return undefined;
     const dmg = damageAt(WEAPONS[wi], best) * hit.mul * this.power(p, wi);
     const cur = this.shot.get(hit.foe.id) ?? { foe: hit.foe, dmg: 0, weak: false };
-    cur.dmg += dmg;
+    // The rays of one swing are one blow.
+    cur.dmg = WEAPONS[wi].melee ? Math.max(cur.dmg, dmg) : cur.dmg + dmg;
     cur.weak = cur.weak || hit.weak;
     this.shot.set(hit.foe.id, cur);
     return best;
@@ -382,7 +383,7 @@ export class SurvivalGame {
       h.foe.hp -= h.dmg;
       this.pay(p, hitPoints(h.dmg));
       const dead = h.foe.hp <= 0;
-      this.host.pushEvent({ k: 'hit', shooter: shooter.slot, victim: shooter.slot, dmg: Math.round(h.dmg), head: h.weak, kill: dead });
+      this.host.pushEvent({ k: 'hit', shooter: shooter.slot, victim: shooter.slot, dmg: Math.min(MAX_DMG, Math.round(h.dmg)), head: h.weak, kill: dead });
       if (!dead) continue;
       this.pay(p, Math.round(killBonus(h.foe.kind, h.weak) * (this.special !== SPECIAL_NONE ? 1.5 : 1)));
       p.kills++;

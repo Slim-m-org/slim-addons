@@ -94,3 +94,5 @@ export const BYE_TEXT: Record<string, string> = {
   replaced: 'You opened the game somewhere else, so this copy was closed.',
   going_away: 'The server is restarting. Try again in a minute.',
 };
+// The most one event says about a hit; more only means it was plenty.
+export const MAX_DMG = 500;

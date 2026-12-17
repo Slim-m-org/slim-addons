@@ -483,7 +483,12 @@ function boot(): void {
   });
   ui.onOverlayClick(() => beginPlay());
   input.pad.onStart = onPadStart;
-  input.pad.friction = () => aimFriction(views, [session.me.body.x, session.me.body.y + 1.6, session.me.body.z], session.me.yaw, session.me.pitch);
+  input.pad.friction = () => {
+    const { x, y, z } = session.me.body;
+    const foes = modeOf(session.mode).noPvp ? session.sv.lastFoes().map((f) => ({ ...f, alive: true, watching: false })) : views.filter((v) => !session.teams.allied(session.mySlot, v.slot));
+    // Nobody behind a wall slows the aim, or it would give them away.
+    return aimFriction(foes.filter((v) => lineOfSight(session.world, x, y + 1.6, z, v.x, v.y + 1.1, v.z)), [x, y + 1.6, z], session.me.yaw, session.me.pitch);
+  };
   window.addEventListener('resize', onResize);
   onResize();
   ui.stressBtn.addEventListener('click', toggleStress);

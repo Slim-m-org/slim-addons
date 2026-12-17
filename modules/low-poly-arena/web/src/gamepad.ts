@@ -63,7 +63,7 @@ export function startHint(kind: PadKind): string {
 }
 
 // How close an enemy is to the middle of the view, from 0 (none) to 1 (dead centre); used to slow the aim a little.
-export function aimFriction(views: readonly ViewEnt[], eye: [number, number, number], yaw: number, pitch: number): number {
+export function aimFriction(views: ReadonlyArray<Pick<ViewEnt, 'alive' | 'watching' | 'x' | 'y' | 'z'>>, eye: [number, number, number], yaw: number, pitch: number): number {
   let best = 0;
   const fx = -Math.sin(yaw) * Math.cos(pitch);
   const fy = Math.sin(pitch);

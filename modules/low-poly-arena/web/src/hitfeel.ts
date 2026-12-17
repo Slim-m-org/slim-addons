@@ -42,9 +42,9 @@ export class HitFeel {
     s.cue(cue, HIT_GAIN[cue]);
     const near = this.guess && s.now() - this.guess.t < GUESS_MS && this.guess.foe === info.foe && (info.foe || this.guess.victim === info.victim) ? this.guess : null;
     this.guess = null;
-    const at = near?.at ?? (info.foe ? null : s.chest(info.victim));
+    const at = near?.at ?? (info.foe || info.post ? null : s.chest(info.victim));
     const [hex, count] = SHAPE_BURST[shape];
     if (at) s.burst(at, hex, count);
-    if (!info.foe) s.flinch(info.victim);
+    if (!info.foe && !info.post) s.flinch(info.victim);
   }
 }

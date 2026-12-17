@@ -155,6 +155,7 @@ export function parseFrame(d: unknown): SvFrame {
     const a = tuple(v, 2);
     return unpackFoe(int(a[0], 0, 0x3fffffff), int(a[1], 0, 0x7ffffff));
   });
+  if (foes.some((f) => f.kind >= KIND_COUNT)) throw new Error('kind');
   if (new Set(foes.map((f) => f.id)).size !== foes.length) throw new Error('dup');
   return {
     special: int(d.sp, 0, 2), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp),

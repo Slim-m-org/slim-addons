@@ -1,5 +1,5 @@
 import { SHOT_ANGLE, WEAPONS } from './combat.ts';
-import { MAX_SLOTS } from './consts.ts';
+import { MAX_DMG, MAX_SLOTS } from './consts.ts';
 import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
 import { MODES } from './modes.ts';
 import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts';
@@ -24,7 +24,17 @@ export interface StateMsg {
   v?: number;
 }
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number }
+// Raised when pages of two versions could no longer follow each other.
+export const PROTO = 6;
+
+export const sameVersion = (roster: unknown): boolean => (roster as { pv?: unknown } | null)?.pv === PROTO;
+
+const pair = (v: unknown): [number, number] => {
+  const a = tuple(v, 2);
+  return [int(a[0], 0, MAX_WEAPON), int(a[1], 0, MAX_WEAPON)];
+};
+
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] }
 
 export interface EntRec {
   slot: number;
@@ -42,7 +52,7 @@ export interface EntRec {
 
 export type GameEvent =
   | { k: 'kill'; killer: number; victim: number; w: number; head: boolean }
-  | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean; kill?: boolean }
+  | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean; kill?: boolean; post?: boolean }
   | { k: 'hurt'; victim: number; attacker: number; dmg: number; ox: number; oz: number }
   | { k: 'pickup'; idx: number; slot: number }
   | { k: 'round'; phase: number; winner: number }
@@ -191,7 +201,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (!isObj(d) || d.t !== 'c') throw new Error('cmd');
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
     if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
-    if (d.c === 'kit') return { c: 'kit', p: int(d.p, 0, MAX_WEAPON), s: int(d.s, 0, MAX_WEAPON) };
+    if (d.c === 'kit') return { c: 'kit', p: int(d.p, 0, MAX_WEAPON), s: int(d.s, 0, MAX_WEAPON), ...(d.h === undefined ? {} : { h: pair(d.h) }) };
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c === 'level') return { c: 'level', v: int(d.v, 0, 2) };
@@ -216,8 +226,8 @@ function parseEvent(v: unknown): GameEvent {
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
     case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, GRENADE_KILL), head: a[4] === 1 };
-    case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 || a[4] === 3, ...(a[4] === 2 || a[4] === 3 ? { kill: true } : {}) };
-    case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
+    case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, MAX_DMG), head: a[4] === 1 || a[4] === 3, ...(a[4] === 2 || a[4] === 3 ? { kill: true } : {}), ...(a[4] === 4 ? { post: true } : {}) };
+    case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, MAX_DMG), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
     case 5: return { k: 'round', phase: int(a[1], 0, 1), winner: int(a[2], -1, MAX_SLOTS - 1) };
     case 6: return { k: 'streak', slot: slot(a[1]), kind: int(a[2], 0, KIND_COUNT - 1), phase: int(a[3], 0, 3) };
