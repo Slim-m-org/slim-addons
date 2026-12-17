@@ -17,7 +17,7 @@ interface Roam { longestStill: number; aboveGround: number; samples: number; zip
 // Bots alone on a map for a few simulated minutes; the longest time any living bot stayed within half a metre of one spot.
 function roam(map: number, minutes: number, seed: number, level = LEVEL_NORMAL): Roam {
   const host = new Host(worldOf(map), { rnd: lcg(seed), bots: BOTS_FILL, level });
-  // A duel map seats two, so a person who never moves gives its one bot somebody to hunt.
+  // A duel map seats two, so a person who is moved around now and then gives its one bot somebody to hunt.
   if (worldOf(map).duel) {
     host.addHuman('p', 'Pat');
     const e = host.byPeer('p')!;
@@ -30,6 +30,11 @@ function roam(map: number, minutes: number, seed: number, level = LEVEL_NORMAL):
   const total = (minutes * 60) / SIM_DT;
   for (let i = 0; i < total; i++) {
     host.step(SIM_DT);
+    const person = host.byPeer('p');
+    if (person && i % 1200 === 0) {
+      const spot = host.world.spawns[(i / 1200 + 3) % host.world.spawns.length];
+      Object.assign(person.body, { x: spot.x, y: spot.y, z: spot.z });
+    }
     if (i % 24 !== 0) continue;
     const now = i * SIM_DT;
     for (const e of host.ents.values()) {

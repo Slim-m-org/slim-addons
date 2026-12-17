@@ -1,3 +1,4 @@
+import { lineOfSight } from './combat.ts';
 import { findPath, nearestNode, type NavNode } from './nav.ts';
 import type { ZipLink } from './navzip.ts';
 import type { Body } from './physics.ts';
@@ -111,9 +112,20 @@ export class BotWalker {
     const g = this.goal;
     if (!force && g && Math.hypot(g.x - x, g.z - z) < 4 && this.pathIdx < this.path.length) return;
     this.goal = { x, y, z };
-    this.path = findPath(this.nav, nearestNode(this.nav, me.x, me.y, me.z), nearestNode(this.nav, x, y, z));
+    this.path = findPath(this.nav, this.startNode(me), nearestNode(this.nav, x, y, z));
     this.pathIdx = 0;
     this.mounting = null;
+  }
+
+  // The closest node with nothing in the way, since the closest by distance can be on the far side of a wall.
+  private startNode(me: Spot): number {
+    const near = this.nav
+      .map((n, i) => ({ i, d: Math.hypot(n.x - me.x, n.z - me.z) + Math.abs(n.y - me.y) * 3 }))
+      .filter((o) => this.nav[o.i].links.length > 0 && o.d < 6)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 10);
+    const clear = near.find((o) => lineOfSight(this.world, me.x, me.y + 0.6, me.z, this.nav[o.i].x, this.nav[o.i].y + 0.6, this.nav[o.i].z));
+    return clear ? clear.i : nearestNode(this.nav, me.x, me.y, me.z);
   }
 
   // The nav node nearest a spot that cannot be seen from another spot, within a few steps.
@@ -185,7 +197,9 @@ export class BotWalker {
       this.stuckLeft = 1.5;
       if (moving && Math.hypot(me.x - this.stuckX, me.z - this.stuckZ) < 0.35) {
         this.stuckCount++;
-        this.clear();
+        // A node can sit tight against a wall, so the first time it is skipped before the whole route is given up.
+        if (this.stuckCount % 2 === 1 && this.pathIdx + 1 < this.path.length) this.pathIdx++;
+        else this.clear();
         this.unstickLeft = 0.5 + this.stuckCount * 0.15;
         this.unstickSide = this.rnd() < 0.5 ? -1 : 1;
       } else this.stuckCount = Math.max(0, this.stuckCount - 1);
