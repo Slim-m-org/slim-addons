@@ -1,5 +1,9 @@
 import { BufferGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Color } from 'three';
-import { FOES, ST_CHASE, ST_CLIMB, ST_DYING, ST_STRIKE, ST_TEAR, ST_WALK, ST_WINDUP, tiltOf, type FoeLimb } from '../survival/foes.ts';
+
+const PLAIN = new Color(1, 1, 1);
+const HIT = new Color(2.6, 2.6, 2.6);
+const CASTING = new Color(3.2, 2.4, 2.4);
+import { FOES, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, ST_STRIKE, ST_TEAR, ST_WALK, ST_WINDUP, tiltOf, type FoeLimb } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
@@ -28,6 +32,7 @@ export class FoeRenderer {
   readonly group = new Group();
   private readonly kinds: KindSet[] = [];
   private readonly gait = new Map<number, number>();
+  private readonly hurt = new Map<number, { hp: number; left: number }>();
   private readonly foeM = new Matrix4();
   private readonly tmp = new Matrix4();
 
@@ -65,16 +70,25 @@ export class FoeRenderer {
       this.place(v, spec.pivot, scale, shatter);
       set.body.setMatrixAt(n, this.foeM);
       set.glow.setMatrixAt(n, this.foeM);
+      const mark = this.hurt.get(v.id) ?? { hp: v.hp, left: 0 };
+      if (v.hp < mark.hp - 1e-6) mark.left = 0.12;
+      mark.hp = v.hp;
+      mark.left = Math.max(0, mark.left - dt);
+      this.hurt.set(v.id, mark);
+      set.body.setColorAt(n, mark.left > 0 && v.state !== ST_DYING ? HIT : PLAIN);
+      set.glow.setColorAt(n, v.state === ST_CAST ? CASTING : PLAIN);
       for (const l of set.limbs) {
         l.mesh.setMatrixAt(n, this.limbAt(l, v, this.gait.get(v.id) ?? 0));
       }
     }
     for (const id of [...this.gait.keys()]) if (!live.has(id)) this.gait.delete(id);
+    for (const id of [...this.hurt.keys()]) if (!live.has(id)) this.hurt.delete(id);
     this.kinds.forEach((set, k) => {
       for (const m of [set.body, set.glow, ...set.limbs.map((l) => l.mesh)]) {
         m.count = counts[k];
         m.visible = counts[k] > 0;
         m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     });
   }

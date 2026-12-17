@@ -196,6 +196,10 @@ const fx: SessionFx = {
       career.stats.matchOver(mine);
       career.save(performance.now(), true);
     }
+    if (coop && session.me.placed && !session.watching) {
+      career.stats.night(session.sv.frame?.wave ?? 0);
+      career.save(performance.now(), true);
+    }
     const top = session.scoreboard()[0];
     audio.own(top?.me && !coop ? 'win' : 'lose', 0.5);
   },

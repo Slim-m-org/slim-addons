@@ -2,10 +2,12 @@ import type { Audio3 } from '../audio.ts';
 import type { ViewEnt } from '../interp.ts';
 import type { Renderer3D } from '../render/scene3d.ts';
 import type { Session } from '../session.ts';
-import { rayFoe, ST_DYING, type FoePose } from './foes.ts';
+import { BUFFS } from './buffs.ts';
+import { CAST_CALL, CAST_LANE, KIND_BOSS, KIND_NAMES, rayFoe, ST_DYING, type FoePose } from './foes.ts';
 import { SurvivalHud } from './hud.ts';
 import { SURVIVAL_MAP } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_WHITEOUT } from './waves.ts';
 
 // What the survival mode needs from the page each frame, kept out of main.ts: foes to the renderer, sounds for what happened, the HUD.
 export class SurvivalClient {
@@ -43,7 +45,7 @@ export class SurvivalClient {
     }
     const s = this.session;
     this.foes = s.foes();
-    r.setFoes(this.foes);
+    r.setFoes(this.foes, s.sv.frame?.drops ?? [], s.sv.frame?.special ?? 0);
     for (const e of s.sv.drain()) this.sound(e);
     const me = s.me;
     const where = (slot: number): { x: number; y: number; z: number } | null => {
@@ -58,20 +60,47 @@ export class SurvivalClient {
       name: (slot) => s.nameOf(slot),
       where,
       project: (x, y, z) => r.project(x, y, z),
-      prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, s.mySlot, flat, (slot) => s.nameOf(slot)) : null,
+      prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon) : null,
+      held: me.weapon,
       summaryLeftSec: secondsLeft,
     });
+  }
+
+  private announce(wave: number, special: number, boss: boolean): void {
+    const a = this.audio;
+    if (boss) {
+      a.own('sv-boss', 0.8);
+      this.hud.banner(`WAVE ${wave}`, `${KIND_NAMES[KIND_BOSS]} comes. Watch the floor.`, 0xff5a2a);
+    } else if (special === SPECIAL_WHITEOUT) {
+      a.own('sv-whiteout', 0.6);
+      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, 'Skitters in the snow. Storm pay: 1.5x', 0xcfe6ff);
+    } else if (special === SPECIAL_BLACKOUT) {
+      a.own('sv-blackout', 0.7);
+      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, 'The light is failing. Look for the glow. Storm pay: 1.5x', 0x8a9bb5);
+    } else a.own('sv-horn', 0.55);
   }
 
   private sound(e: SvEvent): void {
     const a = this.audio;
     if (e.k === 'board') a.own(e.up ? 'sv-set' : 'sv-rip', e.up ? 0.4 : 0.55);
     else if (e.k === 'door') a.own('sv-door', 0.6);
-    else if (e.k === 'wave') a.own('sv-horn', 0.55);
+    else if (e.k === 'wave') this.announce(e.wave, e.special, e.boss);
+    else if (e.k === 'gift') {
+      a.own('sv-gift', 0.55);
+      this.hud.banner(BUFFS[e.type].name, BUFFS[e.type].text, BUFFS[e.type].color);
+    } else if (e.k === 'drop') a.play('sv-drop', { at: [e.x, 1, e.z], gain: 0.5, near: 8, echo: 0.2 });
+    else if (e.k === 'wind') a.own('sv-wind', 0.6);
+    else if (e.k === 'forge') a.own('sv-forge', 0.6);
+    else if (e.k === 'bought') a.own('sv-buy', 0.5);
     else if (e.k === 'down') a.own('sv-down', 0.5);
     else if (e.k === 'up') a.own('sv-up', 0.45);
     else if (e.k === 'foe') {
       const at: [number, number, number] = [e.x, e.y, e.z];
+      if (e.what === 'cast') {
+        const loud = e.kind === KIND_BOSS ? 0.8 : 0.55;
+        a.play(e.cast === CAST_LANE ? 'sv-warn' : e.cast === CAST_CALL ? 'sv-call' : 'sv-slam', { at, gain: loud, near: e.kind === KIND_BOSS ? 14 : 8, echo: 0.2 });
+        return;
+      }
       const name = e.what === 'windup' ? 'sv-growl' : e.what === 'strike' ? 'sv-strike' : e.what === 'die' ? 'sv-shatter' : 'sv-climb';
       a.play(name, { at, gain: e.what === 'die' ? 0.6 : 0.5, near: 4, echo: 0.2, rate: e.kind === 1 ? 1.5 : e.kind === 2 ? 0.7 : 1 });
     }

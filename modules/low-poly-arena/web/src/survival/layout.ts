@@ -22,7 +22,7 @@ export interface Opening {
 
 export interface Door { id: number; x: number; z: number; alongX: boolean; cost: number; area: number; label: string }
 
-export type StationKind = 'wall' | 'ammo' | 'bench';
+export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge';
 export interface Station { id: number; kind: StationKind; x: number; z: number; yaw: number; cost: number; item: number; label: string }
 
 const o = (id: number, area: number, x: number, z: number, dx: number, dz: number): Opening => ({ id, area, x, z, dx, dz });
@@ -53,6 +53,7 @@ export const UPGRADES = [
   { name: 'Frostmail', text: 'You take 35% less from every strike', cost: 2000 },
   { name: 'Quick Kettle', text: 'Reloads take 40% less time', cost: 1500 },
   { name: 'Steady Hands', text: 'Repair and revive twice as fast', cost: 1000 },
+  { name: 'Second Wind', text: 'Get back up on your own once, then buy it again', cost: 5000 },
 ] as const;
 
 export const STATIONS: Station[] = [
@@ -64,6 +65,12 @@ export const STATIONS: Station[] = [
   { id: 5, kind: 'bench', x: -5.6, z: 10.6, yaw: 0, cost: UPGRADES[2].cost, item: 2, label: UPGRADES[2].name },
   { id: 6, kind: 'bench', x: 5.6, z: 10.6, yaw: 0, cost: UPGRADES[3].cost, item: 3, label: UPGRADES[3].name },
   { id: 7, kind: 'ammo', x: 5.7, z: 5.1, yaw: 0, cost: 250, item: 0, label: 'Ammo' },
+  { id: 8, kind: 'wall', x: -6.5, z: 2.5, yaw: -Math.PI / 2, cost: 800, item: 4, label: 'Wasp SMG' },
+  { id: 9, kind: 'wall', x: 0, z: -5.0, yaw: Math.PI, cost: 1000, item: 5, label: 'Heron Marksman' },
+  { id: 10, kind: 'wall', x: 15.5, z: 0.9, yaw: Math.PI / 2, cost: 1800, item: 6, label: 'Bulwark LMG' },
+  { id: 11, kind: 'wall', x: -3.0, z: 3.55, yaw: 0, cost: 450, item: 7, label: 'Kestrel Blade' },
+  { id: 12, kind: 'forge', x: 9.4, z: 0.4, yaw: 0, cost: 0, item: 0, label: 'Whetstone' },
+  { id: 13, kind: 'bench', x: -1.0, z: 11.6, yaw: 0, cost: UPGRADES[4].cost, item: 4, label: UPGRADES[4].name },
 ];
 
 export const USE_RANGE = 2;

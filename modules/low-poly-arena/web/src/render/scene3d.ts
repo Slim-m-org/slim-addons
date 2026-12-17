@@ -17,6 +17,7 @@ import { buildDesert, buildDust } from './yardscape.ts';
 import { SurvivalView } from './survivalview.ts';
 import { SURVIVAL_MAP } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
+import type { Drop } from '../survival/pack.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
 import { RayLight, SOLID_LAYER } from './rtpass.ts';
 import { rtState } from './rtshared.ts';
@@ -92,6 +93,7 @@ export class Renderer3D {
   private forest: ForestView | null = null;
   private survival: SurvivalView | null = null;
   private foeViews: FoeView[] = [];
+  private baseSun = 1;
   private readonly sunDir = new Vector3();
   private readonly right = new Vector3();
   private readonly up = new Vector3();
@@ -141,7 +143,7 @@ export class Renderer3D {
     const harmonics = skyHarmonics(look);
     harmonics.forEach((c, i) => this.ambient.sh.coefficients[i].set(...c));
     this.sun.color.setRGB(1, look.sun[1] / look.sun[0], look.sun[2] / look.sun[0]);
-    this.sun.intensity = look.sun[0];
+    this.sun.intensity = this.baseSun = look.sun[0];
     this.sunDir.copy(air.uSunDir.value);
     this.right.crossVectors(new Vector3(0, 1, 0), this.sunDir).normalize();
     this.up.crossVectors(this.sunDir, this.right);
@@ -257,13 +259,21 @@ export class Renderer3D {
     return this.quality;
   }
 
+  // A blackout puts out the lamps and takes most of the moon and sky with them.
+  private dim(dark: number): void {
+    this.sun.intensity = this.baseSun * (1 - 0.8 * dark);
+    this.ambient.intensity = 1 - 0.8 * dark;
+    this.scene.environmentIntensity = 0.75 * (1 - 0.85 * dark);
+  }
+
   get qualityLevel(): number {
     return this.quality;
   }
 
   // The foes of the survival mode, as the page sees them this frame.
-  setFoes(views: FoeView[]): void {
+  setFoes(views: FoeView[], drops: Drop[] = [], special = 0): void {
     this.foeViews = views;
+    this.survival?.setNight(drops, special);
   }
 
   // 0 in good health, 1 at death's door: the picture loses colour.
@@ -326,7 +336,7 @@ export class Renderer3D {
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.nades.update(this.nadeList, dt, this.camera);
-    this.survival?.update(this.foeViews, dt);
+    this.dim(this.survival?.update(this.foeViews, dt) ?? 0);
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();

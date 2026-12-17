@@ -42,7 +42,7 @@ export interface EntRec {
 
 export type GameEvent =
   | { k: 'kill'; killer: number; victim: number; w: number; head: boolean }
-  | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean }
+  | { k: 'hit'; shooter: number; victim: number; dmg: number; head: boolean; kill?: boolean }
   | { k: 'hurt'; victim: number; attacker: number; dmg: number; ox: number; oz: number }
   | { k: 'pickup'; idx: number; slot: number }
   | { k: 'round'; phase: number; winner: number }
@@ -207,7 +207,7 @@ function parseEvent(v: unknown): GameEvent {
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
     case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, GRENADE_KILL), head: a[4] === 1 };
-    case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 };
+    case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, 500), head: a[4] === 1 || a[4] === 3, ...(a[4] === 2 || a[4] === 3 ? { kill: true } : {}) };
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, 500), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };
     case 5: return { k: 'round', phase: int(a[1], 0, 1), winner: int(a[2], -1, MAX_SLOTS - 1) };

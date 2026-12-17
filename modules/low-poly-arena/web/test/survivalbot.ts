@@ -5,6 +5,7 @@ import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
 import { rayFoe, ST_DYING } from '../src/survival/foes.ts';
 import { BOARDS, DOORS, insideOf, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
+import { forgeCost, forgeLevel } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';
 
 export const advance = (h: Host, seconds: number, each?: (t: number) => void): void => {
@@ -72,10 +73,18 @@ export class Hand {
   private walk(dt: number, gx: number, gz: number): boolean {
     let [x, z] = [gx, gz];
     const e = this.ent;
+    const exact = Math.hypot(gx - e.body.x, gz - e.body.z);
     const nav0 = stationNav();
     const spot = nav0.nodes[nodeAt(nav0, x, z)];
     [x, z] = [spot.x, spot.z];
-    if (Math.hypot(e.body.x - x, e.body.z - z) < 0.35) return true;
+    if (Math.hypot(e.body.x - x, e.body.z - z) < 0.35) {
+      if (exact > 0.15 && exact < 1.7) {
+        const k = Math.min(exact, 5.6 * dt) / exact;
+        e.body.x += (gx - e.body.x) * k;
+        e.body.z += (gz - e.body.z) * k;
+      }
+      return exact < 0.2;
+    }
     if (!this.goal || this.goal[0] !== x || this.goal[1] !== z || this.route.length === 0) {
       this.goal = [x, z];
       const nav = stationNav();
@@ -87,13 +96,29 @@ export class Hand {
     const dx = next.x - e.body.x;
     const dz = next.z - e.body.z;
     const d = Math.hypot(dx, dz);
-    const step = Math.min(d, 4.2 * dt);
+    const step = Math.min(d, 5.6 * dt);
     if (d < 0.2 && this.route.length) this.route.shift();
     else if (d > 1e-3) {
       e.body.x += (dx / d) * step;
       e.body.z += (dz / d) * step;
     }
     return false;
+  }
+
+  // What a player with these guns reaches for at this range: close, middle and far each have a favourite.
+  pick(owned: number, d: number): number {
+    const table: Record<number, number[]> = { 0: [5, 7, 6], 1: [9, 3, 1], 2: [2, 4, 8], 3: [3, 4, 3], 4: [8, 6, 3], 5: [4, 7, 9], 6: [7, 8, 5], 7: [d < 2.4 ? 6 : 0, 0, 0] };
+    const band = d < 6 ? 0 : d < 14 ? 1 : 2;
+    let best = 0;
+    let rate = -1;
+    for (let w = 0; w < 8; w++) {
+      if ((owned & (1 << w)) === 0) continue;
+      if (table[w][band] > rate) {
+        rate = table[w][band];
+        best = w;
+      }
+    }
+    return best;
   }
 
   // One 50 ms decision, called as often as the host would hear from a real page.
@@ -106,7 +131,7 @@ export class Hand {
     this.use = false;
     const aim = e.alive && this.aims ? this.aimAt() : null;
     const owned = svOf(this.h).players.get(e.slot)?.owned ?? 1;
-    const wanted = (owned & 2) !== 0 && (!aim || aim.d < 9) ? 1 : 0;
+    const wanted = this.pick(owned, aim ? aim.d : 20);
     if (wanted !== this.weapon && this.reloadFor < 0) this.weapon = wanted;
     const w = this.weapon;
     if (this.reloadFor >= 0 && t >= this.reloadUntil) {
@@ -132,7 +157,7 @@ export class Hand {
         const o = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z].map((v) => Math.round(v * 100)) as [number, number, number];
         shots.push({ n: ++this.shotN, w, o, yaw: Math.round(aim.yaw * SHOT_ANGLE), pitch: Math.round(aim.pitch * SHOT_ANGLE), seed: this.shotN * 7 + 3, at: t });
       }
-      if (aim.d < 2.6) this.retreat(dt);
+      if (aim.d < 5.5) this.retreat(dt);
     } else this.errand(dt);
     this.send(flags, shots);
   }
@@ -153,6 +178,24 @@ export class Hand {
     this.walk(dt, best[0], best[1]);
   }
 
+  // What a sensible player buys next with what they have: the first door, weapons, benches, a better version of what is in hand, the second door.
+  private shopping(): { x: number; z: number; ax: number; az: number; forge: boolean } | null {
+    const sv = svOf(this.h);
+    const p = sv.players.get(this.ent.slot)!;
+    const open = (x: number, z: number): boolean => (x < 6.6 || (sv.doors & 1) !== 0) && (z < 3.6 || (sv.doors & 2) !== 0);
+    const wants: Array<{ x: number; z: number; ax: number; az: number; cost: number; rank: number; forge?: boolean }> = [];
+    for (const d of DOORS) if ((sv.doors & (1 << d.id)) === 0) wants.push({ x: d.x, z: d.z, ax: d.x - 0.9, az: d.z, cost: d.cost, rank: d.id === 0 ? 1 : 6 });
+    for (const s of STATIONS) {
+      if (!open(s.x, s.z)) continue;
+      const at = { x: s.x, z: s.z, ax: s.x - Math.sin(s.yaw) * 1.1, az: s.z - Math.cos(s.yaw) * 1.1 };
+      if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
+      if (s.kind === 'bench' && (p.upg & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 3 + s.cost / 10000 });
+      if (s.kind === 'forge') wants.push({ ...at, cost: forgeCost(forgeLevel(p.wl, this.pick(p.owned, 10))), rank: 5, forge: true });
+    }
+    const pick = wants.filter((w) => w.cost <= p.points && Number.isFinite(w.cost)).sort((a, b) => a.rank - b.rank)[0];
+    return pick ? { x: pick.x, z: pick.z, ax: pick.ax, az: pick.az, forge: pick.forge === true } : null;
+  }
+
   private errand(dt: number): void {
     const sv = svOf(this.h);
     const e = this.ent;
@@ -163,16 +206,11 @@ export class Hand {
       this.use = Math.hypot(at.body.x - e.body.x, at.body.z - e.body.z) < 1.4;
       return;
     }
-    const wall = STATIONS[0];
-    if (this.buys && !(sv.players.get(e.slot)!.owned & 2) && sv.players.get(e.slot)!.points >= wall.cost) {
-      this.walk(dt, wall.x - 0.9, wall.z);
-      this.use = Math.hypot(wall.x - e.body.x, wall.z - e.body.z) < 1.8;
-      return;
-    }
-    const door = this.buys ? DOORS.find((d) => (sv.doors & (1 << d.id)) === 0 && (sv.players.get(e.slot)?.points ?? 0) >= d.cost && d.id === 0) : undefined;
-    if (door) {
-      this.walk(dt, door.x - 0.9, door.z);
-      this.use = Math.hypot(door.x - e.body.x, door.z - e.body.z) < 2.1;
+    const buy = this.buys ? this.shopping() : null;
+    if (buy) {
+      if (buy.forge) this.weapon = this.pick(sv.players.get(e.slot)!.owned, 10);
+      this.walk(dt, buy.ax, buy.az);
+      this.use = Math.hypot(buy.x - e.body.x, buy.z - e.body.z) < 1.8;
       return;
     }
     const broken = OPENINGS.filter((o) => sv.boards[o.id] < BOARDS && o.area === 0).sort((a, b) => sv.boards[a.id] - sv.boards[b.id])[0];

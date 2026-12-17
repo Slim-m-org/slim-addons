@@ -450,7 +450,7 @@ export class Session {
         while (this.feed.length > 6) this.feed.shift();
         this.fx.killFeed?.(entry);
       } else if (e.k === 'hit' && e.shooter === this.mySlot) {
-        const kill = events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
+        const kill = e.kill === true || events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
         this.fx.hitMarker?.(e.head, kill);
       } else if (e.k === 'hurt' && e.victim === this.mySlot) {
         const dx = e.ox / 100 - this.me.body.x;

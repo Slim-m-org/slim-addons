@@ -3,7 +3,10 @@ import { mulberry32 } from '../util.ts';
 import type { World } from '../world.ts';
 import { DOORS, OPENINGS } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
+import type { Drop } from '../survival/pack.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
 import { FoeRenderer } from './foemesh.ts';
+import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from './stationmesh.ts';
 
@@ -18,8 +21,8 @@ function snowfall(): Points {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(FLAKES * 3).map(() => rnd() * 40), 3));
   const mat = new ShaderMaterial({
-    uniforms: { uTime: air.uTime, tall: { value: 720 } },
-    vertexShader: 'uniform float uTime; uniform float tall; varying float vA; void main() { vec3 drift = vec3(uTime * 2.2 + sin(uTime * 0.7 + position.y) * 0.8, -uTime * (1.1 + 0.5 * fract(position.x * 7.1)), uTime * 0.4 + cos(uTime * 0.5 + position.x) * 0.7); vec3 at = mod(position + drift - cameraPosition, 40.0) - 20.0; float d = length(at); vA = smoothstep(20.0, 12.0, d) * smoothstep(0.3, 1.2, d); vec4 p = viewMatrix * vec4(at + cameraPosition, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, 0.02 * tall * projectionMatrix[1][1] / -p.z); }',
+    uniforms: { uTime: air.uTime, tall: { value: 720 }, storm: { value: 0 } },
+    vertexShader: 'uniform float uTime; uniform float tall; uniform float storm; varying float vA; void main() { vec3 drift = vec3(uTime * (2.2 + storm * 6.0) + sin(uTime * 0.7 + position.y) * 0.8, -uTime * (1.1 + 0.5 * fract(position.x * 7.1)), uTime * 0.4 + cos(uTime * 0.5 + position.x) * 0.7); vec3 at = mod(position + drift - cameraPosition, 40.0) - 20.0; float d = length(at); vA = smoothstep(20.0, 12.0, d) * smoothstep(0.3, 1.2, d); vec4 p = viewMatrix * vec4(at + cameraPosition, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, 0.02 * (1.0 + storm * 1.6) * tall * projectionMatrix[1][1] / -p.z); }',
     fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(1.3, 1.45, 1.7), vA * max(0.0, 1.0 - d) * 0.85); }',
     transparent: true, depthWrite: false, blending: AdditiveBlending,
   });
@@ -60,6 +63,11 @@ export class SurvivalView {
   private readonly snow = snowfall();
   private readonly lights: PointLight[] = [];
   private flicker = 0;
+  private readonly night: NightFx;
+  private drops: Drop[] = [];
+  private special = 0;
+  private dark = 0;
+  private storm = 0;
 
   constructor(private readonly world: World) {
     const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
@@ -87,7 +95,8 @@ export class SurvivalView {
       this.group.add(light);
       this.lights.push(light);
     }
-    this.group.add(this.foes.group, this.snow, stars());
+    this.night = new NightFx(world);
+    this.group.add(this.foes.group, this.snow, stars(), this.night.group);
   }
 
   private open(gate: number): boolean {
@@ -106,7 +115,18 @@ export class SurvivalView {
     (this.snow.material as ShaderMaterial).uniforms.tall.value = tall;
   }
 
-  update(views: FoeView[], dt: number): void {
+  // What the night is doing: the gifts lying about and which special wave it is.
+  setNight(drops: Drop[], special: number): void {
+    this.drops = drops;
+    this.special = special;
+  }
+
+  // Returns how dark the night has gone, 0 to 1, so the scene can dim its own light to match.
+  update(views: FoeView[], dt: number): number {
+    this.dark += ((this.special === SPECIAL_BLACKOUT ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5);
+    this.storm += ((this.special === SPECIAL_WHITEOUT ? 1 : 0) - this.storm) * Math.min(1, dt * 1.5);
+    (this.snow.material as ShaderMaterial).uniforms.storm.value = this.storm;
+    this.night.update(views, this.drops, dt);
     for (const g of this.gates) {
       const now = this.shown(g);
       if (g.was && !now && g.gate >= DOORS.length) this.throwChip(g);
@@ -127,9 +147,11 @@ export class SurvivalView {
     this.lights.forEach((l, i) => {
       const base = LAMPS[i].power;
       const warm = i < 3;
-      l.intensity = base * (warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1);
+      const steady = warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
+      l.intensity = base * steady * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
     this.foes.update(views, dt);
+    return this.dark;
   }
 
   private throwChip(g: Gate): void {

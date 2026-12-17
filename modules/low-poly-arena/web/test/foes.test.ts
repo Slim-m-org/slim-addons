@@ -6,7 +6,7 @@ import { FOES, growth, KIND_NAMES, rayFoe, ST_CLIMB, ST_STRIKE, ST_TEAR, ST_WALK
 import type { FoeView } from '../src/survival/mirror.ts';
 import { mulberry32 } from '../src/util.ts';
 
-const view = (kind: number, state: number, yaw: number): FoeView => ({ id: 1, kind, x: 3, y: 0, z: -2, yaw, state, hp: 1, phase: 0, speed: 0, dying: 0 });
+const view = (kind: number, state: number, yaw: number): FoeView => ({ id: 1, kind, x: 3, y: 0, z: -2, yaw, state, hp: 1, phase: 0, speed: 0, dying: 0, cast: 0, age: 0 });
 
 // What is drawn as the body, as plain meshes: the wire limbs are not part of a hit, the bodies and their glowing lenses are.
 function drawn(v: FoeView): { solid: Mesh[]; glow: Mesh[] } {
@@ -26,7 +26,7 @@ function drawn(v: FoeView): { solid: Mesh[]; glow: Mesh[] } {
   return { solid: bodies.slice(0, 1), glow: bodies.slice(1) };
 }
 
-for (const kind of [0, 1, 2]) {
+for (const kind of [0, 1, 2, 3, 4]) {
   for (const [state, label] of [[ST_WALK, 'walking'], [ST_WINDUP, 'winding up'], [ST_STRIKE, 'striking'], [ST_CLIMB, 'climbing'], [ST_TEAR, 'at the boards']] as const) {
     test(`the ${KIND_NAMES[kind]} hitbox is the drawn body while ${label}`, () => {
       const v = view(kind, state, 0.7 * (kind + 1));

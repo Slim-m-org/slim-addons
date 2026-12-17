@@ -2,7 +2,8 @@ import { lineOfSight } from '../combat.ts';
 import { newBody, stepBody, type Body } from '../physics.ts';
 import { TAU, wrapAngle } from '../util.ts';
 import type { World } from '../world.ts';
-import { FOES, ST_CHASE, ST_CLIMB, ST_DYING, ST_STRIKE, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
+import { FOES, KIND_BOSS, KIND_CASTER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, ST_STRIKE, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
+import { bossBrain, skirmish, stepCast } from './casting.ts';
 import { insideOf, OPENINGS, waitSpot } from './layout.ts';
 import { findRoute, nodeAt, type GateView, type StationNav } from './nav.ts';
 
@@ -30,6 +31,13 @@ export interface Foe {
   stuckZ: number;
   nudge: number;
   from: [number, number];
+  // Which telegraphed attack is under way, the wait before the next one, and whether its aim has been fixed.
+  cast: number;
+  cd: number;
+  locked: boolean;
+  calls: number;
+  // Whole seconds spent pushing against something without getting anywhere.
+  lost: number;
 }
 
 export interface Target { slot: number; x: number; y: number; z: number }
@@ -42,7 +50,12 @@ export interface FoeCtx {
   targets: Target[];
   foes: Foe[];
   rnd: () => number;
-  strike(f: Foe, t: Target): void;
+  // How much of its pace a foe keeps, below one while the team has a Thaw Bell.
+  slow: number;
+  wave: number;
+  strike(f: Foe, t: Target, mul?: number): void;
+  summon(f: Foe, kind: number, n: number): void;
+  room(): number;
   boardOff(op: number): void;
 }
 
@@ -52,14 +65,14 @@ const TURN = 9;
 export function makeFoe(id: number, kind: number, x: number, z: number, hp: number, speed: number, op: number, seq: number): Foe {
   return {
     id, kind, body: newBody(x, 0, z), yaw: 0, hp, max: hp, speed, state: ST_WALK, t: 0, op, rank: 0, seq, path: [], pathIdx: 0, replan: 0, target: -1, phase: 0,
-    stuckAt: 0, stuckX: x, stuckZ: z, nudge: 0, from: [x, z],
+    stuckAt: 0, stuckX: x, stuckZ: z, nudge: 0, from: [x, z], cast: 0, cd: 1.5, locked: false, calls: 0, lost: 0,
   };
 }
 
-const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
+export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
 
 // Heads for a spot along the nav graph, pushing off neighbours so that a crowd spreads out. Returns the distance left.
-function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: number): number {
+export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: number): number {
   const b = f.body;
   const left = dist2(b.x, b.z, tx, tz);
   f.replan -= dt;
@@ -103,7 +116,9 @@ function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: nu
   steer(f, c.world, Math.atan2(-hx, -hz), share, dt);
   f.stuckAt += dt;
   if (f.stuckAt >= 1) {
-    if (share > 0.05 && dist2(b.x, b.z, f.stuckX, f.stuckZ) < 0.18 && left > ARRIVE) {
+    const stuck = share > 0.05 && dist2(b.x, b.z, f.stuckX, f.stuckZ) < 0.18 && left > ARRIVE;
+    f.lost = stuck ? f.lost + 1 : 0;
+    if (stuck) {
       f.replan = 0;
       f.nudge = 0.6;
     }
@@ -125,11 +140,11 @@ function steer(f: Foe, world: World, want: number, share: number, dt: number): v
   f.phase = (f.phase + Math.hypot(b.x - x, b.z - z) * 1.6) % TAU;
 }
 
-function faceTo(f: Foe, x: number, z: number, dt: number): void {
+export function faceTo(f: Foe, x: number, z: number, dt: number): void {
   f.yaw = f.yaw + wrapAngle(Math.atan2(-(x - f.body.x), -(z - f.body.z)) - f.yaw) * Math.min(1, dt * 14);
 }
 
-function setState(f: Foe, s: number): void {
+export function setState(f: Foe, s: number): void {
   f.state = s;
   f.t = 0;
 }
@@ -142,7 +157,7 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
   const op = OPENINGS[f.op];
   if (f.state === ST_WALK || f.state === ST_TEAR) {
     const [sx, sz] = waitSpot(op, f.rank);
-    const left = f.state === ST_WALK ? walkTo(f, c, sx, sz, dt, f.speed) : dist2(b.x, b.z, sx, sz);
+    const left = f.state === ST_WALK ? walkTo(f, c, sx, sz, dt, f.speed * c.slow) : dist2(b.x, b.z, sx, sz);
     if (f.state === ST_WALK && left < ARRIVE && f.rank === 0) setState(f, ST_TEAR);
     else if (f.state === ST_TEAR && (f.rank !== 0 || left > ARRIVE * 2)) setState(f, ST_WALK);
     if (f.state === ST_TEAR) {
@@ -157,7 +172,7 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
   }
   if (f.state === ST_CLIMB) {
     const [ix, iz] = insideOf(op, 1.35);
-    const dur = f.kind === 1 ? 0.6 : f.kind === 2 ? 1.3 : 1;
+    const dur = f.kind === 1 ? 0.6 : f.kind >= 2 ? 1.3 : 1;
     const k = Math.min(1, f.t / dur);
     b.x = f.from[0] + (ix - f.from[0]) * k;
     b.z = f.from[1] + (iz - f.from[1]) * k;
@@ -184,6 +199,13 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
     if (f.t >= spec.recover) setState(f, ST_CHASE);
     return;
   }
+  if (f.state === ST_CAST) {
+    stepCast(f, dt, c);
+    return;
+  }
+  f.cd -= dt;
+  if (f.kind === KIND_CASTER && skirmish(f, dt, c)) return;
+  if (f.kind === KIND_BOSS && bossBrain(f, c)) return;
   chase(f, dt, c);
 }
 
@@ -207,6 +229,6 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   }
   const crowd = c.foes.reduce((n, o) => (o !== f && o.state === ST_CHASE && dist2(o.body.x, o.body.z, first.t.x, first.t.z) < 2.4 ? n + 1 : n), 0);
   const hold = crowd >= 4 && first.d > 2.6;
-  const left = walkTo(f, c, first.t.x, first.t.z, dt, hold ? 0 : f.speed);
+  const left = walkTo(f, c, first.t.x, first.t.z, dt, hold ? 0 : f.speed * c.slow);
   if (left < 0.01) f.path = [];
 }

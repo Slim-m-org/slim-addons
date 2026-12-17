@@ -93,6 +93,92 @@ const climb: Maker = (rate, r) => {
   return s.finish(0.7);
 };
 
+// A caster gathering a shot: a thin whistle that climbs for as long as the warning lasts.
+const warn: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.3, r);
+  s.tone({ gain: 0.9, fade: 0.55, from: vary(r, 520, 0.05), to: 1500, bend: 0.7, rise: 0.12 });
+  s.tone({ gain: 0.45, fade: 0.5, from: 780, to: 2250, bend: 0.7, rise: 0.2 });
+  s.noise({ gain: 0.25, fade: 0.4, from: 3200, to: 5200, type: 'high', rise: 0.3 });
+  return s.finish(0.7);
+};
+
+const zap: Maker = (rate, r) => {
+  const s = new Sheet(rate, 0.45, r);
+  s.noise({ gain: 1, fade: 0.05, from: 6500, to: 900, type: 'high', q: 0.7 });
+  s.struck(0, 0.7, [vary(r, 1800, 0.05), 2700, 4100], 0.1, 1.1);
+  s.tone({ gain: 0.9, fade: 0.1, from: 160, to: 60, bend: 0.06 });
+  return s.finish(0.85, 1.3);
+};
+
+const slam: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.4, r);
+  s.tone({ gain: 1.3, fade: 0.55, from: vary(r, 95, 0.05), to: 32, bend: 0.3 });
+  s.noise({ gain: 1, fade: 0.3, from: 420, to: 120, type: 'low', q: 0.8 });
+  s.grains(0.03, 0.5, 16, (at, k) => s.struck(at, 0.25 * (1 - k * 0.6), [900 + r() * 2200, 1700 + r() * 2000], 0.05, 1));
+  return s.finish(0.9, 1.6);
+};
+
+const call: Maker = (rate, r) => {
+  const s = new Sheet(rate, 2, r);
+  for (const f of [vary(r, 55, 0.01), 82.5, 110]) s.tone({ gain: 0.8, fade: 1.1, from: f, to: f * 1.04, bend: 0.9, rise: 0.4, shape: 'tri' });
+  s.struck(0.5, 0.35, [2093, 3136, 4186], 0.7, 0.3);
+  s.noise({ gain: 0.25, fade: 0.9, from: 700, to: 1800, q: 0.6, rise: 0.5 });
+  return s.finish(0.8, 1.3);
+};
+
+const boss: Maker = (rate, r) => {
+  const s = new Sheet(rate, 2.8, r);
+  s.tone({ gain: 1.2, fade: 1.3, from: vary(r, 52, 0.02), to: 31, bend: 1.2, rise: 0.25, shape: 'tri' });
+  s.tone({ gain: 0.6, fade: 1.1, from: 104, to: 62, bend: 1, rise: 0.3, shape: 'tri' });
+  s.noise({ gain: 0.8, fade: 1.2, from: 260, to: 90, q: 1, rise: 0.35 });
+  s.struck(0.1, 0.5, [vary(r, 700, 0.05), 1030], 0.9, 0.4);
+  return s.finish(0.9, 1.5);
+};
+
+const gift: Maker = (rate, r) => {
+  const s = new Sheet(rate, 0.9, r);
+  [[880, 1320], [1175, 1760], [1568, 2349]].forEach((n, i) => s.struck(i * 0.09, 0.8, n.map((f) => f * (1 + (r() - 0.5) * 0.004)), 0.35, 0.3));
+  return s.finish(0.75);
+};
+
+const drop: Maker = (rate, r) => {
+  const s = new Sheet(rate, 0.5, r);
+  s.struck(0, 0.8, [vary(r, 2637, 0.02), 3951, 5300], 0.14, 0.4);
+  return s.finish(0.6);
+};
+
+const wind: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.3, r);
+  s.tone({ gain: 0.9, fade: 0.6, from: 130, to: 520, bend: 0.4, rise: 0.1 });
+  s.struck(0.3, 0.6, [660, 990, 1320], 0.6, 0.3);
+  s.noise({ gain: 0.3, fade: 0.4, from: 2500, to: 900, q: 0.8, rise: 0.15 });
+  return s.finish(0.8);
+};
+
+const forge: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.1, r);
+  s.struck(0, 1, [vary(r, 220, 0.02), 441, 663, 1320], 0.6, 1.2);
+  s.noise({ at: 0.01, gain: 0.7, fade: 0.08, from: 2600, to: 1200, q: 1 });
+  s.struck(0.34, 0.6, [1760, 2640], 0.4, 0.5);
+  return s.finish(0.85, 1.2);
+};
+
+const whiteout: Maker = (rate, r) => {
+  const s = new Sheet(rate, 3, r);
+  s.noise({ gain: 1, fade: 1.2, hold: 0.8, from: 500, to: 1400, q: 0.5, rise: 0.9, type: 'band' });
+  s.noise({ gain: 0.5, fade: 1.2, hold: 0.6, from: 2200, to: 3200, q: 0.7, rise: 0.8 });
+  return s.finish(0.8);
+};
+
+const blackout: Maker = (rate, r) => {
+  const s = new Sheet(rate, 2, r);
+  s.tone({ gain: 1, fade: 0.9, from: 220, to: 28, bend: 0.5 });
+  s.tone({ at: 0.05, gain: 0.5, fade: 0.8, from: 110, to: 30, bend: 0.6, shape: 'tri' });
+  s.noise({ gain: 0.6, fade: 0.25, from: 1800, to: 200, q: 0.7 });
+  s.struck(0.02, 0.6, [vary(r, 150, 0.05), 310], 0.3, 1);
+  return s.finish(0.85, 1.4);
+};
+
 export const STATION_SOUNDS: Record<string, SoundEntry> = {
   'sv-rip': { takes: 3, make: rip },
   'sv-set': { takes: 3, make: set },
@@ -106,4 +192,15 @@ export const STATION_SOUNDS: Record<string, SoundEntry> = {
   'sv-up': { takes: 1, make: up },
   'sv-door': { takes: 1, make: door },
   'sv-climb': { takes: 2, make: climb },
+  'sv-warn': { takes: 2, make: warn },
+  'sv-zap': { takes: 2, make: zap },
+  'sv-slam': { takes: 2, make: slam },
+  'sv-call': { takes: 1, make: call },
+  'sv-boss': { takes: 1, make: boss },
+  'sv-gift': { takes: 1, make: gift },
+  'sv-drop': { takes: 2, make: drop },
+  'sv-wind': { takes: 1, make: wind },
+  'sv-forge': { takes: 1, make: forge },
+  'sv-whiteout': { takes: 1, make: whiteout },
+  'sv-blackout': { takes: 1, make: blackout },
 };

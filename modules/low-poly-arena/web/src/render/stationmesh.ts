@@ -198,13 +198,19 @@ function frames(p: Parts): void {
 
 // Each station is a small thing of its own: a rack of weapon shapes, a crate, or a bench with a coloured heart.
 function stations(p: Parts): void {
-  const heart = [0xff5a2a, 0x58d3ff, 0xffd36a, 0x7dff9a];
+  const heart = [0xff5a2a, 0x58d3ff, 0xffd36a, 0x7dff9a, 0xff6a8a];
   for (const s of STATIONS) {
     if (s.kind === 'wall') rack(p, s);
     else if (s.kind === 'ammo') {
       p.metal.block(s.x - 0.4, 0, s.z - 0.25, s.x + 0.4, 0.5, s.z + 0.25, 0x3c4a2a, 0.03);
       p.metal.block(s.x - 0.42, 0.5, s.z - 0.27, s.x + 0.42, 0.58, s.z + 0.27, 0x2a3320, 0.02);
       p.glow.box(s.x - 0.3, 0.52, s.z - 0.15, s.x + 0.3, 0.56, s.z + 0.15, 0x7dffb0, 1.5);
+    } else if (s.kind === 'forge') {
+      p.metal.block(s.x - 0.32, 0, s.z - 0.28, s.x + 0.32, 0.7, s.z + 0.28, 0x2a2f35, 0.03);
+      p.metal.block(s.x - 0.7, 0.7, s.z - 0.3, s.x + 0.7, 0.92, s.z + 0.3, STEEL, 0.03);
+      p.metal.block(s.x + 0.7, 0.76, s.z - 0.18, s.x + 1.0, 0.86, s.z + 0.18, STEEL, 0.02);
+      p.glow.box(s.x - 0.5, 0.92, s.z - 0.12, s.x + 0.5, 0.97, s.z + 0.12, 0xff7a2a, 2.4);
+      p.metal.bar([s.x - 0.55, 0.97, s.z + 0.4], [s.x - 0.1, 1.35, s.z + 0.4], 0.04, 0.05, 6, 0x59626b);
     } else {
       p.dull.block(s.x - 0.55, 0.78, s.z - 0.35, s.x + 0.55, 0.88, s.z + 0.35, 0x8a6c48, 0.02);
       for (const dx of [-0.48, 0.48]) for (const dz of [-0.28, 0.28]) p.dull.block(s.x + dx - 0.05, 0, s.z + dz - 0.05, s.x + dx + 0.05, 0.78, s.z + dz + 0.05, FRAME, 0.01);

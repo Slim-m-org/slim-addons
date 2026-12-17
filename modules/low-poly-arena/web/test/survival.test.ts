@@ -5,10 +5,10 @@ import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
 import { raycastWorld, SHOT_ANGLE } from '../src/combat.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
-import { ST_CHASE, ST_DYING, ST_TEAR, ST_WALK } from '../src/survival/foes.ts';
+import { KIND_BOSS, ST_CHASE, ST_DYING, ST_TEAR, ST_WALK } from '../src/survival/foes.ts';
 import { BOARDS, DOORS, GATES, OPENINGS, SURVIVAL_MAP, STATIONS } from '../src/survival/layout.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, parseFrame } from '../src/survival/pack.ts';
-import { MAX_ALIVE, maxAlive, planWave, queueOf, totalOf, BREAK_MS, FIRST_PREP_MS, START_POINTS } from '../src/survival/waves.ts';
+import { MAX_ALIVE, maxAlive, planWave, queueOf, totalOf, BREAK_MS, FIRST_PREP_MS, START_POINTS, isBossWave, specialOf, SPECIAL_BLACKOUT } from '../src/survival/waves.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { mulberry32 } from '../src/util.ts';
 import { advance, Hand, run } from './survivalbot.ts';
@@ -47,8 +47,9 @@ test('choosing the mode moves the room to the station and choosing a map leaves 
 });
 
 test('waves grow with the wave and the players, heavies arrive from wave five, and the crowd is capped', () => {
-  for (let w = 1; w < 12; w++) {
-    assert.ok(totalOf(planWave(w + 1, 2)) >= totalOf(planWave(w, 2)));
+  const plain = (w: number): boolean => !isBossWave(w) && specialOf(w) !== SPECIAL_BLACKOUT;
+  for (let w = 1; w < 40; w++) {
+    if (plain(w) && plain(w + 1)) assert.ok(totalOf(planWave(w + 1, 2)) >= totalOf(planWave(w, 2)), `wave ${w + 1} is no bigger than ${w}`);
     assert.ok(totalOf(planWave(w, 4)) > totalOf(planWave(w, 1)));
   }
   for (let w = 1; w < 5; w++) assert.equal(planWave(w, 4).heavy, 0);
@@ -240,9 +241,12 @@ test('when everyone is down the run ends with a summary and a new run starts cle
 
 test('the frame stays under the budget with four players and twenty-four foes at twenty snapshots a second', () => {
   const { h, hands, sv } = room(4);
-  for (let i = 0; i < 24; i++) sv.spawnFoe(i % 3, i % OPENINGS.length);
+  for (let i = 0; i < 24; i++) sv.spawnFoe(i === 0 ? KIND_BOSS : i % 4, i % OPENINGS.length);
   assert.equal(sv.foes.length, 24);
   for (const f of sv.foes) f.state = ST_CHASE;
+  sv.special = 2;
+  for (let t = 0; t < 4; t++) sv.gifts.grant(t);
+  for (let t = 0; t < 6; t++) sv.gifts.leave(t % 4, t, t);
   let worst = 0;
   const seed = mulberry32(8);
   for (let i = 0; i < 40; i++) {
@@ -254,15 +258,16 @@ test('the frame stays under the budget with four players and twenty-four foes at
     }
     sv.players.forEach((p) => {
       p.points = 99999999;
-      p.owned = 7;
-      p.upg = 15;
+      p.owned = 255;
+      p.upg = 31;
+      p.wl = 0xffffff;
     });
     for (const m of h.buildSnapshot()) {
       worst = Math.max(worst, m.length);
       assert.ok(parseWorld(JSON.parse(m)), 'every part parses');
     }
   }
-  console.log(`largest world frame with 4 players and 24 foes: ${worst} bytes`);
+  console.log(`largest world frame with 4 players, 24 foes with a boss, 6 gifts and 4 buffs: ${worst} bytes`);
   assert.ok(worst < 3400, `frame ${worst}`);
   void hands;
 });
