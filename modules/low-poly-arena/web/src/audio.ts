@@ -1,5 +1,6 @@
 import { BLADE, SNIPER } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
+import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
 import { mulberry32 } from './util.ts';
@@ -22,10 +23,14 @@ interface PlayOpts {
 
 const MAX_VOICES = 56;
 const REAL_SOUND = 343;
+const ACTION = /^(shot|boom|hit|head|kill|armor|foe|hurt|thwack|swing)/;
 
 export class Audio3 {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  // The beds go through their own level and a ducker that drops them while there is action.
+  private bedBus: GainNode | null = null;
+  private ducker: GainNode | null = null;
   private echoes: GainNode | null = null;
   private hall: ConvolverNode | null = null;
   private readonly waves = new Map<string, AudioBuffer[]>();
@@ -39,7 +44,8 @@ export class Audio3 {
   private heartLeft = 0;
   private stepAt = 0;
   private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
-  volume = 0.7;
+  volume = DEFAULT_VOLUME;
+  ambienceLevel = DEFAULT_AMBIENCE;
 
   start(): void {
     if (this.ctx) {
@@ -52,13 +58,19 @@ export class Audio3 {
       const c = new Ctor({ latencyHint: 'interactive' });
       this.ctx = c;
       const limit = c.createDynamicsCompressor();
-      limit.threshold.value = -14;
-      limit.ratio.value = 6;
-      limit.attack.value = 0.002;
-      limit.release.value = 0.16;
+      limit.threshold.value = LIMITER.threshold;
+      limit.knee.value = LIMITER.knee;
+      limit.ratio.value = LIMITER.ratio;
+      limit.attack.value = LIMITER.attack;
+      limit.release.value = LIMITER.release;
       this.master = c.createGain();
       this.master.gain.value = this.volume;
       this.master.connect(limit);
+      this.bedBus = c.createGain();
+      this.bedBus.gain.value = this.ambienceLevel;
+      this.ducker = c.createGain();
+      this.ducker.connect(this.bedBus);
+      this.bedBus.connect(limit);
       limit.connect(c.destination);
       this.echoes = c.createGain();
       this.hall = c.createConvolver();
@@ -81,6 +93,22 @@ export class Audio3 {
   setVolume(v: number): void {
     this.volume = v;
     if (this.master) this.master.gain.value = v;
+  }
+
+  setAmbience(v: number): void {
+    this.ambienceLevel = v;
+    if (this.bedBus) this.bedBus.gain.value = v;
+  }
+
+  // Drops the beds while something is going on and lets them back up afterwards.
+  private duck(): void {
+    const c = this.ctx;
+    const g = this.ducker?.gain;
+    if (!c || !g) return;
+    const now = c.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(DUCK.depth, now, DUCK.attack);
+    g.setTargetAtTime(1, now + DUCK.hold, DUCK.release);
   }
 
   private take(name: string, i: number): AudioBuffer {
@@ -113,6 +141,7 @@ export class Audio3 {
     if (!c || !this.master || !this.echoes || this.voices >= MAX_VOICES) return;
     const { gain = 1, rate = 1, at, near = 3, muffled = false, echo = 0.25, delay = 0 } = o;
     const d = at ? this.distance(at) : 0;
+    if (ACTION.test(name) && d < 45) this.duck();
     if (at && (gain * near) / Math.max(near, d) < 0.006) return;
     const src = c.createBufferSource();
     src.buffer = this.pick(name);
@@ -208,7 +237,7 @@ export class Audio3 {
     if (want !== this.bedOf) {
       this.bedOf = want;
       for (const b of this.beds) b.src.stop();
-      this.beds = want === 1 ? [this.bed('wind', 0.16, null), this.bed('creek', 0.5, stream ?? [0, 0, 0])] : want === 0 ? [this.bed('wind', 0.05, null), this.bed('hum', 0.05, null)] : want === 2 ? [this.bed('gust', 0.17, null), this.bed('wind', 0.07, null)] : want === 3 ? [this.bed('wind', 0.34, null), this.bed('hum', 0.04, null)] : [];
+      this.beds = want >= 0 ? (BEDS[want] ?? []).map((b) => this.bed(b.name, b.gain, b.stream ? stream ?? [0, 0, 0] : null)) : [];
     }
     const creek = this.beds[1]?.panner;
     if (creek && stream) this.place(creek, stream);
@@ -241,14 +270,14 @@ export class Audio3 {
     src.connect(g);
     const panner = at ? this.panner(at, 2.5) : null;
     if (panner) g.connect(panner);
-    (panner ?? g).connect(this.master!);
+    (panner ?? g).connect(this.ducker!);
     src.start();
     return { src, gain: g, panner };
   }
 
   shot(weapon: number, at: Spot | null, muffled: boolean): void {
     const d = at ? this.distance(at) : 0;
-    const gain = [0.42, 0.75, 0.85, 0.5, 0.36, 0.78, 0.8, 0.3, 0.3][weapon] ?? 0.5;
+    const gain = SHOT_GAIN[weapon] ?? 0.6;
     const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : weapon === 5 ? 18 : weapon === 6 ? 12 : weapon === BLADE ? 3 : 7;
     // A rifle heard across the valley arrives after the bullet does.
     this.play(`shot${weapon}`, { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: weapon === SNIPER ? 0.75 : 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0 });
@@ -280,7 +309,7 @@ export class Audio3 {
   }
 
   step(on: Surface, at: Spot | null, muffled: boolean, loud: number): void {
-    this.play(`step-${on}`, { at: at ?? undefined, gain: (at ? 0.62 : 0.2) * loud, near: 2.6, muffled, echo: 0.12, rate: 0.94 + Math.random() * 0.12 });
+    this.play(`step-${on}`, { at: at ?? undefined, gain: (at ? STEP_OTHER.gain : STEP_OWN) * loud, near: at ? STEP_OTHER.near : 2.6, muffled, echo: 0.12, rate: 0.94 + Math.random() * 0.12 });
   }
 
   // The player's own feet, kept to the same stride as the bob of the gun.
@@ -304,12 +333,6 @@ export class Audio3 {
     if (this.heartLeft > 0) return;
     this.heartLeft = 0.6 + hp / 70;
     this.play('heart', { gain: 0.55 * (1 - hp / 50), echo: 0 });
-  }
-
-  hit(head: boolean, kill: boolean): void {
-    this.play('hit', { gain: 0.4, echo: 0 });
-    if (head) this.play('head', { gain: 0.34, echo: 0.1 });
-    if (kill) this.play('kill', { gain: 0.5, delay: 0.03, echo: 0.1 });
   }
 
   boom(at: Spot, muffled: boolean): void {

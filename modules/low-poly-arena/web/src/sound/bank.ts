@@ -1,5 +1,6 @@
 import type { Surface } from '../surfaces.ts';
 import { STATION_SOUNDS } from '../survival/sounds.ts';
+import { FIGHT_SOUNDS } from './fightbank.ts';
 import { Sheet, type Rnd, type Wave } from './synth.ts';
 
 type Maker = (rate: number, rnd: Rnd) => Wave;
@@ -225,9 +226,6 @@ const ENTRIES: Record<string, Entry> = {
   land: { takes: 3, make: rustle(0.3, 700, 1) },
   climb: { takes: 2, make: rustle(0.42, 1200, 0.35) },
   slide: { takes: 2, make: (rate, r) => new Sheet(rate, 0.95, r).noise({ gain: 0.8, fade: 0.24, rise: 0.04, hold: 0.2, from: 1500, to: 600, q: 0.6 }).noise({ gain: 0.5, fade: 0.2, rise: 0.03, hold: 0.2, from: 320, type: 'low' }).finish(0.7) },
-  hit: { takes: 2, make: (rate, r) => new Sheet(rate, 0.1, r).struck(0, 0.6, [1750, 2630], 0.013, 0.7).finish(0.6) },
-  head: { takes: 1, make: (rate, r) => new Sheet(rate, 0.4, r).struck(0, 0.6, [2093, 3136, 4720], 0.075, 0.5).finish(0.65) },
-  kill: { takes: 1, make: (rate, r) => new Sheet(rate, 0.6, r).tone({ gain: 0.9, fade: 0.06, from: 165, to: 60, bend: 0.04 }).struck(0.0, 0.35, [1320, 1980], 0.05, 0.6).tone({ at: 0.07, gain: 0.34, fade: 0.12, from: 1760, rise: 0.003 }).finish(0.75) },
   hurt: { takes: 3, make: (rate, r) => new Sheet(rate, 0.32, r).tone({ gain: 1, fade: 0.05, from: 190, to: 62, bend: 0.03 }).noise({ gain: 0.9, fade: 0.028, from: vary(r, 900), to: 350 }).finish(0.85, 1.5) },
   death: { takes: 1, make: (rate, r) => new Sheet(rate, 1.5, r).tone({ gain: 1, fade: 0.35, from: 150, to: 34, bend: 0.25 }).noise({ gain: 0.7, fade: 0.2, from: 900, to: 140, type: 'low' }).finish(0.85, 1.4) },
   heart: { takes: 1, make: (rate, r) => new Sheet(rate, 0.5, r).tone({ gain: 1, fade: 0.06, from: 68, to: 42, rise: 0.012 }).tone({ at: 0.19, gain: 0.7, fade: 0.06, from: 60, to: 40, rise: 0.012 }).finish(0.9) },
@@ -248,7 +246,7 @@ const ENTRIES: Record<string, Entry> = {
 };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'grass', 'water'] as const) ENTRIES[`step-${k}`] = { takes: 5, make: step(k) };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'body'] as const) ENTRIES[`impact-${k}`] = { takes: 3, make: impact(k) };
-Object.assign(ENTRIES, STATION_SOUNDS);
+Object.assign(ENTRIES, STATION_SOUNDS, FIGHT_SOUNDS);
 
 export const SOUNDS = Object.keys(ENTRIES);
 export const takesOf = (name: string): number => ENTRIES[name].takes;

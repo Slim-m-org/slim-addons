@@ -66,7 +66,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2 };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2 };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -133,6 +133,7 @@ const prefs = new Prefs({
 function applySettings(): void {
   head.amount = settings.motion;
   audio.setVolume(settings.volume);
+  audio.setAmbience(settings.ambience);
   if (renderer && renderer.setQuality(settings.quality) !== settings.quality) {
     settings.quality = renderer.qualityLevel;
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);

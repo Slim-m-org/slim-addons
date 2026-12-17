@@ -144,7 +144,8 @@ export class Ui {
     this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
     this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
-    this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
+    this.slider(sets, 'Effects', 0.01, 'volume', onSettings);
+    this.slider(sets, 'Ambience', 0.01, 'ambience', onSettings);
     this.slider(sets, 'Camera motion', 0.05, 'motion', onSettings);
     this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra', 'Ray traced'], this.settings.quality, (v) => {
       this.settings.quality = v;
@@ -196,7 +197,7 @@ export class Ui {
   }
 
   private fmt(key: string, v: number): string {
-    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' || key === 'motion' ? `${Math.round(v * 100)}%` : v.toFixed(2);
+    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' || key === 'ambience' || key === 'motion' ? `${Math.round(v * 100)}%` : v.toFixed(2);
   }
 
   private select(parent: HTMLElement, label: string, options: string[], value: number, onPick: (v: number) => void): HTMLSelectElement {
