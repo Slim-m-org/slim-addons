@@ -10,8 +10,9 @@ export interface Gun {
   action: Group | null;
   travel: number;
   muzzle: number;
-  // Where the eye lines up when aiming, above the gun's own centre.
+  // Where the eye lines up when aiming: the height of the sight picture above the gun's own centre, and how far along it is.
   sight: number;
+  sightZ: number;
   leftHand: [number, number, number];
   rightHand: [number, number, number];
   port: [number, number, number];
@@ -73,7 +74,7 @@ export function rifle(m: GunMaterials): Gun {
   const magGroup = mag.group(m);
   const action = bolt.group(m);
   group.add(magGroup, action);
-  return { group, mag: magGroup, action, travel: 0.06, muzzle: -0.74, sight: 0.077, leftHand: [-0.008, -0.05, -0.34], rightHand: [0.002, -0.085, 0.06], port: [0.032, 0.012, -0.1] };
+  return { group, mag: magGroup, action, travel: 0.06, muzzle: -0.74, sight: 0.077, sightZ: -0.072, leftHand: [-0.008, -0.05, -0.34], rightHand: [0.002, -0.085, 0.06], port: [0.032, 0.012, -0.1] };
 }
 
 export function shotgun(m: GunMaterials): Gun {
@@ -98,7 +99,7 @@ export function shotgun(m: GunMaterials): Gun {
   const group = k.group(m);
   const action = pump.group(m);
   group.add(action);
-  return { group, mag: null, action, travel: 0.1, muzzle: -0.75, sight: 0.05, leftHand: [-0.004, -0.055, -0.38], rightHand: [0.002, -0.07, 0.115], port: [0.032, 0.01, -0.05] };
+  return { group, mag: null, action, travel: 0.1, muzzle: -0.75, sight: 0.044, sightZ: -0.7075, leftHand: [-0.004, -0.055, -0.38], rightHand: [0.002, -0.07, 0.115], port: [0.032, 0.01, -0.05] };
 }
 
 export function sniper(m: GunMaterials): Gun {
@@ -117,14 +118,14 @@ export function sniper(m: GunMaterials): Gun {
   for (const z of [-1.03, -1.0, -0.975]) k.metal.box(-0.0192, 0.013, z - 0.005, 0.0192, 0.027, z + 0.005, STEEL);
   for (const s of [-1, 1]) k.metal.bar([s * 0.012, -0.045, -0.54], [s * 0.02, -0.062, -0.36], 0.005, 0.005, 6, BLACK);
   // Scope: two bells, a tube, turrets and coated glass.
-  k.metal.bar([0, 0.078, -0.2], [0, 0.078, 0.08], 0.0155, 0.0155, 14, BLACK);
+  k.metal.bar([0, 0.078, -0.2], [0, 0.078, 0.08], 0.0155, 0.0155, 14, BLACK, false);
   k.metal.bar([0, 0.078, -0.21], [0, 0.078, -0.3], 0.0165, 0.0285, 14, BLACK, false);
   k.metal.bar([0, 0.078, -0.3], [0, 0.078, -0.335], 0.0285, 0.0285, 14, BLACK, false);
-  k.metal.bar([0, 0.078, 0.08], [0, 0.078, 0.14], 0.0165, 0.0225, 14, BLACK);
+  k.metal.bar([0, 0.078, 0.08], [0, 0.078, 0.14], 0.0165, 0.0225, 14, BLACK, false);
   k.metal.bar([0, 0.088, -0.06], [0, 0.112, -0.06], 0.011, 0.011, 10, BLACK);
   k.metal.bar([0.012, 0.078, -0.06], [0.034, 0.078, -0.06], 0.0105, 0.0105, 10, BLACK);
   for (const z of [-0.14, 0.02]) k.metal.block(-0.018, 0.034, z, 0.018, 0.066, z + 0.022, GREY, 0.003);
-  k.metal.bar([0, 0.078, -0.326], [0, 0.078, -0.324], 0.0275, 0.0275, 14, 0x3a6fb0);
+  k.metal.bar([0, 0.078, -0.326], [0, 0.078, -0.324], 0.0275, 0.0275, 14, 0x3a6fb0, false);
   const bolt = new Kit();
   bolt.metal.bar([0.018, 0.024, 0.05], [0.052, 0.004, 0.062], 0.0045, 0.0045, 6, STEEL);
   bolt.metal.bar([0.05, 0.005, 0.061], [0.066, -0.004, 0.064], 0.0095, 0.0095, 8, BLACK);
@@ -134,5 +135,5 @@ export function sniper(m: GunMaterials): Gun {
   const action = bolt.group(m);
   const magGroup = mag.group(m);
   group.add(action, magGroup);
-  return { group, mag: magGroup, action, travel: 0.075, muzzle: -1.07, sight: 0.078, leftHand: [-0.004, -0.072, -0.38], rightHand: [0.002, -0.095, 0.085], port: [0.03, 0.03, -0.02] };
+  return { group, mag: magGroup, action, travel: 0.075, muzzle: -1.07, sight: 0.078, sightZ: -0.06, leftHand: [-0.004, -0.072, -0.38], rightHand: [0.002, -0.095, 0.085], port: [0.03, 0.03, -0.02] };
 }

@@ -168,7 +168,6 @@ export class LocalPlayer {
       b.vz -= Math.cos(this.yaw) * LUNGE;
     }
     this.reloadLeft = 0;
-    this.aim = 0;
     const o = this.muzzleLine();
     const w = this.weapon === BLADE ? BLADE : MELEE;
     this.lastFireMs = nowMs;
@@ -249,7 +248,6 @@ export class LocalPlayer {
       this.weapon = input.weapon;
       this.reloadLeft = 0;
       this.switchLeft = 0.35;
-      this.aim = 0;
     }
     const w = WEAPONS[this.weapon];
     if (this.reloadLeft > 0) {

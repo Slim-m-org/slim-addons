@@ -227,8 +227,9 @@ export class Ui {
     this.modeSelect?.querySelectorAll('option').forEach((o, i) => (o.disabled = duel && MODES[i].noDuel === true));
   }
 
-  setScope(on: boolean, zoom: number, hideCross: boolean): void {
+  setScope(on: boolean, zoom: number, hideCross: boolean, fade = 1): void {
     this.scope.classList.toggle('hidden', !on);
+    this.scope.style.opacity = String(fade);
     this.cross.classList.toggle('hidden', hideCross);
     if (on) setText(this.zoomTag, `${zoom}x`);
   }

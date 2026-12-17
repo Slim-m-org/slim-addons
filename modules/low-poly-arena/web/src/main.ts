@@ -664,13 +664,15 @@ function frame(nowMs: number): void {
   else ui.setBanner(null);
 
   const gun = WEAPONS[me.weapon];
-  const scoped = me.weapon === SNIPER && me.aim > 0.85 && me.alive && me.placed && !cameraOverride;
+  const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const scoped = sniping && me.aim > 0.85;
+  const scopeFade = sniping ? clamp((me.aim - 0.55) / 0.3, 0, 1) : 0;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
   lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
   ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online');
-  ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
+  ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 
@@ -843,6 +845,7 @@ function exposeTestHooks(): void {
     showScore: (on: boolean) => (showScore = on),
     stress: toggleStress,
     settings: () => ({ ...settings }),
+    setFov: (fov: number) => (settings.fov = fov),
     setQuality: (q: number) => {
       autoQuality = false;
       settings.quality = q;
