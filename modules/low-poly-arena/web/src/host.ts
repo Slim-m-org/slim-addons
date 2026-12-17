@@ -6,7 +6,7 @@ import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
 } from './consts.ts';
-import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo } from './grenades.ts';
+import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo, type GrenadeThrow } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
 import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
 import { instanceOf, navOf } from './maps.ts';
@@ -310,6 +310,13 @@ export class Host {
     this.level = level;
     for (const e of this.ents.values()) if (e.kind === 1) e.brain = this.newBrain();
     this.rosterDirty = true;
+  }
+
+  adoptNades(flying: Array<{ slot: number; th: GrenadeThrow; leftMs: number }>): void {
+    for (const g of flying) {
+      const by = this.ents.get(g.slot);
+      if (by) this.bombs.adopt(by, g.th, g.leftMs);
+    }
   }
 
   setStress(on: boolean): void {

@@ -157,6 +157,7 @@ export class Session {
     this.host = host;
     if (this.roster) host.adopt(this.roster, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks, this.sv.lastFoes());
     else for (const [id, name] of this.peers) host.addHuman(id, name);
+    host.adoptNades(this.nades.inFlight(this.time));
     this.fx.notice?.(this.roster ? 'You are the host now' : '');
   }
 
@@ -401,6 +402,7 @@ export class Session {
   // The host's word on a throw. This page's own throw is already flying, so the echo of it is dropped.
   private onThrowRec(r: ThrowRec): void {
     const mine = r.slot === this.mySlot;
+    if (mine) this.nades.confirm(r.th.n);
     const start = r.t + (this.offset ?? 0) + INTERP_DELAY_MS;
     this.nades.add(this.world, r.slot, r.th, start, mine, this.fx);
   }
