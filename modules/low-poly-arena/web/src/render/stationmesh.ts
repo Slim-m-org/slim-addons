@@ -30,7 +30,7 @@ export const LAMPS: Lamp[] = [
 
 
 function ground(p: Parts, rnd: () => number): void {
-  const n = 24;
+  const n = 56;
   const size = (FIELD_HALF * 2 + 16) / n;
   const from = -FIELD_HALF - 8;
   const base = new Color(SNOW);
@@ -39,7 +39,7 @@ function ground(p: Parts, rnd: () => number): void {
     for (let j = 0; j < n; j++) {
       const x0 = from + i * size;
       const z0 = from + j * size;
-      const c = base.clone().lerp(dusk, rnd() * 0.55).multiplyScalar(0.92 + rnd() * 0.12);
+      const c = base.clone().lerp(dusk, 0.15 + rnd() * 0.3).multiplyScalar(0.96 + rnd() * 0.06);
       p.dull.quad([x0, -0.02, z0], [x0, -0.02, z0 + size], [x0 + size, -0.02, z0 + size], [x0 + size, -0.02, z0], c);
     }
   }

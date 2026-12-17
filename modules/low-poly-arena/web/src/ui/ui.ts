@@ -303,6 +303,11 @@ export class Ui {
     this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
   }
 
+  // A mode with no clock or kill limit takes the panel away.
+  showMatch(on: boolean): void {
+    this.clock.parentElement?.classList.toggle('hidden', !on);
+  }
+
   setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);

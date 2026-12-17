@@ -149,7 +149,7 @@ export class SurvivalGame {
   }
 
   private repairBoard(p: Pl, op: number, dt: number): void {
-    if (this.boards[op] >= BOARDS || this.foes.some((f) => f.op === op && (f.state === ST_CLIMB || (f.state > ST_CLIMB && f.state !== ST_DYING && Math.hypot(f.body.x - OPENINGS[op].x, f.body.z - OPENINGS[op].z) < 1.1)))) return;
+    if (this.boards[op] >= BOARDS || this.foes.some((f) => f.op === op && this.blocksRepair(f))) return;
     p.repair += dt;
     if (p.repair < repairGap(p)) return;
     p.repair = 0;
@@ -158,6 +158,12 @@ export class SurvivalGame {
     p.earned += REPAIR_POINTS;
     this.earned += REPAIR_POINTS;
     this.host.world.live?.apply(this.doors, this.boards);
+  }
+
+  // A foe pulling at the boards, or climbing through, has its hands in the way.
+  private blocksRepair(f: Foe): boolean {
+    if (f.state === ST_TEAR || f.state === ST_CLIMB) return true;
+    return f.state > ST_CLIMB && f.state !== ST_DYING && Math.hypot(f.body.x - OPENINGS[f.op].x, f.body.z - OPENINGS[f.op].z) < 1.1;
   }
 
   private revive(p: Pl): void {

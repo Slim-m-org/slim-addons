@@ -584,6 +584,7 @@ function updateHud(weaponName: string, reload: number): void {
   ui.setPlaced(me.placed);
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   ui.setAmmo(me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
+  ui.showMatch(!survival.active);
   if (survival.active) {
     ui.setScoreboard(rows, false);
     ui.setEnd(false, '', rows, 0);

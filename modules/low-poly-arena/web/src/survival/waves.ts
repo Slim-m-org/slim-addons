@@ -12,7 +12,7 @@ export interface WavePlan { common: number; fast: number; heavy: number }
 
 export function planWave(wave: number, players: number): WavePlan {
   const p = Math.max(1, players);
-  const total = Math.round((6 + 3.2 * (wave - 1)) * (0.7 + 0.3 * p));
+  const total = Math.round((5 + 2.8 * (wave - 1)) * (0.7 + 0.3 * p));
   const fast = wave >= 2 ? Math.round(total * Math.min(0.35, 0.1 + 0.035 * wave)) : 0;
   const heavy = wave >= HEAVY_FROM ? Math.max(1, Math.round(((wave - 3) / 2) * (0.5 + 0.5 * p) * 0.8)) : 0;
   return { common: Math.max(1, total - fast - heavy), fast, heavy };
@@ -21,7 +21,7 @@ export function planWave(wave: number, players: number): WavePlan {
 export const totalOf = (q: WavePlan): number => q.common + q.fast + q.heavy;
 
 export function maxAlive(wave: number, players: number): number {
-  return Math.min(MAX_ALIVE, 8 + 2 * Math.max(1, players) + 2 * wave);
+  return Math.min(MAX_ALIVE, 3 + 2 * Math.max(1, players) + 2 * wave);
 }
 
 export const spawnGap = (wave: number, players: number): number => Math.max(0.45, 2 - 0.12 * wave) / (0.8 + 0.2 * Math.max(1, players));

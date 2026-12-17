@@ -89,15 +89,15 @@ const spider = (sx: number, sz: number): FoeLimb => ({ from: [sx * 0.17, 0.5, sz
 
 export const FOES: FoeSpec[] = [
   {
-    name: KIND_NAMES[0], parts: COMMON, pivot: 0.85, hp: 100, speed: 0.4, reach: 1.7, windup: 0.55, recover: 0.7, damage: 20, tear: 2.2, height: 1.85, kill: 60,
+    name: KIND_NAMES[0], parts: COMMON, pivot: 0.85, hp: 70, speed: 0.4, reach: 1.7, windup: 0.6, recover: 0.8, damage: 14, tear: 2.2, height: 1.85, kill: 60,
     limbs: [leg(-0.15, 0.78, 0.035), leg(0.15, 0.78, 0.035), arm(-0.4, 1.4, 0.8, 0.04), arm(0.4, 1.4, 0.8, 0.04)],
   },
   {
-    name: KIND_NAMES[1], parts: SKITTER, pivot: 0.5, hp: 45, speed: 0.9, reach: 1.4, windup: 0.3, recover: 0.5, damage: 10, tear: 1.4, height: 0.8, kill: 40,
+    name: KIND_NAMES[1], parts: SKITTER, pivot: 0.5, hp: 32, speed: 0.9, reach: 1.4, windup: 0.3, recover: 0.5, damage: 10, tear: 1.4, height: 0.8, kill: 40,
     limbs: [spider(-1, -1), spider(1, -1), spider(-1, 1), spider(1, 1)],
   },
   {
-    name: KIND_NAMES[2], parts: BRUTE, pivot: 1, hp: 520, speed: 0.3, reach: 2.2, windup: 0.85, recover: 1, damage: 45, tear: 1.3, height: 2.1, kill: 150,
+    name: KIND_NAMES[2], parts: BRUTE, pivot: 1, hp: 420, speed: 0.3, reach: 2.2, windup: 0.9, recover: 1.1, damage: 38, tear: 1.3, height: 2.1, kill: 150,
     limbs: [{ from: [-0.28, 0.14, 0], to: [-0.28, 0.0, 0], r0: 0.2, r1: 0.22, color: 0x4a5058, kind: 'foot' }, { from: [0.28, 0.14, 0], to: [0.28, 0.0, 0], r0: 0.2, r1: 0.22, color: 0x4a5058, kind: 'foot' }],
   },
 ];
