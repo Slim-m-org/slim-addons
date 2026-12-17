@@ -9,6 +9,8 @@ import { ForestView } from './forestmesh.ts';
 import { Fx } from './fx.ts';
 import { LOOKS, skyHarmonics } from './looks.ts';
 import { buildMap } from './mapmesh.ts';
+import { buildYardMesh } from './yardmesh.ts';
+import { buildDesert, buildDust } from './yardscape.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
 import { Sky } from './sky.ts';
 import { air, dress, setAir } from './surface.ts';
@@ -118,12 +120,14 @@ export class Renderer3D {
     this.vm.setLight(harmonics, this.sunDir, look.sun, mirror);
 
     this.map = new Group();
-    const built = buildMap(world);
+    const yard = world.id === 2;
+    const built = yard ? buildYardMesh(world) : buildMap(world);
     const dull = new Mesh(built.dull, dress(new MeshLambertMaterial({ vertexColors: true }), { grain: world.terrain ? 0.4 : 0.5 }));
     const metal = new Mesh(built.metal, dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.45 }), { grain: 0.35 }));
     const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
-    this.map.add(dull, metal, glow, buildSurroundings(world, look));
+    this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look));
+    if (yard) this.map.add(buildDust());
     this.forest = world.forest ? new ForestView(world) : null;
     if (this.forest) this.map.add(this.forest.group);
     this.scene.add(this.map);

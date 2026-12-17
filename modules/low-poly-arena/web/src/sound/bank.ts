@@ -135,6 +135,28 @@ const humLoop: Maker = (rate, r) => {
   return s.loop(0.6, 1);
 };
 
+// A gust that rises and falls in the desert, with grit on top and a hollow tone where it passes a pipe.
+const gustLoop: Maker = (rate, r) => {
+  const s = new Sheet(rate, 13, r);
+  s.noise({ gain: 0.5, fade: 1e6, from: 340, type: 'low', q: 0.7 }).noise({ gain: 0.12, fade: 1e6, from: 3100, q: 0.5 }).tone({ gain: 0.05, fade: 1e6, from: 118 });
+  for (let i = 0; i < s.d.length; i++) {
+    const t = (i / rate / 13) * Math.PI * 2;
+    s.d[i] *= 0.5 + 0.3 * Math.sin(t * 2 + 0.6) + 0.22 * Math.sin(t * 5 + 2.1);
+  }
+  return s.loop(0.6, 1);
+};
+
+// Sheet metal groaning as it warms and shifts: a slow bent tone with rattling overtones.
+const creak: Maker = (rate, r) => {
+  const s = new Sheet(rate, 1.9, r);
+  const base = 90 + r() * 90;
+  const to = base * (r() < 0.5 ? 0.78 : 1.3);
+  for (const [m, g] of [[1, 0.5], [2.03, 0.3], [3.1, 0.2], [4.9, 0.1]] as const) s.tone({ gain: g, fade: 0.55, from: base * m, to: to * m, bend: 0.5, rise: 0.18, shape: 'tri' });
+  s.noise({ gain: 0.22, fade: 0.5, from: 700 + r() * 500, to: 300, q: 2.5, rise: 0.12 });
+  s.grains(0.1, 1.2, 14, (at) => s.tone({ at, gain: 0.05 + r() * 0.06, fade: 0.012, from: 1500 + r() * 2200, rise: 0.002 }));
+  return s.finish(0.7, 1.4);
+};
+
 const ENTRIES: Record<string, Entry> = {
   shot0: { takes: 4, make: gun(0.42, { crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true }) },
   shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [2.4, 118, 0.12], tail: [1.1, 1300, 0.16], drive: 2, peak: 0.95, action: false }) },
@@ -171,6 +193,8 @@ const ENTRIES: Record<string, Entry> = {
   wind: { takes: 1, make: windLoop },
   creek: { takes: 1, make: creekLoop },
   hum: { takes: 1, make: humLoop },
+  gust: { takes: 1, make: gustLoop },
+  creak: { takes: 4, make: creak },
 };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'grass', 'water'] as const) ENTRIES[`step-${k}`] = { takes: 5, make: step(k) };
 for (const k of ['stone', 'metal', 'wood', 'earth', 'body'] as const) ENTRIES[`impact-${k}`] = { takes: 3, make: impact(k) };

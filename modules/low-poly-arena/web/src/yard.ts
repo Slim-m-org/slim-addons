@@ -43,7 +43,7 @@ function slab(b: Box[], holes: Array<[number, number, number, number]>): void {
 function rim(b: Box[]): void {
   const t = 2;
   const H = YARD_HALF;
-  const h = 14;
+  const h = 9.6;
   box(b, -H - t, H + t, -H - t, -H, 0, h, Y.rim);
   box(b, -H - t, H + t, H, H + t, 0, h, Y.rim);
   box(b, -H - t, -H, -H, H, 0, h, Y.rim);
@@ -52,7 +52,7 @@ function rim(b: Box[]): void {
 
 // The tall processing structure: a kiln core with a gallery round it at L1 and a narrower one at L2.
 function kiln(b: Box[]): void {
-  box(b, -2.5, 2.5, -2.5, 2.5, SLAB, 13.5, Y.core);
+  box(b, -2.5, 2.5, -2.5, 2.5, SLAB, 10.5, Y.core);
   const ring = (o: number, y0: number, y1: number): void => {
     box(b, -o, o, -o, -2.5, y0, y1, Y.deck);
     box(b, -o, o, 2.5, o, y0, y1, Y.deck);

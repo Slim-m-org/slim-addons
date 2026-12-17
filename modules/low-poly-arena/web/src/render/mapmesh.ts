@@ -15,7 +15,7 @@ const AMBER = 0xffa63d;
 const WARN = 0xe0a62a;
 const CYAN = 0x4fe6ff;
 
-function wedge(g: GeoBuilder, r: World['ramps'][number], hex: number): void {
+export function wedge(g: GeoBuilder, r: World['ramps'][number], hex: number): void {
   const base = new Color(hex);
   const { x0, x1, z0, z1, yHi, yLo } = r;
   const p = (x: number, y: number, z: number): number[] => [x, y, z];
