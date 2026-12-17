@@ -16,6 +16,37 @@ src/command.rs    your logic. This is the part you write.
 Cargo.lock        pins the dependencies the wasm is built from. Commit it.
 ```
 
+## Add a page of your own
+
+`web/` is a starter for a module that opens its own page inside the app, such as a game or a board (slim's `web.app` capability).
+The example is a reaction test that keeps your last tries privately and everyone's best time where all can see it.
+
+```
+web/src/page.html    the markup and styles
+web/src/main.js      the example. Replace it with your app.
+web/src/store.js     keeps data on the Space's server: no database, account or key to set up
+web/src/connect.js   opens the socket, and takes the seat back after a drop
+web/dev/server.mjs   a stand-in for the slim server, for trying the page without a Space
+web/build/build.mjs  bundles src/ into the one app.html a module ships
+```
+
+```bash
+cd web && npm ci && npm run dev
+# open http://127.0.0.1:8787/launch?user=u1&name=Ada, and the same with another user and name
+```
+
+To ship it, add this to `manifest.json`, with `shared_data` only if members should see each other's data:
+
+```json
+"addon_api": 8,
+"capabilities": ["command.register", "web.app"],
+"web_app": { "title": "My Module", "shared_data": true }
+```
+
+`scripts/package-module.sh` builds the page and pins it into the manifest.
+If your module never adds a page, delete `web/`.
+The storage calls and limits are in slim-m's [web-app-storage.md](https://github.com/Slim-m-org/slim-m/blob/main/docs/modules/web-app-storage.md).
+
 ## Make it yours
 
 1. Copy this directory to `modules/<your-id>/` and, in `manifest.json`, set `id`, `name`, `summary`, `description`, `author`, and `homepage`. The `id` is a lowercase-hyphen slug and is also the `/id` alias for an app launch.

@@ -1,0 +1,17 @@
+{
+  "name": "my-module-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "dev": "npm run build && node dev/server.mjs",
+    "typecheck": "node --check src/main.js && node --check src/store.js && node --check src/connect.js",
+    "pretest": "npm run build",
+    "test": "node --test-reporter=spec --test-force-exit --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
