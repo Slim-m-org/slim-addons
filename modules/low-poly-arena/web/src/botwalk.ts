@@ -182,9 +182,10 @@ export class BotWalker {
       this.pathIdx++;
     }
     const g = this.goal;
-    if (g && this.path.length === 0) {
+    if (g) {
       const d = Math.hypot(g.x - me.x, g.z - me.z);
-      if (d > 1) return [(g.x - me.x) / d, (g.z - me.z) / d];
+      // The last node can be a step short of the goal, and a health pack is only picked up from close by.
+      if (d > (this.path.length === 0 ? 1 : 0.4) && (this.path.length === 0 || (d < 3 && Math.abs(g.y - me.y) < 1))) return [(g.x - me.x) / d, (g.z - me.z) / d];
     }
     return [0, 0];
   }

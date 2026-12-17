@@ -72,6 +72,10 @@ export interface World extends MapRules {
 export const groundAt = (w: World, x: number, z: number): number => (w.terrain ? w.terrain.height(x, z) : 0);
 
 export const HALF = 32;
+export const RAMP_RISE = 0.04;
+// A flight's rails stop this far short of both ends, where people step on and off sideways.
+export const RAIL_OPEN = 1.6;
+const RAIL_CHUNK = 0.25;
 const CELL = 4;
 
 export const PALETTE = {
@@ -85,7 +89,8 @@ export function addCentered(boxes: Box[], cx: number, cz: number, w: number, d: 
 
 export function addRamp(world: { boxes: Box[]; ramps: Ramp[] }, ramp: Ramp): void {
   world.ramps.push(ramp);
-  const n = 16;
+  // Each tread rises no more than the camera's step smoothing ignores, so a flight reads as a slope.
+  const n = Math.max(16, Math.ceil((ramp.yHi - ramp.yLo) / RAMP_RISE));
   const lo = ramp.axis === 'z' ? (ramp.hiAt === ramp.z0 ? ramp.z1 : ramp.z0) : ramp.hiAt === ramp.x0 ? ramp.x1 : ramp.x0;
   const len = Math.abs(lo - ramp.hiAt);
   const sign = Math.sign(lo - ramp.hiAt);
@@ -97,6 +102,30 @@ export function addRamp(world: { boxes: Box[]; ramps: Ramp[] }, ramp: Ramp): voi
     const [s0, s1] = a < b ? [a, b] : [b, a];
     if (ramp.axis === 'z') world.boxes.push({ x0: ramp.x0, x1: ramp.x1, z0: s0, z1: s1, y0, y1: top, color: ramp.color, ramp: true });
     else world.boxes.push({ x0: s0, x1: s1, z0: ramp.z0, z1: ramp.z1, y0, y1: top, color: ramp.color, ramp: true });
+  }
+}
+
+// Solid handrails just outside both edges of a flight, matching the drawn ones; the mesh draws them, so these are hidden.
+export const hasRails = (r: Ramp): boolean => r.yLo > 0 && r.yHi - r.yLo > 1.2;
+
+export function addRailBoxes(boxes: Box[], ramp: Ramp, color: number): void {
+  if (!hasRails(ramp)) return;
+  const len = ramp.axis === 'z' ? ramp.z1 - ramp.z0 : ramp.x1 - ramp.x0;
+  const hiSign = ramp.axis === 'z' ? (ramp.hiAt === ramp.z0 ? -1 : 1) : ramp.hiAt === ramp.x0 ? -1 : 1;
+  const loAt = ramp.hiAt - hiSign * len;
+  const surface = (u: number): number => ramp.yLo + ((ramp.yHi - ramp.yLo) * u) / len;
+  const start = Math.min(RAIL_OPEN, len / 3);
+  const end = len - start;
+  const [s0, s1] = ramp.axis === 'z' ? [ramp.x0, ramp.x1] : [ramp.z0, ramp.z1];
+  for (let u = start; u < end - 1e-9; u += RAIL_CHUNK) {
+    const u1 = Math.min(end, u + RAIL_CHUNK);
+    const a = loAt + hiSign * u;
+    const b = loAt + hiSign * u1;
+    const [t0, t1] = a < b ? [a, b] : [b, a];
+    for (const [e0, e1] of [[s0 - 0.12, s0], [s1, s1 + 0.12]]) {
+      const [x0, x1, z0, z1] = ramp.axis === 'z' ? [e0, e1, t0, t1] : [t0, t1, e0, e1];
+      boxes.push({ x0, x1, z0, z1, y0: surface(u) - 0.05, y1: surface(u1) + 0.95, color, hidden: true });
+    }
   }
 }
 

@@ -9,6 +9,8 @@ function candidateHeights(w: World, x: number, z: number): number[] {
   const g = groundAt(w, x, z);
   const hs = new Set<number>([g]);
   for (const b of w.query(x, z, x, z)) {
+    // Nobody walks along the top of a handrail.
+    if (b.hidden && Math.min(b.x1 - b.x0, b.z1 - b.z0) < 0.14) continue;
     if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + (w.tall ? 12 : 4)) hs.add(Math.round(b.y1 * 1000) / 1000);
   }
   return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));

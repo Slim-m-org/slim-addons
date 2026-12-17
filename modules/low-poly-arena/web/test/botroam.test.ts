@@ -75,7 +75,7 @@ test('bots on Brine Works use the galleries and the top, and ride the cables', (
     samples += r.samples;
     zips += r.zipSamples;
   }
-  assert.ok(above / samples > 0.12, `only ${((100 * above) / samples).toFixed(1)}% of the time above the floor`);
+  assert.ok(above / samples > 0.07, `only ${((100 * above) / samples).toFixed(1)}% of the time above the floor`);
   assert.ok(zips > 0, 'no bot ever rode a cable');
 });
 

@@ -18,6 +18,8 @@ export const FRAME_BUDGET = 3400;
 export const SEND_BUDGET_PER_SEC = 45;
 
 export const PLAYER_R = 0.36;
+// The host forgives a body this much inside a wall, since positions arrive rounded to a centimetre.
+export const WIRE_SLACK = 0.03;
 export const STAND_H = 1.8;
 export const CROUCH_H = 1.2;
 export const EYE_STAND = 1.62;
@@ -28,18 +30,34 @@ export const JUMP_V = 7.4;
 export const WALK = 5.6;
 export const SPRINT = 8.2;
 export const CROUCH_SPEED = 2.8;
-export const GROUND_ACCEL = 115;
-export const GROUND_BRAKE = 95;
-export const AIR_ACCEL = 26;
+export const GROUND_ACCEL = 100;
+export const GROUND_BRAKE = 85;
+// Sprint takes this long to build to full speed, and this long to fall away once let go.
+export const SPRINT_BUILD = 0.55;
+export const SPRINT_FALL = 0.3;
+// Speed above what the keys ask for, from a slide or a jump, fades this slowly on the ground.
+export const OVERSPEED_DECAY = 5;
+// In the air: pushing along the way you travel, across it, and against it.
+export const AIR_ALONG = 9;
+export const AIR_ACROSS = 34;
+export const AIR_AGAINST = 13;
 // A jump still counts this long after walking off an edge, and this long before touching down.
 export const COYOTE = 0.1;
 export const JUMP_BUFFER = 0.12;
 // Crouching at a sprint becomes a slide.
 export const SLIDE_FROM = 6.4;
 export const SLIDE_SPEED = 10.6;
-export const SLIDE_DRAG = 7.5;
+export const SLIDE_DRAG = 5.2;
+// How much of gravity along the slope a slide takes on, up or down.
+export const SLIDE_SLOPE = 0.65;
 export const SLIDE_END = 3.6;
 export const SLIDE_WAIT = 0.7;
+// A slide begun this soon after landing from a fast jump chains: it starts faster, up to the cap.
+export const CHAIN_WINDOW = 0.32;
+export const CHAIN_GAIN = 2.2;
+export const MAX_SPEED = 13.4;
+// A body blocked by an edge this far inside its width slips past it instead of stopping.
+export const SLIP = 0.5;
 // Ledges up to this far above the feet are climbed in the air.
 export const MANTLE_REACH = 1.3;
 export const MANTLE_SPEED = 5.6;
