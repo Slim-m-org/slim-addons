@@ -1,10 +1,12 @@
 import { lineOfSight, raycastWorld } from './combat.ts';
 import { SCORE_LIMIT, MATCH_MS } from './consts.ts';
-import { addCentered, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
+import { addCentered, addRailBoxes, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
 
 export const YARD_HALF = 24;
 // The salt floor of the yard; the sunken channels are the only low ground.
 export const SLAB = 1;
+// How far in from the pit's edge the wall face stands, for the solid rim and the drawn one.
+export const RIM_FACE = 0.4;
 export const L1 = 4.4;
 export const L2 = 8.2;
 // A rider hangs about 2.1 m under a cable, and has to clear the railings, so it runs this far over the deck at each end.
@@ -49,11 +51,12 @@ function slab(b: Box[], holes: Array<[number, number, number, number]>): void {
 function rim(b: Box[]): void {
   const t = 2;
   const H = YARD_HALF;
+  const F = H - RIM_FACE;
   const h = 9.6;
-  box(b, -H - t, H + t, -H - t, -H, 0, h, Y.rim);
-  box(b, -H - t, H + t, H, H + t, 0, h, Y.rim);
-  box(b, -H - t, -H, -H, H, 0, h, Y.rim);
-  box(b, H, H + t, -H, H, 0, h, Y.rim);
+  box(b, -H - t, H + t, -H - t, -F, 0, h, Y.rim);
+  box(b, -H - t, H + t, F, H + t, 0, h, Y.rim);
+  box(b, -H - t, -F, -F, F, 0, h, Y.rim);
+  box(b, F, H + t, -F, F, 0, h, Y.rim);
 }
 
 // The tall processing structure: a kiln core with a gallery round it at L1 and a narrower one at L2.
@@ -93,9 +96,9 @@ function kiln(b: Box[]): void {
 
 // Stairs: south from the ground, then along the north and south of the gallery up to the top.
 function stairs(w: Acc): void {
-  addRamp(w, { x0: -1.8, x1: 1.8, z0: 7.5, z1: 15, axis: 'z', hiAt: 7.5, yHi: L1, yLo: SLAB, color: Y.ramp });
-  addRamp(w, { x0: -4, x1: 4.8, z0: -5.4, z1: -4.2, axis: 'x', hiAt: -4, yHi: L2, yLo: L1, color: Y.ramp });
-  addRamp(w, { x0: -4.8, x1: 4, z0: 4.2, z1: 5.4, axis: 'x', hiAt: 4, yHi: L2, yLo: L1, color: Y.ramp });
+  stair(w, { x0: -1.8, x1: 1.8, z0: 7.5, z1: 15, axis: 'z', hiAt: 7.5, yHi: L1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: -4, x1: 4.8, z0: -6, z1: -4.1, axis: 'x', hiAt: -4, yHi: L2, yLo: L1, color: Y.ramp });
+  stair(w, { x0: -4.8, x1: 4, z0: 4.1, z1: 6, axis: 'x', hiAt: 4, yHi: L2, yLo: L1, color: Y.ramp });
 }
 
 // Crates that climb the kiln by mantle alone: ground to L1 on the east, L1 to the top on the west.
@@ -130,7 +133,7 @@ function pumpHouse(w: Acc): void {
   box(b, -17.2, -15.4, -13.6, -11.8, SLAB, SLAB + 1.2, Y.tank);
   box(b, -22.6, -20.6, -7.0, -5.0, SLAB, SLAB + 2.0, Y.tank);
   box(b, -17.2, -16.2, -6.6, -5.2, SLAB, SLAB + 1.0, Y.crate);
-  addRamp(w, { x0: -22, x1: -19, z0: -3, z1: 4.5, axis: 'z', hiAt: -3, yHi: L1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: -22, x1: -19, z0: -3, z1: 4.5, axis: 'z', hiAt: -3, yHi: L1, yLo: SLAB, color: Y.ramp });
   box(b, -14, -7.5, -5.4, -3.6, L1 - 0.3, L1, Y.deck);
   box(b, -14, -7.5, -5.4, -5.25, L1, L1 + 0.9, Y.rail);
   box(b, -14, -7.5, -3.75, -3.6, L1, L1 + 0.9, Y.rail);
@@ -147,12 +150,12 @@ function hoppers(w: Acc): void {
   for (const x of [12.6, 17.5, 23.2]) box(b, x - 0.25, x + 0.25, -16.7, -16.3, SLAB, L1 - 0.3, Y.post);
   box(b, 12, 20.4, -15.65, -15.5, L1, L1 + 0.9, Y.rail);
   box(b, 12, 12.15, -17.5, -15.5, L1, L1 + 0.9, Y.rail);
-  addRamp(w, { x0: 20.5, x1: 22.5, z0: -15.5, z1: -8, axis: 'z', hiAt: -15.5, yHi: L1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: 20.5, x1: 22.5, z0: -15.5, z1: -8, axis: 'z', hiAt: -15.5, yHi: L1, yLo: SLAB, color: Y.ramp });
   box(b, 13, 16, -14.2, -11.8, SLAB, SLAB + 2.2, Y.hopper);
   box(b, 17.6, 20, -14.2, -11.8, SLAB, SLAB + 2.2, Y.hopper);
-  box(b, 12.5, 22, -10.2, -9.0, 2.9, 3.3, Y.conv);
+  box(b, 12.5, 20.2, -10.2, -9.0, 2.9, 3.3, Y.conv);
   box(b, 5, 14, -14.4, -13.4, 2.9, 3.3, Y.conv);
-  for (const [x, z] of [[12.8, -9.6], [21.6, -9.6], [5.4, -13.9], [13.6, -13.9]]) addCentered(b, x, z, 0.3, 0.3, 1.9, Y.beam, SLAB);
+  for (const [x, z] of [[12.8, -9.6], [19.9, -9.6], [5.4, -13.9], [13.6, -13.9]]) addCentered(b, x, z, 0.3, 0.3, 1.9, Y.beam, SLAB);
   box(b, 14.6, 18, -7.5, -4.5, SLAB, SLAB + 1, Y.salt);
   box(b, 15.3, 17.3, -6.9, -5.1, SLAB + 1, SLAB + 2, Y.salt);
 }
@@ -167,8 +170,8 @@ function loadingBay(w: Acc): void {
   box(b, 11, 24, -2, -1.85, L1, L1 + 0.9, Y.rail);
   box(b, 11, 11.15, -2, 3.4, L1, L1 + 0.9, Y.rail);
   box(b, 11, 11.15, 5.6, 9, L1, L1 + 0.9, Y.rail);
-  addRamp(w, { x0: 11.7, x1: 15.3, z0: 9, z1: 16.5, axis: 'z', hiAt: 9, yHi: L1, yLo: SLAB, color: Y.ramp });
-  addRamp(w, { x0: 21, x1: 23.5, z0: 9, z1: 13, axis: 'z', hiAt: 9, yHi: SLAB + 1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: 11.7, x1: 15.3, z0: 9, z1: 16.5, axis: 'z', hiAt: 9, yHi: L1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: 21, x1: 23.5, z0: 9, z1: 13, axis: 'z', hiAt: 9, yHi: SLAB + 1, yLo: SLAB, color: Y.ramp });
   box(b, 7.5, 11, 3.6, 5.4, L1 - 0.3, L1, Y.deck);
   box(b, 7.5, 11, 3.6, 3.75, L1, L1 + 0.9, Y.rail);
   box(b, 7.5, 11, 5.25, 5.4, L1, L1 + 0.9, Y.rail);
@@ -181,14 +184,14 @@ function loadingBay(w: Acc): void {
 function pipeRun(w: Acc): void {
   const b = w.boxes;
   box(b, -24, -17, 19, 21, SLAB, 3.4, Y.pipe);
-  addRamp(w, { x0: -17, x1: -10, z0: 19.2, z1: 20.8, axis: 'x', hiAt: -17, yHi: 3.4, yLo: SLAB, color: Y.pipe });
+  stair(w, { x0: -17, x1: -10, z0: 19, z1: 21, axis: 'x', hiAt: -17, yHi: 3.4, yLo: SLAB, color: Y.pipe });
   box(b, -17, -15.8, 17.5, 18.7, SLAB, SLAB + 1.2, Y.crate);
   box(b, -13, -8, 11, 12.4, SLAB, 2.2, Y.pipe);
   box(b, -22, -18.5, 10, 14, SLAB, 3.4, Y.tank);
   box(b, -13, -10, 21.8, 24, SLAB, 3.2, Y.tank);
   box(b, -8, -6, 17.5, 20.5, SLAB, 2.0, Y.pipe);
   box(b, -23, -20.6, 14.8, 15.8, SLAB, SLAB + 1.2, Y.pipe);
-  box(b, -16, -13.2, 14.4, 15.6, SLAB, SLAB + 1.0, Y.pipe);
+  box(b, -16, -13.2, 13.8, 15, SLAB, SLAB + 1.0, Y.pipe);
 }
 
 function furniture(b: Box[]): void {
@@ -198,7 +201,7 @@ function furniture(b: Box[]): void {
     addCentered(b, x, z, w, d, 1.2, Y.crate, SLAB);
   }
   box(b, -6, -2, -19, -15, SLAB, SLAB + 2.4, Y.tank);
-  box(b, 1, 9, -21, -19.6, SLAB, SLAB + 1.4, Y.hopper);
+  box(b, 1, 7.9, -21, -19.6, SLAB, SLAB + 1.4, Y.hopper);
   box(b, -12, -10.4, -22, -20.4, SLAB, SLAB + 1.2, Y.crate);
   box(b, -12, -10.4, -22, -20.4, SLAB + 1.2, SLAB + 2.4, Y.crate);
   box(b, -14, -9, -13, -12, SLAB, SLAB + 1.2, Y.pipe);
@@ -231,6 +234,12 @@ function channels(w: Acc): Array<[number, number, number, number]> {
   addRamp(w, { x0: 8, x1: 10.4, z0: -22, z1: -18.5, axis: 'z', hiAt: -22, yHi: SLAB, yLo: 0, color: Y.ramp });
   addRamp(w, { x0: 8, x1: 10.4, z0: -9.5, z1: -6, axis: 'z', hiAt: -6, yHi: SLAB, yLo: 0, color: Y.ramp });
   return [[-19, 9, 15, 17.4], [8, 10.4, -22, -6]];
+}
+
+// A flight with handrails: the treads, and a solid rail along each edge.
+function stair(w: Acc, ramp: Ramp): void {
+  addRamp(w, ramp);
+  addRailBoxes(w.boxes, ramp, Y.rail);
 }
 
 const yaws = (x: number, z: number): number => Math.atan2(x, z);

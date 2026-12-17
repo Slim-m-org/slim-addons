@@ -89,8 +89,8 @@ const inRect = (x0: number, x1: number, z0: number, z1: number, minY = 0) => (n:
 test('the top of the kiln is reachable by two staircases, and either alone is enough', () => {
   const start = at(yard.spawns[0].x, yard.spawns[0].y, yard.spawns[0].z);
   const top = (n: NavNode): boolean => n.y > L2 - 0.2;
-  const north = inRect(-4.1, 4.9, -5.5, -4.1, L1 + 0.3);
-  const south = inRect(-4.9, 4.1, 4.1, 5.5, L1 + 0.3);
+  const north = inRect(-4.1, 4.9, -6.1, -4.0, L1 + 0.3);
+  const south = inRect(-4.9, 4.1, 4.0, 6.1, L1 + 0.3);
   const all = reach(start);
   assert.ok([...all].some((i) => top(nav[i])), 'nobody can walk to the top');
   assert.ok([...reach(start, north)].some((i) => top(nav[i])), 'the south stair alone does not reach the top');

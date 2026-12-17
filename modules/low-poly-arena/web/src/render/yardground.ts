@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import type { Box, World } from '../world.ts';
-import { SLAB } from '../yard.ts';
+import { RIM_FACE, SLAB } from '../yard.ts';
 import { lamp, C, flat, mix, tone, type Parts, type Rnd } from './yardparts.ts';
 
 // Salt floor: crust plates with cracks between them, and the sides of the slab where a channel cuts it.
@@ -87,7 +87,7 @@ export function rim(p: Parts, half: number, r: Rnd): void {
     const seg = 3;
     for (let u = -half; u < half; u += seg) {
       for (const [y0, y1] of layers) {
-        put(p.dull, u, u + seg - 0.02, y0, y1 - 0.01, 0, 2, tone(hexes[Math.floor(r() * hexes.length)], r, 0.14), 0.05);
+        put(p.dull, u, u + seg - 0.02, y0, y1 - 0.01, -1.6, RIM_FACE, tone(hexes[Math.floor(r() * hexes.length)], r, 0.14), 0.05);
       }
     }
     // Shoring: a post every six metres with a cross beam and a plate.
