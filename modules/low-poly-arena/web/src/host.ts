@@ -1,6 +1,6 @@
 import { BotBrain, type Other } from './bot.ts';
 import { Bombs } from './bombs.ts';
-import { damageAt, eyeHeight, lineOfSight, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, SPRINT, STRESS_BOTS,
@@ -406,7 +406,7 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || !this.loadoutOf(ent).includes(claim.w)) return;
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w))) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
@@ -435,7 +435,7 @@ export class Host {
     const seen = Math.max(this.t - REWIND_MS, Math.min(this.t, at));
     const dmg = new Map<number, { dmg: number; head: boolean }>();
     const targets = [...this.ents.values()].filter((e) => !this.rules.noPvp && e !== shooter && e.alive && this.t >= e.protectUntil).map((e) => ({ e, pose: poseAt(e, this.t, seen) }));
-    for (const d of pelletDirs(yaw, pitch, seed, w)) {
+    for (const d of w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, seed, w)) {
       const wall = raycastWorld(this.world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
       const limit = wall ? wall.t : w.range;
       let best = limit;
@@ -465,7 +465,7 @@ export class Host {
       if (bestSentry) this.streaks.hurtSentry(bestSentry, damageAt(w, best), shooter);
       else if (bestEnt) {
         const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
-        cur.dmg += damageAt(w, best) * (bestHead ? w.headMul : 1);
+        cur.dmg = w.melee ? Math.max(cur.dmg, damageAt(w, best)) : cur.dmg + damageAt(w, best) * (bestHead ? w.headMul : 1);
         cur.head = cur.head || bestHead;
         dmg.set(bestEnt.slot, cur);
       }

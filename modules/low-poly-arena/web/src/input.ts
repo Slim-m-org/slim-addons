@@ -19,6 +19,7 @@ export class Input {
   private readonly keys = new Set<string>();
   private fire = false;
   private reload = false;
+  private melee = false;
   private aim = false;
   private weapon = -1;
   private streak = -1;
@@ -50,6 +51,10 @@ export class Input {
       if (!this.locked) return;
       if (e.button === 0) this.fire = true;
       if (e.button === 2) this.aim = true;
+      if (e.button === 1) {
+        e.preventDefault();
+        this.melee = true;
+      }
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fire = false;
@@ -120,6 +125,7 @@ export class Input {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
+      if (!chord && code === 'KeyB' && !e.repeat) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       if (!chord && code === 'Digit1') this.weapon = 0;
       if (!chord && code === 'Digit2') this.weapon = 1;
@@ -158,12 +164,14 @@ export class Input {
       grenade: k.has('KeyG'),
       zip: this.zipQueued || k.has('KeyX'),
       use: k.has('KeyV'),
+      melee: this.melee,
     };
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
     this.zipQueued = false;
     this.reload = false;
+    this.melee = false;
     this.weapon = -1;
     const streak = this.streak;
     this.streak = -1;

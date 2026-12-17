@@ -1,6 +1,7 @@
-import { SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
+import { BLADE, MELEE, SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
+import { LUNGE, Melee } from './melee.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
@@ -22,6 +23,8 @@ export interface PlayerInput {
   zip?: boolean;
   // The use key, for modes that have things to use.
   use?: boolean;
+  // The quick strike, whatever is in hand.
+  melee?: boolean;
 }
 
 export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -30,7 +33,7 @@ const AIM_SECONDS = 0.16;
 const AIM_SPEED = 0.5;
 
 export interface StepResult {
-  shots: ShotClaim[]; fired: boolean; reloadStarted: boolean; jumped: boolean; slid: boolean; climbed: boolean;
+  shots: ShotClaim[]; fired: boolean; meleed: boolean; reloadStarted: boolean; jumped: boolean; slid: boolean; climbed: boolean;
   // Pulled the trigger on an empty gun.
   dry: boolean;
   // Downward speed when the feet met the ground this step, or 0.
@@ -55,6 +58,7 @@ export class LocalPlayer {
   sight: { x: number; y: number; z: number; pitch: number } | null = null;
   readonly hand = new GrenadeHand();
   readonly rope = new ZipRide();
+  readonly melee = new Melee();
   weapon = 0;
   loadout = [0, 1];
   mag = WEAPONS.map((w) => w.mag);
@@ -120,6 +124,7 @@ export class LocalPlayer {
     this.stepOffset = 0;
     this.hand.reset();
     this.rope.reset();
+    this.melee.reset();
   }
 
   // A new map: forget the old place and take the weapons that map hands out.
@@ -155,6 +160,29 @@ export class LocalPlayer {
     return s && Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) < 0.7 ? [s.x, s.y, s.z] : eye;
   }
 
+  // A swing leaves at once: the view lunges ahead and the host is told with a shot claim of the blade or the quick strike.
+  private strike(res: StepResult, nowMs: number, rnd: () => number, seenAt: number): void {
+    const b = this.body;
+    if (b.onGround) {
+      b.vx -= Math.sin(this.yaw) * LUNGE;
+      b.vz -= Math.cos(this.yaw) * LUNGE;
+    }
+    this.reloadLeft = 0;
+    this.aim = 0;
+    const o = this.muzzleLine();
+    const w = this.weapon === BLADE ? BLADE : MELEE;
+    this.lastFireMs = nowMs;
+    res.meleed = true;
+    res.shots.push({
+      n: ++this.shotN & 0xffffff, w,
+      o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
+      yaw: Math.round(wrapAngle(this.viewYaw()) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0), -1.55, 1.55) * SHOT_ANGLE),
+      seed: Math.floor(rnd() * 0xffffffff),
+      at: seenAt,
+    });
+  }
+
   // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
   private kick(w: WeaponDef, rnd: () => number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
@@ -188,7 +216,7 @@ export class LocalPlayer {
   }
 
   step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number, seenAt = 0): StepResult {
-    const res: StepResult = { shots: [], fired: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
+    const res: StepResult = { shots: [], fired: false, meleed: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.recoil(nowMs, dt);
     this.stepOffset *= Math.exp(-14 * dt);
@@ -198,7 +226,7 @@ export class LocalPlayer {
       this.rope.reset();
       return res;
     }
-    const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0;
+    const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0 && !this.melee.busy;
     this.aim = clamp(this.aim + (aiming ? dt : -dt) / AIM_SECONDS, 0, 1);
     const pace = aiming ? AIM_SPEED : 1;
 
@@ -215,7 +243,8 @@ export class LocalPlayer {
     this.wasGround = this.body.onGround;
 
     this.switchLeft = Math.max(0, this.switchLeft - dt);
-    const handsFull = this.throwStep(world, input, dt, res);
+    const handsFull = this.throwStep(world, input, dt, res) || this.melee.busy;
+    if (this.melee.step(!!input.melee, !this.hand.busy && this.switchLeft === 0, dt)) this.strike(res, nowMs, rnd, seenAt);
     if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
       this.reloadLeft = 0;

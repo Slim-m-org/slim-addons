@@ -1,4 +1,4 @@
-import { SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
+import { BLADE, MELEE, SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
@@ -35,6 +35,8 @@ export interface SessionFx extends NadeHooks {
   died?(): void;
   respawned?(): void;
   fired?(): void;
+  // The quick strike left, whatever the weapon in hand.
+  meleed?(): void;
   reloadStarted?(): void;
   landed?(force: number): void;
   jumped?(): void;
@@ -253,6 +255,7 @@ export class Session {
     this.time += MOVE_DT * 1000;
     const res = this.me.step(this.world, input, this.time, MOVE_DT, this.rnd, Math.max(0, Math.round(this.shownAt)));
     if (res.fired) this.fx.fired?.();
+    if (res.meleed) this.fx.meleed?.();
     if (res.reloadStarted) this.fx.reloadStarted?.();
     if (res.landed > 0) this.fx.landed?.(res.landed);
     if (res.jumped) this.fx.jumped?.();
@@ -409,7 +412,10 @@ export class Session {
 
   private onShotRec(s: ShotRec): void {
     const t = this.tracks.get(s.slot);
-    if (t) t.lastShotAt = this.time;
+    if (t) {
+      t.lastShotAt = this.time;
+      if (s.w === MELEE || s.w === BLADE) t.swung(this.time);
+    }
     if (s.slot !== this.mySlot || s.w === SENTRY_GUN) this.fx.shot?.(s, false);
   }
 

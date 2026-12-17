@@ -29,6 +29,7 @@ const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
+  ['B or middle button', 'Quick melee with any weapon'],
   ['G', 'Grenade: hold to cook, let go to throw'],
   ['X', 'Grab or let go of a zipline'],
   ['V', 'Use: repair, revive, buy'],
