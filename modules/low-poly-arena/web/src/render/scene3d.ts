@@ -1,14 +1,18 @@
 import {
-  Color, DirectionalLight, DoubleSide, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera,
-  Group, Scene, Vector3, WebGLRenderer, type InstancedMesh, type Object3D,
+  Color, DirectionalLight, Group, LightProbe, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  type InstancedMesh, type Object3D, type Texture,
 } from 'three';
 import type { ViewEnt } from '../interp.ts';
 import type { World } from '../world.ts';
 import { CharRenderer } from './chars.ts';
-import { Fx } from './fx.ts';
 import { ForestView } from './forestmesh.ts';
-import { buildBackdrop, buildMapGeometry, type BackdropLook } from './mapmesh.ts';
-import { Supersampler } from './supersample.ts';
+import { Fx } from './fx.ts';
+import { LOOKS, skyHarmonics } from './looks.ts';
+import { buildMap } from './mapmesh.ts';
+import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
+import { Sky } from './sky.ts';
+import { air, dress, setAir } from './surface.ts';
+import { buildSurroundings } from './surroundings.ts';
 import { ViewModel, type VmState } from './viewmodel.ts';
 
 export interface QualityLevel {
@@ -19,14 +23,15 @@ export interface QualityLevel {
   particles: number;
   grass: number;
   grassReach: number;
+  post: PostLevel;
   label: string;
 }
 
 export const QUALITY: QualityLevel[] = [
-  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, label: 'Low' },
-  { scale: 1, shadows: 1024, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 30, label: 'Medium' },
-  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.4, grassReach: 50, label: 'High' },
-  { scale: 2, shadows: 8192, shadowReach: 80, particles: 1, grass: 1, grassReach: 100, label: 'Ultra' },
+  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, label: 'Low' },
+  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, label: 'Medium' },
+  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, label: 'High' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, label: 'Ultra' },
 ];
 
 // About 5K by 4K: past this a frame costs a lot of video memory for nothing the eye can see.
@@ -38,32 +43,27 @@ export function renderScale(quality: number, deviceRatio: number, w: number, h: 
   return Math.min(want, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)), maxSide / Math.max(1, w, h));
 }
 
-interface Look { sky: number; fogNear: number; fogFar: number; sun: number; sunPower: number; sunAt: [number, number, number]; above: number; below: number; ambient: number; backdrop: BackdropLook }
-
-const LOOKS: Look[] = [
-  {
-    sky: 0xcfe6f7, fogNear: 90, fogFar: 420, sun: 0xfff0d0, sunPower: 2.6, sunAt: [34, 62, 22], above: 0xdcecff, below: 0x8d7f6a, ambient: 2.1,
-    backdrop: { ground: 0x6f9a63, level: -0.05, zenith: 0x4f8fe0, horizon: 0xcfe6f7, segments: 14, far: 1 },
-  },
-  {
-    sky: 0xd9e4dc, fogNear: 50, fogFar: 480, sun: 0xffdfa8, sunPower: 3.3, sunAt: [52, 46, 14], above: 0xcfe2f5, below: 0x6f7a4c, ambient: 1.7,
-    backdrop: { ground: 0x5f8a50, level: -9, zenith: 0x5c97d6, horizon: 0xe6ead9, segments: 40, far: 1.6 },
-  },
-];
-
 export interface CameraState { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; fov: number; baseFov: number }
+
+const disposeAll = (root: Object3D): void => root.traverse((o) => {
+  const m = o as Mesh;
+  m.geometry?.dispose();
+  if (m.material && !Array.isArray(m.material)) m.material.dispose();
+  if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose();
+});
 
 export class Renderer3D {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(80, 1, 0.05, 1200);
+  readonly camera = new PerspectiveCamera(80, 1, 0.1, 1300);
   readonly chars: CharRenderer;
   readonly fx: Fx;
   readonly vm = new ViewModel();
   private readonly sun = new DirectionalLight();
-  private readonly sky = new HemisphereLight();
-  private readonly fog = new Fog(0, 1, 2);
-  private readonly super = new Supersampler();
+  private readonly ambient = new LightProbe();
+  private readonly sky = new Sky();
+  private readonly post = new Post();
+  private readonly hdr: boolean;
   private map = new Group();
   private forest: ForestView | null = null;
   private readonly sunDir = new Vector3();
@@ -74,19 +74,18 @@ export class Renderer3D {
   private shadowSize = 0;
   private width = 1;
   private height = 1;
-  private frame = 0;
   private readonly teamColors = new Map<number, Color>();
 
   constructor(private readonly canvas: HTMLCanvasElement, world: World, quality: number) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.background = new Color();
-    this.scene.fog = this.fog;
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.03;
-    this.scene.add(this.sky, this.sun, this.sun.target);
+    // Without float pictures the light above white is cut off, which costs the bloom and little else.
+    this.hdr = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float');
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.035;
+    this.scene.add(this.ambient, this.sun, this.sun.target, this.sky.mesh);
     this.chars = new CharRenderer(this.scene);
     this.fx = new Fx(this.scene, world);
     this.camera.rotation.order = 'YXZ';
@@ -96,40 +95,35 @@ export class Renderer3D {
 
   setWorld(world: World): void {
     this.scene.remove(this.map);
-    this.map.traverse((o: Object3D) => {
-      const m = o as Mesh;
-      m.geometry?.dispose();
-      if (m.material && !Array.isArray(m.material)) m.material.dispose();
-      (o as InstancedMesh).isInstancedMesh && (o as InstancedMesh).dispose();
-    });
+    disposeAll(this.map);
     this.buildMap(world);
     this.fx.setWorld(world);
   }
 
   private buildMap(world: World): void {
     const look = LOOKS[world.id];
-    (this.scene.background as Color).setHex(look.sky);
-    this.fog.color.setHex(look.sky);
-    this.fog.near = look.fogNear;
-    this.fog.far = look.fogFar;
-    this.sky.color.setHex(look.above);
-    this.sky.groundColor.setHex(look.below);
-    this.sky.intensity = look.ambient;
-    this.sun.color.setHex(look.sun);
-    this.sun.intensity = look.sunPower;
-    this.sunDir.set(...look.sunAt).normalize();
+    setAir(look);
+    this.sky.setLook(look);
+    this.post.setLook(look);
+    const harmonics = skyHarmonics(look);
+    harmonics.forEach((c, i) => this.ambient.sh.coefficients[i].set(...c));
+    this.sun.color.setRGB(1, look.sun[1] / look.sun[0], look.sun[2] / look.sun[0]);
+    this.sun.intensity = look.sun[0];
+    this.sunDir.copy(air.uSunDir.value);
     this.right.crossVectors(new Vector3(0, 1, 0), this.sunDir).normalize();
     this.up.crossVectors(this.sunDir, this.right);
+    const mirror: Texture = this.sky.reflections(this.renderer);
+    this.scene.environment = mirror;
+    this.scene.environmentIntensity = 0.75;
+    this.vm.setLight(harmonics, this.sunDir, look.sun, mirror);
 
     this.map = new Group();
-    const built = new Mesh(buildMapGeometry(world), new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    built.castShadow = built.receiveShadow = true;
-    const bd = buildBackdrop(look.backdrop);
-    const sky = new Mesh(bd.sky, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }));
-    sky.renderOrder = -2;
-    const land = new Mesh(bd.land, new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }));
-    const clouds = new Mesh(bd.clouds, new MeshBasicMaterial({ vertexColors: true, fog: false }));
-    this.map.add(built, sky, land, clouds);
+    const built = buildMap(world);
+    const dull = new Mesh(built.dull, dress(new MeshLambertMaterial({ vertexColors: true }), { grain: world.terrain ? 0.4 : 0.5 }));
+    const metal = new Mesh(built.metal, dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.45 }), { grain: 0.35 }));
+    const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
+    for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
+    this.map.add(dull, metal, glow, buildSurroundings(world, look));
     this.forest = world.forest ? new ForestView(world) : null;
     if (this.forest) this.map.add(this.forest.group);
     this.scene.add(this.map);
@@ -150,7 +144,7 @@ export class Renderer3D {
     snap(this.right);
     snap(this.up);
     this.sun.target.position.copy(this.focus);
-    this.sun.position.copy(this.focus).addScaledVector(this.sunDir, 120);
+    this.sun.position.copy(this.focus).addScaledVector(this.sunDir, 140);
   }
 
   setQuality(level: number): void {
@@ -161,9 +155,10 @@ export class Renderer3D {
     sc.left = sc.bottom = -q.shadowReach;
     sc.right = sc.top = q.shadowReach;
     sc.near = 1;
-    sc.far = 260;
+    sc.far = 300;
     sc.updateProjectionMatrix();
     const size = Math.min(q.shadows, this.renderer.capabilities.maxTextureSize);
+    this.sun.shadow.radius = size > 4096 ? 2.6 : 1.6;
     if (size !== this.shadowSize) {
       this.shadowSize = size;
       this.sun.castShadow = q.shadows > 0;
@@ -183,6 +178,11 @@ export class Renderer3D {
     return this.quality;
   }
 
+  // 0 in good health, 1 at death's door: the picture loses colour.
+  set hurt(v: number) {
+    this.post.hurt = v;
+  }
+
   resize(w: number, h: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
@@ -195,25 +195,26 @@ export class Renderer3D {
 
   private applySize(): void {
     const want = this.pixelRatio();
-    const shown = Math.min(want, window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(shown);
+    this.renderer.setPixelRatio(Math.min(want, window.devicePixelRatio || 1));
     this.renderer.setSize(this.width, this.height, false);
-    const larger = want > shown * 1.01;
-    this.super.resize(larger ? Math.round(this.width * want) : 0, larger ? Math.round(this.height * want) : 0);
+    const drawn = [Math.max(1, Math.round(this.width * want)), Math.max(1, Math.round(this.height * want))];
+    this.post.resize(drawn[0], drawn[1], this.canvas.width, this.canvas.height, QUALITY[this.quality].post, this.hdr);
+    this.fx.setPixels(drawn[1]);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.vm.resize(this.width / this.height, this.camera.fov);
   }
 
   drawnSize(): string {
-    return this.super.size ?? `${this.canvas.width}x${this.canvas.height}`;
+    return this.post.size;
   }
 
   teamColor(slot: number, bot: boolean): Color {
-    let c = this.teamColors.get(slot * 2 + (bot ? 1 : 0));
+    const key = slot * 2 + (bot ? 1 : 0);
+    let c = this.teamColors.get(key);
     if (!c) {
-      c = new Color().setHSL((slot * 0.61803) % 1, bot ? 0.42 : 0.72, bot ? 0.5 : 0.52);
-      this.teamColors.set(slot * 2 + (bot ? 1 : 0), c);
+      c = new Color().setHSL((slot * 0.61803 + 0.04) % 1, bot ? 0.45 : 0.7, bot ? 0.42 : 0.46);
+      this.teamColors.set(key, c);
     }
     return c;
   }
@@ -223,25 +224,34 @@ export class Renderer3D {
       this.camera.fov = cam.fov;
       this.camera.updateProjectionMatrix();
     }
+    air.uTime.value += dt;
     this.vm.resize(this.width / this.height, cam.baseFov);
     this.camera.position.set(cam.x, cam.y, cam.z);
     this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll);
+    this.camera.updateMatrixWorld();
     this.aimSun(cam);
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.fx.update(dt, mask, timeMs);
-    this.frame++;
+    this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();
-    this.super.begin(this.renderer);
+    this.post.begin(this.renderer);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     if (showVm) {
-      this.vm.update(dt, vm);
-      this.renderer.clearDepth();
+      // The hands get the nearest sliver of depth, so they are never buried in a wall.
+      const gl = this.renderer.getContext();
+      gl.depthRange(0, HAND_DEPTH * 0.9);
       this.renderer.render(this.vm.scene, this.vm.camera);
+      gl.depthRange(0, 1);
     }
-    this.super.finish(this.renderer);
+    this.post.finish(this.renderer, this.camera);
+  }
+
+  // Where a spent case leaves the gun in hand, in the world.
+  casePort(out: Vector3): Vector3 {
+    return this.vm.port(out).add(this.camera.position);
   }
 
   stats(): { calls: number; triangles: number } {
@@ -249,8 +259,7 @@ export class Renderer3D {
   }
 
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
-    const v = { x, y, z } as { x: number; y: number; z: number };
-    const p = this.tmpVec.set(v.x, v.y, v.z).project(this.camera);
+    const p = this.tmpVec.set(x, y, z).project(this.camera);
     return { x: (p.x * 0.5 + 0.5) * this.width, y: (-p.y * 0.5 + 0.5) * this.height, visible: p.z > -1 && p.z < 1 };
   }
 

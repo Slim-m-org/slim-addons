@@ -21,8 +21,8 @@ The host's page can run bots, so there is something to play alone.
 | Click | Start, and lock the mouse |
 | W A S D | Move |
 | Shift | Sprint |
-| Ctrl or C | Crouch |
-| Space | Jump |
+| Ctrl or C | Crouch, or slide from a sprint |
+| Space | Jump, and climb ledges up to 1.3 m above your feet |
 | Mouse | Look |
 | Left button | Fire |
 | Right button or E | Aim, or look through the scope |
@@ -37,7 +37,7 @@ The host's page can run bots, so there is something to play alone.
 Map and bots are on the start screen, and a change applies to everyone in the game.
 Bots are off, only there when you are alone (the default), or filling the empty spots.
 
-Sensitivity, scope sensitivity, field of view, volume and quality are on the start screen too.
+Sensitivity, scope sensitivity, field of view, volume, camera motion and quality are on the start screen too.
 Sensitivity uses Counter-Strike's scale, 0.022 degrees per mouse count at 1.0, and the field of view is horizontal.
 Ultra draws twice the screen's resolution in each direction, up to 20 million pixels, and averages it down.
 The server keeps them for you between visits, up to 2 KB per player (`load` and `save` in decision 0149).

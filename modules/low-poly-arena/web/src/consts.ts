@@ -26,8 +26,21 @@ export const JUMP_V = 7.4;
 export const WALK = 5.6;
 export const SPRINT = 8.2;
 export const CROUCH_SPEED = 2.8;
-export const GROUND_ACCEL = 55;
-export const AIR_ACCEL = 14;
+export const GROUND_ACCEL = 62;
+export const GROUND_BRAKE = 48;
+export const AIR_ACCEL = 20;
+// A jump still counts this long after walking off an edge, and this long before touching down.
+export const COYOTE = 0.1;
+export const JUMP_BUFFER = 0.12;
+// Crouching at a sprint becomes a slide.
+export const SLIDE_FROM = 6.4;
+export const SLIDE_SPEED = 10.6;
+export const SLIDE_DRAG = 7.5;
+export const SLIDE_END = 3.6;
+export const SLIDE_WAIT = 0.7;
+// Ledges up to this far above the feet are climbed in the air.
+export const MANTLE_REACH = 1.3;
+export const MANTLE_SPEED = 5.6;
 
 export const MAX_HP = 100;
 export const RESPAWN_MS = 3000;

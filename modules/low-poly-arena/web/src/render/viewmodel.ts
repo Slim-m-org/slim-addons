@@ -1,8 +1,10 @@
 import {
-  AdditiveBlending, BoxGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry,
-  PerspectiveCamera, Scene, Vector3,
+  AdditiveBlending, Color, DirectionalLight, Group, LightProbe, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, Vector3,
+  type Texture,
 } from 'three';
 import { GeoBuilder } from './geo.ts';
+import { rifle, shotgun, sniper, type Gun } from './guns.ts';
+import { glowTexture } from './sprites.ts';
 import { clamp } from '../util.ts';
 
 export interface VmState {
@@ -14,161 +16,251 @@ export interface VmState {
   dpitch: number;
   alive: boolean;
   sprinting: boolean;
+  sliding: boolean;
+  climbing: boolean;
   aim: number;
+  // Metres walked, which drives the bob so that it keeps step with the feet.
+  walked: number;
+  // 1 in full sun, 0 in shade.
+  sunlit: number;
+  // How much the camera and gun move on their own, 0 to 1.
+  motion: number;
 }
 
-function rifle(): Group {
-  const g = new GeoBuilder();
-  g.box(-0.03, -0.045, -0.31, 0.03, 0.045, 0.11, 0x7480a6);
-  g.box(-0.02, -0.01, -0.36, 0.02, 0.03, -0.31, 0x9aa4c6);
-  g.box(-0.012, 0.0, -0.74, 0.012, 0.025, -0.36, 0x2a2e40);
-  g.box(-0.028, -0.02, -0.52, 0.028, 0.03, -0.34, 0xd9823b);
-  g.box(-0.022, -0.04, 0.11, 0.022, 0.05, 0.34, 0x4a5272);
-  g.box(-0.02, -0.17, -0.12, 0.02, -0.045, -0.04, 0x1b1e2b);
-  g.box(-0.012, 0.045, -0.22, 0.012, 0.075, -0.17, 0x1b1e2b);
-  g.box(-0.012, 0.045, -0.02, 0.012, 0.07, 0.02, 0x1b1e2b);
-  g.box(-0.018, -0.1, -0.02, 0.018, -0.045, 0.06, 0x3b4258);
-  g.box(-0.035, -0.012, -0.34, 0.035, 0.012, -0.31, 0x3fe0c0);
-  const grp = new Group();
-  grp.add(new Mesh(g.build(), new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
-  return grp;
+const SCALE = 0.6;
+const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36]];
+const AIM_Z = [-0.15, -0.16, -0.14];
+
+// A value that overshoots a little and settles, for recoil, landing and sway.
+class Spring {
+  x = 0;
+  private v = 0;
+  constructor(private readonly stiff: number, private readonly damp: number) {}
+  push(v: number): void {
+    this.v += v;
+  }
+  step(dt: number, target = 0): number {
+    const n = Math.ceil(dt / 0.008);
+    for (let i = 0; i < n; i++) {
+      this.v += ((target - this.x) * this.stiff - this.v * this.damp) * (dt / n);
+      this.x += this.v * (dt / n);
+    }
+    return this.x;
+  }
 }
 
-function shotgun(): Group {
-  const g = new GeoBuilder();
-  g.box(-0.032, -0.05, -0.22, 0.032, 0.05, 0.12, 0x5a4636);
-  g.box(-0.016, 0.0, -0.92, 0.016, 0.034, -0.22, 0x22252f);
-  g.box(-0.014, -0.032, -0.84, 0.014, -0.002, -0.3, 0x22252f);
-  g.box(-0.03, -0.046, -0.5, 0.03, 0.0, -0.34, 0x8a6a4a);
-  g.box(-0.024, -0.05, 0.12, 0.024, 0.045, 0.38, 0x7a5a3e);
-  g.box(-0.012, 0.034, -0.9, 0.012, 0.05, -0.88, 0xe8c34d);
-  g.box(-0.036, 0.0, -0.24, 0.036, 0.03, -0.14, 0xd9823b);
-  const grp = new Group();
-  grp.add(new Mesh(g.build(), new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
-  return grp;
-}
-
-function sniper(): Group {
-  const g = new GeoBuilder();
-  g.box(-0.028, -0.045, -0.3, 0.028, 0.035, 0.12, 0x4d5a42);
-  g.box(-0.024, -0.055, 0.12, 0.024, 0.03, 0.42, 0x4d5a42);
-  g.box(-0.026, -0.03, 0.18, 0.026, 0.05, 0.34, 0x39432f);
-  g.box(-0.024, -0.035, -0.58, 0.024, 0.012, -0.3, 0x3f4a36);
-  g.box(-0.011, 0.0, -1.12, 0.011, 0.022, -0.3, 0x22252f);
-  g.box(-0.019, -0.008, -1.22, 0.019, 0.03, -1.1, 0x1a1c25);
-  g.box(-0.018, -0.12, -0.14, 0.018, -0.045, -0.04, 0x1b1e2b);
-  g.box(-0.018, -0.14, 0.03, 0.018, -0.045, 0.1, 0x2b3124);
-  g.box(-0.02, 0.06, -0.24, 0.02, 0.1, 0.1, 0x191b24);
-  g.box(-0.029, 0.052, -0.34, 0.029, 0.11, -0.24, 0x191b24);
-  g.box(-0.025, 0.055, 0.1, 0.025, 0.106, 0.15, 0x191b24);
-  g.box(-0.022, 0.059, -0.344, 0.022, 0.103, -0.34, 0x6fc3e8);
-  for (const z of [-0.16, 0.03]) g.box(-0.012, 0.03, z, 0.012, 0.064, z + 0.03, 0x2a2e3a);
-  g.box(0.028, 0.0, 0.03, 0.07, 0.014, 0.05, 0x9aa0ad);
-  const grp = new Group();
-  grp.add(new Mesh(g.build(), new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
-  return grp;
-}
-
-const FLASH_Z = [-0.8, -0.98, -1.26];
+const ease = (t: number): number => {
+  const k = clamp(t, 0, 1);
+  return k * k * (3 - 2 * k);
+};
+// Rises over a..b and falls over c..d.
+const hump = (t: number, a: number, b: number, c: number, d: number): number => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
 
 export class ViewModel {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(58, 1, 0.01, 10);
+  // Turned with the player, so sunlight and reflections stay put in the world while the gun turns.
+  private readonly rig = new Group();
   private readonly holder = new Group();
-  private readonly guns: Group[];
-  private readonly flash: Mesh;
-  private readonly arms: Group;
+  private readonly guns: Gun[];
+  private readonly sun = new DirectionalLight();
+  private readonly probe = new LightProbe();
+  private readonly flash = new Group();
+  private readonly flashMat: MeshBasicMaterial;
+  private readonly left: Group;
+  private readonly right: Group;
+  private readonly materials: MeshStandardMaterial[];
   private t = 0;
-  private kickZ = 0;
-  private kickP = 0;
+  private sunPower = 1;
+  private lit = 1;
+  private readonly kickZ = new Spring(260, 20);
+  private readonly kickP = new Spring(240, 17);
+  private readonly kickR = new Spring(200, 14);
+  private readonly drop = new Spring(150, 15);
+  private readonly swayX = new Spring(120, 15);
+  private readonly swayY = new Spring(120, 15);
+  private readonly run = new Spring(90, 17);
+  private readonly slide = new Spring(80, 14);
   private flashLeft = 0;
-  private swayX = 0;
-  private swayY = 0;
   private raise = 1;
-  private lastWeapon = 0;
+  private pump = 1;
+  private weapon = 0;
 
   constructor() {
-    this.scene.add(new HemisphereLight(0xdcecff, 0x8a7a66, 2.3));
-    const sun = new DirectionalLight(0xfff0d8, 2.4);
-    sun.position.set(1.5, 2, 1);
-    this.scene.add(sun);
-    this.guns = [rifle(), shotgun(), sniper()];
-    for (const gun of this.guns) gun.position.set(0.015, -0.01, 0);
-    this.holder.add(...this.guns);
-    this.arms = new Group();
-    const sleeve = new MeshLambertMaterial({ color: 0x3a4466, flatShading: true });
-    const glove = new MeshLambertMaterial({ color: 0x20243a, flatShading: true });
-    const limb = (from: [number, number, number], to: [number, number, number], t: number, mat: MeshLambertMaterial): Mesh => {
-      const a = new Vector3(...from);
-      const b = new Vector3(...to);
-      const m = new Mesh(new BoxGeometry(t, t, a.distanceTo(b)), mat);
-      m.position.copy(a).add(b).multiplyScalar(0.5);
-      m.lookAt(b);
-      return m;
-    };
-    this.arms.add(
-      limb([0.12, -0.42, 0.5], [0.012, -0.11, 0.02], 0.085, sleeve),
-      limb([0.012, -0.095, 0.045], [0.012, -0.07, -0.02], 0.07, glove),
-      limb([-0.3, -0.45, 0.25], [-0.03, -0.075, -0.3], 0.085, sleeve),
-      limb([-0.03, -0.07, -0.26], [-0.03, -0.06, -0.36], 0.07, glove),
-    );
-    this.holder.add(this.arms);
-    this.flash = new Mesh(new OctahedronGeometry(0.07, 0), new MeshBasicMaterial({ color: 0xffd36a, blending: AdditiveBlending, depthWrite: false, transparent: true }));
+    const std = (roughness: number, metalness: number): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness, metalness });
+    const dull = std(0.62, 0.05);
+    const metal = std(0.4, 0.6);
+    const cloth = std(0.95, 0);
+    this.materials = [dull, metal, cloth];
+    const glow = new MeshBasicMaterial({ vertexColors: true });
+    this.scene.add(this.probe, this.sun, this.sun.target, this.rig);
+    this.guns = [rifle, shotgun, sniper].map((make) => make({ dull, metal, glow }));
+    this.holder.add(...this.guns.map((g) => g.group));
+    this.left = this.hand(cloth, [-0.2, -0.2, 0.3], false);
+    this.right = this.hand(cloth, [0.12, -0.22, 0.28], true);
+    this.holder.add(this.left, this.right);
+    this.flashMat = new MeshBasicMaterial({ map: glowTexture(), color: new Color(9, 5.2, 2), blending: AdditiveBlending, depthWrite: false, transparent: true });
+    for (const turn of [0, Math.PI / 2]) {
+      const long = new Mesh(new PlaneGeometry(0.13, 0.26), this.flashMat);
+      long.rotation.set(-Math.PI / 2, 0, 0);
+      long.position.z = -0.07;
+      const g = new Group();
+      g.rotation.z = turn;
+      g.add(long);
+      this.flash.add(g);
+    }
+    this.flash.add(new Mesh(new PlaneGeometry(0.2, 0.2), this.flashMat));
     this.flash.visible = false;
     this.holder.add(this.flash);
-    this.holder.scale.setScalar(0.42);
-    this.holder.position.set(0.13, -0.12, -0.27);
-    this.scene.add(this.holder);
-    this.selectGun(0);
+    this.holder.scale.setScalar(SCALE);
+    this.rig.add(this.holder);
+    this.select(0);
   }
 
-  private selectGun(w: number): void {
-    this.guns.forEach((g, i) => (g.visible = i === w));
-    this.flash.position.set(0.015, 0.012, FLASH_Z[w]);
+  // A gloved fist at the origin with a sleeve running back to `elbow`.
+  private hand(mat: MeshStandardMaterial, elbow: [number, number, number], right: boolean): Group {
+    const g = new GeoBuilder();
+    const glove = 0x2b2f36;
+    const s = right ? 1 : -1;
+    g.block(-0.026, -0.026, -0.036, 0.026, 0.022, 0.032, glove, 0.011);
+    for (let i = 0; i < 4; i++) g.block(-0.03 * s - 0.011, -0.006 - 0.001 * i, -0.036 + i * 0.018, -0.03 * s + 0.011, 0.02, -0.021 + i * 0.018, 0x363b43, 0.005);
+    g.block(s * 0.02 - 0.009, 0.002, -0.03, s * 0.02 + 0.009, 0.036, 0.004, 0x363b43, 0.006);
+    const wrist = [elbow[0] * 0.14, elbow[1] * 0.14 - 0.006, elbow[2] * 0.14];
+    const mid = [elbow[0] * 0.3, elbow[1] * 0.3, elbow[2] * 0.3];
+    g.bar(wrist, mid, 0.027, 0.031, 9, 0x23272d);
+    g.bar(mid, elbow, 0.034, 0.052, 9, 0x46566b);
+    const grp = new Group();
+    grp.add(new Mesh(g.build(), mat));
+    return grp;
+  }
+
+  // The gun is lit by the same sky and sun as the world around it.
+  setLight(harmonics: Array<[number, number, number]>, sunDir: Vector3, sun: [number, number, number], env: Texture): void {
+    harmonics.forEach((c, i) => this.probe.sh.coefficients[i].set(...c));
+    this.sun.position.copy(sunDir);
+    this.sun.color.setRGB(1, sun[1] / sun[0], sun[2] / sun[0]);
+    this.sunPower = sun[0] * 0.85;
+    for (const m of this.materials) {
+      m.envMap = env;
+      m.envMapIntensity = 0.8;
+      m.needsUpdate = true;
+    }
+    // The reflection already carries the ambient light for these materials, so the probe only tops up.
+    this.probe.intensity = 0.25;
+  }
+
+  private select(w: number): void {
+    this.weapon = w;
+    this.guns.forEach((g, i) => (g.group.visible = i === w));
+    this.flash.position.set(0, 0.008, this.guns[w].muzzle - 0.03);
   }
 
   kick(weapon: number): void {
-    this.kickZ = weapon === 0 ? 0.035 : 0.12;
-    this.kickP = weapon === 0 ? 0.02 : 0.09;
-    this.flashLeft = 0.045;
+    const heavy = weapon === 0 ? 1 : 2.6;
+    this.kickZ.push(0.62 * heavy);
+    this.kickP.push((weapon === 0 ? 0.5 : 1.5) * heavy * 0.55);
+    this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
+    this.flashLeft = 0.05;
+    this.flash.rotation.z = Math.random() * 6.28;
+    this.flash.scale.setScalar((weapon === 0 ? 0.8 : 1.35) * (0.8 + Math.random() * 0.5));
+    if (weapon !== 0) this.pump = 0;
   }
 
-  update(dt: number, s: VmState): void {
+  land(force: number): void {
+    this.drop.push(-0.5 * force);
+  }
+
+  // Where spent cases leave the gun, as seen from the eye.
+  port(out: Vector3): Vector3 {
+    this.holder.updateWorldMatrix(true, false);
+    return this.holder.localToWorld(out.set(...this.guns[this.weapon].port));
+  }
+
+  update(dt: number, s: VmState, turn: Quaternion): void {
     this.t += dt;
-    if (s.weapon !== this.lastWeapon) {
-      this.lastWeapon = s.weapon;
+    this.camera.quaternion.copy(turn);
+    this.rig.quaternion.copy(turn);
+    this.lit += (s.sunlit - this.lit) * Math.min(1, dt * 7);
+    this.sun.intensity = this.sunPower * (0.06 + 0.94 * this.lit);
+    for (const m of this.materials) m.envMapIntensity = 0.8 + 0.3 * this.lit;
+    if (s.weapon !== this.weapon) {
       this.raise = 0;
-      this.selectGun(s.weapon);
+      this.pump = 1;
+      this.select(s.weapon);
     }
-    this.raise = Math.min(1, this.raise + dt * 4);
-    this.kickZ *= Math.exp(-14 * dt);
-    this.kickP *= Math.exp(-12 * dt);
+    const gun = this.guns[this.weapon];
+    this.raise = Math.min(1, this.raise + dt * 3.2);
+    this.pump = Math.min(1, this.pump + dt / (this.weapon === 2 ? 1.05 : 0.7));
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && s.alive;
-    this.flash.scale.setScalar(0.8 + Math.random() * 0.7);
-    this.flash.rotation.z = Math.random() * 3;
-    const steady = 1 - s.aim * 0.85;
-    const moving = steady * clamp(s.speed / 6, 0, 1.3) * (s.onGround ? 1 : 0.15);
-    const bobT = this.t * (s.sprinting ? 12 : 9);
-    this.swayX += (clamp(-s.dyaw * 1.5, -0.05, 0.05) - this.swayX) * Math.min(1, dt * 10);
-    this.swayY += (clamp(s.dpitch * 1.5, -0.04, 0.04) - this.swayY) * Math.min(1, dt * 10);
-    const reload = s.reloadFrac > 0 ? Math.sin(s.reloadFrac * Math.PI) : 0;
-    const sprintTilt = s.sprinting ? 0.5 : 0;
+    this.flashMat.opacity = clamp(this.flashLeft / 0.05, 0, 1);
+
+    const aim = ease(s.aim);
+    const hip = HIP[this.weapon];
+    const still = (1 - aim * 0.88) * s.motion;
+    const moving = still * clamp(s.speed / 6, 0, 1.25) * (s.onGround && !s.sliding ? 1 : 0.08);
+    const beat = s.walked * 1.42;
+    const bobX = Math.cos(beat) * 0.0085 * moving;
+    const bobY = -Math.abs(Math.sin(beat)) * 0.0105 * moving;
+    const breathe = Math.sin(this.t * 1.5) * 0.0011 * still;
+    const sx = this.swayX.step(dt, clamp(s.dyaw * 0.5, -0.03, 0.03) * still);
+    const sy = this.swayY.step(dt, clamp(-s.dpitch * 0.5, -0.025, 0.025) * still);
+    const kz = this.kickZ.step(dt);
+    const kp = this.kickP.step(dt);
+    const kr = this.kickR.step(dt);
+    const down = this.drop.step(dt);
+    const run = this.run.step(dt, s.sprinting && s.reloadFrac === 0 ? 1 : 0);
+    const slide = this.slide.step(dt, s.sliding ? 1 : 0);
+    const raise = 1 - ease(this.raise);
+    const r = s.reloadFrac;
+    const tilt = r > 0 ? hump(r, 0, 0.18, 0.82, 1) : 0;
+    const climb = s.climbing ? 1 : 0;
+
     this.holder.position.set(
-      0.13 - s.aim * 0.136 + Math.cos(bobT * 0.5) * 0.01 * moving + this.swayX,
-      -0.12 + s.aim * 0.076 + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * moving + this.swayY - (1 - this.raise) * 0.3 - reload * 0.16 - sprintTilt * 0.03,
-      -0.27 + this.kickZ,
+      hip[0] * (1 - aim) + bobX + sx - run * 0.02 - slide * 0.02,
+      hip[1] * (1 - aim) - gun.sight * SCALE * aim + bobY + breathe + sy + down * 0.16 - raise * 0.22 - tilt * 0.015 - run * 0.012 - climb * 0.09,
+      hip[2] * (1 - aim) + AIM_Z[this.weapon] * aim + kz * 0.055 * (1 - aim * 0.45) + run * 0.02,
     );
-    this.holder.rotation.set(0.05 + this.kickP - reload * 0.55 + sprintTilt * 0.2, 0.05 * (1 - s.aim) + sprintTilt * -0.35 + reload * 0.2, reload * 0.25);
+    this.holder.rotation.set(
+      kp * 0.075 * (1 - aim * 0.6) + sy * 1.4 - raise * 0.7 + tilt * 0.28 - run * 0.16 + down * 0.4 + bobY * 1.5,
+      0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
+      kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
+    );
+    this.animateParts(gun, r);
+  }
+
+  private animateParts(gun: Gun, r: number): void {
+    const l = gun.leftHand;
+    this.right.position.set(...gun.rightHand);
+    this.left.position.set(...l);
+    let pull = 0;
+    if (this.weapon !== 0 && this.pump < 1) pull = hump(this.pump, 0.32, 0.5, 0.58, 0.8);
+    if (r > 0 && gun.mag) {
+      const out = hump(r, 0.14, 0.32, 0.5, 0.68);
+      gun.mag.position.set(0, -0.34 * out, 0.05 * out);
+      gun.mag.visible = r < 0.32 || r > 0.5;
+      const reach = hump(r, 0.04, 0.16, 0.72, 0.84);
+      this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
+      pull = Math.max(pull, hump(r, 0.8, 0.87, 0.89, 0.95));
+    } else if (r > 0) {
+      // Shells go in one by one from below.
+      const load = Math.abs(Math.sin(clamp((r - 0.12) / 0.68, 0, 1) * Math.PI * 4));
+      const reach = hump(r, 0.02, 0.12, 0.8, 0.88);
+      this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
+      pull = Math.max(pull, hump(r, 0.86, 0.91, 0.92, 0.98));
+    } else if (gun.mag) {
+      gun.mag.position.set(0, 0, 0);
+      gun.mag.visible = true;
+    }
+    if (!gun.action) return;
+    gun.action.position.z = pull * gun.travel;
+    if (this.weapon === 1) this.left.position.z += pull * gun.travel;
+    if (this.weapon === 2 && pull > 0) this.right.position.set(0.05, 0.0, 0.07 + pull * gun.travel);
   }
 
   resize(aspect: number, fov: number): void {
     this.camera.aspect = aspect;
-    this.camera.fov = clamp(fov * 0.76, 40, 75);
+    this.camera.fov = clamp(fov * 0.66, 38, 60);
     this.camera.updateProjectionMatrix();
-  }
-
-  setVisible(v: boolean): void {
-    this.holder.visible = v;
   }
 }

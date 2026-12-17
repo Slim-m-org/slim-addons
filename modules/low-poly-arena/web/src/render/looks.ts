@@ -1,0 +1,80 @@
+// Light and air of each map. Colours are linear light, not sRGB; brightness above 1 is normal and tone mapped later.
+export type Rgb = [number, number, number];
+
+export interface Look {
+  // Direction towards the sun.
+  sunAt: Rgb;
+  sun: Rgb;
+  zenith: Rgb;
+  horizon: Rgb;
+  // The sky and the haze around a low sun.
+  glow: Rgb;
+  // What sunlight bouncing off the ground sends back up.
+  bounce: Rgb;
+  // How much of the sky is cloud, 0 to 1.
+  cover: number;
+  // Haze per metre, and how fast it thins with height.
+  haze: number;
+  hazeFall: number;
+  exposure: number;
+  // Radius where the surrounding hills begin, their ground level and their colour.
+  hillsFrom: number;
+  hillsLevel: number;
+  hillsTall: number;
+  shafts: number;
+}
+
+export const LOOKS: Look[] = [
+  {
+    sunAt: [34, 30, 24], sun: [10.4, 7.9, 5.3], zenith: [0.15, 0.34, 0.78], horizon: [0.8, 0.95, 1.1], glow: [1.7, 1.18, 0.72], bounce: [0.4, 0.36, 0.3],
+    cover: 0.47, haze: 0.0011, hazeFall: 0.012, exposure: 0.56, hillsFrom: 60, hillsLevel: -0.1, hillsTall: 1, shafts: 0.3,
+  },
+  {
+    sunAt: [52, 34, 14], sun: [10.2, 7.4, 4.5], zenith: [0.18, 0.37, 0.76], horizon: [0.82, 0.94, 1.0], glow: [1.9, 1.3, 0.75], bounce: [0.24, 0.27, 0.13],
+    cover: 0.43, haze: 0.0036, hazeFall: 0.03, exposure: 0.62, hillsFrom: 168, hillsLevel: 4, hillsTall: 1.15, shafts: 0.6,
+  },
+];
+
+const unit = (v: Rgb): Rgb => {
+  const l = Math.hypot(...v);
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+export const sunDir = (look: Look): Rgb => unit(look.sunAt);
+
+// The same clear sky as the shader in sky.ts, for working out ambient light without reading the picture back.
+export function skyAt(look: Look, dir: Rgb): Rgb {
+  const s = sunDir(look);
+  if (dir[1] < 0) {
+    const k = Math.min(1, -dir[1] * 4);
+    return [0, 1, 2].map((i) => look.horizon[i] * (1 - k) + look.bounce[i] * look.sun[i] * s[1] * k) as Rgb;
+  }
+  const y = dir[1];
+  const mu = Math.max(0, dir[0] * s[0] + dir[1] * s[1] + dir[2] * s[2]);
+  const up = 1 - (1 - y) ** 3.2;
+  const warm = Math.exp(-y * 5) * (0.5 + 0.5 * mu) ** 5 * 0.8;
+  return [0, 1, 2].map((i) => {
+    const c = look.horizon[i] + (look.zenith[i] - look.horizon[i]) * up;
+    return c + (look.glow[i] - c) * warm + look.glow[i] * (mu ** 8 * 0.16 + mu ** 90 * 0.55);
+  }) as Rgb;
+}
+
+// Nine spherical harmonic coefficients of the sky, which is ambient light that knows which way a surface faces.
+export function skyHarmonics(look: Look): Rgb[] {
+  const out: Rgb[] = Array.from({ length: 9 }, () => [0, 0, 0]);
+  const n = 1600;
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / n;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.399963;
+    const d: Rgb = [Math.cos(a) * r, y, Math.sin(a) * r];
+    const raw = skyAt(look, d);
+    const grey = raw[0] * 0.3 + raw[1] * 0.5 + raw[2] * 0.2;
+    // Clouds and everything standing around fill shade with greyer light than a clear sky would.
+    const c = raw.map((v) => (v * 0.55 + grey * 0.45) * 1.25);
+    const [x, z] = [d[0], d[2]];
+    const basis = [0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z, 0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)];
+    for (let k = 0; k < 9; k++) for (let ch = 0; ch < 3; ch++) out[k][ch] += (c[ch] * basis[k] * 4 * Math.PI) / n;
+  }
+  return out;
+}

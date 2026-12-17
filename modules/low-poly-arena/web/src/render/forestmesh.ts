@@ -1,110 +1,17 @@
 import {
-  Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Sphere, Vector3, type BufferGeometry,
+  Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial, Quaternion, Sphere, Vector3, type BufferGeometry, type Material,
 } from 'three';
 import type { ForestProps, Rock } from '../forest.ts';
 import type { Terrain } from '../terrain.ts';
 import { mulberry32 } from '../util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
+import { dress } from './surface.ts';
+import { birch, blob, pine, snag, soften } from './trees.ts';
 
-const GRASS_PER_M2 = 2.4;
+const GRASS_PER_M2 = 6;
 const CHUNK = 20;
 const UP = new Vector3(0, 1, 0);
-
-function ring(x: number, y: number, z: number, r: number, n: number, off: number, wobble: (i: number) => number): number[][] {
-  const out: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = ((i + off) / n) * Math.PI * 2;
-    const k = r * wobble(i);
-    out.push([x + Math.cos(a) * k, y + (wobble(i) - 1) * r * 0.5, z + Math.sin(a) * k]);
-  }
-  return out;
-}
-
-function tube(g: GeoBuilder, from: [number, number, number], to: [number, number, number], r0: number, r1: number, n: number, hex: number): void {
-  const one = (): number => 1;
-  const a = ring(...from, r0, n, 0, one);
-  const b = ring(...to, r1, n, 0, one);
-  const base = new Color(hex);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    g.inside = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
-    g.quad(a[i], a[j], b[j], b[i], base.clone().multiplyScalar(0.88 + ((i * 5) % 4) * 0.07));
-  }
-  g.inside = null;
-}
-
-// Unit trees: one metre tall and wide, scaled per instance. Trunks and leaves are apart so that only leaves take the tint.
-function pine(seed: number): { wood: BufferGeometry; leaf: BufferGeometry } {
-  const rnd = mulberry32(seed);
-  const wood = new GeoBuilder();
-  tube(wood, [0, -0.06, 0], [0, 0.94, 0], 0.028, 0.006, 8, 0x6a4c36);
-  for (let i = 0; i < 7; i++) {
-    const a = rnd() * 6.28;
-    const y = 0.16 + rnd() * 0.12;
-    tube(wood, [0, y, 0], [Math.cos(a) * 0.09, y + 0.012, Math.sin(a) * 0.09], 0.005, 0.002, 4, 0x5b4231);
-  }
-  const leaf = new GeoBuilder();
-  const tiers = 8;
-  for (let t = 0; t < tiers; t++) {
-    const f = t / (tiers - 1);
-    const y = 0.27 + f * 0.6;
-    const r = 0.2 * (1 - f) ** 0.85 + 0.035;
-    const tall = 0.17 - f * 0.05;
-    const n = 12;
-    const jag = Array.from({ length: n }, (_, i) => (i & 1 ? 0.72 : 1) * (0.88 + rnd() * 0.24));
-    const rim = ring(0, y, 0, r, n, rnd(), (i) => jag[i]);
-    const tone = new Color(0x2f6b3c).lerp(new Color(0x6ea04d), f * 0.55);
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const shade = tone.clone().multiplyScalar(0.84 + rnd() * 0.26);
-      leaf.tri(rim[j], rim[i], [0, y + tall, 0], shade);
-      leaf.tri(rim[i], rim[j], [0, y + tall * 0.28, 0], shade.clone().multiplyScalar(0.55));
-    }
-  }
-  return { wood: wood.build(), leaf: leaf.build() };
-}
-
-function blob(g: GeoBuilder, cx: number, cy: number, cz: number, r: number, hex: number, rnd: () => number): void {
-  const n = 8;
-  const rings = [-0.8, -0.25, 0.35, 0.85].map((k) => ring(cx, cy + k * r * 0.8, cz, r * Math.sqrt(1 - k * k), n, rnd(), () => 0.88 + rnd() * 0.24));
-  const base = new Color(hex);
-  const tint = (): Color => base.clone().multiplyScalar(0.82 + rnd() * 0.3);
-  g.inside = [cx, cy, cz];
-  for (let k = 0; k + 1 < rings.length; k++) {
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      g.tri(rings[k][i], rings[k][j], rings[k + 1][i], tint());
-      g.tri(rings[k][j], rings[k + 1][j], rings[k + 1][i], tint());
-    }
-  }
-  for (let i = 0; i < n; i++) {
-    g.tri(rings[0][i], rings[0][(i + 1) % n], [cx, cy - r * 0.85, cz], tint().multiplyScalar(0.7));
-    g.tri(rings[3][i], rings[3][(i + 1) % n], [cx, cy + r * 0.85, cz], tint().multiplyScalar(1.08));
-  }
-  g.inside = null;
-}
-
-function birch(): { wood: BufferGeometry; leaf: BufferGeometry } {
-  const rnd = mulberry32(5);
-  const wood = new GeoBuilder();
-  tube(wood, [0, -0.06, 0], [0, 0.85, 0], 0.024, 0.008, 8, 0xd9d4c6);
-  for (let i = 0; i < 7; i++) {
-    const y = 0.06 + i * 0.075;
-    const r = 0.0244 - 0.0176 * (y + 0.06);
-    tube(wood, [0, y, 0], [0, y + 0.006, 0], r, r, 8, 0x3b3833);
-  }
-  const leaf = new GeoBuilder();
-  for (const [x, y, z, r] of [[0, 0.62, 0, 0.17], [0.1, 0.72, 0.06, 0.13], [-0.1, 0.74, -0.04, 0.13], [0.02, 0.86, 0, 0.13], [-0.03, 0.58, 0.11, 0.1]]) blob(leaf, x, y, z, r, 0x93ad45, rnd);
-  return { wood: wood.build(), leaf: leaf.build() };
-}
-
-function snag(): BufferGeometry {
-  const g = new GeoBuilder();
-  tube(g, [0, -0.1, 0], [0, 1, 0], 0.05, 0.016, 7, 0x8d8172);
-  for (const [a, y, l] of [[0.4, 0.5, 0.22], [2.6, 0.66, 0.2], [4.4, 0.8, 0.15], [1.5, 0.88, 0.12]]) tube(g, [0, y, 0], [Math.cos(a) * l, y + 0.1, Math.sin(a) * l], 0.016, 0.005, 5, 0x7d7264);
-  return g.build();
-}
 
 function addRock(g: GeoBuilder, r: Rock): void {
   const rnd = mulberry32(r.seed);
@@ -162,46 +69,75 @@ function addLogs(g: GeoBuilder, props: ForestProps): void {
   }
 }
 
-function addGround(g: GeoBuilder, t: Terrain): void {
-  const rnd = mulberry32(11);
-  const lush = new Color(0x5f8a45);
-  const dry = new Color(0x8f9a52);
-  const soil = new Color(0x86704f);
-  const bed = new Color(0x9a9079);
-  const point = (i: number, j: number): number[] => [i * t.cell - t.extent, t.at(i, j), j * t.cell - t.extent];
-  const paint = (a: number[], b: number[], c: number[]): Color => {
-    const x = (a[0] + b[0] + c[0]) / 3;
-    const z = (a[2] + b[2] + c[2]) / 3;
-    const span = Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]);
-    const patch = 0.5 + 0.5 * Math.sin(x * 0.13 + 1.3 * Math.sin(z * 0.09)) * Math.cos(z * 0.11);
-    const col = lush.clone().lerp(dry, patch * 0.6);
-    const creek = Math.abs(z - 6 * Math.sin(x * 0.05));
-    if (creek < 5.5) col.lerp(bed, 0.85 * (1 - creek / 7));
-    if (span > 0.75) col.lerp(soil, Math.min(0.75, (span - 0.75) * 1.1));
-    return col.multiplyScalar(0.93 + rnd() * 0.14);
+const creekAt = (x: number): number => 6 * Math.sin(x * 0.05);
+
+function addGround(g: GeoBuilder, t: Terrain): BufferGeometry {
+  const lush = new Color(0x58803c);
+  const dry = new Color(0x8d934f);
+  const needles = new Color(0x74603f);
+  const soil = new Color(0x7a6448);
+  const bed = new Color(0x8a8371);
+  const wave = (a: number, b: number): number => 0.5 + 0.5 * Math.sin(a * 0.13 + 1.3 * Math.sin(b * 0.09)) * Math.cos(b * 0.11);
+  const paint = (x: number, z: number): Color => {
+    const [, up] = t.normal(x, z);
+    const col = lush.clone().lerp(dry, wave(x, z) * 0.6);
+    col.lerp(needles, Math.max(0, wave(x * 2.3 + 40, z * 2.1) - 0.62) * 1.3);
+    const creek = Math.abs(z - creekAt(x));
+    if (creek < 6) col.lerp(bed, 0.95 * Math.min(1, (6 - creek) / 3));
+    return col.lerp(soil, Math.min(0.85, Math.max(0, 0.93 - up) * 7));
   };
+  const paints: Color[] = [];
+  for (let j = 0; j < t.n; j++) for (let i = 0; i < t.n; i++) paints.push(paint(i * t.cell - t.extent, j * t.cell - t.extent));
+  const point = (i: number, j: number): number[] => [i * t.cell - t.extent, t.at(i, j), j * t.cell - t.extent];
   for (let j = 0; j + 1 < t.n; j++) {
     for (let i = 0; i + 1 < t.n; i++) {
-      const a = point(i, j);
-      const b = point(i + 1, j);
-      const c = point(i, j + 1);
-      const d = point(i + 1, j + 1);
-      g.tri(a, c, b, paint(a, b, c));
-      g.tri(b, c, d, paint(b, c, d));
+      const [here, east, south, far] = [point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1)];
+      const k = j * t.n + i;
+      const [ca, cb, cc, cd] = [paints[k], paints[k + 1], paints[k + t.n], paints[k + t.n + 1]];
+      g.tri(here, south, east, ca, [ca, cc, cb]);
+      g.tri(east, south, far, cb, [cb, cc, cd]);
     }
   }
+  const geo = g.build();
+  const p = geo.getAttribute('position');
+  const n = geo.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, ...t.normal(p.getX(i), p.getZ(i)));
+  return geo;
+}
+
+// A shallow stream over the creek bed. It is only drawn: feet and bullets meet the ground under it.
+function stream(t: Terrain): BufferGeometry {
+  const g = new GeoBuilder();
+  const c = new Color(1, 1, 1);
+  const line: number[][][] = [];
+  const level = (x: number): number => {
+    let low = 0;
+    for (let k = -3; k <= 3; k++) low += t.height(x + k * 1.5, creekAt(x + k * 1.5));
+    return low / 7 + 0.14;
+  };
+  for (let x = -t.extent; x <= t.extent; x += 1.5) {
+    const mid = creekAt(x);
+    const y = Math.max(level(x), t.height(x, mid) + 0.05);
+    line.push([-5.5, -1.8, 1.8, 5.5].map((o) => [x, y, mid + o]));
+  }
+  g.inside = [0, -1e5, 0];
+  for (let i = 0; i + 1 < line.length; i++) for (let k = 0; k < 3; k++) g.quad(line[i][k], line[i][k + 1], line[i + 1][k + 1], line[i + 1][k], c);
+  const geo = g.build();
+  const n = geo.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return geo;
 }
 
 function tuft(): BufferGeometry {
   const g = new GeoBuilder();
-  const low = new Color(0x587f3d);
-  const high = new Color(0xa3b860);
+  const low = new Color(0x3f6429);
+  const high = new Color(0x93ac55);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * 6.28 + 0.3;
     const x = Math.cos(a) * 0.09;
     const z = Math.sin(a) * 0.09;
-    const w = 0.022;
-    const tall = 0.2 + ((i * 3) % 5) * 0.03;
+    const w = 0.019;
+    const tall = 0.2 + ((i * 3) % 5) * 0.045;
     const p = [x - Math.sin(a) * w, -0.03, z + Math.cos(a) * w];
     const q = [x + Math.sin(a) * w, -0.03, z - Math.cos(a) * w];
     const tip = [x * 2.1, tall, z * 2.1];
@@ -216,6 +152,21 @@ function tuft(): BufferGeometry {
   return geo;
 }
 
+function flower(): BufferGeometry {
+  const g = new GeoBuilder();
+  g.bar([0, 0, 0], [0.01, 0.26, 0], 0.006, 0.004, 3, 0x4f7a35, false);
+  const petal = new Color(1, 1, 1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.283;
+    const b = a + 0.8;
+    const p = [0.01 + Math.cos(a) * 0.045, 0.275, Math.sin(a) * 0.045];
+    const q = [0.01 + Math.cos(b) * 0.045, 0.275, Math.sin(b) * 0.045];
+    g.tri([0.01, 0.26, 0], q, p, petal);
+    g.tri([0.01, 0.26, 0], p, q, petal);
+  }
+  return g.build();
+}
+
 interface GrassChunk { mesh: InstancedMesh; x: number; z: number; full: number }
 
 export class ForestView {
@@ -224,13 +175,13 @@ export class ForestView {
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly tint = new Color();
+  private readonly leaves: MeshLambertMaterial;
 
   constructor(private readonly world: World) {
     const props = world.forest!;
-    const solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const g = new GeoBuilder();
-    addGround(g, world.terrain!);
-    const ground = new Mesh(g.build(), solid);
+    const solid = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.3 });
+    this.leaves = dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.009, through: 0.4 });
+    const ground = new Mesh(addGround(new GeoBuilder(), world.terrain!), dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.55 }));
     ground.receiveShadow = true;
     ground.castShadow = true;
     const s = new GeoBuilder();
@@ -238,28 +189,32 @@ export class ForestView {
     addLogs(s, props);
     const stones = new Mesh(s.build(), solid);
     stones.castShadow = stones.receiveShadow = true;
-    this.group.add(ground, stones);
+    const water = new Mesh(stream(world.terrain!), dress(new MeshStandardMaterial({ color: 0x24403f, roughness: 0.07, metalness: 0, transparent: true, opacity: 0.74, envMapIntensity: 1.25 }), { water: true }));
+    water.receiveShadow = true;
+    this.group.add(ground, stones, water);
 
     const pines = [pine(1), pine(2), pine(3)];
     const all = props.trees;
     pines.forEach((p, i) => this.plant(all.filter((t, k) => t.kind === 0 && (k >> 1) % 3 === i), p, solid));
     this.plant(all.filter((t) => t.kind === 1), birch(), solid);
     this.plant(all.filter((t) => t.kind === 2), { wood: snag(), leaf: null }, solid);
-    this.bushes(props, solid);
+    this.bushes(props);
+    this.pebbles(world, solid);
     this.grass(world);
+    this.flowers(world);
   }
 
-  private instances(geo: BufferGeometry, mat: MeshLambertMaterial, n: number): InstancedMesh {
+  private instances(geo: BufferGeometry, mat: Material, n: number): InstancedMesh {
     const mesh = new InstancedMesh(geo, mat, n);
     mesh.castShadow = mesh.receiveShadow = true;
     this.group.add(mesh);
     return mesh;
   }
 
-  private plant(trees: ForestProps['trees'], geo: { wood: BufferGeometry; leaf: BufferGeometry | null }, mat: MeshLambertMaterial): void {
+  private plant(trees: ForestProps['trees'], geo: { wood: BufferGeometry; leaf: BufferGeometry | null }, mat: Material): void {
     if (trees.length === 0) return;
     const wood = this.instances(geo.wood, mat, trees.length);
-    const leaf = geo.leaf ? this.instances(geo.leaf, mat, trees.length) : null;
+    const leaf = geo.leaf ? this.instances(geo.leaf, this.leaves, trees.length) : null;
     trees.forEach((t, i) => {
       this.q.setFromAxisAngle(UP, t.turn);
       // The trunk is drawn as wide as the box that stops bullets.
@@ -271,11 +226,11 @@ export class ForestView {
     });
   }
 
-  private bushes(props: ForestProps, mat: MeshLambertMaterial): void {
+  private bushes(props: ForestProps): void {
     const rnd = mulberry32(9);
     const g = new GeoBuilder();
     for (const [x, y, z, r] of [[0, 0.42, 0, 0.6], [0.5, 0.32, 0.15, 0.42], [-0.42, 0.34, 0.25, 0.44], [0.05, 0.3, -0.5, 0.4]]) blob(g, x, y, z, r, 0x52793a, rnd);
-    const mesh = this.instances(g.build(), mat, props.bushes.length);
+    const mesh = this.instances(soften(g.build(), () => 0.1, 0.5), dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.03, through: 0.45 }), props.bushes.length);
     props.bushes.forEach((b, i) => {
       this.q.setFromAxisAngle(UP, b.turn);
       mesh.setMatrixAt(i, this.m.compose(new Vector3(b.x, b.y, b.z), this.q, new Vector3(b.s, b.s, b.s)));
@@ -283,11 +238,55 @@ export class ForestView {
     });
   }
 
+  // Small stones along the stream and loose in the woods.
+  private pebbles(world: World, mat: Material): void {
+    const rnd = mulberry32(31);
+    const g = new GeoBuilder();
+    blob(g, 0, 0.1, 0, 0.5, 0xa3a097, rnd);
+    const n = 900;
+    const mesh = this.instances(g.build(), mat, n);
+    for (let i = 0; i < n; i++) {
+      const x = (rnd() * 2 - 1) * world.half;
+      const z = i < n * 0.75 ? creekAt(x) + (rnd() + rnd() + rnd() - 1.5) * 8 : (rnd() * 2 - 1) * world.half;
+      const s = 0.07 + rnd() ** 3 * 0.42;
+      this.q.setFromAxisAngle(UP, rnd() * 6.28);
+      mesh.setMatrixAt(i, this.m.compose(new Vector3(x, world.terrain!.height(x, z), z), this.q, new Vector3(s * (1 + rnd() * 0.6), s * 0.7, s)));
+      const t = 0.7 + rnd() * 0.45;
+      mesh.setColorAt(i, this.tint.setRGB(t, t, t * 0.97));
+    }
+  }
+
+  private flowers(world: World): void {
+    const rnd = mulberry32(57);
+    const n = 1500;
+    const mesh = new InstancedMesh(flower(), dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.5 }), n);
+    const kinds = [0xf6f1e2, 0xf2c641, 0xb48be0, 0xf08a6b];
+    let cx = 0;
+    let cz = 0;
+    for (let i = 0; i < n; i++) {
+      if (i % 12 === 0) {
+        cx = (rnd() * 2 - 1) * (world.half - 4);
+        do cz = (rnd() * 2 - 1) * (world.half - 4); while (Math.abs(cz - creekAt(cx)) < 8);
+      }
+      const x = cx + (rnd() - 0.5) * 5;
+      const z = cz + (rnd() - 0.5) * 5;
+      const s = 0.8 + rnd() * 0.7;
+      this.q.setFromAxisAngle(UP, rnd() * 6.28);
+      mesh.setMatrixAt(i, this.m.compose(new Vector3(x, world.terrain!.height(x, z), z), this.q, new Vector3(s, s, s)));
+      mesh.setColorAt(i, this.tint.setHex(kinds[Math.floor(i / 12) % 4]));
+    }
+    mesh.receiveShadow = true;
+    this.blooms = mesh;
+    this.group.add(mesh);
+  }
+
+  private blooms: InstancedMesh | null = null;
+
   private grass(world: World): void {
     const t = world.terrain!;
     const rnd = mulberry32(77);
     const geo = tuft();
-    const mat = new MeshLambertMaterial({ vertexColors: true });
+    const mat = dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.75, through: 0.5 });
     const full = Math.round(CHUNK * CHUNK * GRASS_PER_M2);
     for (let cx = -world.half; cx < world.half; cx += CHUNK) {
       for (let cz = -world.half; cz < world.half; cz += CHUNK) {
@@ -297,9 +296,9 @@ export class ForestView {
         for (let i = 0; i < full; i++) {
           const x = cx + rnd() * CHUNK;
           const z = cz + rnd() * CHUNK;
-          const k = 0.7 + rnd() * 0.7;
+          const k = 0.65 + rnd() * rnd() * 1.3;
           const spin = rnd() * 6.28;
-          if (Math.abs(z - 6 * Math.sin(x * 0.05)) < 4.5) continue;
+          if (Math.abs(z - creekAt(x)) < 4.6 - rnd() * 1.2) continue;
           if (world.query(x, z, x, z).some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y0 < t.height(x, z) + 0.4)) continue;
           this.q.setFromAxisAngle(UP, spin);
           mesh.setMatrixAt(n++, this.m.compose(new Vector3(x, t.height(x, z), z), this.q, new Vector3(k, k, k)));
@@ -313,11 +312,13 @@ export class ForestView {
     }
   }
 
-  // `density` is the share of tufts drawn; `reach` how far away they are still drawn.
+  // `density` is the share of tufts drawn close by; it thins with distance, out to `reach`.
   update(x: number, z: number, density: number, reach: number): void {
+    if (this.blooms) this.blooms.visible = density > 0;
     for (const c of this.chunks) {
-      c.mesh.visible = density > 0 && Math.hypot(c.x - x, c.z - z) < reach + CHUNK * 0.7;
-      c.mesh.count = Math.round(c.full * density);
+      const d = Math.max(0, Math.hypot(c.x - x, c.z - z) - CHUNK * 0.7);
+      c.mesh.visible = density > 0 && d < reach;
+      c.mesh.count = Math.round(c.full * density * Math.max(0.3, 1 - d / (reach * 0.8)));
     }
   }
 }

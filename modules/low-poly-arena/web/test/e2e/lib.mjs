@@ -3,6 +3,9 @@ import { launchChrome, openPage, sleep } from './cdp.mjs';
 
 export const SHOTS = process.env.SHOTS ?? '/home/npc/.slimm-scratch/wa-game/shots';
 
+// GPU=1 draws with the machine's own graphics card instead of the software renderer.
+const GPU = process.env.GPU ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--disable-software-rasterizer'] : [];
+
 export const AUTOPLAY = `(() => {
   const a = window.__arena; const s = a.session();
   if (window.__ap) clearInterval(window.__ap);
@@ -21,7 +24,7 @@ export const AUTOPLAY = `(() => {
 export async function rig({ port = 9333, size = '1280,720', max = 12, extra = [], saves = true } = {}) {
   const srv = startServer({ max, saves });
   const sport = await srv.listen(0);
-  const chrome = await launchChrome({ port, size, extra });
+  const chrome = await launchChrome({ port, size, extra: [...GPU, ...extra] });
   const base = `http://127.0.0.1:${sport}`;
   const pages = [];
   const open = async (room, user, name, { width = 1280, height = 720, extra = '', theme = 'dark' } = {}) => {

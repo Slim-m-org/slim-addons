@@ -1,8 +1,12 @@
-import { Audio3 } from './audio.ts';
+import { Vector3 } from 'three';
+import { Audio3, type Spot } from './audio.ts';
 import { lineOfSight, pelletDirs, rayEntity, raycastWorld, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
 import { Prefs, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
+import { HeadMotion, type BodyNews } from './motion.ts';
+import { creekZ, surfaceAt, type Surface } from './surfaces.ts';
+import { air } from './render/surface.ts';
 import { Input } from './input.ts';
 import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
@@ -52,7 +56,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, quality: 2 };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2 };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -66,8 +70,12 @@ let showPerf = false;
 let stressLocal = false;
 let deathBy: string | null = null;
 let deathAt = 0;
-let eyeY = 1.62;
-let lean = 0;
+const head = new HeadMotion();
+let sunlit = 1;
+let sunCheck = 0;
+let streak = 0;
+let streakAt = -1e9;
+let lastTick = 0;
 let netStatus: NetStatus = 'connecting';
 let netDetail = '';
 let lastFrame = performance.now();
@@ -82,6 +90,7 @@ let lastDpitch = 0;
 let sprinting = false;
 let zoomStep = 0;
 let fovNow = 0;
+let lookFov = 0;
 let watchIdx = 0;
 let watchHeld = false;
 let autoQuality = true;
@@ -104,6 +113,7 @@ const prefs = new Prefs({
 });
 
 function applySettings(): void {
+  head.amount = settings.motion;
   audio.setVolume(settings.volume);
   renderer?.setQuality(settings.quality);
   perf.reset(performance.now());
@@ -124,28 +134,49 @@ const fx: SessionFx = {
   },
   hurt: (bearing) => {
     ui.damageFlash(bearing);
-    audio.hurt();
+    audio.own('hurt', 0.5);
+    head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
   killFeed: (f) => {
     ui.addFeed(f);
     if (f.victimSlot === session.mySlot) {
       deathBy = f.killerSlot === f.victimSlot ? '' : f.killer;
       deathAt = session.time;
-    }
+      streak = 0;
+    } else if (f.killerSlot === session.mySlot) praise(f.victim, f.head, f.weapon === SNIPER ? f.metres : 0);
   },
   pickup: (kind) => {
-    audio.pickup(kind);
+    audio.own(kind === 0 ? 'health' : 'ammo', 0.4);
     ui.showNotice(kind === 0 ? 'Health +50' : 'Ammo refilled');
   },
-  round: (phase) => audio.round(phase === 1),
-  died: () => audio.death(),
+  round: (phase) => {
+    if (phase !== 1) return;
+    const top = session.scoreboard()[0];
+    audio.own(top?.me ? 'win' : 'lose', 0.5);
+  },
+  died: () => {
+    audio.own('death', 0.6);
+    head.reset();
+  },
   respawned: () => {
-    audio.spawn();
+    audio.own('spawn', 0.25);
     deathBy = null;
   },
-  fired: () => renderer?.vm.kick(session.me.weapon),
-  reloadStarted: () => audio.reload(),
-  landed: () => audio.land(),
+  fired: () => onFired(),
+  reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
+  landed: (force) => {
+    audio.land(force, underfoot());
+    head.land(force);
+    renderer?.vm.land(force / 8);
+    if (force > 8.5) kickUpDust(6);
+  },
+  jumped: () => audio.own('jump', 0.16),
+  slid: () => {
+    audio.own('slide', 0.34);
+    kickUpDust(5);
+  },
+  climbed: () => audio.own('climb', 0.3),
+  dry: () => audio.own('dry', 0.35),
   notice: (t) => t && ui.showNotice(t),
   mapChanged: (w) => {
     renderer?.setWorld(w);
@@ -155,12 +186,41 @@ const fx: SessionFx = {
   },
 };
 
-function listenerPan(x: number, z: number): number {
+function underfoot(): Surface {
+  const b = session.me.body;
+  return surfaceAt(session.world, b.x, b.y - 0.01, b.z);
+}
+
+const DUST: Record<Surface, [number, number, number]> = { stone: [0.6, 0.58, 0.54], metal: [0.45, 0.45, 0.46], wood: [0.5, 0.42, 0.32], earth: [0.42, 0.35, 0.25], grass: [0.34, 0.38, 0.2], water: [0.8, 0.88, 0.92] };
+
+function kickUpDust(count: number): void {
+  const b = session.me.body;
+  const tint = DUST[underfoot()];
+  for (let i = 0; i < count; i++) renderer?.fx.puff([b.x + Math.random() - 0.5, b.y + 0.08, b.z + Math.random() - 0.5], [Math.random() - 0.5, 0.35, Math.random() - 0.5], 0.3, 0.7, tint, 0.28);
+}
+
+function onFired(): void {
+  const r = renderer;
+  if (!r) return;
   const me = session.me;
-  const dx = x - me.body.x;
-  const dz = z - me.body.z;
-  const right = Math.cos(me.yaw) * dx - Math.sin(me.yaw) * dz;
-  return right / Math.max(1, Math.hypot(dx, dz));
+  r.vm.kick(me.weapon);
+  r.fx.eject(r.casePort(casePort), me.yaw, me.weapon !== 0);
+}
+
+const casePort = new Vector3();
+const STREAKS = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Unstoppable'];
+
+function praise(victim: string, headshot: boolean, metres: number): void {
+  streak = session.time - streakAt < 4500 ? streak + 1 : 1;
+  streakAt = session.time;
+  const how = [headshot ? 'Headshot' : '', metres >= 20 ? `${Math.round(metres)} m` : ''].filter(Boolean).join('  ');
+  ui.praise(streak > 1 ? STREAKS[Math.min(streak, STREAKS.length - 1)] : `Eliminated ${victim}`, how);
+  if (streak > 1) audio.own('streak', 0.35);
+}
+
+function heardThroughWalls(x: number, y: number, z: number): boolean {
+  const e = session.me.placed ? session.me.eye() : [x, y, z];
+  return !lineOfSight(session.world, e[0], e[1], e[2], x, y, z);
 }
 
 function onShot(rec: ShotRec, mine: boolean): void {
@@ -170,14 +230,15 @@ function onShot(rec: ShotRec, mine: boolean): void {
   const o = [rec.o[0] / 100, rec.o[1] / 100, rec.o[2] / 100];
   const yaw = rec.yaw / SHOT_ANGLE;
   const pitch = rec.pitch / SHOT_ANGLE;
-  const dist = Math.hypot(o[0] - session.me.body.x, o[2] - session.me.body.z);
-  audio.shot(rec.w, mine ? 0 : dist, mine ? 0 : listenerPan(o[0], o[2]));
+  audio.shot(rec.w, mine ? null : [o[0], o[1], o[2]], !mine && heardThroughWalls(o[0], o[1], o[2]));
   let from = o;
   if (mine) {
     const f = dirFrom(yaw, pitch);
     const rx = Math.cos(yaw);
     const rz = -Math.sin(yaw);
-    from = [o[0] + f[0] * 0.7 + rx * 0.17, o[1] + f[1] * 0.7 - 0.13, o[2] + f[2] * 0.7 + rz * 0.17];
+    const side = 0.07 * (1 - session.me.aim);
+    from = [o[0] + f[0] * 0.8 + rx * side, o[1] + f[1] * 0.8 - 0.07, o[2] + f[2] * 0.8 + rz * side];
+    r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], rec.w === 0 ? 0.1 : 0.28);
   } else {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
@@ -200,12 +261,25 @@ function onShot(rec: ShotRec, mine: boolean): void {
       }
     }
     const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined);
+    r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
-      if (hitEnt) r.fx.burst(end, [-d[0], 0.3, -d[2]], 0xd8403a, 5, 3);
-      else r.fx.burst(end, wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], 0xe8e0c8, 4, 3);
+      const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
+      const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
+      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 0 ? 0.8 : rec.w === 1 ? 0.6 : 1.6);
+      if (i === 0) audio.impact(kind, end as Spot);
     }
+    if (i === 0 && !mine) passBy(o, d, best);
   }
+}
+
+// A bullet that goes close by is heard as it passes.
+function passBy(o: number[], d: number[], far: number): void {
+  if (!session.me.alive) return;
+  const e = session.me.eye();
+  const t = (e[0] - o[0]) * d[0] + (e[1] - o[1]) * d[1] + (e[2] - o[2]) * d[2];
+  if (t < 4 || t > far) return;
+  const p: Spot = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+  if (Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]) < 2.4) audio.whiz(p);
 }
 
 function makeTransport(): Transport {
@@ -266,12 +340,13 @@ function boot(): void {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
   }
+  renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
     onToggleScore: (on) => (showScore = on),
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
-    lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(fovNow || baseFov(), baseFov(), settings.zoomSens),
+    lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
   window.addEventListener('resize', onResize);
@@ -293,6 +368,7 @@ function onResize(): void {
 function beginPlay(): void {
   audio.start();
   audio.setVolume(settings.volume);
+  audio.own('click', 0.4);
   started = true;
   session.playing = true;
   input.requestLock();
@@ -360,16 +436,42 @@ function cameraState(alpha: number): { x: number; y: number; z: number; yaw: num
   const x = me.prev.x + (me.body.x - me.prev.x) * alpha;
   const z = me.prev.z + (me.body.z - me.prev.z) * alpha;
   const y = me.prev.y + (me.body.y - me.prev.y) * alpha;
-  const target = me.body.crouch ? 1.1 : 1.62;
-  eyeY += (target - eyeY) * Math.min(1, 0.3);
-  let roll = lean;
-  let eye = eyeY + me.stepOffset;
+  const ride = head.offsets(bodyNews());
+  let roll = ride.roll;
+  let eye = head.eye + me.stepOffset + ride.up;
   if (!me.alive && me.placed) {
     const t = Math.min(1, (session.time - deathAt) / 600);
-    eye = eyeY * (1 - 0.75 * t);
-    roll = lean + 0.9 * t;
+    const fall = t * t * (3 - 2 * t);
+    eye = head.eye * (1 - 0.8 * fall);
+    roll = 1.05 * fall;
   }
-  return { x, y: y + eye, z, yaw: me.viewYaw(), pitch: me.viewPitch(), roll };
+  const yaw = me.viewYaw();
+  return { x: x + Math.cos(yaw) * ride.side, y: y + eye, z: z - Math.sin(yaw) * ride.side, yaw, pitch: clamp(me.viewPitch() + ride.pitch, -1.56, 1.56), roll };
+}
+
+function bodyNews(): BodyNews {
+  const me = session.me;
+  const b = me.body;
+  const sideways = Math.cos(me.yaw) * b.vx - Math.sin(me.yaw) * b.vz;
+  const speed = Math.hypot(b.vx, b.vz);
+  return { speed, sideways: speed > 0.1 ? sideways / speed : 0, onGround: b.onGround, sliding: b.sliding, climbing: b.climb !== null, sprinting, aim: me.aim, walked: me.walked };
+}
+
+// Whether the sun reaches the player's hands, looked up a few times a second.
+function checkSun(dt: number): void {
+  sunCheck -= dt;
+  if (sunCheck > 0 || !session.me.placed) return;
+  sunCheck = 0.12;
+  const e = session.me.eye();
+  const s = air.uSunDir.value;
+  sunlit = raycastWorld(session.world, e[0], e[1], e[2], s.x, s.y, s.z, 70) ? 0 : 1;
+}
+
+function tickClock(): void {
+  const left = Math.ceil(session.clockLeftMs() / 1000);
+  if (left === lastTick) return;
+  lastTick = left;
+  if (started && session.match.phase === 0 && left > 0 && left <= 10 && session.me.placed) audio.own('tick', left <= 3 ? 0.4 : 0.22);
 }
 
 // Before the first spawn: a slow flight around the map.
@@ -414,11 +516,13 @@ function frame(nowMs: number): void {
   if (pin.fire && !watchHeld && session.queued) watchIdx++;
   watchHeld = pin.fire;
   sprinting = pin.sprint && pin.fwd > 0 && !pin.aim;
-  const side = pin.side;
-  lean += (-side * 0.012 - lean) * Math.min(1, dt * 8);
   session.update(dt, pin);
   views = session.views();
   const me = session.me;
+  const body = bodyNews();
+  head.update(dt, body, me.body.crouch ? 1.1 : 1.62);
+  checkSun(dt);
+  tickClock();
 
   if (!started || ui.overlayVisible()) {
     ui.setWho(whoRows());
@@ -432,22 +536,28 @@ function frame(nowMs: number): void {
   const gun = WEAPONS[me.weapon];
   const scoped = me.weapon === SNIPER && me.aim > 0.85 && me.alive && me.placed && !cameraOverride;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
-  fovNow = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
+  lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
+  fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
   ui.setMatchOptions(session.world.id, session.bots, netStatus === 'online');
   ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
-  audio.ambience(session.world.forest !== null && started, dt);
+  const nearX = clamp(me.body.x, -100, 100);
+  audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 
   const cam = cameraOverride ? { ...cameraOverride, roll: 0 } : cameraState(session.alpha());
-  const speed = Math.hypot(me.body.vx, me.body.vz);
-  audio.footstep(dt, speed, me.body.onGround && me.alive && input.active);
+  const speed = body.speed;
+  audio.listen([cam.x, cam.y, cam.z], cam.yaw, cam.pitch);
+  if (me.alive && me.body.onGround && !me.body.sliding) audio.walk(me.walked, speed, underfoot(), me.body.crouch);
+  if (me.alive && me.placed) audio.heartbeat(session.hp, dt);
+  r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
   const w = WEAPONS[me.weapon];
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
+  ui.setSpread(me.aim, speed, me.body.onGround, session.time - me.lastFireMs, w.spreadDeg);
   updateHud(w.name, w.reload);
   if (nowMs - perfAt > 250) {
     perfAt = nowMs;
@@ -519,6 +629,7 @@ function exposeTestHooks(): void {
     session: () => session,
     net: () => net,
     renderer: () => renderer,
+    audio: () => audio,
     setInput: (i: Partial<PlayerInput> | null) => (testInput = i),
     look: (dyaw: number, dpitch: number) => session.me.look(dyaw, dpitch),
     start: () => {

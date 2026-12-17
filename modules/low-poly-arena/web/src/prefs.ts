@@ -4,9 +4,10 @@ export const RANGES = {
   zoomSens: [0.2, 2],
   fov: [70, 125],
   volume: [0, 1],
+  motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; quality: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; motion: number; quality: number }
 
 const QUALITIES = 4;
 const SAVE_AFTER_MS = 1000;

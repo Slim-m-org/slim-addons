@@ -21,8 +21,8 @@ const CONTROLS: Array<[string, string]> = [
   ['Mouse', 'Look and fire'],
   ['Right button', 'Aim or scope'],
   ['Shift', 'Sprint'],
-  ['Space', 'Jump'],
-  ['Ctrl or C', 'Crouch'],
+  ['Space', 'Jump, and climb ledges'],
+  ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
   ['Tab', 'Scoreboard'],
@@ -58,6 +58,8 @@ export class Ui {
   private readonly feed = el('div', 'feed');
   private readonly notice = el('div', 'notice', 'panel');
   private readonly death = el('div', 'death', 'panel hidden');
+  private readonly medal = el('div', 'medal');
+  private medalTimer = 0;
   private readonly banner = el('div', 'banner', 'hidden');
   private readonly score = el('div', 'score', 'panel hidden');
   private readonly end = el('div', 'end', 'panel hidden');
@@ -97,7 +99,7 @@ export class Ui {
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.hitm, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
     this.buildOverlay(onSettings);
     this.hud.append(this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -125,19 +127,19 @@ export class Ui {
     this.botSelect = this.select(match, 'Bots', BOT_LABELS, 1, (v) => this.onOption('bots', v));
     match.appendChild(el('p', '', 'hint', 'These apply to everyone in the game.'));
     right.append(match, el('h3', '', '', 'Players'), this.who);
-    right.appendChild(el('h3', '', '', 'Settings'));
     const sets = el('div');
+    sets.appendChild(el('h3', '', '', 'Settings'));
     this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
     this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
     this.slider(sets, 'Volume', 0.01, 'volume', onSettings);
+    this.slider(sets, 'Camera motion', 0.05, 'motion', onSettings);
     this.qualitySelect = this.select(sets, 'Quality', ['Low', 'Medium', 'High', 'Ultra'], this.settings.quality, (v) => {
       this.settings.quality = v;
       this.qualityPicked = true;
       onSettings();
     });
-    right.appendChild(sets);
-    cols.append(left, right);
+    cols.append(left, right, sets);
     card.append(h1, this.sub, this.play, this.warn, cols);
     card.addEventListener('click', (e) => e.stopPropagation());
     this.overlay.appendChild(card);
@@ -182,7 +184,7 @@ export class Ui {
   }
 
   private fmt(key: string, v: number): string {
-    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' ? `${Math.round(v * 100)}%` : v.toFixed(2);
+    return key === 'fov' ? `${Math.round(v)}` : key === 'volume' || key === 'motion' ? `${Math.round(v * 100)}%` : v.toFixed(2);
   }
 
   private select(parent: HTMLElement, label: string, options: string[], value: number, onPick: (v: number) => void): HTMLSelectElement {
@@ -290,6 +292,7 @@ export class Ui {
   }
 
   setAmmo(mag: number, reserve: number, name: string, reloadFrac: number): void {
+    this.ammo.classList.toggle('low', mag <= 1 || (mag <= 8 && name.startsWith('VX')));
     this.ammonum.textContent = '';
     this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
     setText(this.wname, name);
@@ -316,6 +319,27 @@ export class Ui {
     window.clearTimeout(this.hitTimer);
     this.hitTimer = window.setTimeout(() => (this.hitm.className = ''), 70);
   }
+
+  praise(title: string, how: string): void {
+    this.medal.textContent = '';
+    this.medal.append(el('b', '', '', title));
+    if (how) this.medal.append(el('span', '', '', how));
+    this.medal.className = '';
+    // Reading the size restarts the animation.
+    void this.medal.offsetWidth;
+    this.medal.className = 'on';
+    window.clearTimeout(this.medalTimer);
+    this.medalTimer = window.setTimeout(() => (this.medal.className = ''), 1900);
+  }
+
+  // The crosshair opens with movement and fire, as wide as the shot may stray.
+  setSpread(aim: number, speed: number, grounded: boolean, sinceShotMs: number, spreadDeg: number): void {
+    const px = 4 + spreadDeg * 3.2 + Math.min(1, speed / 8) * 5 * (1 - aim) + (grounded ? 0 : 6) + Math.max(0, 1 - sinceShotMs / 180) * 6;
+    this.gap += (px - this.gap) * 0.3;
+    this.cross.style.setProperty('--gap', `${this.gap.toFixed(1)}px`);
+  }
+
+  private gap = 6;
 
   damageFlash(bearing: number): void {
     this.vig.classList.add('on');
