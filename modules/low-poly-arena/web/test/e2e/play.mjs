@@ -11,8 +11,9 @@ try {
   const bea = await r.open('arena', 'u2', 'Bea');
   const cy = await r.open('arena', 'u3', 'Cy');
   await sleep(4000);
-  check(await ada.eval('__arena.session().isHost'), 'the first page is the host');
-  check(!(await bea.eval('__arena.session().isHost')), 'the second page is not');
+  // The pages load side by side and the first one to connect hosts, so it can be any of them.
+  const hosts = await Promise.all([ada, bea, cy].map((p) => p.eval('__arena.session().isHost')));
+  check(hosts.filter(Boolean).length === 1, 'exactly one page is the host');
   await ada.shot(`${SHOTS}/start-1280x720.png`);
   await bea.eval("__arena.session().setOption('bots', 2)");
   for (const p of [ada, bea, cy]) { await p.eval('__arena.start()'); await p.eval(AUTOPLAY); }
