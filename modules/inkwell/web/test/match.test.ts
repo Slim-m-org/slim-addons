@@ -340,7 +340,8 @@ test('a near miss is shown only to its sender, the others just hear that someone
   a.session.guess(`${word.slice(0, -1)}${word.endsWith('x') ? 'z' : 'x'}`);
   room.settle();
   const seen = (m: Member): string[] => m.session.chat.map((c) => `${c.kind}:${c.text}`);
-  assert.ok(seen(a).some((l) => l.startsWith('say:')));
+  assert.ok(seen(a).some((l) => l.startsWith('say:') && l.endsWith('- so close!')));
+  assert.ok(!seen(a).some((l) => l.startsWith('near:')));
   assert.ok(!seen(b).some((l) => l.startsWith('say:')));
   assert.ok(seen(b).some((l) => l.includes('is close!')));
   assert.ok(seen(d).some((l) => l.startsWith('secret:')));
@@ -402,4 +403,15 @@ test('a guest notices when the host goes quiet', () => {
   room.now += 4000;
   assert.equal(guest.session.hostQuiet, true);
   assert.equal(room.host.session.hostQuiet, false);
+});
+
+test('after a drawer drops, the next drawer has a short choose timer', () => {
+  const { room, ms } = table(4);
+  ms[0].session.start();
+  room.settle();
+  room.dropHostQuietly();
+  room.advance(200);
+  const st = room.host.session.state;
+  assert.equal(st?.phase, 'choose');
+  assert.ok((st?.left ?? 99999) <= 4000);
 });

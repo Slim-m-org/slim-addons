@@ -1,5 +1,5 @@
 import { Board, type Chunk } from './board.ts';
-import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, RESULTS_MS, REVEAL_MS } from './consts.ts';
+import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, CHOOSE_QUICK_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, RESULTS_MS, REVEAL_MS } from './consts.ts';
 import { isClose, isMatch, nextHint, pattern } from './guess.ts';
 import { drawerPoints, guessBreakdown } from './scoring.ts';
 import { cleanName } from './util.ts';
@@ -42,6 +42,7 @@ export class Game {
   private used = new Set<string>();
   private lastSay = new Map<string, { at: number; text: string }>();
   private closing = false;
+  private quickChoose = false;
 
   constructor(
     private readonly out: Out,
@@ -144,7 +145,7 @@ export class Game {
     if (id === this.drawer && (this.phase === 'choose' || this.phase === 'draw')) {
       this.out.all({ t: 'sys', s: `${p.name} left, so this turn is skipped.` });
       if (this.phase === 'draw' && this.word) this.endTurn(now);
-      else this.nextTurn(now);
+      else this.skipTurn(now);
       return;
     }
     this.checkAllGuessed(now);
@@ -153,14 +154,14 @@ export class Game {
   // A new host finds the drawer gone: the turn cannot go on.
   checkDrawer(now: number): void {
     const gone = !this.find(this.drawer)?.here;
-    if (gone && (this.phase === 'choose' || this.phase === 'draw')) this.nextTurn(now);
+    if (gone && (this.phase === 'choose' || this.phase === 'draw')) this.skipTurn(now);
   }
 
   // The relay holds a dropped host for a while; a drawer who was the old host is not coming back in time.
   skipDrawerOf(was: string, now: number): void {
     if (this.drawer !== was || (this.phase !== 'choose' && this.phase !== 'draw')) return;
     this.out.all({ t: 'sys', s: `${this.find(was)?.name ?? 'The drawer'} dropped, so this turn is skipped.` });
-    this.nextTurn(now);
+    this.skipTurn(now);
   }
 
   setSettings(raw: Partial<Settings>): void {
@@ -204,6 +205,12 @@ export class Game {
     if (this.phase === 'results') this.toLobby('');
   }
 
+  // The next drawer picks fast after a lost one, so a drop does not cost a full choose timer.
+  private skipTurn(now: number): void {
+    this.quickChoose = true;
+    this.nextTurn(now);
+  }
+
   private nextTurn(now: number): void {
     let next = this.queue.shift();
     while (next && !this.find(next)?.here) next = this.queue.shift();
@@ -238,7 +245,8 @@ export class Game {
 
   private rechoose(now: number): void {
     this.options = choices(this.settings.words, this.used, this.rnd);
-    this.endsAt = now + CHOOSE_MS;
+    this.endsAt = now + (this.quickChoose ? CHOOSE_QUICK_MS : CHOOSE_MS);
+    this.quickChoose = false;
     if (this.drawer) this.out.to(this.drawer, { t: 'wd', words: this.options });
   }
 
@@ -295,8 +303,7 @@ export class Game {
       return;
     }
     if (guessing && isClose(s, this.word)) {
-      this.out.to(from, { t: 'c', f: from, s });
-      this.out.to(from, { t: 'near', s: 'So close!' });
+      this.out.to(from, { t: 'c', f: from, s: `${s} - so close!` });
       for (const q of this.players) if (q.here && q.id !== from) this.out.to(q.id, q.guessed || q.id === this.drawer ? { t: 'c', f: from, s, h: 1 } : { t: 'near', s: `${p.name} is close!` });
       return;
     }
@@ -362,6 +369,7 @@ export class Game {
 
   private finish(now: number): void {
     this.phase = 'results';
+    this.quickChoose = false;
     this.drawer = '';
     this.word = '';
     this.endsAt = now + RESULTS_MS;

@@ -193,7 +193,7 @@ export class PlayScreen {
       toggle(row, 'guessed', p.guessed && st.phase === 'draw');
       toggle(row, 'gone', !p.here);
       setText(row.querySelector('.nm') as HTMLElement, p.id === s.selfId ? `${p.name} (you)` : p.name);
-      setText(row.querySelector('.pts') as HTMLElement, p.here ? `${p.score} pts` : `${p.score} pts - reconnecting`);
+      setText(row.querySelector('.pts') as HTMLElement, p.here ? `${p.score} pts` : `${p.score} pts - left`);
       const mark = row.querySelector('.mark') as HTMLElement;
       const want = isDrawer ? 'd' : p.guessed && st.phase === 'draw' ? 'g' : '';
       if (mark.dataset.k !== want) {

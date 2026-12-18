@@ -17,6 +17,7 @@ export const MAX_STROKES = 400;
 export const MAX_POINTS_PER_CHUNK = 120;
 
 export const CHOOSE_MS = 15000;
+export const CHOOSE_QUICK_MS = 4000;
 export const REVEAL_MS = 6500;
 export const RESULTS_MS = 45000;
 export const ALL_GUESSED_GRACE_MS = 2500;

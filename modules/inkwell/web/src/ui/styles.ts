@@ -191,7 +191,7 @@ input{font:inherit;color:inherit}
 .slider input{flex:1;accent-color:var(--accent)}
 .toggle{display:flex;align-items:center;gap:12px;margin:12px 0}
 .toggle input{width:20px;height:20px;accent-color:var(--accent)}
-.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:30;padding:8px 16px;border-radius:99px;background:#3a2150;box-shadow:inset 0 0 0 1.5px #8e4ec6;font-weight:700;display:none}
+.banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;padding:8px 16px;border-radius:99px;background:#3a2150;box-shadow:inset 0 0 0 1.5px #8e4ec6;font-weight:700;display:none}
 .banner.on{display:block}
 .banner.bad{background:#4a1d28;box-shadow:inset 0 0 0 1.5px var(--coral)}
 .splat{position:absolute;pointer-events:none;border-radius:50%;opacity:0;animation:splat 1.2s ease-out both}
@@ -214,13 +214,13 @@ input{font:inherit;color:inherit}
   .scores{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:6px;gap:6px;max-height:none}
   .scores h2{display:none}
   .scores>div{display:flex;gap:6px}
-  .sc{padding:3px 6px 3px 4px;gap:5px;flex:none}
+  .sc{padding:3px 5px 3px 3px;gap:4px;flex:none}
   .sc .avatar{width:22px!important;height:22px!important;font-size:11px!important}
-  .sc .nm{font-size:.74rem;max-width:58px}.sc .pts{font-size:.64rem}
+  .sc .nm{font-size:.7rem;max-width:44px}.sc .pts{font-size:.64rem}
   .sc .mark{width:12px}
-  .stage{flex:1;justify-content:center;min-height:0}
-  .chat{flex:none;height:150px;margin-top:auto}
-  .feed{max-height:84px}
+  .stage{flex:none}
+  .chat{flex:1;min-height:110px}
+  .feed{max-height:none}
   .chat h2{display:none}
   .toolbar{gap:6px;padding:6px;flex-wrap:wrap}
   .swatches{flex-wrap:nowrap;gap:3px;max-width:100%;padding:3px;width:100%;justify-content:space-between}
@@ -229,6 +229,7 @@ input{font:inherit;color:inherit}
   .br,.iconbtn{width:36px;height:36px}
   .ink{min-width:90px;flex:1}
   .lobby .card{padding:16px}
+  .lobby{padding-bottom:72px}
   .results{overflow:auto}
 }
 `;
