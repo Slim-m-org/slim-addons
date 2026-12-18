@@ -134,7 +134,7 @@ function chooseKit(kit: Kit): void {
 }
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
-const streakHud = new StreakHud(ui.extras);
+const streakHud = new StreakHud(ui.extras, ui.leftCol);
 const numbers = new DamageNumbers(ui.extras);
 const killLine = new KillLine(ui.extras);
 const arcs = new DamageArcs(ui.extras);
@@ -827,7 +827,7 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
 }
 
 const tags = new NameTags();
-const ladderHud = new LadderHud(ui.extras);
+const ladderHud = new LadderHud(ui.leftCol);
 const ladderWatch = new LadderWatch();
 
 // In a ladder mode the standings panel is always up, and big changes are announced.
@@ -846,6 +846,7 @@ function showLadder(rows: ScoreRow[]): void {
 // The free for all line: who leads, and where you are against them.
 function leadLine(top: ScoreRow | undefined, mine: ScoreRow | undefined): string {
   if (!top) return 'No players yet';
+  if (top.kills === 0) return 'No kills yet';
   if (top.me) return `You lead with ${top.kills}`;
   return `Leader ${top.name} ${top.kills}  -  you ${mine?.kills ?? 0}`;
 }
@@ -874,7 +875,7 @@ function updateHud(weaponName: string, reload: number): void {
     const top = rows[0];
     const teams = session.teams;
     const [a, b] = teams.scores;
-    const lead = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}  -  you ${mine?.kills ?? 0}` : leadLine(top, mine);
+    const lead = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}  -  you ${mine?.kills ?? 0}` : modeOf(session.mode).ladder ? `you ${mine?.kills ?? 0} ${mine?.kills === 1 ? 'kill' : 'kills'}` : leadLine(top, mine);
     ui.setMatch(session.clockLeftMs(), lead, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : `first to ${teams.on ? TEAM_LIMIT : session.world.scoreLimit}`);
     showLadder(rows);
     const ended = session.match.phase === 1;

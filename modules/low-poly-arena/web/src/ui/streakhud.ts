@@ -2,8 +2,8 @@ import { EARN_AT, REWARD_NAMES } from '../streaks.ts';
 
 const SIZE = 148;
 const CSS = `
-#radar{position:absolute;left:16px;top:16px;width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
-#radar+b{position:absolute;left:16px;top:${SIZE + 20}px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
+#radar{width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
+#radar+b{margin-top:-6px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
 #streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch}
 #streaks .chip{min-width:112px;padding:5px 10px;text-align:center;font-size:12px;opacity:.55}
 #streaks .chip b{display:block;font-size:13px}
@@ -34,7 +34,7 @@ export class StreakHud {
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly key = new Map<HTMLElement, string>();
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, corner: HTMLElement = parent) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -55,7 +55,8 @@ export class StreakHud {
     const bar = div('', 'bar');
     bar.appendChild(this.armorBar);
     this.armor.append(document.createTextNode('ARMOUR'), bar);
-    parent.append(this.radar, this.radarTag, this.streaks, this.armor);
+    corner.append(this.radar, this.radarTag);
+    parent.append(this.streaks, this.armor);
   }
 
   private text(e: HTMLElement, value: string): void {

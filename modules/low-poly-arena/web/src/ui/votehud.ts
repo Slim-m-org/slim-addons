@@ -25,7 +25,7 @@ export function planWords(p: Plan, now: Plan): string {
 export interface VoteView { ballot: BallotMsg | null; leftMs: number; mySlot: number; name: string; now: Plan }
 
 export const VOTE_CSS = `
-#vote{position:absolute;left:22px;top:72px;width:min(340px,calc(100vw - 44px));padding:12px 14px;pointer-events:auto;z-index:6;cursor:default}
+#vote{width:min(340px,calc(100vw - 44px));padding:12px 14px;pointer-events:auto;z-index:6;cursor:default}
 #vote p{margin:0;font-size:var(--fs-caption);color:var(--muted)}
 #vote b{display:block;margin:2px 0 8px;font-size:var(--fs-ui);font-weight:600;overflow-wrap:anywhere}
 #vote .row{display:flex;gap:8px;align-items:center}
@@ -33,7 +33,7 @@ export const VOTE_CSS = `
 #vote .row[hidden]{display:none}
 #vote .row+p{margin-top:8px}
 #vote .ui-btn--primary kbd{color:inherit;background:transparent;border-color:currentColor}
-#card #vote{position:static;width:auto;margin-top:12px;background:var(--surface-raised)}
+#card #vote{width:auto;margin-top:12px;background:var(--surface-raised)}
 #vote .row kbd{margin-right:6px;min-width:18px;padding:0 5px}
 #vote .time{height:3px;margin-top:10px;border-radius:2px;background:var(--line);overflow:hidden}
 #vote .time i{display:block;height:100%;background:var(--accent)}

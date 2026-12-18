@@ -63,6 +63,8 @@ export class Ui {
   readonly vote: VoteHud;
   // Where else to leave, once the app did not answer the button.
   private stuck = '';
+  // Everything that wants the top left corner, stacked so nothing covers anything else.
+  readonly leftCol = el('div', 'leftcol');
   private readonly escHint = el('div', 'eschint');
   private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Leave game');
   private readonly keysPanel = el('div', 'keysPanel', 'hidden');
@@ -131,7 +133,8 @@ export class Ui {
     this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
     this.escHint.append(el('kbd', '', '', 'Esc'), 'Menu and leave');
-    this.hud.append(this.escHint, this.overlay, this.vote.root, this.fatalBox, this.perfBox);
+    this.leftCol.append(this.escHint, this.vote.root);
+    this.hud.append(this.leftCol, this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
     this.hpnum.textContent = '100';
     this.setAmmo(30, 150, 'VX-7 Rifle', 0);
@@ -304,7 +307,7 @@ export class Ui {
     this.overlay.classList.add('hidden');
     this.escHint.classList.remove('hidden');
     this.stuck = '';
-    if (this.vote.root.parentElement !== this.hud) this.hud.append(this.vote.root);
+    if (this.vote.root.parentElement !== this.leftCol) this.leftCol.append(this.vote.root);
   }
 
   overlayVisible(): boolean {

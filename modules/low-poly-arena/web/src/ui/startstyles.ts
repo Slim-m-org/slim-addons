@@ -28,7 +28,8 @@ export const START_CSS = `
 .askrow .ui-btn[hidden]{display:none}
 .askrow[hidden]{display:none}
 .heads{display:flex;gap:8px}
-#eschint{position:absolute;left:22px;top:16px;font-size:var(--fs-caption);color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000}
+#leftcol{position:absolute;left:22px;top:16px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+#eschint{font-size:var(--fs-caption);color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000}
 #eschint kbd{margin-right:6px;color:var(--text)}
 .side{min-width:0}
 .side .pick{margin-top:14px}

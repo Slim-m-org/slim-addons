@@ -2,7 +2,7 @@ import { WEAPONS } from '../combat.ts';
 import type { ScoreRow } from '../session.ts';
 
 const CSS = `
-#ladderhud{position:absolute;left:16px;top:16px;width:236px;padding:9px 12px 10px;font-size:12px;line-height:1.35}
+#ladderhud{width:236px;padding:9px 12px 10px;font-size:12px;line-height:1.35}
 #ladderhud .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 #ladderhud .top b{font:700 16px var(--mono);letter-spacing:.04em}
 #ladderhud .top span{font-weight:600;color:var(--accent)}

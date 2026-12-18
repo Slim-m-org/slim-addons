@@ -2,6 +2,8 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, D
 
 // A shot's trail never draws thinner than this many screen pixels, however far the end is.
 export const MIN_PIXELS = 1.6;
+// Nor wider, so a shooter does not see a wedge leave their own barrel.
+export const MAX_PIXELS = 4;
 const BASE_WIDTH = 0.03;
 const MAX_TRACERS = 40;
 const TINT = new Color(5, 3.6, 1.5);
@@ -23,7 +25,8 @@ export function ribbon(from: number[], to: number[], view: View, base = BASE_WID
   }
   const out: number[] = [];
   for (const p of [from, to]) {
-    const half = Math.max(base, minPx * pixelAt(view, Math.hypot(p[0] - view.x, p[1] - view.y, p[2] - view.z))) / 2;
+    const px = pixelAt(view, Math.hypot(p[0] - view.x, p[1] - view.y, p[2] - view.z));
+    const half = Math.min(MAX_PIXELS * px, Math.max(base, minPx * px)) / 2;
     for (const s of [-1, 1]) out.push(p[0] + (side[0] / n) * half * s, p[1] + (side[1] / n) * half * s, p[2] + (side[2] / n) * half * s);
   }
   return out;
