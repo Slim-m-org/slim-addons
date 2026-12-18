@@ -22,3 +22,10 @@ test('knock outs go to a short feed, not floating text', () => {
   fx.update(5);
   assert.equal(fx.feed.length, 0);
 });
+
+test('two boats that sink together read as one feed line', () => {
+  const fx = new Fx({ sound() {} }, (s) => `P${s}`);
+  fx.events([[EV_SINK, 0, 0, 0, 1], [EV_SINK, 1, 0, 0, 0]] as never);
+  assert.equal(fx.feed.length, 1);
+  assert.equal(fx.feed[0].text, 'P0 and P1 fell together');
+});

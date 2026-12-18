@@ -75,6 +75,7 @@ export class Ui {
     for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'closed', 'banner', 'topbar', 'chip']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('input', (e) => this.onInput(e));
+    root.addEventListener('scroll', () => this.syncMore(), true);
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.modal) { this.openModal(null); e.preventDefault(); }
     });
@@ -134,6 +135,13 @@ export class Ui {
     const t = e.target as HTMLInputElement;
     if (t.dataset.pref === 'sfx') this.h.pref({ sfx: Number(t.value) / 100 });
     else if (t.dataset.pref === 'music') this.h.pref({ music: Number(t.value) / 100 });
+  }
+
+  private syncMore(): void {
+    const sc = this.el.lobby.querySelector('.scroll') as HTMLElement | null;
+    const more = this.el.lobby.querySelector('.more') as HTMLElement | null;
+    if (!sc || !more) return;
+    more.classList.toggle('on', sc.scrollHeight - sc.scrollTop - sc.clientHeight > 6);
   }
 
   private put(id: string, html: string): boolean {
@@ -251,10 +259,13 @@ export class Ui {
       ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Bots fill empty seats up to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
       <div class="field"><h3>First to</h3>${seg('target', cfg.target, C.WIN_TARGETS.map((n) => [n, `${n} wins`] as [number, string]), 'Rounds to win')}</div>
       </div>
+      <div class="more" aria-hidden="true">More settings below</div>
       <div class="foot">
         <button class="btn primary" data-act="start" ${can ? '' : 'disabled'}>${ICON.play} Start match</button>
         <p class="hint">${can ? 'Anyone can start. Settings apply to everyone.' : 'Turn bots on to play alone, or wait for a friend.'} Drive around while you wait.</p>
       </div>`);
+    this.syncMore();
+    requestAnimationFrame(() => this.syncMore());
   }
 
   private paintResults(m: UiModel, st: StateMsg): void {

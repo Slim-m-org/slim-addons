@@ -28,6 +28,7 @@ export class Fx {
   ripples: Ripple[] = [];
   texts: FloatText[] = [];
   feed: FeedLine[] = [];
+  private lastSink: { slot: number; by: number; life: number } | null = null;
   squash = new Float32Array(8);
   squashX = new Float32Array(8);
   squashY = new Float32Array(8);
@@ -102,7 +103,12 @@ export class Fx {
     this.shake = Math.min(1, this.shake + 0.5);
     this.flash = Math.max(this.flash, 0.18);
     const who = this.nameOf(slot);
-    if (by >= 0) this.note(`${this.nameOf(by)} knocked out ${who}`, COLORS[by] ?? '#fff');
+    const prev = this.lastSink;
+    this.lastSink = { slot, by, life: 0.6 };
+    if (by >= 0 && prev && prev.life > 0 && prev.slot === by && prev.by === slot) {
+      this.feed.pop();
+      this.note(`${this.nameOf(by)} and ${who} fell together`, '#cfe9ff');
+    } else if (by >= 0) this.note(`${this.nameOf(by)} knocked out ${who}`, COLORS[by] ?? '#fff');
     else this.note(`${who} fell in`, '#cfe9ff');
     this.out.sound('splash', 1, x);
   }
@@ -153,6 +159,7 @@ export class Fx {
     this.ripples = this.ripples.filter((r) => r.life > 0);
     for (const t of this.texts) { t.life -= dt; t.y -= dt * 0.7; }
     this.texts = this.texts.filter((t) => t.life > 0);
+    if (this.lastSink) this.lastSink.life -= dt;
     for (const f of this.feed) f.life -= dt;
     this.feed = this.feed.filter((f) => f.life > 0);
     for (let i = 0; i < 8; i++) this.squash[i] = Math.max(0, this.squash[i] - dt * 3.2);
