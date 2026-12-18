@@ -1,4 +1,5 @@
 import type { Settings } from '../prefs.ts';
+import { leaveButton } from './leavebutton.ts';
 import { h } from './dom.ts';
 
 function sheet(title: string, ...kids: Array<Node | string>): { modal: HTMLElement; close: () => void; open: () => void } {
@@ -42,5 +43,9 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
   const sh = sheet('Settings', slider('Effects', 'sfx'), slider('Music', 'music'),
     h('label', { class: 'ui-toggle', attrs: { for: 'motion' } }, motion, h('span', { text: 'Animations' })),
     h('p', { text: 'Settings are saved on this server.' }));
+  const foot = sh.modal.querySelector<HTMLElement>('.ui-sheet > div:last-child')!;
+  foot.style.display = 'flex';
+  foot.style.justifyContent = 'space-between';
+  foot.prepend(leaveButton());
   return sh;
 }

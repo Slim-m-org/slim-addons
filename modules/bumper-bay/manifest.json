@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "bumper-bay",
   "name": "Bumper Bay",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "summary": "A top-down bumper boat brawl for 2 to 8 players on a pond that keeps shrinking: shove everyone off the edge, with or without bots.",
   "description": "Launch it from the apps menu and a Play button opens a bumper boat brawl inside the app. Everyone steers a round boat on a pond that shrinks as the round goes on, and the goal is to push the others over the edge. Dash to hit harder, grab a heavy hull, a magnet or a bounce pad, and be the last boat afloat to win the round. The first to 3, 5 or 7 round wins (your choice, 5 by default) takes the match, and a new match starts from the results screen. Up to 8 people in a channel play together, and the host's page can run bots, off, only when you are alone, or filling the empty seats; anyone in the game can change that, the table size and the number of rounds to win. People who arrive mid round watch until the next one. If the host leaves, another page takes the match over. Keyboard and touch are supported, and a controller is read too but has not been tested on real hardware. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime totals on the server, nothing else. The host player's page runs the match and each player's page sends its own input, so a modified page can cheat; it is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.1.2",
+      "changes": [
+        "A Leave game button on the start screen and in settings takes you back to the chat."
+      ]
+    },
     {
       "version": "0.1.1",
       "changes": [
@@ -34,7 +40,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/bumper-bay/0.1.1/module.wasm",
+    "path": "modules/bumper-bay/0.1.2/module.wasm",
     "sha256": "8346509ed5aa14ebb194d7595fa188f1820e6e1096b12c8050695301e9b1ab94"
   },
   "web_app": {
@@ -43,8 +49,8 @@
     "max_players": 8,
     "shared_data": false,
     "artifact": {
-      "path": "modules/bumper-bay/0.1.1/app.html",
-      "sha256": "ea38ad27f2057c7efd16bc92747209ed3c03c1e75eb62699d6b6068afb852541"
+      "path": "modules/bumper-bay/0.1.2/app.html",
+      "sha256": "2ecd0796d5351685db27fe5f819613ac3ed955c250e2b0c28e41de173bb664e1"
     }
   },
   "permissions": [

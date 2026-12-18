@@ -43,6 +43,7 @@ input[type=range]{width:200px;flex:none;accent-color:var(--accent);height:24px;c
 .ui-seg{display:inline-flex;flex-wrap:nowrap}
 .ui-seg>button{flex:none;padding:0 var(--s3);min-height:32px;font-size:var(--fs-ui)}
 .modal .row>.ui-seg,.opt>.ui-seg{flex:none}
+@media (max-width:520px){.modal .row{flex-wrap:wrap;gap:8px 20px}.modal .row>input[type=range]{flex:1 1 140px;width:140px;min-width:0}}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;align-items:center;margin-bottom:14px}
 .keys span.k{text-align:right;white-space:nowrap}
 .items{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 4px}
