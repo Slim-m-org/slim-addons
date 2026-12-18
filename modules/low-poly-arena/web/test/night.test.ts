@@ -8,13 +8,13 @@ import { render, takesOf } from '../src/sound/bank.ts';
 import { STATION_SOUNDS } from '../src/survival/sounds.ts';
 import { addCareer, cleanCareer, emptyCareer, Stats, type Career, type SharedStore } from '../src/stats.ts';
 import { BUFF_EMBER, BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW } from '../src/survival/buffs.ts';
-import { CAST_CALL, CAST_LANE, CAST_SLAM, KIND_BOSS, KIND_CASTER, KIND_SKITTER, ST_CAST, ST_CHASE, ST_WALK } from '../src/survival/foes.ts';
+import { CAST_CALL, CAST_LANE, CAST_SLAM, FOES, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_WALK } from '../src/survival/foes.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
 import { OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { PHASE_ON, packFoe, parseFrame, unpackFoe } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
-import { buyStation, forgeLevel, forgeMul, ownedList } from '../src/survival/shop.ts';
-import { BOSS_EVERY, SPECIAL_BLACKOUT, SPECIAL_WHITEOUT, isBossWave, planWave, specialOf, totalOf } from '../src/survival/waves.ts';
+import { startLives, buyStation, forgeLevel, forgeMul, ownedList } from '../src/survival/shop.ts';
+import { BOSS_EVERY, SPECIAL_BLACKOUT, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE, isBossWave, planWave, specialOf, totalOf } from '../src/survival/waves.ts';
 import { mulberry32 } from '../src/util.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { advance, Hand } from './survivalbot.ts';
@@ -38,23 +38,24 @@ const place = (hand: Hand, x: number, z: number): void => {
   hand.ent.body.y = 0;
 };
 
-test('every sixth wave has a boss, the waves between alternate whiteout and blackout, and casters wait for wave seven', () => {
-  for (const w of [6, 12, 18, 24]) {
+test('every fifth wave has a boss, three waves change the rules, and the rules come round again after the win wave', () => {
+  for (const w of [5, 10, 15, 20, 25]) {
     assert.ok(isBossWave(w));
-    assert.equal(planWave(w, 3).boss, 1, `wave ${w}`);
+    assert.ok(planWave(w, 3).counts[KIND_BOSS] >= 1, `wave ${w}`);
   }
-  assert.ok(!isBossWave(5) && !isBossWave(0));
-  assert.equal(BOSS_EVERY, 6);
-  assert.deepEqual([3, 9, 15, 21, 27].map(specialOf), [1, 2, 1, 2, 1]);
-  assert.equal(specialOf(6), 0);
-  assert.equal(planWave(9, 4).caster, 0, 'no casters in the dark');
-  assert.ok(planWave(7, 2).caster >= 1);
-  assert.equal(planWave(6, 2).caster, 0, 'the first boss comes alone');
-  assert.ok(planWave(8, 2).caster >= 1);
-  const white = planWave(15, 3);
-  assert.equal(white.heavy, 0);
-  assert.ok(white.fast > totalOf(white) * 0.45, 'a whiteout is a swarm');
+  assert.ok(!isBossWave(4) && !isBossWave(0));
+  assert.equal(BOSS_EVERY, 5);
+  assert.deepEqual([3, 7, 8].map(specialOf), [SPECIAL_WHITEOUT, SPECIAL_BLACKOUT, SPECIAL_RUSH]);
+  assert.deepEqual([13, 12, 14, 18, 17, 19].map(specialOf), [SPECIAL_WHITEOUT, SPECIAL_BLACKOUT, SPECIAL_RUSH, SPECIAL_WHITEOUT, SPECIAL_BLACKOUT, SPECIAL_RUSH]);
+  assert.equal(specialOf(5), 0);
+  assert.equal(planWave(7, 4).counts[KIND_CASTER], 0, 'no casters in the dark');
+  assert.ok(planWave(9, 2).counts[KIND_CASTER] >= 1);
+  assert.equal(planWave(5, 2).counts[KIND_CASTER], 0, 'the first boss comes with a small crowd only');
+  const white = planWave(3, 3);
+  assert.equal(white.counts[KIND_BRUTE], 0);
+  assert.ok(white.counts[KIND_SKITTER] + white.counts[KIND_CRAWLER] > totalOf(white) * 0.35, 'a whiteout is a swarm');
   assert.equal(SPECIAL_WHITEOUT + 1, SPECIAL_BLACKOUT);
+  assert.equal(WIN_WAVE, 10);
   for (let w = 1; w <= 60; w++) assert.ok(totalOf(planWave(w, 4)) <= 130, `wave ${w} is not absurd`);
 });
 
@@ -218,18 +219,20 @@ test('the weapons of 0.5.0 can be bought at the walls, and the host lets you fir
   assert.equal(z.players[0].owned, p.owned, 'all eight bits reach the other pages');
 });
 
-test('Second Wind brings you back up once and is gone', () => {
+test('a spare life brings you back up on your feet and is spent, then the next fall is a real one', () => {
   const { hands, sv } = room(1);
   const [a] = hands;
   const p = sv.players.get(a.ent.slot)!;
   const f = sv.spawnFoe(0, 0, [-3, 0])!;
-  p.upg |= 16;
+  assert.equal(p.lives, startLives(1), 'a lone player starts with spare lives');
+  p.lives = 1;
   sv.hurt(a.ent.slot, 500, f);
   assert.equal(p.st, 0, 'still on your feet');
   assert.equal(a.ent.hp, 50);
-  assert.equal(p.upg & 16, 0, 'and the wind is spent');
+  assert.equal(p.lives, 0, 'and the life is spent');
   sv.hurt(a.ent.slot, 500, f);
-  assert.equal(p.st, 1, 'the second time you go down');
+  assert.equal(p.st, 1, 'the next time you go down');
+  assert.ok(startLives(1) > startLives(2) && startLives(2) > startLives(3) && startLives(4) === 0, 'fewer players, more spare lives');
 });
 
 test('a foe that cannot get anywhere is put back outside so a wave can always end', () => {
@@ -243,21 +246,24 @@ test('a foe that cannot get anywhere is put back outside so a wave can always en
   void OPENINGS;
 });
 
-test('every kind, the casting state and the extra bits survive the wire', () => {
-  for (let kind = 0; kind < 5; kind++) {
-    for (const state of [0, 3, 6, ST_CAST]) {
-      const r = unpackFoe(...packFoe({ id: 31, kind, state, x: 3.2, y: 0, z: -4.1, yaw: 1, hp: 15, ph: 2 }));
-      assert.equal(r.kind, kind);
-      assert.equal(r.state, state);
-      assert.equal(r.id, 31);
-      assert.equal(r.hp, 15);
+test('every kind, every state, the roof height and the extra bits survive the wire', () => {
+  for (let kind = 0; kind < FOES.length; kind++) {
+    for (const state of [0, 3, 6, ST_CAST, ST_STAGGER, ST_CHARGE, ST_SCALE, ST_DROP, ST_STUN]) {
+      for (const y of [0, 2.3, 4.9]) {
+        const r = unpackFoe(...packFoe({ id: 31, kind, state, x: 3.2, y, z: -4.1, yaw: 1, hp: 15, ph: 2 }));
+        assert.equal(r.kind, kind);
+        assert.equal(r.state, state);
+        assert.equal(r.id, 31);
+        assert.equal(r.hp, 15);
+        assert.ok(Math.abs(r.y - y) <= 0.05, `height ${r.y} for ${y}`);
+        assert.ok(Math.abs(r.x - 3.2) <= 0.02 && Math.abs(r.z + 4.1) <= 0.02);
+      }
     }
   }
-  const { h, sv } = room(1);
+  const { h } = room(1);
   const raw = JSON.parse(h.buildSnapshot()[0]);
   assert.ok(parseWorld(raw)!.z);
-  for (const bad of [{ ...raw.z, sp: 3 }, { ...raw.z, bf: [[9, 1]] }, { ...raw.z, dp: [[0, 999, 0, 1]] }, { ...raw.z, dp: Array.from({ length: 7 }, () => [0, 1, 1, 1]) }]) assert.throws(() => parseFrame(bad));
-  void sv;
+  for (const bad of [{ ...raw.z, sp: 4 }, { ...raw.z, bf: [[9, 1]] }, { ...raw.z, dp: [[0, 999, 0, 1]] }, { ...raw.z, dp: Array.from({ length: 7 }, () => [0, 1, 1, 1]) }, { ...raw.z, bd: [2 ** 40] }]) assert.throws(() => parseFrame(bad));
 });
 
 test('a new host carries on with the gifts, the special wave, the sharpened weapons and the boss it last saw', () => {

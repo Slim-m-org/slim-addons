@@ -1,4 +1,5 @@
 import { Sheet, type Rnd, type Wave } from '../sound/synth.ts';
+import { NIGHT_SOUNDS } from './sounds2.ts';
 
 type Maker = (rate: number, rnd: Rnd) => Wave;
 export interface SoundEntry { make: Maker; takes: number }
@@ -180,6 +181,7 @@ const blackout: Maker = (rate, r) => {
 };
 
 export const STATION_SOUNDS: Record<string, SoundEntry> = {
+  ...NIGHT_SOUNDS,
   'sv-rip': { takes: 3, make: rip },
   'sv-set': { takes: 3, make: set },
   'sv-growl': { takes: 3, make: growl },

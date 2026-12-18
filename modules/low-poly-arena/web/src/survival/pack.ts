@@ -1,5 +1,6 @@
+import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
-import { FIELD_HALF, GATES, OPENINGS } from './layout.ts';
+import { DOORS, FIELD_HALF, GATES, OPENINGS, TRAPS } from './layout.ts';
 
 const KIND_COUNT = FOES.length;
 
@@ -27,6 +28,17 @@ export interface SvPlayer {
   wl: number;
   // Counts up each time they buy ammo, so their page knows to refill.
   tick: number;
+  // Reward cards held as bits, the three on offer, Last Stands left, and whether they have asked to start the next wave.
+  cards: number;
+  offer: number[];
+  lives: number;
+  ready: boolean;
+  // For the end screen.
+  kills: number;
+  dmg: number;
+  revives: number;
+  repairs: number;
+  downs: number;
 }
 
 // A timed gift for the whole team, and one lying on the floor waiting to be walked over.
@@ -37,8 +49,15 @@ export const MAX_DROPS = 6;
 export const BUFF_TYPES = 4;
 
 export interface SvFrame {
-  // 0 an ordinary wave, 1 a whiteout, 2 a blackout.
+  // 0 an ordinary wave, 1 a whiteout, 2 a blackout, 3 a rush.
   special: number;
+  // The sled is waiting outside the garage gate, how far the team's stand on its pad has got in percent, and whether the run was won.
+  exit: number;
+  pad: number;
+  won: boolean;
+  // The three floor traps (see Traps.frame), and whether the boards are strapped with iron.
+  traps: number[];
+  iron: boolean;
   buffs: Buff[];
   drops: Drop[];
   wave: number;
@@ -57,11 +76,11 @@ export interface SvFrame {
 
 export interface SvSave extends Omit<SvFrame, 'foes' | 'left'> {
   queue: number[];
-  players: Array<SvPlayer & { earned: number; kills: number }>;
+  players: Array<SvPlayer & { earned: number }>;
 }
 
 const YAW_STEPS = 128;
-const CM = 100;
+const CM = 50;
 
 const clampInt = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v)));
 
@@ -79,17 +98,17 @@ export function quantize(f: { x: number; y: number; z: number; yaw: number }): {
 }
 
 export function packFoe(f: Pick<FoeRec, 'id' | 'kind' | 'state' | 'x' | 'y' | 'z' | 'yaw' | 'hp' | 'ph'>): [number, number] {
-  const x = clampInt((f.x + FIELD_HALF) * CM, 0, 8191);
-  const z = clampInt((f.z + FIELD_HALF) * CM, 0, 8191);
-  const y = clampInt(f.y / 0.05, 0, 15);
-  const m = (f.kind & 3) | (f.state << 2) | (yawToStep(f.yaw) << 5) | (clampInt(f.hp, 0, 15) << 12) | (f.id << 16) | (clampInt(f.ph, 0, 15) << 21) | ((f.kind >> 2) << 25);
-  return [(x << 17) | (z << 4) | y, m];
+  const x = clampInt((f.x + FIELD_HALF) * CM, 0, 4095);
+  const z = clampInt((f.z + FIELD_HALF) * CM, 0, 4095);
+  const y = clampInt(f.y / 0.05, 0, 127);
+  const m = (f.kind & 3) | ((f.state & 7) << 2) | (yawToStep(f.yaw) << 5) | (clampInt(f.hp, 0, 15) << 12) | (f.id << 16) | (clampInt(f.ph, 0, 15) << 21) | ((f.kind >> 2) << 25) | ((f.state >> 3) << 27);
+  return [(x << 19) | (z << 7) | y, m];
 }
 
 export function unpackFoe(p: number, m: number): FoeRec {
   return {
-    id: (m >> 16) & 31, kind: (m & 3) | (((m >> 25) & 3) << 2), state: (m >> 2) & 7, yaw: stepToYaw((m >> 5) & 127), hp: (m >> 12) & 15, ph: (m >> 21) & 15,
-    x: ((p >> 17) & 8191) / CM - FIELD_HALF, z: ((p >> 4) & 8191) / CM - FIELD_HALF, y: (p & 15) * 0.05,
+    id: (m >> 16) & 31, kind: (m & 3) | (((m >> 25) & 3) << 2), state: ((m >> 2) & 7) | (((m >> 27) & 3) << 3), yaw: stepToYaw((m >> 5) & 127), hp: (m >> 12) & 15, ph: (m >> 21) & 15,
+    x: ((p >> 19) & 4095) / CM - FIELD_HALF, z: ((p >> 7) & 4095) / CM - FIELD_HALF, y: (p & 127) * 0.05,
   };
 }
 
@@ -100,11 +119,16 @@ export const packOwned = (owned: number, upg: number, tick: number): number => (
 const packDrop = (d: Drop): number[] => [d.type, clampInt((d.x + FIELD_HALF) * 10, 0, 480), clampInt((d.z + FIELD_HALF) * 10, 0, 480), clampInt(d.sec, 0, 99)];
 const packBuff = (b: Buff): number[] => [b.type, clampInt(b.sec, 0, 99)];
 
+const packPlayer = (p: SvPlayer): number[] => [
+  p.slot, p.points, p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl, (p.cards & 255) | ((p.lives & 7) << 8) | (p.ready ? 1 << 11 : 0), packOffer(p.offer),
+  p.kills, Math.round(p.dmg / 10), p.revives, p.repairs, p.downs,
+];
+
 export function frameToWire(f: SvFrame): unknown {
   return {
     sp: f.special, bf: f.buffs.map(packBuff), dp: f.drops.map(packDrop), w: f.wave, ph: f.phase, n: f.left, tm: Math.round(f.breakMs), k: f.kills, ea: f.earned, bd: packBoards(f.boards), dr: f.doors,
-    f: f.foes.map((r) => packFoe(r)),
-    p: f.players.map((p) => [p.slot, p.points, p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl]),
+    f: f.foes.map((r) => packFoe(r)), p: f.players.map(packPlayer),
+    ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0), pd: f.pad, tr: f.traps,
   };
 }
 
@@ -130,9 +154,20 @@ function tuple(v: unknown, n: number): unknown[] {
 }
 
 function parsePlayer(v: unknown): SvPlayer {
-  const a = tuple(v, 7);
+  const a = tuple(v, 14);
   const bits = int(a[5], 0, 0x1ffff);
-  return { slot: int(a[0], 0, 47), points: int(a[1], 0, 99999999), st: int(a[2], 0, 2), rem: int(a[3], 0, 120), prog: int(a[4], 0, 100), owned: bits & 255, upg: (bits >> 8) & 31, tick: (bits >> 13) & 15, wl: int(a[6], 0, 0xffffff) };
+  const flags = int(a[7], 0, 0xfff);
+  const offer = unpackOffer(int(a[8], 0, 0x7ff));
+  return {
+    slot: int(a[0], 0, 47), points: int(a[1], 0, 99999999), st: int(a[2], 0, 2), rem: int(a[3], 0, 120), prog: int(a[4], 0, 100), owned: bits & 255, upg: (bits >> 8) & 31, tick: (bits >> 13) & 15, wl: int(a[6], 0, 0xffffff),
+    cards: flags & 255, lives: (flags >> 8) & 7, ready: (flags & (1 << 11)) !== 0, offer, kills: int(a[9], 0, 999999), dmg: int(a[10], 0, 9999999) * 10, revives: int(a[11], 0, 99999), repairs: int(a[12], 0, 99999), downs: int(a[13], 0, 99999),
+  };
+}
+
+function parseTraps(v: unknown): number[] {
+  const a = list(v, TRAPS.length);
+  if (a.length !== TRAPS.length) throw new Error('traps');
+  return a.map((n) => int(n, 0, 199));
 }
 
 function parseBuffs(v: unknown): Buff[] {
@@ -153,35 +188,37 @@ export function parseFrame(d: unknown): SvFrame {
   if (!isObj(d)) throw new Error('z');
   const foes = list(d.f, MAX_FOES).map((v): FoeRec => {
     const a = tuple(v, 2);
-    return unpackFoe(int(a[0], 0, 0x3fffffff), int(a[1], 0, 0x7ffffff));
+    return unpackFoe(int(a[0], 0, 0x7fffffff), int(a[1], 0, 0x1fffffff));
   });
   if (foes.some((f) => f.kind >= KIND_COUNT)) throw new Error('kind');
   if (new Set(foes.map((f) => f.id)).size !== foes.length) throw new Error('dup');
+  const ex = int(d.ex, 0, 7);
   return {
-    special: int(d.sp, 0, 2), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
-    boards: unpackBoards(int(d.bd, 0, 0xffffff)), doors: int(d.dr, 0, (1 << 2) - 1), foes, players: list(d.p, 12).map(parsePlayer),
+    boards: unpackBoards(int(d.bd, 0, 0x3fffffff)), doors: int(d.dr, 0, (1 << DOORS.length) - 1), foes, players: list(d.p, 12).map(parsePlayer),
   };
 }
 
 export function saveToWire(s: SvSave): unknown {
   return {
     sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: s.wave, ph: s.phase, tm: Math.round(s.breakMs), k: s.kills, ea: s.earned, bd: packBoards(s.boards), dr: s.doors, q: s.queue,
-    p: s.players.map((p) => [p.slot, p.points, p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl, p.earned, p.kills]),
+    p: s.players.map((p) => [...packPlayer(p), p.earned]), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0), pd: s.pad, tr: s.traps,
   };
 }
 
 export function parseSave(d: unknown): SvSave {
   if (!isObj(d)) throw new Error('sv');
   const q = tuple(d.q, KIND_COUNT);
+  const ex = int(d.ex, 0, 7);
   return {
-    special: int(d.sp, 0, 2), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
-    boards: unpackBoards(int(d.bd, 0, 0xffffff)), doors: int(d.dr, 0, (1 << 2) - 1), queue: q.map((n) => int(n, 0, 999)),
+    boards: unpackBoards(int(d.bd, 0, 0x3fffffff)), doors: int(d.dr, 0, (1 << DOORS.length) - 1), queue: q.map((n) => int(n, 0, 999)),
     players: list(d.p, 12).map((v) => {
-      const a = list(v, 9);
-      if (a.length !== 9) throw new Error('tuple');
-      return { ...parsePlayer(a.slice(0, 7)), earned: int(a[7], 0, 99999999), kills: int(a[8], 0, 999999) };
+      const a = list(v, 15);
+      if (a.length !== 15) throw new Error('tuple');
+      return { ...parsePlayer(a.slice(0, 14)), earned: int(a[14], 0, 99999999) };
     }),
   };
 }
