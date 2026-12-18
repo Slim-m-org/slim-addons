@@ -283,9 +283,9 @@ export class Renderer3D {
   }
 
   // The foes of the survival mode, as the page sees them this frame.
-  setFoes(views: FoeView[], drops: Drop[] = [], special = 0): void {
+  setFoes(views: FoeView[], drops: Drop[] = [], special = 0, traps: number[] = [], exit = 0): void {
     this.foeViews = views;
-    this.survival?.setNight(drops, special);
+    this.survival?.setNight(drops, special, traps, exit);
   }
 
   // 0 in good health, 1 at death's door: the picture loses colour.

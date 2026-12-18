@@ -57,7 +57,7 @@ try {
   }
   await sleep(14000);
   await sv('sv.breakMs = 600000; return 0;');
-  await sv('sv.wave = 4; sv.doors = 1; sv.boards[2] = 1; __arena.session().host.world.live.apply(sv.doors, sv.boards); return 0;');
+  await sv('sv.queue = []; sv.foes = []; sv.wave = 4; sv.doors = 1; sv.boards[2] = 1; __arena.session().host.world.live.apply(sv.doors, sv.boards); return 0;');
   await sleep(1500);
   const before = await a.eval('JSON.stringify({ wave: __arena.session().sv.frame.wave, doors: __arena.session().sv.frame.doors })');
   await a.close();

@@ -21,7 +21,7 @@ export interface StateMsg {
   // Grenades thrown since the last message, and whether the player hangs from a zipline.
   g?: GrenadeThrow[];
   z?: 0 | 1;
-  // 1 while the use key is held.
+  // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
 }
 
@@ -195,7 +195,7 @@ export function parseState(d: unknown): StateMsg | null {
       sh,
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
-      ...(d.v === undefined ? {} : { v: int(d.v, 0, 1) }),
+      ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
     };
   });
 }

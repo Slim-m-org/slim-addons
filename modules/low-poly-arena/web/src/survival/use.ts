@@ -11,7 +11,7 @@ export type UseTarget =
 
 export const REVIVE_RANGE = 1.9;
 
-export function pickUse(x: number, z: number, st: UseState): UseTarget | null {
+export function pickUse(x: number, z: number, y: number, st: UseState): UseTarget | null {
   let best: UseTarget | null = null;
   let score = Infinity;
   const consider = (t: UseTarget, dist: number, limit: number, bias: number): void => {
@@ -20,8 +20,8 @@ export function pickUse(x: number, z: number, st: UseState): UseTarget | null {
     best = t;
   };
   for (const d of st.downed) consider({ kind: 'revive', slot: d.slot }, Math.hypot(d.x - x, d.z - z), REVIVE_RANGE, -2);
-  for (const d of DOORS) if ((st.doors & (1 << d.id)) === 0) consider({ kind: 'door', id: d.id }, Math.hypot(d.x - x, d.z - z), USE_RANGE + 0.3, -0.3);
-  for (const s of STATIONS) consider({ kind: 'station', id: s.id }, Math.hypot(s.x - x, s.z - z), USE_RANGE, -0.3);
+  for (const d of DOORS) if (d.auto !== true && (st.doors & (1 << d.id)) === 0) consider({ kind: 'door', id: d.id }, Math.hypot(d.x - x, d.z - z), USE_RANGE + 0.3, -0.3);
+  for (const s of STATIONS) if (Math.abs(s.y - y) < 1.4) consider({ kind: 'station', id: s.id }, Math.hypot(s.x - x, s.z - z), USE_RANGE, -0.3);
   for (const o of OPENINGS) if (st.boards[o.id] < BOARDS) consider({ kind: 'board', id: o.id }, Math.hypot(o.x - x, o.z - z), OPENING_REACH, 0);
   return best;
 }

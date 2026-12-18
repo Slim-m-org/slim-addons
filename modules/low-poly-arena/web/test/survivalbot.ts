@@ -2,8 +2,8 @@ import { eyeHeight, lineOfSight, SHOT_ANGLE, WEAPONS } from '../src/combat.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
-import { rayFoe, ST_DYING } from '../src/survival/foes.ts';
-import { BOARDS, DOORS, insideOf, OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
+import { areaOpen, BOARDS, DOORS, insideOf, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
 import { forgeCost, forgeLevel } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';
@@ -27,6 +27,7 @@ export class Hand {
   private weapon = 0;
   private reloadFor = -1;
   use = false;
+  cardKey = 0;
   aims = true;
   buys = true;
   private yaw = 0;
@@ -45,7 +46,7 @@ export class Hand {
     const e = this.ent;
     const msg: StateMsg = {
       n: ++this.n, p: [Math.round(e.body.x * 100), Math.round(e.body.y * 100), Math.round(e.body.z * 100), Math.round(this.yaw * 1000), Math.round(this.pitch * 1000)],
-      f: flags, w: this.weapon, rc: e.rc, sh: shots, ...(this.use ? { v: 1 } : {}),
+      f: flags, w: this.weapon, rc: e.rc, sh: shots, ...(this.use || this.cardKey ? { v: (this.use ? 1 : 0) | (this.cardKey << 1) } : {}),
     };
     this.h.handleState(this.peer, msg);
   }
@@ -58,7 +59,7 @@ export class Hand {
     for (const f of svOf(this.h).foes) {
       if (f.state === ST_DYING) continue;
       const tx = f.body.x;
-      const ty = f.body.y + (f.kind === 1 ? 0.65 : 1.3);
+      const ty = f.body.y + FOES[f.kind].height * 0.62;
       const tz = f.body.z;
       const dx = tx - eye[0];
       const dy = ty - eye[1];
@@ -129,6 +130,7 @@ export class Hand {
     let flags = FLAG_GROUND;
     const shots: StateMsg['sh'] = [];
     this.use = false;
+    this.cardKey = 0;
     const aim = e.alive && this.aims ? this.aimAt() : null;
     const owned = svOf(this.h).players.get(e.slot)?.owned ?? 1;
     const wanted = this.pick(owned, aim ? aim.d : 20);
@@ -182,12 +184,13 @@ export class Hand {
   private shopping(): { x: number; z: number; ax: number; az: number; forge: boolean } | null {
     const sv = svOf(this.h);
     const p = sv.players.get(this.ent.slot)!;
-    const open = (x: number, z: number): boolean => (x < 6.6 || (sv.doors & 1) !== 0) && (z < 3.6 || (sv.doors & 2) !== 0);
+    const open = (x: number, z: number): boolean => areaOpen(x < 6.75 ? (z < 3.75 ? 0 : 2) : z < 3.75 ? 1 : 3, sv.doors);
     const wants: Array<{ x: number; z: number; ax: number; az: number; cost: number; rank: number; forge?: boolean }> = [];
-    for (const d of DOORS) if ((sv.doors & (1 << d.id)) === 0) wants.push({ x: d.x, z: d.z, ax: d.x - 0.9, az: d.z, cost: d.cost, rank: d.id === 0 ? 1 : 6 });
+    for (const d of DOORS) if (d.auto !== true && (sv.doors & (1 << d.id)) === 0) wants.push({ x: d.x, z: d.z, ax: d.id === 1 || d.id === 2 ? d.x : d.x - 0.9, az: d.id === 1 || d.id === 2 ? d.z - 0.9 : d.z, cost: d.cost, rank: [1, 6, 7, 8][d.id] });
     for (const s of STATIONS) {
       if (!open(s.x, s.z)) continue;
       const at = { x: s.x, z: s.z, ax: s.x - Math.sin(s.yaw) * 1.1, az: s.z - Math.cos(s.yaw) * 1.1 };
+      if (s.y > 0) continue;
       if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
       if (s.kind === 'bench' && (p.upg & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 3 + s.cost / 10000 });
       if (s.kind === 'forge') wants.push({ ...at, cost: forgeCost(forgeLevel(p.wl, this.pick(p.owned, 10))), rank: 5, forge: true });
@@ -206,6 +209,8 @@ export class Hand {
       this.use = Math.hypot(at.body.x - e.body.x, at.body.z - e.body.z) < 1.4;
       return;
     }
+    const mine = sv.players.get(e.slot)!;
+    this.cardKey = mine.offer.length > 0 ? 1 + Math.floor(Math.random() * mine.offer.length) : 0;
     const buy = this.buys ? this.shopping() : null;
     if (buy) {
       if (buy.forge) this.weapon = this.pick(sv.players.get(e.slot)!.owned, 10);

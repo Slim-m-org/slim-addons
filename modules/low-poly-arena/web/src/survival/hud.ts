@@ -1,54 +1,14 @@
 import { WEAPONS } from '../combat.ts';
 import { BUFFS } from './buffs.ts';
-import { KIND_BOSS, KIND_NAMES, ST_DYING } from './foes.ts';
+import { CARDS } from './cards.ts';
+import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING } from './foes.ts';
+import { CSS } from './hudcss.ts';
+import { marksOf, MARK_POOL } from './hudmarks.ts';
 import { UPGRADES } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
-import { PHASE_OVER, PHASE_PREP } from './pack.ts';
+import { PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { forgeLevel } from './shop.ts';
-import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_WHITEOUT } from './waves.ts';
-
-const CSS = `
-.sv{position:fixed;inset:0;pointer-events:none;font:600 14px system-ui,sans-serif;color:#eaf2ff;text-shadow:0 1px 3px rgba(0,0,0,.8);z-index:6}
-.sv[hidden]{display:none}
-.sv .wave{position:absolute;top:14px;left:50%;transform:translateX(-50%);text-align:center}
-.sv .wave b{display:block;font-size:34px;letter-spacing:.12em;line-height:1}
-.sv .wave i{font-style:normal;font-size:13px;opacity:.8}
-.sv .pts{position:absolute;left:18px;bottom:96px;background:rgba(8,12,24,.55);border:1px solid rgba(160,200,255,.25);border-radius:8px;padding:8px 12px}
-.sv .pts b{font-size:24px;display:block;font-variant-numeric:tabular-nums}
-.sv .pts small{opacity:.7;font-size:11px;letter-spacing:.08em}
-.sv .upg{display:flex;gap:6px;margin-top:6px}
-.sv .upg span{width:14px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.4)}
-.sv .prompt{position:absolute;left:50%;top:62%;transform:translateX(-50%);background:rgba(8,12,24,.6);border:1px solid rgba(160,200,255,.3);border-radius:8px;padding:8px 14px;white-space:nowrap}
-.sv .prompt.no{color:#ff9b8f;border-color:rgba(255,120,100,.5)}
-.sv .prompt .bar{height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:6px;overflow:hidden}
-.sv .prompt .bar div{height:100%;background:#58d3ff}
-.sv .tag{position:absolute;transform:translate(-50%,-100%);text-align:center;font-size:13px;background:rgba(8,12,24,.62);border:1px solid rgba(255,106,90,.5);border-radius:6px;padding:4px 8px;min-width:64px}
-.sv .tag b{display:block;color:#ff6a5a;font-size:20px;line-height:1}
-.sv .tag em{font-style:normal;display:block;height:3px;margin-top:3px;background:rgba(255,255,255,.2)}
-.sv .tag em div{height:100%;background:#58d3ff}
-.sv .break{position:absolute;top:84px;left:50%;transform:translateX(-50%);font-size:15px;opacity:.9}
-.sv .down{position:absolute;left:50%;top:28%;transform:translateX(-50%);text-align:center;color:#ff8a7a;font-size:20px}
-.sv .down small{display:block;font-size:13px;color:#eaf2ff;opacity:.85}
-.sv .buffs{position:absolute;top:146px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
-.sv .buffs span{background:rgba(8,12,24,.62);border:1px solid;border-radius:14px;padding:3px 10px;font-size:13px;white-space:nowrap}
-.sv .boss{position:absolute;top:104px;left:50%;transform:translateX(-50%);width:min(520px,70vw);text-align:center;font-size:13px;letter-spacing:.14em}
-.sv .boss div{height:9px;margin-top:4px;background:rgba(255,255,255,.18);border:1px solid rgba(255,106,90,.6);border-radius:5px;overflow:hidden}
-.sv .boss div div{height:100%;margin:0;border:0;border-radius:0;background:#ff5a2a}
-.sv .banner{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;white-space:nowrap}
-.sv .banner b{display:block;font-size:30px;letter-spacing:.16em}
-.sv .banner i{font-style:normal;font-size:15px;opacity:.9}
-.sv .banner.show{animation:svbanner 3.6s ease-out}
-@keyframes svbanner{0%{opacity:0;transform:translateX(-50%) scale(1.15)}8%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
-.sv .mood{position:absolute;inset:0;opacity:0;transition:opacity 1.6s}
-.sv .mood.white{opacity:1;background:radial-gradient(ellipse at center,rgba(214,230,255,.12) 20%,rgba(214,230,255,.5) 100%)}
-.sv .mood.black{opacity:1;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 28%,rgba(0,0,0,.6) 100%)}
-.sv .over{position:absolute;inset:0;background:rgba(4,8,18,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.sv .over h1{margin:0;font-size:40px;letter-spacing:.16em}
-.sv .over p{margin:0;font-size:18px}
-.sv .over table{margin-top:12px;border-collapse:collapse;font-size:15px;width:auto;min-width:300px;align-self:center}
-.sv .over td{padding:3px 14px;text-align:right}
-.sv .over td:first-child{text-align:left}
-`;
+import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RULES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
 
 const el = (cls: string, parent?: HTMLElement): HTMLDivElement => {
   const d = document.createElement('div');
@@ -69,25 +29,41 @@ export interface HudFeed {
   summaryLeftSec: number;
 }
 
-const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a', '#ff6a8a'];
+const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
+const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
-// The survival screen furniture: wave, points, what the use key would do, teammates on the floor, and the end of the run.
 // Names come from other people, and these lines are set as HTML.
 const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// What the team is trying to do right now, in one line that stays on screen.
+export function goalOf(z: SvFrame, me: SvPlayer | undefined): { text: string; hot: boolean } {
+  if (me && me.offer.length > 0) return { text: `Pick a reward: press 1, 2 or 3`, hot: true };
+  if (z.exit === 1) return { text: z.pad > 0 ? 'Hold the pad: everyone stays on it' : 'Everyone to the sled pad past the garage gate, or stay on', hot: true };
+  const wailer = z.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
+  if (z.phase !== PHASE_PREP && wailer) return { text: 'Kill the Wailer first: its cry drives the pack', hot: true };
+  if (z.phase !== PHASE_PREP && z.foes.some((f) => f.kind === KIND_BOSS && f.state !== ST_DYING)) return { text: `Bring down ${KIND_NAMES[KIND_BOSS]}: dodge the red floor, shoot the glowing chest`, hot: true };
+  if (z.phase === PHASE_PREP) return { text: z.wave === 0 ? 'Spend your points, then hold the windows: foes pull the boards off and climb in' : 'Repair boards, spend points, open a door. Revive anyone down', hot: false };
+  if (z.wave >= WIN_WAVE) return { text: `Endless night: wave ${z.wave}. The sled waits at the garage`, hot: false };
+  return { text: `Survive to wave ${WIN_WAVE}, then reach the sled`, hot: false };
+}
+
+// The survival screen furniture: wave, goal, points, what the use key would do, the team, labels in the world, and the end of the run.
 export class SurvivalHud {
   private readonly root: HTMLDivElement;
   private readonly wave: HTMLDivElement;
+  private readonly goal: HTMLDivElement;
+  private readonly count: HTMLDivElement;
   private readonly pts: HTMLDivElement;
+  private readonly team: HTMLDivElement;
   private readonly prompt: HTMLDivElement;
-  private readonly brk: HTMLDivElement;
   private readonly down: HTMLDivElement;
   private readonly over: HTMLDivElement;
   private readonly mood: HTMLDivElement;
   private readonly buffs: HTMLDivElement;
   private readonly boss: HTMLDivElement;
   private readonly note: HTMLDivElement;
-  private readonly tags: HTMLDivElement[] = [];
+  private readonly cards: HTMLDivElement;
+  private readonly marks: HTMLDivElement[] = [];
   private last = new Map<string, string>();
 
   constructor() {
@@ -98,13 +74,17 @@ export class SurvivalHud {
     this.root.hidden = true;
     this.mood = el('mood', this.root);
     this.wave = el('wave', this.root);
+    this.goal = el('goal', this.root);
+    this.count = el('count', this.root);
+    this.team = el('team', this.root);
     this.buffs = el('buffs', this.root);
     this.boss = el('boss', this.root);
     this.note = el('banner', this.root);
     this.pts = el('pts', this.root);
+    this.cards = el('cards', this.root);
     this.prompt = el('prompt', this.root);
-    this.brk = el('break', this.root);
     this.down = el('down', this.root);
+    for (let i = 0; i < MARK_POOL; i++) this.marks.push(el('tag', this.root));
     this.over = el('over', this.root);
     document.body.appendChild(this.root);
   }
@@ -127,41 +107,81 @@ export class SurvivalHud {
     }
     this.root.hidden = false;
     const me = f.mirror.players.get(f.slot);
-    const wave = Math.max(1, z.wave);
-    const tag = z.special > 0 && z.phase !== PHASE_PREP ? ` - ${SPECIAL_NAMES[z.special]}` : '';
-    this.text('wave', this.wave, `<b>${z.wave === 0 ? 'GET READY' : `WAVE ${wave}${tag}`}</b><i>${z.phase === PHASE_PREP && z.wave > 0 ? 'wave cleared' : z.wave === 0 ? 'repair the boards' : `${z.left} left`}</i>`);
-    this.mood.className = `mood${z.special === SPECIAL_WHITEOUT && z.phase !== PHASE_PREP ? ' white' : z.special === SPECIAL_BLACKOUT && z.phase !== PHASE_PREP ? ' black' : ''}`;
-    this.showBuffs(z.buffs);
+    const over = z.phase === PHASE_OVER;
+    this.showWave(z);
+    this.mood.className = `mood${z.phase === PHASE_PREP ? '' : z.special === SPECIAL_WHITEOUT ? ' white' : z.special === SPECIAL_BLACKOUT ? ' black' : z.special === SPECIAL_RUSH ? ' rush' : ''}`;
+    this.showGoal(z, me);
+    this.showCount(z);
+    this.text('buffs', this.buffs, z.buffs.map((b) => `<span style="border-color:${hex(BUFFS[b.type].color)}">${BUFFS[b.type].name} ${b.sec}</span>`).join(''));
     this.showBoss(z.foes);
-    const owned = me?.upg ?? 0;
-    const upg = UPGRADES.map((u, i) => `<span title="${u.name}" style="background:${(owned & (1 << i)) !== 0 ? COLORS[i] : 'transparent'}"></span>`).join('');
-    const level = me ? forgeLevel(me.wl, f.held) : 0;
-    const gun = level > 0 ? `<small>${WEAPONS[f.held]?.name ?? ''} +${level}</small>` : '';
-    this.text('pts', this.pts, `<small>POINTS</small><b>${me?.points ?? 0}</b><div class="upg">${upg}</div>${gun}`);
-    this.brk.style.display = z.phase === PHASE_PREP && z.breakMs > 0 ? '' : 'none';
-    this.text('brk', this.brk, `${z.wave === 0 ? 'First wave' : 'Next wave'} in ${Math.ceil(z.breakMs / 1000)}`);
-    this.showPrompt(f.prompt);
-    this.showDown(f, z.phase === PHASE_OVER ? 0 : me?.st ?? 0, me?.rem ?? 0);
-    this.tagTeam(f, z.phase === PHASE_OVER);
-    this.showOver(f, z.phase === PHASE_OVER);
+    this.showPoints(me, f.held);
+    this.showTeam(f, z);
+    this.showCards(me);
+    this.showPrompt(me && me.offer.length > 0 ? null : f.prompt);
+    this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0, me?.lives ?? 0);
+    this.showMarks(f, z, me, over);
+    this.showOver(f, z, over);
   }
 
   // Called when something worth announcing happens: a boss, a special wave, a gift.
   banner(title: string, sub: string, color: number): void {
-    this.note.innerHTML = `<b style="color:#${color.toString(16).padStart(6, '0')}">${plain(title)}</b><i>${plain(sub)}</i>`;
+    this.note.innerHTML = `<b style="color:${hex(color)}">${plain(title)}</b><i>${plain(sub)}</i>`;
     this.note.classList.remove('show');
     void this.note.offsetWidth;
     this.note.classList.add('show');
   }
 
-  private showBuffs(buffs: Array<{ type: number; sec: number }>): void {
-    this.text('buffs', this.buffs, buffs.map((b) => `<span style="border-color:#${BUFFS[b.type].color.toString(16).padStart(6, '0')}">${BUFFS[b.type].name} ${b.sec}</span>`).join(''));
+  private showWave(z: SvFrame): void {
+    const prep = z.phase === PHASE_PREP;
+    const tag = z.special > 0 && !prep ? ` - ${SPECIAL_NAMES[z.special]}` : '';
+    const head = z.wave === 0 ? 'GET READY' : `WAVE ${z.wave}<span> / ${WIN_WAVE}${tag}</span>`;
+    const sub = prep ? (z.wave === 0 ? 'the night begins' : 'wave cleared') : `${z.left} left${z.special > 0 ? `. ${SPECIAL_RULES[z.special]}` : ''}`;
+    this.text('wave', this.wave, `<b>${head}</b><i>${plain(sub)}</i>`);
+  }
+
+  private showGoal(z: SvFrame, me: SvPlayer | undefined): void {
+    const g = goalOf(z, me);
+    this.goal.className = `goal${g.hot ? ' hot' : ''}`;
+    this.text('goal', this.goal, plain(g.text));
+  }
+
+  private showCount(z: SvFrame): void {
+    const on = z.phase === PHASE_PREP && z.breakMs > 0;
+    this.count.style.display = on ? '' : 'none';
+    if (!on) return;
+    const total = z.wave === 0 ? 30000 : 18000;
+    this.text('count', this.count, `${z.wave === 0 ? 'First wave' : 'Next wave'} in <b>${Math.ceil(z.breakMs / 1000)}</b><div class="bar"><div style="width:${Math.min(100, Math.round((z.breakMs / total) * 100))}%"></div></div>`);
   }
 
   private showBoss(foes: Array<{ kind: number; state: number; hp: number }>): void {
     const boss = foes.find((f) => f.kind === KIND_BOSS && f.state !== ST_DYING);
     this.boss.style.display = boss ? '' : 'none';
-    if (boss) this.text('boss', this.boss, `${KIND_NAMES[KIND_BOSS].toUpperCase()}<div><div style="width:${Math.round((boss.hp / 15) * 100)}%"></div></div>`);
+    if (boss) this.text('boss', this.boss, `${KIND_NAMES[KIND_BOSS].toUpperCase()}<div><div style="width:${Math.round((boss.hp / 15) * 100)}%"></div><i style="left:33%"></i><i style="left:66%"></i></div>`);
+  }
+
+  private showPoints(me: SvPlayer | undefined, held: number): void {
+    const owned = me?.upg ?? 0;
+    const chips = UPGRADES.slice(0, 4).map((u, i) => `<span title="${u.name}" style="background:${(owned & (1 << i)) !== 0 ? COLORS[i] : 'transparent'}"></span>`).join('');
+    const lives = me && me.lives > 0 ? `<u>Last Stand x${me.lives}</u>` : '';
+    const level = me ? forgeLevel(me.wl, held) : 0;
+    const gun = level > 0 ? `<small>${WEAPONS[held]?.name ?? ''} +${level}</small>` : '';
+    const cards = me ? CARDS.filter((c) => (me.cards & (1 << c.id)) !== 0).map((c) => c.name).join(', ') : '';
+    this.text('pts', this.pts, `<small>POINTS</small><b>${me?.points ?? 0}</b><div class="chips">${chips}${lives}</div>${gun}${cards ? `<small>${plain(cards)}</small>` : ''}`);
+  }
+
+  private showTeam(f: HudFeed, z: SvFrame): void {
+    const rows = z.players.map((p) => {
+      const state = p.st === 1 ? `DOWN ${p.rem} s` : p.st === 2 ? 'out till next wave' : `${p.points}`;
+      return `<div class="${p.st === 1 ? 'down' : p.st === 2 ? 'out' : ''}${p.slot === f.slot ? ' me' : ''}"><span>${plain(f.name(p.slot))}</span><span>${state}</span></div>`;
+    });
+    this.text('team', this.team, z.players.length > 1 ? rows.join('') : '');
+  }
+
+  private showCards(me: SvPlayer | undefined): void {
+    const offer = me?.offer ?? [];
+    this.cards.style.display = offer.length ? '' : 'none';
+    if (!offer.length) return;
+    this.text('cards', this.cards, offer.map((id, i) => `<div><kbd>${i + 1}</kbd><b>${CARDS[id].name}</b><span class="gain">${CARDS[id].gain}</span><br><span class="cost">but ${CARDS[id].cost}</span></div>`).join(''));
   }
 
   private showPrompt(p: Prompt | null): void {
@@ -169,35 +189,39 @@ export class SurvivalHud {
     if (!p) return;
     this.prompt.className = `prompt${p.ok ? '' : ' no'}`;
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
-    this.text('prompt', this.prompt, `${plain(p.text)}${bar}`);
+    const price = p.price === null ? '' : `<b>${p.price}</b>`;
+    this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${p.key.startsWith('Hold') ? 'hold ' : ''}${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
   }
 
-  private showDown(f: HudFeed, st: number, rem: number): void {
+  private showDown(st: number, rem: number, lives: number): void {
     this.down.style.display = st === 0 ? 'none' : '';
     if (st === 0) return;
-    this.text('down', this.down, st === 1 ? `You are down<small>A teammate can revive you - ${rem} s left</small>` : 'You are out<small>You are back when the next wave starts</small>');
+    this.text('down', this.down, st === 1 ? `You are down<small>A teammate can revive you - ${rem} s left${lives > 0 ? '' : ''}</small>` : 'You are out<small>You are back when the next wave starts</small>');
   }
 
-  private tagTeam(f: HudFeed, over: boolean): void {
-    const downed = over ? [] : [...f.mirror.players.values()].filter((p) => p.st === 1 && p.slot !== f.slot);
-    while (this.tags.length < downed.length) this.tags.push(el('tag', this.root));
-    this.tags.forEach((tag, i) => {
-      const p = downed[i];
-      const at = p && f.where(p.slot);
-      const s = at && f.project(at.x, at.y + 1.2, at.z);
-      tag.style.display = s?.visible ? '' : 'none';
-      if (!p || !s?.visible) return;
-      tag.style.left = `${s.x}px`;
-      tag.style.top = `${s.y}px`;
-      this.text(`tag${i}`, tag, `<b>+</b>${plain(f.name(p.slot))} ${p.rem} s<em><div style="width:${p.prog}%"></div></em>`);
+  private showMarks(f: HudFeed, z: SvFrame, me: SvPlayer | undefined, over: boolean): void {
+    const here = f.where(f.slot);
+    const list = over || !me || !here ? [] : marksOf({ frame: z, me, slot: f.slot, held: f.held, at: here, name: f.name, where: f.where, project: f.project });
+    this.marks.forEach((node, i) => {
+      const m = list[i];
+      const s = m ? f.project(m.x, m.y, m.z) : null;
+      node.style.display = s?.visible ? '' : 'none';
+      if (!m || !s?.visible) return;
+      node.style.left = `${s.x}px`;
+      node.style.top = `${s.y}px`;
+      node.className = `tag ${m.cls}`;
+      this.text(`mk${i}`, node, m.html);
     });
   }
 
-  private showOver(f: HudFeed, over: boolean): void {
+  private showOver(f: HudFeed, z: SvFrame, over: boolean): void {
     this.over.style.display = over ? '' : 'none';
-    if (!over || !f.mirror.frame) return;
-    const z = f.mirror.frame;
-    const rows = [...f.mirror.players.values()].map((p) => `<tr><td>${plain(f.name(p.slot))}</td><td>${p.points} points</td></tr>`).join('');
-    this.text('over', this.over, `<h1>THE NIGHT TOOK THE STATION</h1><p>You held out to wave ${Math.max(1, z.wave)}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table>${rows}</table><p style="opacity:.7;font-size:14px;margin-top:14px">New run in ${f.summaryLeftSec} s</p>`);
+    if (!over) return;
+    const rows = [...z.players].sort((a, b) => b.kills - a.kills);
+    const best = rows[0]?.slot;
+    const body = rows.map((p) => `<tr${p.slot === best ? ' class="best"' : ''}><td>${plain(f.name(p.slot))}</td><td>${p.kills}</td><td>${Math.round(p.dmg)}</td><td>${p.revives}</td><td>${p.repairs}</td><td>${p.downs}</td><td>${p.points}</td></tr>`).join('');
+    const title = z.won ? 'YOU MADE IT OUT' : 'THE NIGHT TOOK THE STATION';
+    const line = z.won ? `The sled took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
+    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
   }
 }

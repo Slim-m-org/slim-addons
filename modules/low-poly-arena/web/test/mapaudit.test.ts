@@ -11,7 +11,7 @@ const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: nu
   { id: 0, name: 'Arena', clusters: 4, drawnFront: 0, clips: 0, solid: 110, shots: 40 },
   { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 92, shots: 4 },
   { id: 2, name: 'Brine Works', clusters: 60, drawnFront: 10, clips: 7, solid: 455, shots: 190 },
-  { id: 3, name: 'Frostline Station', clusters: 128, drawnFront: 29, clips: 3, solid: 98, shots: 140 },
+  { id: 3, name: 'Frostline Station', clusters: 128, drawnFront: 29, clips: 3, solid: 98, shots: 160 },
 ];
 
 for (const l of LIMITS) {

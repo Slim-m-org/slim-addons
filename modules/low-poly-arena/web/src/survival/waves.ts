@@ -1,67 +1,86 @@
-import { FOES, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER } from './foes.ts';
+import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER } from './foes.ts';
 
-// How a wave is shaped. Pure numbers, so the pacing can be read and tested without a host.
+// How a night is shaped. Pure numbers, so the pacing can be read and tested without a host.
 
 export const MAX_ALIVE = 24;
-export const FIRST_PREP_MS = 12000;
-export const BREAK_MS = 14000;
+export const FIRST_PREP_MS = 30000;
+export const BREAK_MS = 20000;
+// Once everybody is ready the break runs down to this.
+export const READY_SKIP_MS = 2500;
 export const START_POINTS = 500;
-export const HEAVY_FROM = 5;
-export const CASTER_FROM = 7;
-export const BOSS_EVERY = 6;
+export const BOSS_EVERY = 5;
+// Clear this wave and the sled comes; the night goes on without end for anybody who stays.
+export const WIN_WAVE = 10;
 
 export const SPECIAL_NONE = 0;
 export const SPECIAL_WHITEOUT = 1;
 export const SPECIAL_BLACKOUT = 2;
-export const SPECIAL_NAMES = ['', 'WHITEOUT', 'BLACKOUT'];
+export const SPECIAL_RUSH = 3;
+export const SPECIAL_NAMES = ['', 'WHITEOUT', 'BLACKOUT', 'RUSH'];
+export const SPECIAL_RULES = ['', 'The storm drives them over the roof. Storm pay: 1.5x', 'The lamps are failing. Listen for the cry. Storm pay: 1.5x', 'No time between them. Storm pay: 1.5x'];
 
-export interface WavePlan { common: number; fast: number; heavy: number; caster: number; boss: number }
+// The wave each kind first turns up in.
+export const INTRO = [1, 2, 4, 8, BOSS_EVERY, 7, 6, 3];
+
+export interface WavePlan { counts: number[] }
 
 export const isBossWave = (wave: number): boolean => wave > 0 && wave % BOSS_EVERY === 0;
 
-// Every sixth wave from the third is a special one, and they take turns: whiteout, then blackout.
-export const specialOf = (wave: number): number => (wave >= 3 && wave % BOSS_EVERY === 3 ? 1 + (((wave - 3) / BOSS_EVERY) % 2) : SPECIAL_NONE);
+const FIRST_TEN = new Map<number, number>([[3, SPECIAL_WHITEOUT], [7, SPECIAL_BLACKOUT], [8, SPECIAL_RUSH]]);
+const REPEAT = new Map<number, number>([[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACKOUT], [4, SPECIAL_RUSH]]);
 
-export const planCounts = (q: WavePlan): number[] => [q.common, q.fast, q.heavy, q.caster, q.boss];
-export const planOf = (c: number[]): WavePlan => ({ common: c[KIND_COMMON] ?? 0, fast: c[KIND_SKITTER] ?? 0, heavy: c[KIND_BRUTE] ?? 0, caster: c[KIND_CASTER] ?? 0, boss: c[KIND_BOSS] ?? 0 });
+// The first ten waves are fixed; after that the same three rule changes come round again, and every fifth wave is a boss.
+export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? FIRST_TEN : REPEAT).get(wave <= WIN_WAVE ? wave : wave % BOSS_EVERY) ?? SPECIAL_NONE;
+
+export const planCounts = (q: WavePlan): number[] => q.counts;
+export const planOf = (c: number[]): WavePlan => ({ counts: FOES.map((_, k) => c[k] ?? 0) });
+export const totalOf = (q: WavePlan): number => q.counts.reduce((a, n) => a + n, 0);
 
 export function planWave(wave: number, players: number): WavePlan {
   const p = Math.max(1, players);
-  const special = specialOf(wave);
+  const sp = specialOf(wave);
   const boss = isBossWave(wave);
-  const scale = boss ? 0.55 : special === SPECIAL_BLACKOUT ? 0.85 : 1;
-  const base = wave <= 10 ? 5 + 2.8 * (wave - 1) : 30.2 + 0.6 * (wave - 10);
-  const total = Math.round(base * (0.7 + 0.3 * p) * scale);
-  const share = special === SPECIAL_WHITEOUT ? 0.55 : wave >= 2 ? Math.min(0.35, 0.1 + 0.035 * wave) : 0;
-  const fast = Math.round(total * share);
-  const heavyBase = wave >= HEAVY_FROM ? Math.max(1, Math.round(((wave - 3) / 2.6) * (0.5 + 0.5 * p) * 0.8)) : 0;
-  const heavy = special === SPECIAL_WHITEOUT ? 0 : Math.round(heavyBase * (boss ? 0.5 : 1));
-  const casters = wave >= CASTER_FROM && special !== SPECIAL_BLACKOUT && !boss ? Math.max(1, Math.round(((wave - 4) / 4) * (0.5 + 0.5 * p) * 0.8)) : boss && wave > BOSS_EVERY ? 1 : 0;
-  return { common: Math.max(1, total - fast - heavy - casters), fast, heavy, caster: casters, boss: boss ? 1 + Math.floor((wave - BOSS_EVERY) / (BOSS_EVERY * 4)) : 0 };
+  const crowd = 0.5 + 0.5 * p;
+  const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + 0.6 * (wave - 10);
+  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : sp === SPECIAL_RUSH ? 1 : 1));
+  const c = FOES.map(() => 0);
+  const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
+  if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));
+  if (wave >= INTRO[KIND_BLISTER] && calm) c[KIND_BLISTER] = Math.max(1, Math.round(((wave - 4) / 2.4) * crowd * 0.7));
+  if (wave >= INTRO[KIND_WAILER] && sp !== SPECIAL_RUSH && !boss) c[KIND_WAILER] = (sp === SPECIAL_BLACKOUT && p > 1 ? 2 : 1) + Math.floor(Math.max(0, wave - 10) / 5);
+  if (wave >= INTRO[KIND_CASTER] && sp !== SPECIAL_BLACKOUT && !boss) c[KIND_CASTER] = Math.max(1, Math.round(((wave - 6) / 4) * crowd * 0.8));
+  if (boss) c[KIND_BOSS] = 1 + Math.floor((wave - BOSS_EVERY) / (BOSS_EVERY * 4));
+  const rest = Math.max(1, total - c.reduce((a, n) => a + n, 0));
+  const fastShare = sp === SPECIAL_WHITEOUT ? 0.4 : sp === SPECIAL_RUSH ? 0.5 : wave >= 2 ? Math.min(0.3, 0.1 + 0.03 * wave) : 0;
+  const crawlShare = wave < INTRO[KIND_CRAWLER] ? 0 : sp === SPECIAL_WHITEOUT ? 0.18 : sp === SPECIAL_RUSH ? 0.12 : Math.min(0.14, 0.04 + 0.015 * wave);
+  c[KIND_SKITTER] = Math.round(rest * fastShare);
+  c[KIND_CRAWLER] = Math.round(rest * crawlShare);
+  c[KIND_COMMON] = Math.max(1, rest - c[KIND_SKITTER] - c[KIND_CRAWLER]);
+  return { counts: c };
 }
-
-export const totalOf = (q: WavePlan): number => q.common + q.fast + q.heavy + q.caster + q.boss;
 
 export function maxAlive(wave: number, players: number): number {
   return Math.min(MAX_ALIVE, 3 + 2 * Math.max(1, players) + 2 * wave);
 }
 
-export const spawnGap = (wave: number, players: number): number => Math.max(0.45, 2 - 0.12 * wave) / (0.8 + 0.2 * Math.max(1, players));
+export const spawnGap = (wave: number, players: number): number => (Math.max(0.45, 2 - 0.12 * wave) / (0.8 + 0.2 * Math.max(1, players))) * (specialOf(wave) === SPECIAL_RUSH ? 0.6 : 1);
 
-// The order they arrive in: mostly mixed, with the heavy ones held back so a wave opens on the small things, and the boss a third of the way in.
+// How far into the wave each of the rarer kinds first shows up, as a share of it.
+const ARRIVE: Record<number, number> = { [KIND_BRUTE]: 0.35, [KIND_BLISTER]: 0.3, [KIND_CASTER]: 0.25, [KIND_WAILER]: 0.45, [KIND_BOSS]: 0.3 };
+
+// The order they arrive in: the small kinds mixed, with the rare ones held back so a wave opens on the crowd and the boss comes a third of the way in.
 export function queueOf(plan: WavePlan, rnd: () => number): number[] {
-  const small = [...Array<number>(plan.common).fill(KIND_COMMON), ...Array<number>(plan.fast).fill(KIND_SKITTER)];
+  const small: number[] = [];
+  for (const k of [KIND_COMMON, KIND_SKITTER, KIND_CRAWLER]) small.push(...Array<number>(plan.counts[k]).fill(k));
   for (let i = small.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [small[i], small[j]] = [small[j], small[i]];
   }
   const out = small.slice();
-  const put = (kind: number, n: number, from: number): void => {
-    for (let h = 0; h < n; h++) out.splice(Math.min(out.length, Math.floor(out.length * (from + ((0.95 - from) * (h + rnd())) / n))), 0, kind);
-  };
-  put(KIND_BRUTE, plan.heavy, 0.35);
-  put(KIND_CASTER, plan.caster, 0.25);
-  put(KIND_BOSS, plan.boss, 0.3);
+  for (const [kind, from] of Object.entries(ARRIVE)) {
+    const n = plan.counts[Number(kind)];
+    for (let h = 0; h < n; h++) out.splice(Math.min(out.length, Math.floor(out.length * (from + ((0.95 - from) * (h + rnd())) / n))), 0, Number(kind));
+  }
   return out;
 }
 
@@ -70,3 +89,6 @@ export const killBonus = (kind: number, weak: boolean): number => Math.round(FOE
 // A hit pays by what it did, so a gun that fires fifteen times a second does not out-earn one that fires twice.
 export const hitPoints = (damage: number): number => Math.max(1, Math.min(10, Math.round(damage / 5)));
 export const REPAIR_POINTS = 10;
+export const REVIVE_POINTS = 100;
+// What a foe is worth to somebody who hurt it but did not land the last hit, as a share of the kill.
+export const ASSIST_SHARE = 0.25;

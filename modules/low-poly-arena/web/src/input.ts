@@ -27,6 +27,7 @@ export class Input {
   private aim = false;
   private weapon = -1;
   private streak = -1;
+  private pick = 0;
   private wheel = 0;
   private jumpQueued = false;
   private zipQueued = false;
@@ -140,6 +141,7 @@ export class Input {
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       if (!chord && code === 'Digit1') this.weapon = 0;
       if (!chord && code === 'Digit2') this.weapon = 1;
+      if (!chord && !e.repeat && ['Digit1', 'Digit2', 'Digit3'].includes(code)) this.pick = Number(code.slice(5));
       if (!chord && code === 'KeyQ') this.weapon = -2;
       if (!chord && !e.repeat && ['Digit3', 'Digit4', 'Digit5'].includes(code)) this.streak = Number(code.slice(5)) - 3;
     } else this.keys.delete(code);
@@ -185,6 +187,7 @@ export class Input {
       zip: this.zipQueued || k.has('KeyX') || g.zip,
       use: (k.has('KeyV') && !this.h.meleeOnV()) || g.use,
       melee: this.melee || g.melee,
+      pick: this.pick,
     };
     const wheel = this.wheel;
     this.wheel = 0;
@@ -192,6 +195,7 @@ export class Input {
     this.zipQueued = false;
     this.reload = false;
     this.melee = false;
+    this.pick = 0;
     this.weapon = -1;
     const streak = this.streak >= 0 ? this.streak : g.streak;
     this.streak = -1;

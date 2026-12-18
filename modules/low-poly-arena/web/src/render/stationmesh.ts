@@ -1,7 +1,8 @@
 import { Color } from 'three';
 import { mulberry32 } from '../util.ts';
 import type { World } from '../world.ts';
-import { DOORS, FIELD_HALF, GAP_H, GAP_W, OPENINGS, STATIONS, WALL_H, openingGap, type Station } from '../survival/layout.ts';
+import { DOORS, FIELD_HALF, GAP_H, GAP_W, OPENINGS, ROOF_Y, STATIONS, WALL_H, openingGap, type Station } from '../survival/layout.ts';
+import { additions } from './stationmesh2.ts';
 import { KIND, MAST, ROCKS, SCREEN } from '../survival/map.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
@@ -14,18 +15,18 @@ const STEEL = 0x6d7782;
 const LAMP = 0xffc477;
 const FRAME = 0x45372b;
 
-interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
+export interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
 
 // The glow of each lamp that lights a part of the night: where it hangs, and how warm.
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; reach: number }
 
 export const LAMPS: Lamp[] = [
-  { x: 0, y: 2.5, z: -0.8, color: 0xffb25c, power: 14, reach: 15 },
-  { x: 11.25, y: 2.5, z: -0.8, color: 0xffb25c, power: 11, reach: 13 },
-  { x: 0, y: 2.5, z: 8.2, color: 0xffa44a, power: 11, reach: 13 },
+  { x: 0, y: 3.7, z: -0.8, color: 0xffb25c, power: 15, reach: 16 },
+  { x: 11.25, y: 3.7, z: -0.8, color: 0xffb25c, power: 12, reach: 14 },
+  { x: 0, y: 3.7, z: 7.5, color: 0xffa44a, power: 13, reach: 15 },
+  { x: 11.25, y: 3.7, z: 8.2, color: 0xffb25c, power: 12, reach: 14 },
   { x: -9, y: 3.4, z: -1.5, color: 0xcfe6ff, power: 9, reach: 15 },
-  { x: 11, y: 3.4, z: 9, color: 0xcfe6ff, power: 9, reach: 15 },
-  { x: 3, y: 3.4, z: -10.5, color: 0xcfe6ff, power: 8, reach: 15 },
+  { x: 21, y: 3.4, z: 4, color: 0xcfe6ff, power: 9, reach: 15 },
 ];
 
 
@@ -57,6 +58,7 @@ function floors(p: Parts): void {
   room(-6.6, 6.6, -5.1, 3.6, 1);
   room(6.9, 15.6, -5.1, 3.6, 0.92);
   room(-6.6, 6.6, 3.9, 12.6, 0.96);
+  room(6.9, 15.6, 3.9, 12.6, 0.86);
 }
 
 function timber(p: Parts, b: { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }, color: number, rnd: () => number): void {
@@ -100,13 +102,13 @@ type Rect = { x0: number; x1: number; z0: number; z1: number; y0: number; y1: nu
 
 function roof(p: Parts, b: Rect): void {
   p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 0x433b35, 0.05);
-  p.dull.block(b.x0 + 0.05, b.y1, b.z0 + 0.05, b.x1 - 0.05, b.y1 + 0.18, b.z1 - 0.05, SNOW, 0.08);
+  p.dull.block(b.x0 + 0.05, b.y1, b.z0 + 0.05, b.x1 - 0.05, b.y1 + 0.1, b.z1 - 0.05, SNOW, 0.08);
   p.dull.block(b.x0 - 0.25, b.y0 - 0.12, b.z0 - 0.25, b.x1 + 0.25, b.y0 + 0.02, b.z1 + 0.25, FRAME, 0.04);
   const rnd = mulberry32(Math.round(b.x0 * 31 + b.z0 * 17));
   for (let i = 0; i < 14; i++) {
     const x = b.x0 + 0.5 + rnd() * (b.x1 - b.x0 - 1);
     const z = b.z0 + 0.5 + rnd() * (b.z1 - b.z0 - 1);
-    p.dull.block(x - 0.5, b.y1 + 0.16, z - 0.4, x + 0.5, b.y1 + 0.16 + 0.1 + rnd() * 0.2, z + 0.4, SNOW, 0.05, 0.05);
+    p.dull.block(x - 0.5, b.y1 + 0.08, z - 0.4, x + 0.5, b.y1 + 0.08 + 0.04 + rnd() * 0.08, z + 0.4, SNOW, 0.05, 0.05);
   }
   for (const s of [b.z0 - 0.25, b.z1 + 0.25]) {
     for (let x = b.x0; x < b.x1; x += 0.55 + rnd() * 0.5) p.dull.bar([x, b.y0 - 0.1, s], [x, b.y0 - 0.1 - 0.15 - rnd() * 0.4, s], 0.035, 0.004, 5, ICE);
@@ -200,6 +202,7 @@ function frames(p: Parts): void {
 function stations(p: Parts): void {
   const heart = [0xff5a2a, 0x58d3ff, 0xffd36a, 0x7dff9a, 0xff6a8a];
   for (const s of STATIONS) {
+    if (s.kind === 'crate' || s.kind === 'trap' || s.kind === 'plate') continue;
     if (s.kind === 'wall') rack(p, s);
     else if (s.kind === 'ammo') {
       p.metal.block(s.x - 0.4, 0, s.z - 0.25, s.x + 0.4, 0.5, s.z + 0.25, 0x3c4a2a, 0.03);
@@ -257,18 +260,18 @@ function mast(p: Parts): void {
 
 function roofGear(p: Parts): void {
   const vane = (x: number, z: number): void => {
-    p.metal.bar([x, 3.3, z], [x, 4.3, z], 0.03, 0.03, 6, STEEL);
+    p.metal.bar([x, ROOF_Y, z], [x, ROOF_Y + 1, z], 0.03, 0.03, 6, STEEL);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      p.metal.bar([x, 4.3, z], [x + Math.cos(a) * 0.3, 4.3, z + Math.sin(a) * 0.3], 0.012, 0.012, 4, STEEL);
-      p.metal.block(x + Math.cos(a) * 0.3 - 0.05, 4.25, z + Math.sin(a) * 0.3 - 0.05, x + Math.cos(a) * 0.3 + 0.05, 4.35, z + Math.sin(a) * 0.3 + 0.05, 0xd05a3a, 0.01);
+      p.metal.bar([x, ROOF_Y + 1, z], [x + Math.cos(a) * 0.3, ROOF_Y + 1, z + Math.sin(a) * 0.3], 0.012, 0.012, 4, STEEL);
+      p.metal.block(x + Math.cos(a) * 0.3 - 0.05, ROOF_Y + 0.95, z + Math.sin(a) * 0.3 - 0.05, x + Math.cos(a) * 0.3 + 0.05, ROOF_Y + 1.05, z + Math.sin(a) * 0.3 + 0.05, 0xd05a3a, 0.01);
     }
   };
   vane(-2, -2);
   vane(11, 1);
   for (let i = 0; i < 6; i++) {
     const r = Math.cos((i / 6) * 1.5) * 1.1;
-    p.dull.bar([-3.5, 3.45 + i * 0.16, 9], [-3.5, 3.45 + (i + 1) * 0.16, 9], r, Math.cos(((i + 1) / 6) * 1.5) * 1.1, 10, 0xeef2f6);
+    p.dull.bar([-3.5, ROOF_Y + 0.15 + i * 0.16, 9], [-3.5, ROOF_Y + 0.15 + (i + 1) * 0.16, 9], r, Math.cos(((i + 1) / 6) * 1.5) * 1.1, 10, 0xeef2f6);
   }
 }
 
@@ -286,7 +289,7 @@ function lampsMesh(p: Parts): void {
   for (const l of LAMPS) {
     const warm = l.color === 0xffb25c || l.color === 0xffa44a;
     if (warm) {
-      p.metal.bar([l.x, 3, l.z], [l.x, l.y + 0.3, l.z], 0.012, 0.012, 4, IRON, false);
+      p.metal.bar([l.x, WALL_H, l.z], [l.x, l.y + 0.3, l.z], 0.012, 0.012, 4, IRON, false);
       p.metal.block(l.x - 0.18, l.y + 0.2, l.z - 0.18, l.x + 0.18, l.y + 0.32, l.z + 0.18, IRON, 0.02);
       p.glow.box(l.x - 0.11, l.y, l.z - 0.11, l.x + 0.11, l.y + 0.2, l.z + 0.11, LAMP, 2.4);
     } else {
@@ -320,6 +323,7 @@ export function buildStationMeshes(world: World): MapMeshes {
   rocks(p, rnd);
   lampsMesh(p);
   posts(p, rnd);
+  additions(p, world, rnd);
   return { dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() };
 }
 

@@ -294,11 +294,13 @@ export class Session {
 
   // A press that came in a frame too short to move in, kept for the next one.
   private late: PlayerInput | null = null;
+  private pickPending = 0;
 
   update(dtSec: number, now: PlayerInput): void {
     const p = this.late;
     const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
     this.useHeld = input.use === true;
+    if (input.pick) this.pickPending = input.pick;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
     while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
@@ -408,8 +410,9 @@ export class Session {
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
       ...(me.rope.active ? { z: 1 } : {}),
-      ...(this.useHeld ? { v: 1 } : {}),
+      ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
+    this.pickPending = 0;
     if (this.host) {
       const parsed = parseState(msg);
       if (parsed) this.host.handleState(this.selfId, parsed);

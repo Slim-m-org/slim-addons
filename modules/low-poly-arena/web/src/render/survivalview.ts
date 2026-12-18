@@ -66,6 +66,8 @@ export class SurvivalView {
   private readonly night: NightFx;
   private drops: Drop[] = [];
   private special = 0;
+  private traps: number[] = [];
+  private exit = 0;
   private dark = 0;
   private storm = 0;
 
@@ -116,9 +118,11 @@ export class SurvivalView {
   }
 
   // What the night is doing: the gifts lying about and which special wave it is.
-  setNight(drops: Drop[], special: number): void {
+  setNight(drops: Drop[], special: number, traps: number[] = [], exit = 0): void {
     this.drops = drops;
     this.special = special;
+    this.traps = traps;
+    this.exit = exit;
   }
 
   // Returns how dark the night has gone, 0 to 1, so the scene can dim its own light to match.
@@ -126,7 +130,7 @@ export class SurvivalView {
     this.dark += ((this.special === SPECIAL_BLACKOUT ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5);
     this.storm += ((this.special === SPECIAL_WHITEOUT ? 1 : 0) - this.storm) * Math.min(1, dt * 1.5);
     (this.snow.material as ShaderMaterial).uniforms.storm.value = this.storm;
-    this.night.update(views, this.drops, dt);
+    this.night.update(views, this.drops, dt, this.traps, this.exit);
     for (const g of this.gates) {
       const now = this.shown(g);
       if (g.was && !now && g.gate >= DOORS.length) this.throwChip(g);
@@ -146,7 +150,7 @@ export class SurvivalView {
     this.flicker += dt;
     this.lights.forEach((l, i) => {
       const base = LAMPS[i].power;
-      const warm = i < 3;
+      const warm = i < 4;
       const steady = warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
       l.intensity = base * steady * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
