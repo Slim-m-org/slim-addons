@@ -187,6 +187,7 @@ test('another page sees a rider hanging from the cable', () => {
   const host = room.host().session.host!;
   host.byPeer(a.id)!.body.x = z.x0 + 1.4;
   host.byPeer(a.id)!.body.z = z.z0;
+  host.byPeer(a.id)!.body.y = 0;
   room.run(0.3);
   a.manual = { ...idle, zip: true };
   room.run(0.1);

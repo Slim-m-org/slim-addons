@@ -1,6 +1,7 @@
 import { MATCH_MS, SCORE_LIMIT } from './consts.ts';
 import type { ForestProps } from './forest.ts';
 import type { Terrain } from './terrain.ts';
+import { arenaLayout } from './arenalayout.ts';
 
 export interface Box {
   x0: number; y0: number; z0: number;
@@ -53,6 +54,8 @@ export interface MapRules {
   sight: number;
   spawnFar: number;
   navSpacing: number;
+  // Where the nav grid stops short of the centre line, for a map whose features sit on a grid.
+  navHalf?: number;
   // Walkable levels more than 4 m up, which the nav graph must look for and bots must be able to step down from.
   tall?: boolean;
 }
@@ -74,6 +77,8 @@ export interface World extends MapRules {
 export const groundAt = (w: World, x: number, z: number): number => (w.terrain ? w.terrain.height(x, z) : 0);
 
 export const HALF = 32;
+// The underside of the central deck, which the drawn beams under it hang to.
+export const DECK_BOTTOM = 2.34;
 export const RAMP_RISE = 0.04;
 // A flight's rails stop this far short of both ends, where people step on and off sideways.
 export const RAIL_OPEN = 1.6;
@@ -83,6 +88,7 @@ const CELL = 4;
 export const PALETTE = {
   floor: 0x8d8777, wall: 0x8a90b4, wallTop: 0xa8aed0, concrete: 0xb9b3a4, crate: 0xd9823b, crateTeal: 0x3fae9d,
   deck: 0xc8cfe6, pillar: 0x7a6f8f, container: 0x4d7fa8, containerRed: 0xb8504a, rail: 0xe8c34d, ramp: 0xa7aed0,
+  gantry: 0x6b7189, bunker: 0x7a80a0, parapet: 0xa2a6b8, crateLite: 0xd5803a,
 };
 
 export function addCentered(boxes: Box[], cx: number, cz: number, w: number, d: number, h: number, color: number, y0 = 0): void {
@@ -147,7 +153,7 @@ function perimeter(boxes: Box[]): void {
 }
 
 function deck(boxes: Box[]): void {
-  boxes.push({ x0: -8, x1: 8, z0: -8, z1: 8, y0: 2.5, y1: 3.2, color: PALETTE.deck });
+  boxes.push({ x0: -8, x1: 8, z0: -8, z1: 8, y0: DECK_BOTTOM, y1: 3.2, color: PALETTE.deck });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) addCentered(boxes, sx * 7, sz * 7, 1.2, 1.2, 2.5, PALETTE.pillar);
   addCentered(boxes, 0, 0, 2, 2, 2.5, PALETTE.pillar);
   const r = PALETTE.rail;
@@ -162,21 +168,9 @@ function deck(boxes: Box[]): void {
 }
 
 function cover(boxes: Box[]): void {
-  for (const s of [-1, 1]) {
-    addCentered(boxes, s * 22, 0, 1, 10, 1.4, PALETTE.concrete);
-    addCentered(boxes, 0, s * 24, 10, 1, 1.4, PALETTE.concrete);
-    addCentered(boxes, s * 26, s * 28, 8, 1, 1.4, PALETTE.concrete);
-    addCentered(boxes, s * 29, s * 25, 1, 6, 1.4, PALETTE.concrete);
-    addCentered(boxes, -s * 26, s * 28, 8, 1, 1.4, PALETTE.concrete);
-    addCentered(boxes, -s * 29, s * 25, 1, 6, 1.4, PALETTE.concrete);
-  }
-  for (const [x, z] of [[14, 10], [-14, -10], [10, -14], [-10, 14], [24, -8], [-24, 8], [13, -24], [-13, 24]]) {
+  for (const [x, z] of [[14, 10], [-14, -10], [10, -14], [-10, 14], [24, -8], [-24, 8]]) {
     addCentered(boxes, x, z, 1.8, 1.8, 1.0, PALETTE.crate);
   }
-  addCentered(boxes, -16, -22, 6, 2.4, 2.6, PALETTE.container);
-  addCentered(boxes, 16, 22, 6, 2.4, 2.6, PALETTE.containerRed);
-  addCentered(boxes, 22, -20, 2.4, 6, 2.6, PALETTE.container);
-  addCentered(boxes, -22, 20, 2.4, 6, 2.6, PALETTE.containerRed);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) addCentered(boxes, sx * 13, sz * 13, 1.6, 1.6, 5, PALETTE.pillar);
   addCentered(boxes, -5, -19, 1.8, 1.8, 1.0, PALETTE.crate);
   addCentered(boxes, -5, -19, 1.2, 1.2, 1.0, PALETTE.crateTeal, 1.0);
@@ -186,17 +180,30 @@ function cover(boxes: Box[]): void {
 
 function spawns(): Spawn[] {
   const pts: Array<[number, number, number]> = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push([sx * 28, 0, sz * 9], [sx * 9, 0, sz * 28]);
-  pts.push([-29, 0, 0], [29, 0, 0], [0, 0, -29], [0, 0, 29]);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push([sx * 6, 3.2, sz * 6]);
-  return pts.map(([x, y, z]) => ({ x, y, z, yaw: Math.atan2(x, z) }));
+  for (const k of [0, 1, 2, 3]) {
+    for (const [x, z] of [[17, -17], [6, -14], [17, -27]]) pts.push([...turn(k, x, z), 0] as [number, number, number]);
+    pts.push([...turn(k, 6, 6), 3.2]);
+  }
+  return pts.map(([x, z, y]) => ({ x, y, z, yaw: Math.atan2(x, z) }));
+}
+
+// A point turned a quarter at a time about the centre.
+export function turn(k: number, x: number, z: number): [number, number] {
+  let p: [number, number] = [x, z];
+  for (let i = 0; i < k; i++) p = [-p[1], p[0]];
+  return p;
 }
 
 function pickups(): PickupDef[] {
   const p: PickupDef[] = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push({ kind: 0, x: sx * 13, y: 0, z: sz * 5 });
   p.push({ kind: 0, x: 0, y: 3.2, z: 5.6 }, { kind: 0, x: 0, y: 3.2, z: -5.6 });
-  p.push({ kind: 1, x: 0, y: 0, z: 21 }, { kind: 1, x: 0, y: 0, z: -21 }, { kind: 1, x: 26, y: 0, z: 0 }, { kind: 1, x: -26, y: 0, z: 0 });
+  p.push({ kind: 1, x: 0, y: 0, z: 21 }, { kind: 1, x: 0, y: 0, z: -21 });
+  for (const k of [0, 1, 2, 3]) {
+    const [bx, bz] = turn(k, 30, -0.2);
+    p.push({ kind: 0, x: bx, y: 0, z: bz });
+    const [tx, tz] = turn(k, 29, 25.5);
+    p.push({ kind: 1, x: tx, y: 5.6, z: tz });
+  }
   return p;
 }
 
@@ -224,6 +231,7 @@ export function buildWorld(): World {
   deck(boxes);
   cover(boxes);
   const acc = { boxes, ramps };
+  arenaLayout(acc);
   const rc = PALETTE.ramp;
   addRamp(acc, { x0: -2, x1: 2, z0: 8, z1: 18, axis: 'z', hiAt: 8, yHi: 3.2, yLo: 0, color: rc });
   addRamp(acc, { x0: -2, x1: 2, z0: -18, z1: -8, axis: 'z', hiAt: -8, yHi: 3.2, yLo: 0, color: rc });
@@ -234,7 +242,7 @@ export function buildWorld(): World {
   addZipPosts(boxes, ziplines);
   openRails(boxes, PALETTE.rail);
   return {
-    id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2,
+    id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: 30, tall: true,
     boxes, ramps, spawns: spawns(), pickups: pickups(), ziplines, half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
   };
 }

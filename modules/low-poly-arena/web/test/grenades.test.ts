@@ -77,8 +77,8 @@ test('damage falls with distance and stops at the edge of the blast', () => {
 
 test('a wall between the blast and the body takes the blast away', () => {
   assert.equal(exposure(world, 27, 0.3, 19, 28, 0, 19, false), 1);
-  // The long container at (-16,-22) is 2.6 m tall.
-  assert.equal(exposure(world, -16, 0.3, -18, -16, 0, -26, false), 0);
+  // The wall under the north edge of the deck is 2.3 m tall.
+  assert.equal(exposure(world, 4, 0.3, 10.5, 4, 0, 5.5, false), 0);
   // Behind a one metre crate only the feet are hidden.
   const part = exposure(world, 14, 0.3, 6, 14, 0, 10, false);
   assert.ok(part > 0 && part < 1, `part ${part}`);
@@ -128,9 +128,9 @@ test('blowing yourself up is a death with no kill for anyone', () => {
 
 test('a wall protects somebody standing close to a blast', () => {
   const h = bare();
-  place(h, 'a', -16, 0, -17.5);
-  const b = place(h, 'b', -16, 0, -25);
-  toss(h, 'a', { fuse: 0, v: [0, 0, 0], o: [-1600, 40, -1830] });
+  place(h, 'a', 4, 0, 10.5);
+  const b = place(h, 'b', 4, 0, 6);
+  toss(h, 'a', { fuse: 0, v: [0, 0, 0], o: [400, 40, 1070] });
   advance(h, 100);
   assert.equal(b.hp, MAX_HP);
 });

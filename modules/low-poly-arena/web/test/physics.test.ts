@@ -225,7 +225,7 @@ test('cover blocks line of sight and open ground does not', () => {
   const w = buildWorld();
   assert.ok(lineOfSight(w, -28, 1.6, 9, -28, 1.6, 20));
   assert.ok(!lineOfSight(w, 15, 1.0, 0, 29, 1.0, 0));
-  assert.ok(lineOfSight(w, 15, 1.7, 0, 29, 1.7, 0));
+  assert.ok(lineOfSight(w, 15, 1.7, 0, 23, 1.7, 0));
 });
 
 test('a key press moves the body at once and a release stops it', () => {

@@ -236,7 +236,8 @@ export class BotBrain {
     const side = cy * moveX + -sy * moveZ;
     const len = Math.hypot(fwd, side);
     const n = len > 1 ? len : 1;
-    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch };
+    const crawl = this.walker.crawling && moving;
+    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving && !crawl, crouch: crouch || crawl };
     const holding = this.cover !== null && this.atCover(me);
     return {
       input, pitch: this.pitch, fire, weapon, zip,
