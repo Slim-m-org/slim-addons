@@ -173,7 +173,7 @@ function self(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, f
   g.fillStyle = cd >= 1 ? '#7dffb2' : '#7cc7ff';
   g.fill();
   const key = sc.touch ? 'DASH' : 'SPACE';
-  drawLabel(g, cd >= 1 ? `${key}  ready` : 'dash', w / 2, y - 12, 13, cd >= 1 ? '#bfffd6' : '#a9cdf0');
+  drawLabel(g, cd >= 1 ? `${key}  ready` : 'DASH charging', w / 2, y - 12, 13, cd >= 1 ? '#bfffd6' : '#a9cdf0');
   if (me.item === C.PICK_PAD) item(g, x + bw + 38, y + 8, sc.touch ? 'USE' : 'E');
   effects(g, x - 12, y + 8, me);
 }

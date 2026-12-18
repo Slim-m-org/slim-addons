@@ -36,7 +36,7 @@ export interface UiHandlers {
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
 const CLOSED_TEXT: Record<string, string> = {
-  room_full: 'The room is full. Eight people can play at once.',
+  room_full: 'The room is full. The game is at its player limit.',
   replaced: 'Bumper Bay is open in another window.',
   removed: 'You no longer have access to this game.',
   module_off: 'This game was turned off or updated.',
@@ -153,7 +153,8 @@ export class Ui {
     const closed = m.net.status === 'closed';
     const inGame = m.screen === 'play';
     this.show('start', m.screen === 'start' && !closed);
-    this.show('topbar', !closed);
+    const phase0 = st?.ph ?? PH_LOBBY;
+    this.show('topbar', !closed && !(inGame && !!st && phase0 === PH_MATCH_END && this.modal === null));
     this.show('chip', inGame && !closed);
     this.show('closed', closed);
     this.show('banner', m.net.status === 'reconnecting');
@@ -242,9 +243,10 @@ export class Ui {
       <div><h3>Players (${mem.length}/${C.MAX_PLAYERS})</h3>
         <ul class="roster">${mem.map((x) => this.memberRow(x, m.you, m.hostId)).join('')}</ul>
         ${alone ? '<div class="wait"><i></i>Waiting for another player</div>' : ''}
+        ${cfg.bots === BOTS_ALONE && m.humans >= 2 ? '<p class="hint">Bots sit out while two or more people are here. Pick Always to keep them.</p>' : ''}
       </div>
-      <div class="field"><h3>Bots</h3>${seg('bots', cfg.bots, [[BOTS_OFF, 'Off'], [BOTS_ALONE, 'When alone'], [BOTS_FILL, 'Fill seats']], 'Bots')}</div>
-      ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Bots fill up to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
+      <div class="field"><h3>Bots</h3>${seg('bots', cfg.bots, [[BOTS_OFF, 'Off'], [BOTS_ALONE, 'When alone'], [BOTS_FILL, 'Always']], 'Bots')}</div>
+      ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Bots fill empty seats up to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
       <div class="field"><h3>First to</h3>${seg('target', cfg.target, C.WIN_TARGETS.map((n) => [n, `${n} wins`] as [number, string]), 'Rounds to win')}</div>
       </div>
       <div class="foot">
