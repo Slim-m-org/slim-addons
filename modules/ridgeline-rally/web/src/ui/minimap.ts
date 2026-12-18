@@ -27,7 +27,7 @@ export class Minimap {
     const m = new Minimap(canvas);
     const size = Math.min(canvas.width, canvas.height);
     const fit = m.layout(track, size);
-    const g = canvas.getContext('2d')!;
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.lineJoin = 'round';
     g.lineCap = 'round';
@@ -70,13 +70,13 @@ export class Minimap {
     const base = document.createElement('canvas');
     base.width = px;
     base.height = px;
-    base.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    base.getContext('2d', { willReadFrequently: true })!.drawImage(this.canvas, 0, 0);
     this.base = base;
   }
 
   render(dots: Dot[]): void {
     if (!this.base) return;
-    const g = this.canvas.getContext('2d')!;
+    const g = this.canvas.getContext('2d', { willReadFrequently: true })!;
     g.clearRect(0, 0, this.size, this.size);
     g.drawImage(this.base, 0, 0);
     const r = this.size * 0.034;

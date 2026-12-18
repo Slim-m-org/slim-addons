@@ -37,7 +37,7 @@ function bannerTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 96;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#16202b';
   g.fillRect(0, 0, 512, 96);
   const tile = 12;
@@ -61,7 +61,7 @@ function arrowTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#ff8a1f';
   g.fillRect(0, 0, 128, 128);
   g.fillStyle = '#ffe36b';
