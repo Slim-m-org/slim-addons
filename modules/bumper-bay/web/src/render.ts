@@ -6,12 +6,19 @@ import { drawHud } from './hud.ts';
 import type { HudScene } from './hud.ts';
 import { radiusOf, ringAt } from './sim.ts';
 import type { Frame } from './view.ts';
-import { PH_PLAYING } from './wire.ts';
+import { PH_PLAYING, PH_ROUND_END } from './wire.ts';
 
 export interface Scene extends HudScene {
   frame: Frame | null;
   t: number;
   dt: number;
+}
+
+// After a round the pond swells back to full size under the banner instead of staying a tiny puddle.
+export function easedRing(frame: Pick<Frame, 'ph' | 'pt' | 'ring'>): number {
+  if (frame.ph !== PH_ROUND_END) return frame.ring;
+  const k = Math.min(1, Math.max(0, (frame.pt - 0.6) / 2));
+  return frame.ring + (C.R0 - frame.ring) * k * k * (3 - 2 * k);
 }
 
 export class Renderer {
@@ -66,7 +73,7 @@ export class Renderer {
   }
 
   private layout(): void {
-    const topHud = this.w < 520 ? 112 : this.h < 520 ? 56 : 66;
+    const topHud = this.w < 520 ? 132 : this.h < 520 ? 56 : 112;
     const bottomHud = 70 + this.reserve.bottom;
     const wide = this.w - this.reserve.right - this.reserve.left;
     const room = Math.min(wide - 8, this.h - topHud - bottomHud);
@@ -99,7 +106,7 @@ export class Renderer {
     const [ox, oy] = this.fx.shakeOffset(sc.t);
     g.save();
     g.translate(ox, oy);
-    const ring = frame ? frame.ring : C.R0;
+    const ring = frame ? easedRing(frame) : C.R0;
     const playing = !!frame && frame.ph === PH_PLAYING;
     const shrinking = playing && frame.simT > C.SHRINK_DELAY;
     const ahead = playing ? ringAt(frame.simT + 5) : 0;
@@ -122,7 +129,7 @@ export class Renderer {
       g.fillStyle = `rgba(255,255,255,${this.fx.flash})`;
       g.fillRect(0, 0, w, h);
     }
-    drawHud(g, w, h, sc, frame);
+    drawHud(g, w, h, sc, frame, this.fx.feed);
   }
 
   private labels(g: CanvasRenderingContext2D, boats: Frame['boats'], sc: Scene): void {

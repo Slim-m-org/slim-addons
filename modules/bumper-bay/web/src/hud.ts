@@ -1,5 +1,6 @@
 import * as C from './consts.ts';
 import { drawLabel, pickupIcon, shade } from './draw.ts';
+import type { FeedLine } from './fx.ts';
 import type { Frame } from './view.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 import type { Member, StateMsg } from './wire.ts';
@@ -28,21 +29,38 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.closePath();
 }
 
-export function drawHud(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, frame: Frame | null): void {
+export function drawHud(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, frame: Frame | null, feed: FeedLine[] = []): void {
   const st = sc.st;
   if (!st) return;
   if (sc.phase !== PH_LOBBY) scoreStrip(g, w, sc, frame);
   if (sc.phase === PH_COUNTDOWN) countdown(g, w, h, sc);
   else if (sc.phase === PH_PLAYING) playing(g, w, h, sc, frame);
   else if (sc.phase === PH_ROUND_END) roundEnd(g, w, h, sc);
+  if (sc.phase !== PH_LOBBY) killFeed(g, w, feed);
   if (sc.phase !== PH_LOBBY && sc.phase !== PH_MATCH_END) self(g, w, h, sc, frame);
   if (sc.spectating && sc.phase !== PH_LOBBY && sc.phase !== PH_MATCH_END) {
     drawLabel(g, 'You are watching. You join the next round.', w / 2, h - 112, 15, '#ffe9a8');
   }
 }
 
+export const bannerY = (w: number): number => (w < 640 ? 160 : 92);
+
+function killFeed(g: CanvasRenderingContext2D, w: number, feed: FeedLine[]): void {
+  const phone = w < 640;
+  const y0 = phone ? bannerY(w) + 34 : 80;
+  feed.forEach((f, i) => {
+    const text = f.text;
+    g.save();
+    g.font = `800 ${phone ? 13 : 14}px ${FONT}`;
+    const tw = g.measureText(text).width;
+    g.restore();
+    const x = phone ? w / 2 : 16 + tw / 2;
+    drawLabel(g, text, x, y0 + i * 20, phone ? 13 : 14, f.color, Math.min(1, f.life * 1.5));
+  });
+}
+
 function scoreStrip(g: CanvasRenderingContext2D, w: number, sc: HudScene, frame: Frame | null): void {
-  const list = sc.members.filter((m) => !m.late || sc.phase === PH_MATCH_END);
+  const list = sc.members.filter((m) => !m.late || sc.phase === PH_MATCH_END).sort((a, b) => a.slot - b.slot);
   if (list.length === 0) return;
   const compact = w < 640;
   const chipW = Math.min(compact ? 74 : 132, (w - 12) / list.length - 6);
@@ -139,9 +157,9 @@ function playing(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene
     g.lineWidth = 10;
     g.strokeRect(5, 5, w - 10, h - 10);
     g.restore();
-    drawLabel(g, 'The pond is about to shrink', w / 2, w < 640 ? 138 : 96, 20, '#ffb59e');
+    drawLabel(g, 'The pond is about to shrink', w / 2, bannerY(w), 20, '#ffb59e');
   } else if (t >= C.SHRINK_DELAY - 0.2 && t < C.SHRINK_DELAY + 2.4) {
-    drawLabel(g, 'The pond is shrinking', w / 2, w < 640 ? 138 : 96, 20, '#ffb59e', Math.min(1, (C.SHRINK_DELAY + 2.4 - t) / 1));
+    drawLabel(g, 'The pond is shrinking', w / 2, bannerY(w), 20, '#ffb59e', Math.min(1, (C.SHRINK_DELAY + 2.4 - t) / 1));
   }
 }
 
@@ -150,11 +168,11 @@ function roundEnd(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScen
   const winner = st.rw >= 0 ? sc.members.find((m) => m.slot === st.rw) : undefined;
   const k = Math.min(1, sc.phaseT * 3);
   const col = winner ? C.COLORS[winner.slot] : '#cfe0f5';
-  const size = Math.min(Math.min(w, h) * 0.07, 46) * (0.85 + 0.15 * k);
-  big(g, winner ? `${winner.name} wins the round` : 'Nobody wins that one', w / 2, w < 640 ? 138 : 96, size, col, k);
+  const size = Math.min(Math.min(w, h) * 0.07, 38) * (0.85 + 0.15 * k);
+  big(g, winner ? `${winner.name} wins the round` : 'Nobody wins that one', w / 2, bannerY(w), size, col, k);
   if (st.win >= 0) {
     const champ = sc.members.find((m) => m.slot === st.win);
-    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, (w < 640 ? 138 : 96) + size * 0.85, 20, '#ffe38a', k);
+    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, (bannerY(w)) + size * 0.85, 20, '#ffe38a', k);
   }
 }
 

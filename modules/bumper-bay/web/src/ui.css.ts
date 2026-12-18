@@ -100,8 +100,10 @@ body.touch.playing #tbtns{display:flex}
 @media (max-width:900px){
 .screen{justify-content:flex-end;padding-bottom:max(18px,4vh);background:linear-gradient(0deg,rgba(5,13,26,.92) 0,rgba(5,13,26,.8) 45%,rgba(5,13,26,0) 72%)}
 .logo{font-size:clamp(40px,12vw,84px)}
-#lobby{right:0;left:0;top:auto;bottom:0;width:auto;height:46%;border-radius:20px 20px 0 0;padding:14px 16px}
-.topbar{bottom:auto;top:92px;right:8px}
+#lobby{right:0;left:0;top:auto;bottom:0;width:auto;height:54%;border-radius:20px 20px 0 0;padding:14px 16px}
+#lobby .scroll{padding-bottom:10px}
+#lobby .foot .hint{display:none}
+.topbar{bottom:auto;top:78px;right:8px}
 .chip{display:none}
 }
 @media (max-width:600px){.help-grid{grid-template-columns:1fr;gap:4px}.modal .card{padding:16px;padding-top:max(16px,env(safe-area-inset-top))}.modal{align-items:flex-start;padding-top:70px}.modal .card{max-height:calc(100% - 12px)}}

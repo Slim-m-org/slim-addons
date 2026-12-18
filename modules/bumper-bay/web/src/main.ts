@@ -125,6 +125,13 @@ function startNet(): void {
 let prevPhase = -1;
 let prevCount = -1;
 
+let prevSimT = 0;
+
+function stingOnShrink(simT: number): void {
+  if (prevSimT < C.SHRINK_DELAY && simT >= C.SHRINK_DELAY) audio.play('shrink');
+  prevSimT = simT;
+}
+
 function reactToPhase(phase: number, pt: number): void {
   const st = session.state();
   if (!st) return;
@@ -185,6 +192,7 @@ function tick(now: number): void {
   const phase = playing ? session.phase() : PH_LOBBY;
   const pt = playing && frame ? frame.pt : 0;
   if (playing) reactToPhase(phase, pt);
+  if (playing && frame && phase === PH_PLAYING) stingOnShrink(frame.simT);
   if (playing && frame && phase === PH_PLAYING) audio.setIntensity(1 - (frame.ring - C.R_END) / (C.R0 - C.R_END));
   const me = session.me();
   const rs = ui.reserve;

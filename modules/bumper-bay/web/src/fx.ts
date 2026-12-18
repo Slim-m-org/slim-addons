@@ -12,17 +12,22 @@ export interface Particle {
 export interface Ripple { x: number; y: number; life: number; max: number; reach: number; color: string }
 export interface FloatText { x: number; y: number; text: string; color: string; life: number; max: number; size: number }
 
+export interface FeedLine { text: string; color: string; life: number }
+
 export interface FxSink {
   sound(name: string, power: number, x: number): void;
 }
 
 const MAX_PARTICLES = 700;
+const FEED_LIFE = 4;
+const FEED_MAX = 3;
 
 // Everything that is only for show: sparks, spray, ripples, shake and the squash of a boat that was hit.
 export class Fx {
   particles: Particle[] = [];
   ripples: Ripple[] = [];
   texts: FloatText[] = [];
+  feed: FeedLine[] = [];
   squash = new Float32Array(8);
   squashX = new Float32Array(8);
   squashY = new Float32Array(8);
@@ -97,9 +102,14 @@ export class Fx {
     this.shake = Math.min(1, this.shake + 0.5);
     this.flash = Math.max(this.flash, 0.18);
     const who = this.nameOf(slot);
-    if (by >= 0) this.say(x * 0.85, y * 0.85, `${this.nameOf(by)} knocked out ${who}`, COLORS[by] ?? '#fff', 0.8);
-    else this.say(x * 0.85, y * 0.85, `${who} fell in`, '#cfe9ff', 0.75);
+    if (by >= 0) this.note(`${this.nameOf(by)} knocked out ${who}`, COLORS[by] ?? '#fff');
+    else this.note(`${who} fell in`, '#cfe9ff');
     this.out.sound('splash', 1, x);
+  }
+
+  private note(text: string, color: string): void {
+    this.feed.push({ text, color, life: FEED_LIFE });
+    if (this.feed.length > FEED_MAX) this.feed.shift();
   }
 
   private pick(slot: number, kind: number, x: number, y: number): void {
@@ -143,6 +153,8 @@ export class Fx {
     this.ripples = this.ripples.filter((r) => r.life > 0);
     for (const t of this.texts) { t.life -= dt; t.y -= dt * 0.7; }
     this.texts = this.texts.filter((t) => t.life > 0);
+    for (const f of this.feed) f.life -= dt;
+    this.feed = this.feed.filter((f) => f.life > 0);
     for (let i = 0; i < 8; i++) this.squash[i] = Math.max(0, this.squash[i] - dt * 3.2);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 0.9);
@@ -157,6 +169,7 @@ export class Fx {
     this.particles = [];
     this.ripples = [];
     this.texts = [];
+    this.feed = [];
     this.shake = 0;
     this.flash = 0;
   }

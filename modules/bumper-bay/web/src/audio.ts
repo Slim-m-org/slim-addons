@@ -154,6 +154,7 @@ export class Audio {
       case 'roundwin': [523, 659, 784].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.3, 0, i * 0.1)); break;
       case 'draw': [330, 247].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.28, 0, i * 0.16)); break;
       case 'matchwin': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.3, 0, i * 0.13)); break;
+      case 'shrink': [392, 330, 262].forEach((f, i) => this.tone(f, 0.3, 'sawtooth', 0.16, 0, i * 0.14)); break;
       case 'click': this.tone(760, 0.05, 'triangle', 0.14); break;
       case 'join': this.tone(600, 0.08, 'sine', 0.2, 900); break;
       default:

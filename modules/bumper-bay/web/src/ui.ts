@@ -94,7 +94,7 @@ export class Ui {
     const shortWide = !wide && window.innerWidth >= 700 && window.innerHeight <= 560;
     if (!this.el.start.classList.contains('hidden')) return wide ? { left: Math.min(620, Math.round(window.innerWidth * 0.46)), right: 0, bottom: 0 } : { left: 0, right: 0, bottom: Math.round(window.innerHeight * 0.36) };
     if (this.el.lobby.classList.contains('hidden')) return { left: 0, right: 0, bottom: 0 };
-    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(window.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(window.innerHeight * 0.42) };
+    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(window.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(window.innerHeight * 0.5) };
   }
 
   openModal(name: ModalName): void {
