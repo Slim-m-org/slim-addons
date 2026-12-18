@@ -10,7 +10,7 @@ test('the pond keeps its ring while playing and swells back after a round', () =
   assert.equal(easedRing({ ph: PH_PLAYING, pt: 5, ring: 3 }), 3);
   assert.equal(easedRing({ ph: PH_ROUND_END, pt: 0, ring: 3 }), 3);
   assert.equal(easedRing({ ph: PH_ROUND_END, pt: 3, ring: 3 }), C.R0);
-  const mid = easedRing({ ph: PH_ROUND_END, pt: 1.6, ring: 3 });
+  const mid = easedRing({ ph: PH_ROUND_END, pt: 0.8, ring: 3 });
   assert.ok(mid > 3 && mid < C.R0);
 });
 

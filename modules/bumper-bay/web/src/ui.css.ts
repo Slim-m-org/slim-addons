@@ -27,8 +27,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 .who b{color:#fff}
 .panel,.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(10px);box-shadow:0 20px 50px rgba(0,0,0,.45)}
 #lobby{position:fixed;right:18px;top:16px;bottom:72px;width:340px;padding:16px;display:flex;flex-direction:column;gap:10px}
-#lobby .scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
-#lobby .foot{display:flex;flex-direction:column;gap:8px}
+#lobby .scroll{flex:1 1 0;min-height:0;overflow:auto;padding-bottom:12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent);display:flex;flex-direction:column;gap:10px;padding-right:4px}
+#lobby .foot{flex:none;display:flex;flex-direction:column;gap:8px}
 #lobby .foot .btn.primary{width:100%;font-size:18px;padding:12px}
 h2{margin:0;font-size:22px;font-weight:900}
 h3{margin:0 0 6px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
@@ -53,8 +53,8 @@ ul.roster li{display:flex;align-items:center;gap:10px;padding:4px 10px;border-ra
 .step button{width:38px;height:34px;border:0;border-radius:9px;background:rgba(255,255,255,.1);font-size:20px;font-weight:900}
 .step button:hover:not([disabled]){background:rgba(255,255,255,.2)}
 .step button[disabled]{opacity:.35;cursor:not-allowed}
-.step b{font-size:17px}
-.step-field{flex-direction:row!important;align-items:center;justify-content:space-between}.step-field h3{margin:0}.step-field .step{flex:1;max-width:190px}
+.step b{font-size:17px;white-space:nowrap;padding:0 6px}
+.step-field{flex-direction:row!important;align-items:center;justify-content:space-between}.step-field h3{margin:0}.step-field .step{flex:1;min-width:150px;max-width:200px}
 .hint{font-size:13px;color:var(--mut);margin:0}
 .hint kbd,.keys kbd{display:inline-block;min-width:22px;padding:1px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.3);border-bottom-width:3px;background:rgba(255,255,255,.1);color:#fff;font:800 12px "Trebuchet MS",system-ui,sans-serif;text-align:center}
 .modal{z-index:30;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,9,20,.62)}

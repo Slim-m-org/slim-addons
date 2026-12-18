@@ -170,9 +170,10 @@ function roundEnd(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScen
   const col = winner ? C.COLORS[winner.slot] : '#cfe0f5';
   const size = Math.min(Math.min(w, h) * 0.07, 38) * (0.85 + 0.15 * k);
   big(g, winner ? `${winner.name} wins the round` : 'Nobody wins that one', w / 2, bannerY(w), size, col, k);
+  if (winner) drawLabel(g, 'Last boat on the pond', w / 2, bannerY(w) + size * 0.85, 16, '#cfe0f5', k);
   if (st.win >= 0) {
     const champ = sc.members.find((m) => m.slot === st.win);
-    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, (bannerY(w)) + size * 0.85, 20, '#ffe38a', k);
+    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, bannerY(w) + size * 0.85 + 26, 20, '#ffe38a', k);
   }
 }
 

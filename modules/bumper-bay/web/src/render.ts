@@ -17,7 +17,7 @@ export interface Scene extends HudScene {
 // After a round the pond swells back to full size under the banner instead of staying a tiny puddle.
 export function easedRing(frame: Pick<Frame, 'ph' | 'pt' | 'ring'>): number {
   if (frame.ph !== PH_ROUND_END) return frame.ring;
-  const k = Math.min(1, Math.max(0, (frame.pt - 0.6) / 2));
+  const k = Math.min(1, Math.max(0, (frame.pt - 0.25) / 1.1));
   return frame.ring + (C.R0 - frame.ring) * k * k * (3 - 2 * k);
 }
 

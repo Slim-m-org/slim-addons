@@ -112,6 +112,7 @@ export class Ui {
     const v = t.dataset.v ?? '';
     switch (act) {
       case 'play': this.h.play(); break;
+      case 'retry': location.reload(); break;
       case 'menu': this.h.menu(); break;
       case 'help': this.openModal('help'); break;
       case 'settings': this.openModal('settings'); break;
@@ -222,7 +223,8 @@ export class Ui {
   private paintClosed(m: UiModel): void {
     if (m.net.status !== 'closed') return;
     const text = CLOSED_TEXT[m.net.detail] ?? (m.net.detail.includes(' ') ? m.net.detail : 'The connection ended.');
-    this.put('closed', `<div class="card"><div class="big-msg"><h2>Disconnected</h2><p>${esc(text)}</p><p>Close this window and press Play again to rejoin.</p></div></div>`);
+    const full = m.net.detail === 'room_full';
+    this.put('closed', `<div class="card"><div class="big-msg"><h2>${full ? 'Room is full' : 'Disconnected'}</h2><p>${esc(text)}</p>${full ? '<p><button class="btn primary" data-act="retry">Try again</button></p>' : '<p>Close this window and press Play again to rejoin.</p>'}</div></div>`);
   }
 
   private memberRow(m: Member, you: string, hostId: string): string {
