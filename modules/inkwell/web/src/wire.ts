@@ -12,6 +12,8 @@ export interface PlayerView {
   score: number;
   // Points won this turn, shown while the answer is up.
   gain: number;
+  // How the gain was made up, for the reveal card.
+  why: string;
   guessed: boolean;
   here: boolean;
   // Cannot guess until the next turn starts.
@@ -111,6 +113,7 @@ function cleanPlayer(v: unknown): PlayerView | null {
     name: cleanName(v.name),
     score: isFiniteInt(v.score, -1e6, 1e6) ? v.score : 0,
     gain: isFiniteInt(v.gain, 0, 1e5) ? v.gain : 0,
+    why: text(v.why, 80) ?? '',
     guessed: v.guessed === true,
     here: v.here !== false,
     watching: v.watching === true,

@@ -1,7 +1,7 @@
 import { Board, type Chunk } from './board.ts';
 import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, RESULTS_MS, REVEAL_MS } from './consts.ts';
 import { isClose, isMatch, nextHint, pattern } from './guess.ts';
-import { drawerPoints, guessPoints } from './scoring.ts';
+import { drawerPoints, guessBreakdown } from './scoring.ts';
 import { cleanName } from './util.ts';
 import { choices } from './words.ts';
 import type { FromHost, Phase, PlayerView, PublicState, Settings } from './wire.ts';
@@ -18,6 +18,10 @@ interface P extends PlayerView {
 
 // How long a new host waits for the drawer to say what the word is before it gives the turn up.
 const WORD_WAIT_MS = 4000;
+
+// Chat from one player is spaced out, and the same line twice in a row is dropped for a while.
+const GUESS_GAP_MS = 400;
+const REPEAT_GAP_MS = 5000;
 
 // The match rules, run by whichever page is the host. It never touches the screen or the clock itself.
 export class Game {
@@ -36,6 +40,7 @@ export class Game {
   waitingForWord = false;
   dirty = true;
   private used = new Set<string>();
+  private lastSay = new Map<string, { at: number; text: string }>();
   private closing = false;
 
   constructor(
@@ -87,19 +92,32 @@ export class Game {
 
   join(id: string, name: string): void {
     const clean = cleanName(name);
-    const known = this.find(id);
+    let known = this.find(id);
+    if (!known) known = this.reclaim(id, clean);
     if (known) {
       known.here = true;
       known.name = clean;
     } else if (this.players.length < MAX_PLAYERS * 2) {
       const mid = this.phase === 'choose' || this.phase === 'draw';
-      this.players.push({ id, name: clean, score: 0, gain: 0, guessed: false, here: true, watching: mid, hints: [] });
+      this.players.push({ id, name: clean, score: 0, gain: 0, why: '', guessed: false, here: true, watching: mid, hints: [] });
     }
     this.dirty = true;
     if (this.phase === 'draw' || this.phase === 'reveal') {
       this.out.to(id, { t: 'rs' });
       this.catchUp(id);
     }
+  }
+
+  // A player who reloads comes back under a new peer id, so the absent seat with the same name is theirs.
+  private reclaim(id: string, name: string): P | undefined {
+    if (this.here.some((p) => p.name === name)) return undefined;
+    const old = this.players.find((p) => !p.here && p.name === name);
+    if (!old) return undefined;
+    const was = old.id;
+    old.id = id;
+    this.queue = this.queue.map((q) => (q === was ? id : q));
+    if (this.drawer === was) this.drawer = id;
+    return old;
   }
 
   private catchUp(id: string): void {
@@ -146,7 +164,7 @@ export class Game {
   start(now: number): boolean {
     if ((this.phase !== 'lobby' && this.phase !== 'results') || this.here.length < MIN_PLAYERS) return false;
     this.players = this.players.filter((p) => p.here);
-    for (const p of this.players) Object.assign(p, { score: 0, gain: 0, guessed: false, watching: false, hints: [] });
+    for (const p of this.players) Object.assign(p, { score: 0, gain: 0, why: '', guessed: false, watching: false, hints: [] });
     this.round = 1;
     this.turn = 0;
     this.note = '';
@@ -159,7 +177,7 @@ export class Game {
   private toLobby(note: string): void {
     this.phase = 'lobby';
     this.players = this.players.filter((p) => p.here);
-    for (const p of this.players) Object.assign(p, { score: 0, gain: 0, guessed: false, watching: false, hints: [] });
+    for (const p of this.players) Object.assign(p, { score: 0, gain: 0, why: '', guessed: false, watching: false, hints: [] });
     this.round = 0;
     this.queue = [];
     this.drawer = '';
@@ -204,7 +222,7 @@ export class Game {
     this.waitingForWord = false;
     this.closing = false;
     this.board.reset();
-    for (const p of this.players) Object.assign(p, { guessed: false, gain: 0, watching: false, hints: [] });
+    for (const p of this.players) Object.assign(p, { guessed: false, gain: 0, why: '', watching: false, hints: [] });
     this.phase = 'choose';
     this.rechoose(now);
     this.dirty = true;
@@ -243,14 +261,20 @@ export class Game {
     const p = this.find(from);
     const s = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_CHAT);
     if (!p || !p.here || !s) return;
+    const prev = this.lastSay.get(from);
+    if (prev && !isMatch(s, this.word) && (now - prev.at < GUESS_GAP_MS || (prev.text === s.toLowerCase() && now - prev.at < REPEAT_GAP_MS))) return;
+    this.lastSay.set(from, { at: now, text: s.toLowerCase() });
     const live = this.phase === 'draw' && !this.waitingForWord;
     const guessing = live && from !== this.drawer && !p.guessed && !p.watching;
     if (guessing && isMatch(s, this.word)) {
       const left = (this.endsAt - now) / this.total();
-      const pts = guessPoints(left, this.board.inkFraction, p.hints.length);
+      const b = guessBreakdown(left, this.board.inkFraction, p.hints.length);
+      const pts = b.total;
       p.score += pts;
       p.gain = pts;
+      p.why = `speed ${b.speed}, ink +${b.ink}${b.hints > 0 ? `, hints -${b.hints}` : ''}`;
       p.guessed = true;
+      this.lastSay.delete(from);
       this.out.all({ t: 'ok', f: from, pts });
       this.dirty = true;
       this.checkAllGuessed(now);
@@ -315,6 +339,7 @@ export class Game {
     if (d) {
       d.gain = drawerPoints(g.filter((p) => p.guessed).length, g.length, this.board.inkFraction);
       d.score += d.gain;
+      d.why = d.gain > 0 ? `${Math.round(this.board.inkFraction * 100)}% ink saved` : '';
     }
     this.phase = 'reveal';
     this.endsAt = now + REVEAL_MS;

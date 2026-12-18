@@ -292,3 +292,40 @@ test('a page that missed strokes asks again and gets the whole picture', () => {
   assert.equal(other.session.board.strokes.length, 1);
   assert.equal(other.session.board.strokes[0].pts.length, 8);
 });
+
+test('a player who reloads gets their seat and score back under the new id', () => {
+  const { room, ms } = table();
+  ms[0].session.start();
+  room.settle();
+  room.startTurnDrawing();
+  const d = room.drawer();
+  const g = ms.find((m) => m !== d && m !== room.host) as Member;
+  const word = room.host.session.game?.word ?? '';
+  room.advance(1000);
+  g.session.guess(word);
+  room.settle();
+  const score = room.host.session.state?.players.find((p) => p.id === g.id)?.score ?? 0;
+  assert.ok(score > 0);
+  room.leave(g);
+  const back = room.join(g.name);
+  const players = room.host.session.state?.players ?? [];
+  assert.equal(players.filter((p) => p.name === g.name).length, 1);
+  assert.equal(players.find((p) => p.id === back.id)?.score, score);
+});
+
+test('guess spam is spaced out and repeats are dropped', () => {
+  const { room, ms } = table();
+  ms[0].session.start();
+  room.settle();
+  room.startTurnDrawing();
+  const g = ms.find((m) => m !== room.drawer()) as Member;
+  const lines = (): number => room.host.session.chat.filter((c) => c.kind === 'say').length;
+  const before = lines();
+  for (let i = 0; i < 20; i++) g.session.guess('nope nope');
+  room.settle();
+  assert.equal(lines() - before, 1);
+  room.advance(500);
+  g.session.guess('another one');
+  room.settle();
+  assert.equal(lines() - before, 2);
+});

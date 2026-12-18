@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanSettings, cleanState, encodeChunk, parseFromHost, parseToHost } from '../src/wire.ts';
 
-const state = { phase: 'draw', round: 1, turn: 2, drawer: 'a', players: [{ id: 'a', name: 'Ada', score: 10, gain: 0, guessed: false, here: true, watching: false }], queue: ['b'], settings: { rounds: 3, drawSec: 60, hints: true, words: 'all' }, left: 5000, pattern: '___', note: '', host: 'a' };
+const state = { phase: 'draw', round: 1, turn: 2, drawer: 'a', players: [{ id: 'a', name: 'Ada', score: 10, gain: 0, why: '', guessed: false, here: true, watching: false }], queue: ['b'], settings: { rounds: 3, drawSec: 60, hints: true, words: 'all' }, left: 5000, pattern: '___', note: '', host: 'a' };
 
 test('a state survives a round trip and junk is dropped', () => {
   assert.deepEqual(cleanState(JSON.parse(JSON.stringify(state))), state);

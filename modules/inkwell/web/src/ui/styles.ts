@@ -97,7 +97,7 @@ input{font:inherit;color:inherit}
 .sc .pts{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .sc .mark{width:22px;display:flex;justify-content:center;color:var(--accent2)}
 .sc.guessed .mark{color:var(--mint)}
-.sc .gain{position:absolute;right:8px;top:-2px;font-size:.8rem;font-weight:800;color:var(--mint);animation:floatup 1.6s ease both}
+.sc .gain{position:absolute;left:52px;top:-2px;font-size:.8rem;font-weight:800;color:var(--mint);animation:floatup 1.6s ease both}
 @keyframes floatup{from{opacity:0;transform:translateY(8px)}15%{opacity:1}to{opacity:0;transform:translateY(-14px)}}
 .stage{grid-area:main;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
 .canvaswrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
@@ -116,6 +116,7 @@ input{font:inherit;color:inherit}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 .gains{display:flex;flex-direction:column;gap:4px;min-width:min(260px,80%);max-height:42%;overflow:auto}
 .gains div{display:flex;justify-content:space-between;gap:20px;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.06)}
+.gains .why{flex:1;opacity:.6;font-size:.72rem;text-align:right;align-self:center}
 .gains b{color:var(--mint)}
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;justify-content:center}
 .swatches{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:430px;padding:4px}

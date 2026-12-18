@@ -42,6 +42,15 @@ function parsePeer(v: unknown): PeerInfo | null {
   return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
 }
 
+const BYE_TEXT: Record<string, string> = {
+  room_full: 'This room is full. Try again when someone leaves.',
+  going_away: 'The table closed. Press Play to start again.',
+};
+
+export function byeText(reason: string): string {
+  return BYE_TEXT[reason] ?? `Disconnected (${reason}).`;
+}
+
 // A page of everybody's saved stats is far longer than anything another player can send.
 const MAX_STORE_FRAME = 256 * 1024;
 
@@ -183,7 +192,7 @@ export class Net implements Transport {
       case 'stored': this.h.onStored(o.ok === true); break;
       case 'bye': {
         this.closedForGood = true;
-        this.set('closed', typeof o.reason === 'string' ? o.reason.slice(0, 32) : 'going_away');
+        this.set('closed', byeText(typeof o.reason === 'string' ? o.reason.slice(0, 32) : 'going_away'));
         this.ws?.close();
         break;
       }

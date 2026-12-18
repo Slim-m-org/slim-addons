@@ -3,7 +3,8 @@ import test from 'node:test';
 import { Board } from '../src/board.ts';
 import { INK_MAX } from '../src/consts.ts';
 import { isClose, isMatch, nextHint, normalize, pattern } from '../src/guess.ts';
-import { drawerPoints, guessPoints } from '../src/scoring.ts';
+import { byeText } from '../src/net.ts';
+import { drawerPoints, guessBreakdown, guessPoints } from '../src/scoring.ts';
 import { mulberry32 } from '../src/util.ts';
 import { choices, WORDS } from '../src/words.ts';
 
@@ -148,4 +149,16 @@ test('a replay rebuilds the same picture in frames that fit', () => {
   }
   assert.deepEqual(b.strokes.map((s) => s.pts), a.strokes.map((s) => s.pts));
   assert.ok(Math.abs(b.spent - a.spent) < 1e-6);
+});
+
+test('the score breakdown adds up to the points', () => {
+  for (const [t, ink, h] of [[1, 1, 0], [0.5, 0.4, 1], [0, 0, 2]] as const) {
+    const b = guessBreakdown(t, ink, h);
+    assert.equal(b.total, guessPoints(t, ink, h));
+    assert.equal(b.total, Math.max(20, b.speed + b.ink - b.hints));
+  }
+});
+
+test('a full room reads as a sentence', () => {
+  assert.match(byeText('room_full'), /full/);
 });
