@@ -34,11 +34,14 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
   else buyStation(p, ent, s.id);
 }
 
+// The weapons past these are the sentry, the strike and the thrust, which nobody holds.
+const CARRIED = 8;
+
 // A weapon you do not have, drawn at random; once you have them all it is only a refill.
 function crate(game: SurvivalGame, p: Pl, ent: HostEnt): void {
   if (p.points < CRATE_COST) return;
   p.points -= CRATE_COST;
-  const unowned = WEAPONS.map((_, i) => i).filter((i) => (p.owned & (1 << i)) === 0);
+  const unowned = WEAPONS.map((_, i) => i).filter((i) => i < CARRIED && (p.owned & (1 << i)) === 0);
   if (unowned.length > 0) p.owned |= 1 << unowned[Math.floor(game.host.random() * unowned.length)];
   refill(p, ent);
 }

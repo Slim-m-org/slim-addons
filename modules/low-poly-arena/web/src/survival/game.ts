@@ -117,7 +117,7 @@ export class SurvivalGame {
     if (!p) return;
     p.use = ((msg.v ?? 0) & 1) === 1;
     const pick = (msg.v ?? 0) >> 1;
-    if (pick > 0 && pick !== p.pickHeld) this.takeCard(p, pick - 1);
+    if (pick > 0 && pick !== p.pickHeld && this.phase === PHASE_PREP) this.takeCard(p, pick - 1);
     p.pickHeld = pick;
   }
 
@@ -250,7 +250,7 @@ export class SurvivalGame {
   hurt(slot: number, amount: number, from: Foe): void {
     const p = this.players.get(slot);
     const e = this.host.ents.get(slot);
-    if (!p || !e || p.st !== 0 || !e.alive) return;
+    if (!p || !e || p.st !== 0 || !e.alive || this.host.t < e.protectUntil) return;
     const dmg = Math.max(1, Math.round(amount * ((p.upg & 2) !== 0 ? 0.65 : 1) * damageTaken(p.cards) * (this.gifts.active(BUFF_HEARTH) ? HEARTH_MUL : 1)));
     e.hp = Math.max(0, e.hp - dmg);
     p.lastHurt = 0;

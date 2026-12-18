@@ -27,7 +27,12 @@ export interface HudFeed {
   // The weapon in this player's hands, so the forge level can be shown.
   held: number;
   summaryLeftSec: number;
+  // True while the player uses a controller, whose arrows pick a reward.
+  pad: boolean;
 }
+
+const KEY_PICKS = ['1', '2', '3'];
+const PAD_PICKS = ['Up', 'Left', 'Right'];
 
 const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
@@ -37,7 +42,7 @@ const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCod
 
 // What the team is trying to do right now, in one line that stays on screen.
 export function goalOf(z: SvFrame, me: SvPlayer | undefined): { text: string; hot: boolean } {
-  if (me && me.offer.length > 0) return { text: `Pick a reward: press 1, 2 or 3`, hot: true };
+  if (me && me.offer.length > 0) return { text: 'Pick a reward', hot: true };
   if (z.exit === 1) return { text: z.pad > 0 ? 'Hold the pad: everyone stays on it' : 'Everyone to the sled pad past the garage gate, or stay on', hot: true };
   const wailer = z.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
   if (z.phase !== PHASE_PREP && wailer) return { text: 'Kill the Wailer first: its cry drives the pack', hot: true };
@@ -116,8 +121,8 @@ export class SurvivalHud {
     this.showBoss(z.foes);
     this.showPoints(me, f.held);
     this.showTeam(f, z);
-    this.showCards(me);
-    this.showPrompt(me && me.offer.length > 0 ? null : f.prompt);
+    this.showCards(me, f.pad);
+    this.showPrompt(f.prompt, (me?.offer.length ?? 0) > 0);
     this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0, me?.lives ?? 0);
     this.showMarks(f, z, me, over);
     this.showOver(f, z, over);
@@ -177,17 +182,17 @@ export class SurvivalHud {
     this.text('team', this.team, z.players.length > 1 ? rows.join('') : '');
   }
 
-  private showCards(me: SvPlayer | undefined): void {
+  private showCards(me: SvPlayer | undefined, pad: boolean): void {
     const offer = me?.offer ?? [];
     this.cards.style.display = offer.length ? '' : 'none';
     if (!offer.length) return;
-    this.text('cards', this.cards, offer.map((id, i) => `<div><kbd>${i + 1}</kbd><b>${CARDS[id].name}</b><span class="gain">${CARDS[id].gain}</span><br><span class="cost">but ${CARDS[id].cost}</span></div>`).join(''));
+    this.text('cards', this.cards, offer.map((id, i) => `<div><kbd>${(pad ? PAD_PICKS : KEY_PICKS)[i]}</kbd><b>${CARDS[id].name}</b><span class="gain">${CARDS[id].gain}</span><br><span class="cost">but ${CARDS[id].cost}</span></div>`).join(''));
   }
 
-  private showPrompt(p: Prompt | null): void {
+  private showPrompt(p: Prompt | null, raised: boolean): void {
     this.prompt.style.display = p ? '' : 'none';
     if (!p) return;
-    this.prompt.className = `prompt${p.ok ? '' : ' no'}`;
+    this.prompt.className = `prompt${p.ok ? '' : ' no'}${raised ? ' raised' : ''}`;
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
     const price = p.price === null ? '' : `<b>${p.price}</b>`;
     this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${p.key.startsWith('Hold') ? 'hold ' : ''}${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);

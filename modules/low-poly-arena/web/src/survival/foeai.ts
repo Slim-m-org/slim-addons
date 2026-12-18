@@ -82,6 +82,8 @@ export interface FoeCtx {
 }
 
 const ARRIVE = 0.4;
+// How far above or below itself a foe can hit: higher than anything in the station you can climb onto but the loft.
+export const REACH_UP = 1.8;
 export const CHILL_PACE = 0.45;
 export const chillOf = (f: Foe): number => (f.chill > 0 ? CHILL_PACE : 1);
 const TURN = 9;
@@ -97,18 +99,19 @@ export function makeFoe(id: number, kind: number, x: number, z: number, hp: numb
 export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
 
 // Heads for a spot along the nav graph, pushing off neighbours so that a crowd spreads out. Returns the distance left.
-export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: number): number {
+export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: number, ty = f.body.y): number {
   const b = f.body;
+  const level = Math.abs(ty - b.y) < REACH_UP;
   const left = dist2(b.x, b.z, tx, tz);
   f.replan -= dt;
   if (f.replan <= 0 || f.path.length === 0) {
     f.replan = 0.5 + c.rnd() * 0.4;
-    f.path = left > 1.6 ? findRoute(c.nav, nodeAt(c.nav, b.x, b.z), nodeAt(c.nav, tx, tz), c.gates) : [];
+    f.path = left > 1.6 || !level ? findRoute(c.nav, nodeAt(c.nav, b.x, b.z, b.y), nodeAt(c.nav, tx, tz, ty), c.gates) : [];
     f.pathIdx = 0;
   }
   while (f.pathIdx < f.path.length) {
     const n = c.nav.nodes[f.path[f.pathIdx]];
-    if (dist2(n.x, n.z, b.x, b.z) < 0.55 || (f.pathIdx === f.path.length - 1 && left < 1.6)) f.pathIdx++;
+    if (dist2(n.x, n.z, b.x, b.z) < 0.55 || (f.pathIdx === f.path.length - 1 && left < 1.6 && level)) f.pathIdx++;
     else break;
   }
   let gx = tx;
@@ -239,7 +242,7 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
         c.burst(f);
         return;
       }
-      if (t && dist2(b.x, b.z, t.x, t.z) <= spec.reach + 0.55 && Math.abs(t.y - b.y) < 1.5) c.strike(f, t);
+      if (t && dist2(b.x, b.z, t.x, t.z) <= spec.reach + 0.55 && Math.abs(t.y - b.y) < REACH_UP) c.strike(f, t);
       setState(f, ST_STRIKE);
     }
     return;
@@ -272,7 +275,7 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   const near = c.targets.map((t) => ({ t, d: dist2(b.x, b.z, t.x, t.z) })).sort((p, q) => p.d - q.d);
   if (near.length === 0) return;
   const first = near[0];
-  if (first.d <= spec.reach && Math.abs(first.t.y - b.y) < 1.5 && lineOfSight(c.world, b.x, b.y + 1, b.z, first.t.x, first.t.y + 1, first.t.z)) {
+  if (first.d <= spec.reach && Math.abs(first.t.y - b.y) < REACH_UP && lineOfSight(c.world, b.x, b.y + 1, b.z, first.t.x, first.t.y + 1, first.t.z)) {
     f.target = first.t.slot;
     setState(f, ST_WINDUP);
     return;
@@ -282,6 +285,6 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   // Far off they head for a spot on their own side of the target, so a crowd arrives from every direction instead of in a line.
   const ring = orbit ? 2.5 : first.d > 4.5 ? 2.2 : 0;
   const a = f.flank + (orbit ? 0.6 : 0);
-  const left = walkTo(f, c, first.t.x + Math.cos(a) * ring, first.t.z + Math.sin(a) * ring, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1));
+  const left = walkTo(f, c, first.t.x + Math.cos(a) * ring, first.t.z + Math.sin(a) * ring, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
   if (left < 0.01) f.path = [];
 }

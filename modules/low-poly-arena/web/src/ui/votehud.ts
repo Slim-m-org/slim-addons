@@ -85,6 +85,8 @@ export class VoteHud {
     if (!b) {
       if (this.asked) this.tell(samePlan(this.asked.plan, v.now) ? `Now playing ${planWords(v.now, v.now)}` : 'The vote did not pass. The match goes on.');
       this.asked = null;
+      // A new host counts its votes from the start again, so an old number must not look answered.
+      this.answered = -1;
       this.root.classList.add('hidden');
       return;
     }

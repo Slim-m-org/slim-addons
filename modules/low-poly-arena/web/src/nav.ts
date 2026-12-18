@@ -26,7 +26,7 @@ function candidateHeights(w: World, x: number, z: number): Array<{ h: number; lo
 export function buildNav(w: World): NavNode[] {
   const nodes: NavNode[] = [];
   const SPACING = w.navSpacing;
-  const rise = w.terrain ? SPACING * 0.7 : (w.tall ? Math.max(0.75, SPACING * 0.56) : 0.75);
+  const rise = w.navRise ?? (w.terrain ? SPACING * 0.7 : (w.tall ? Math.max(0.75, SPACING * 0.56) : 0.75));
   const byXZ = new Map<string, number[]>();
   const half = w.navHalf ?? w.half - 1.5;
   for (let x = -half; x <= half + 0.01; x += SPACING) {

@@ -531,6 +531,7 @@ function boot(): void {
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
     meleeOnV: () => !survival.active,
+    picking: () => survival.active && (session.sv.players.get(session.mySlot)?.offer.length ?? 0) > 0,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
@@ -776,7 +777,7 @@ function frame(nowMs: number): void {
   if (me.alive && me.body.onGround && !me.body.sliding) audio.walk(me.walked, speed, underfoot(), me.body.crouch);
   if (me.alive && me.placed) audio.heartbeat(session.hp, dt);
   r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
-  survival.frame(r, views, Math.ceil(session.clockLeftMs() / 1000));
+  survival.frame(r, views, Math.ceil(session.clockLeftMs() / 1000), input.pad.inUse);
   const w = WEAPONS[me.weapon];
   r.showNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);

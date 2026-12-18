@@ -27,6 +27,8 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   h.setMode(MODE);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
+  // Past the moment after a spawn in which nothing hurts.
+  for (const e of h.ents.values()) e.protectUntil = 0;
   const sv = svOf(h);
   sv.breakMs = 500000;
   return { h, hands, sv };
@@ -230,6 +232,9 @@ test('a spare life brings you back up on your feet and is spent, then the next f
   assert.equal(p.st, 0, 'still on your feet');
   assert.equal(a.ent.hp, 50);
   assert.equal(p.lives, 0, 'and the life is spent');
+  sv.hurt(a.ent.slot, 500, f);
+  assert.equal(p.st, 0, 'a moment to get clear first');
+  a.ent.protectUntil = 0;
   sv.hurt(a.ent.slot, 500, f);
   assert.equal(p.st, 1, 'the next time you go down');
   assert.ok(startLives(1) > startLives(2) && startLives(2) > startLives(3) && startLives(4) === 0, 'fewer players, more spare lives');

@@ -2,7 +2,7 @@ import type { GameMode } from '../modes.ts';
 import { SURVIVAL_MAP } from './layout.ts';
 import { frameToWire, saveToWire, type FoeRec, type SvSave } from './pack.ts';
 import { svOf } from './game.ts';
-import { ownedList } from './shop.ts';
+import { ownedList, reloadShare } from './shop.ts';
 
 // Long Night: the host runs the waves; pages draw them from the frames.
 export const SURVIVAL: GameMode = {
@@ -14,7 +14,7 @@ export const SURVIVAL: GameMode = {
   seats: 4,
   loadoutFor: (host, ent) => ownedList(svOf(host).players.get(ent.slot)?.owned ?? 1),
   weaponFor: (host, ent) => ownedList(svOf(host).players.get(ent.slot)?.owned ?? 1)[0],
-  reloadScale: (host, ent) => ((svOf(host).players.get(ent.slot)?.upg ?? 0) & 4 ? 0.6 : 1),
+  reloadScale: (host, ent) => reloadShare(svOf(host).players.get(ent.slot) ?? { upg: 0, cards: 0 }),
   onRoundStart: (host) => svOf(host).reset(),
   step: (host, dt) => svOf(host).step(dt),
   onState: (host, ent, msg) => svOf(host).onState(ent, msg),

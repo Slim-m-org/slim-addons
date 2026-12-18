@@ -14,7 +14,7 @@ export interface SimResult { wave: number; secs: number; won: boolean; kills: nu
 export function playRun(players: number, seed: number, maxSecs: number): SimResult {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `P${i}`));
-  h.handleCmd('p0', { c: 'mode', v: MODES.indexOf(SURVIVAL) });
+  h.setMode(MODES.indexOf(SURVIVAL));
   for (const hand of hands) hand.send(64);
   const sv = svOf(h);
   const hurt = FOES.map(() => 0);

@@ -24,6 +24,8 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   h.setMode(SURVIVAL_MODE);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
+  // Past the moment after a spawn in which nothing hurts.
+  for (const e of h.ents.values()) e.protectUntil = 0;
   return { h, hands, sv: svOf(h) };
 }
 

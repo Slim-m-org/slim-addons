@@ -1,7 +1,7 @@
 import { lineOfSight } from '../combat.ts';
 import { newBody, stepBody } from '../physics.ts';
 import { begin } from './casting.ts';
-import { chillOf, dist2, setState, walkTo, type Foe, type FoeCtx } from './foeai.ts';
+import { REACH_UP, chillOf, dist2, setState, walkTo, type Foe, type FoeCtx } from './foeai.ts';
 import { CAST_RUSH, KIND_BRUTE, ST_CHASE, ST_DROP, ST_SCALE, ST_STRIKE, ST_STUN, ST_WALK } from './foes.ts';
 import { ROOF_Y, VENTS } from './layout.ts';
 
@@ -55,7 +55,7 @@ export function stepCrawler(f: Foe, dt: number, c: FoeCtx): boolean {
   b.y = ROOF_Y * (1 - k * k);
   if (k < 1) return true;
   Object.assign(b, newBody(vent.hatch[0], 0, vent.hatch[1]));
-  for (const t of c.targets) if (dist2(b.x, b.z, t.x, t.z) < 1.7 && Math.abs(t.y - b.y) < 1.5) c.hurtAt(f, t, 0.7);
+  for (const t of c.targets) if (dist2(b.x, b.z, t.x, t.z) < 1.7 && Math.abs(t.y - b.y) < REACH_UP) c.hurtAt(f, t, 0.7);
   f.path = [];
   setState(f, ST_CHASE);
   return true;
@@ -81,7 +81,7 @@ export function stepCharge(f: Foe, dt: number, c: FoeCtx): void {
   stepBody(c.world, b, { fwd: 1, side: 0, yaw: f.yaw, jump: false, sprint: true, crouch: false }, dt);
   f.aux += dt;
   for (const t of c.targets) {
-    if (dist2(b.x, b.z, t.x, t.z) < RUSH_HIT && Math.abs(t.y - b.y) < 1.5) {
+    if (dist2(b.x, b.z, t.x, t.z) < RUSH_HIT && Math.abs(t.y - b.y) < REACH_UP) {
       c.hurtAt(f, t, 1.0);
       setState(f, ST_STRIKE);
       return;

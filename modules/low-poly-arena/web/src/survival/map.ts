@@ -11,7 +11,7 @@ export interface Rock { x: number; z: number; w: number; d: number; h: number }
 
 export const ROCKS: Rock[] = [
   { x: -10.5, z: -6.5, w: 2.4, d: 1.8, h: 1.3 }, { x: 0, z: -9, w: 2, d: 1.6, h: 1.1 }, { x: 8, z: -9.5, w: 2.6, d: 2, h: 1.5 }, { x: 17, z: -10.5, w: 2.2, d: 2.2, h: 1.2 },
-  { x: -9.8, z: 3.6, w: 1.6, d: 1.6, h: 0.9 }, { x: 19.5, z: 12.5, w: 2.4, d: 1.8, h: 1.4 }, { x: 21.5, z: 7, w: 2.2, d: 2, h: 1.3 }, { x: -8, z: 15.5, w: 2.8, d: 2, h: 1.6 },
+  { x: -9.8, z: 3.6, w: 1.6, d: 1.6, h: 0.9 }, { x: 19.5, z: 12.5, w: 2.4, d: 1.8, h: 1.4 }, { x: 19.4, z: 5.2, w: 2.2, d: 2, h: 1.3 }, { x: -8, z: 15.5, w: 2.8, d: 2, h: 1.6 },
   { x: -15, z: 12, w: 2, d: 2, h: 1.1 }, { x: 14, z: 17, w: 2.6, d: 2.2, h: 1.5 }, { x: -2, z: 17, w: 1.8, d: 1.4, h: 1 }, { x: -17, z: -12, w: 2.4, d: 2, h: 1.4 },
 ];
 
@@ -75,7 +75,7 @@ function furniture(boxes: Box[]): void {
   // The cold store: stacked crates with aisles between them.
   put(10.6, 7.6, 2.4, 1.4, 1.6, KIND.stack);
   put(13.4, 9.4, 1.4, 2.2, 1.6, KIND.stack);
-  put(9.6, 10.6, 1.2, 1.2, 1.2, KIND.crate);
+  put(9.35, 10.6, 1.2, 1.2, 1.2, KIND.crate);
   put(14.4, 6.1, 1.2, 1.2, 1.2, KIND.crate);
   put(MAST.x, MAST.z, 0.9, 0.9, 14, KIND.mast);
   put(SCREEN.x, SCREEN.z, 0.7, 0.7, 1.5, KIND.screen);
@@ -123,7 +123,7 @@ export function buildStation(opts: { open?: boolean } = {}): World {
   const base = indexBoxes(boxes, FIELD_HALF);
   const spawns: Spawn[] = HALL_SPAWNS.map(([x, z]) => ({ x, y: 0, z, yaw: Math.atan2(-x, 6 - z) }));
   return {
-    id: SURVIVAL_MAP, name: 'Frostline Station', loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5,
+    id: SURVIVAL_MAP, name: 'Frostline Station', loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8,
     boxes, ramps, spawns, pickups: [], ziplines: [], half: FIELD_HALF, terrain: null, forest: null, live,
     query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
     queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),

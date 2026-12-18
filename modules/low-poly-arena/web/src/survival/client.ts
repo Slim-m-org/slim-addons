@@ -36,7 +36,7 @@ export class SurvivalClient {
     return found ? best : null;
   }
 
-  frame(r: Renderer3D, views: ViewEnt[], secondsLeft: number): void {
+  frame(r: Renderer3D, views: ViewEnt[], secondsLeft: number, pad = false): void {
     if (!this.active) {
       this.foes = [];
       this.hud.hide();
@@ -63,6 +63,7 @@ export class SurvivalClient {
       prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon) : null,
       held: me.weapon,
       summaryLeftSec: secondsLeft,
+      pad,
     });
   }
 

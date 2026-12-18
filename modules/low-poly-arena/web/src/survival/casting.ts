@@ -46,7 +46,7 @@ export function skirmish(f: Foe, dt: number, c: FoeCtx): boolean {
     begin(f, f.kind === KIND_WAILER ? CAST_WAIL : CAST_LANE, near.t.slot);
     return true;
   }
-  if (near.d < 6.5) {
+  if (near.d < 6.5 && sees) {
     const k = 5 / Math.max(0.1, near.d);
     walkTo(f, c, b.x + (b.x - near.t.x) * k, b.z + (b.z - near.t.z) * k, dt, f.speed * c.slow * chillOf(f));
     return true;

@@ -92,6 +92,7 @@ export class StartScreen {
   private enabled = false;
   private voting = false;
   private askedAt = -1e9;
+  private asking = false;
 
   constructor(private readonly on: StartHandlers) {
     this.modes = new Choice('Mode', (v) => this.choose('mode', v), 'cards');
@@ -157,6 +158,7 @@ export class StartScreen {
   private suggest(): void {
     if (!this.draft) return;
     this.askedAt = performance.now();
+    this.asking = true;
     this.on.suggest(this.draft);
     this.draft = null;
     this.render();
@@ -165,6 +167,11 @@ export class StartScreen {
   // Follows what the host says is in play; a game that cannot be changed from here leaves every choice disabled.
   sync(map: number, mode: number, bots: number, enabled: boolean, level = 1, people = 1, voting = false): void {
     const live = { mode, map, bots, level };
+    // The host counts the wait from the end of a vote that did not pass, so this does too.
+    if (this.voting && !voting && this.asking) {
+      this.asking = false;
+      if (samePlan(live, this.live)) this.askedAt = performance.now();
+    }
     // Somebody else's change wins over a draft made for the match before it.
     if (!samePlan(live, this.live) || people < 2) this.draft = null;
     this.live = live;

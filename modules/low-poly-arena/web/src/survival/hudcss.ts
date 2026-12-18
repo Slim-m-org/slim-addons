@@ -26,6 +26,7 @@ export const CSS = `
 .sv .team div.me{border-color:rgba(88,211,255,.6)}
 .sv .prompt{position:absolute;left:50%;top:62%;transform:translateX(-50%);background:rgba(8,12,24,.68);border:1px solid rgba(160,200,255,.35);border-radius:8px;padding:8px 14px;white-space:nowrap;font-size:15px}
 .sv .prompt.no{color:#ff9b8f;border-color:rgba(255,120,100,.5)}
+.sv .prompt.raised{top:54%}
 .sv .prompt b{color:#ffd36a;margin-left:8px}
 .sv .prompt.no b{color:#ff9b8f}
 .sv .prompt small{display:block;margin-top:2px;font-size:12px;opacity:.85;font-weight:500}

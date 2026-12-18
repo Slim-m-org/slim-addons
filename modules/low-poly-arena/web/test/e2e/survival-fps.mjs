@@ -1,7 +1,7 @@
 // The host page's frame rate in the survival mode: an empty station, then twenty-four foes in view, with four players' worth of growth.
 // GPU=1 draws with the machine's own graphics card instead of the software renderer.
 import { mkdirSync } from 'node:fs';
-import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { agree, SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
 const extra = process.env.GPU ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--disable-software-rasterizer'] : [];
@@ -25,7 +25,7 @@ try {
   const firstHosts = await first.eval('!!__arena.session().host');
   const a = firstHosts ? first : second;
   const b = firstHosts ? second : first;
-  if (!process.env.BASELINE) await a.eval("__arena.session().setOption('mode', 2)");
+  await agree([a, b], { mode: 2, map: 3, bots: 0 });
   await sleep(3500);
   for (const p of [a, b]) await p.eval('__arena.start()');
   await a.eval(`__arena.setQuality(${process.env.QUALITY ?? 2})`);

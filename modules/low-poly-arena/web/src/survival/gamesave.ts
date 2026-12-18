@@ -12,12 +12,13 @@ function recOf(f: Foe): FoeRec {
   return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
 }
 
+// A reward can only be picked between waves, so that is when pages hear of it; the keys belong to the weapons the rest of the time.
 export function frameOf(g: SurvivalGame): SvFrame {
   const t = g.host.t;
   g.history.record(t, g.foes);
   const players = [...g.players.values()].map((p) => ({
     slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
-    cards: p.cards, offer: p.offer, lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
+    cards: p.cards, offer: g.phase === PHASE_PREP ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
   }));
   return {
     special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron,
@@ -34,7 +35,7 @@ export function saveOf(g: SurvivalGame): SvSave {
   const { foes: _foes, left: _left, ...rest } = f;
   void _foes;
   void _left;
-  return { ...rest, boards: g.boards.slice(), queue: counts, players: [...g.players.values()].map((p) => ({ ...f.players.find((q) => q.slot === p.slot)!, earned: p.earned })) };
+  return { ...rest, boards: g.boards.slice(), queue: counts, players: [...g.players.values()].map((p) => ({ ...f.players.find((q) => q.slot === p.slot)!, offer: p.offer, earned: p.earned })) };
 }
 
 // A page that becomes the host carries on from the last roster, and brings back the foes it last saw walking.
@@ -53,6 +54,7 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   g.boards = saved.boards.slice();
   g.doors = saved.doors;
   g.kills = saved.kills;
+  g.won = saved.won;
   g.earned = saved.earned;
   const coming = saved.queue.slice();
   for (const f of seen) coming[f.kind] = Math.max(0, coming[f.kind] - 1);

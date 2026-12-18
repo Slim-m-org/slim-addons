@@ -9,10 +9,12 @@ import { mulberry32 } from '../src/util.ts';
 import { parseRoster, parseWorld, PROTO, sameVersion } from '../src/wire.ts';
 import { CARDS, OFFER_EVERY } from '../src/survival/cards.ts';
 import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, FOES, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
+import { REACH_UP } from '../src/survival/foeai.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
-import { CRATE_COST, EXIT_PAD, GARAGE, PAD_SECS, STATIONS, TRAPS, VENTS } from '../src/survival/layout.ts';
-import { PHASE_OVER, PHASE_PREP } from '../src/survival/pack.ts';
+import { CRATE_COST, EXIT_PAD, GARAGE, LOFT_Y, OPENINGS, PAD_SECS, STATIONS, TRAPS, VENTS, insideOf, spawnSpots } from '../src/survival/layout.ts';
+import { PHASE_ON, PHASE_OVER, PHASE_PREP } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
+import { reloadShare } from '../src/survival/shop.ts';
 import { ASSIST_SHARE, READY_SKIP_MS, REVIVE_POINTS, WIN_WAVE } from '../src/survival/waves.ts';
 import { advance, Hand } from './survivalbot.ts';
 
@@ -24,6 +26,8 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   h.setMode(MODE);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
+  // Past the moment after a spawn in which nothing hurts.
+  for (const e of h.ents.values()) e.protectUntil = 0;
   const sv = svOf(h);
   sv.breakMs = 500000;
   return { h, hands, sv };
@@ -456,4 +460,82 @@ test('the wire version moved with the message shapes', () => {
   assert.equal(PROTO, 7);
   assert.equal(sameVersion({ pv: PROTO }), true);
   assert.equal(sameVersion({ pv: PROTO - 1 }), false);
+});
+
+test('nowhere in the station is out of reach: a foe climbs to the loft and hits whoever stands there', () => {
+  const { h, hands, sv } = room(1);
+  sv.doors |= 2;
+  sv.applyWorld();
+  const before = hands[0].ent.hp;
+  sv.spawnFoe(KIND_COMMON, 0, [0, 6], true);
+  for (let i = 0; i < 400 && hands[0].ent.hp === before; i++) {
+    stand(hands[0], 0, 11.9, LOFT_Y);
+    advance(h, 0.1);
+  }
+  assert.ok(hands[0].ent.hp < before, 'hit on the loft');
+  for (const b of h.world.boxes) if (!b.hidden && !b.ramp && b.gate === undefined && b.y0 === 0 && b.y1 < LOFT_Y) assert.ok(b.y1 < REACH_UP, `the top at ${b.y1} can be reached from the floor`);
+});
+
+test('every opening lets a foe in onto clear floor, and none starts inside a rock', () => {
+  const { h } = room(1);
+  for (const o of OPENINGS) {
+    const [x, z] = insideOf(o, 1.35);
+    assert.equal(overlapping(h.world, x, 0.01, z, 1.8), false, `opening ${o.id} lands inside something`);
+    for (const [sx, sz] of spawnSpots(o)) assert.equal(overlapping(h.world, sx, 0.01, sz, 1.8), false, `opening ${o.id} starts inside something`);
+  }
+});
+
+test('the mystery crate only ever gives a weapon you can hold', () => {
+  const { h, hands, sv } = room(1);
+  const p = [...sv.players.values()][0];
+  const s = station('crate');
+  sv.doors |= 4;
+  sv.applyWorld();
+  stand(hands[0], ...near(s));
+  for (let i = 0; i < 60; i++) {
+    p.owned = 1;
+    p.points = CRATE_COST;
+    press(h, hands[0]);
+    if (p.points !== 0) continue;
+    const gained = p.owned & ~1;
+    assert.ok(gained > 0 && gained < 256, `gained ${gained.toString(2)}`);
+  }
+  assert.equal(p.points, 0, 'the crate was used');
+});
+
+test('a reward waits for the next break instead of being taken in a fight', () => {
+  const { h, hands, sv } = room(1);
+  const p = [...sv.players.values()][0];
+  p.offer = [0, 1, 2];
+  sv.phase = PHASE_ON;
+  sv.queue = [0];
+  assert.deepEqual(sv.frame().players[0].offer, [], 'pages show nothing to pick');
+  hands[0].cardKey = 1;
+  hands[0].send();
+  assert.equal(p.cards, 0);
+  hands[0].cardKey = 0;
+  hands[0].send();
+  sv.phase = PHASE_PREP;
+  hands[0].cardKey = 1;
+  hands[0].send();
+  assert.equal(p.cards, 1);
+  void h;
+});
+
+test('the host reloads as fast as the page does with the quick hands card', () => {
+  const { h, hands, sv } = room(1);
+  const p = [...sv.players.values()][0];
+  for (let i = 0; i < CARDS.length; i++) {
+    p.cards = 1 << i;
+    assert.equal(SURVIVAL.reloadScale!(h, hands[0].ent), reloadShare(p), CARDS[i].name);
+  }
+});
+
+test('a new host keeps a win a win', () => {
+  const { sv } = room(1);
+  sv.won = true as typeof sv.won;
+  const saved = sv.save();
+  const other = room(1, 9).sv;
+  other.restore(saved, []);
+  assert.equal(other.won, sv.won);
 });
