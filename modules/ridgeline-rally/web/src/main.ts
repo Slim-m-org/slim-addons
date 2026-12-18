@@ -16,6 +16,7 @@ import { Hud } from './ui/hud.ts';
 import { Menus } from './ui/menus.ts';
 import { navigate } from './ui/nav.ts';
 import { isTouchDevice, TouchPad } from './ui/touch.ts';
+import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { CSS } from './ui/styles.ts';
 import { el, hex } from './ui/dom.ts';
 
@@ -32,7 +33,7 @@ function readParams(): Params {
 
 const params = readParams();
 const style = document.createElement('style');
-style.textContent = CSS;
+style.textContent = SLIM_UI_CSS + CSS;
 document.head.appendChild(style);
 const canvas = el('canvas', '', '', document.body);
 canvas.id = 'gl';
@@ -96,11 +97,11 @@ const prefs = new Prefs(kv, () => settings, (saved) => {
 const fx: Fx = {
   count(n) {
     if (n === 4) return;
-    hud.flash(String(n), n === 1 ? '#ffd24a' : '#ffffff');
+    hud.flash(String(n), n === 1 ? '#58b4d8' : '#ffffff');
     sound.count(n);
   },
   go(perfect) {
-    hud.flash('GO', '#7dffb0');
+    hud.flash('Go', '#ecedef');
     sound.go(perfect);
     scene.kick(0.5);
   },

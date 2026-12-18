@@ -2,13 +2,13 @@ import { EARN_AT, REWARD_NAMES } from '../streaks.ts';
 
 const SIZE = 148;
 const CSS = `
-#radar{position:absolute;left:16px;top:16px;width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(63,224,192,.5),0 6px 18px rgba(0,0,0,.45)}
+#radar{position:absolute;left:16px;top:16px;width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
 #radar+b{position:absolute;left:16px;top:${SIZE + 20}px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
 #streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch}
 #streaks .chip{min-width:112px;padding:5px 10px;text-align:center;font-size:12px;opacity:.55}
 #streaks .chip b{display:block;font-size:13px}
 #streaks .chip small{color:var(--muted);font-size:11px}
-#streaks .chip.ready{opacity:1;border-color:var(--accent);box-shadow:0 0 12px rgba(63,224,192,.5)}
+#streaks .chip.ready{opacity:1;border-color:var(--accent);box-shadow:0 0 12px rgba(88,180,216,.5)}
 #streaks .chip.ready small{color:var(--accent);font-weight:700}
 #armor{position:absolute;left:22px;bottom:104px;min-width:210px;padding:4px 14px;font-size:12px;letter-spacing:.12em;color:var(--muted)}
 #armor .bar>div{background:linear-gradient(90deg,#4aa8ff,#8fd0ff)}
@@ -101,7 +101,7 @@ export class StreakHud {
     c.clip();
     c.fillStyle = 'rgba(8,16,22,.86)';
     c.fillRect(0, 0, SIZE, SIZE);
-    c.strokeStyle = 'rgba(63,224,192,.28)';
+    c.strokeStyle = 'rgba(88,180,216,.28)';
     c.lineWidth = 1;
     for (const k of [0.33, 0.66]) {
       c.beginPath();
@@ -116,9 +116,9 @@ export class StreakHud {
     c.stroke();
     const sweep = (timeMs / 1500) * Math.PI * 2;
     const g = c.createConicGradient(sweep - Math.PI * 0.6, r, r);
-    g.addColorStop(0, 'rgba(63,224,192,0)');
-    g.addColorStop(0.1, 'rgba(63,224,192,.34)');
-    g.addColorStop(0.1001, 'rgba(63,224,192,0)');
+    g.addColorStop(0, 'rgba(88,180,216,0)');
+    g.addColorStop(0.1, 'rgba(88,180,216,.34)');
+    g.addColorStop(0.1001, 'rgba(88,180,216,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, SIZE, SIZE);
     const fx = -Math.sin(me.yaw);

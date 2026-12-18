@@ -1,5 +1,6 @@
 import * as C from './consts.ts';
 import { CROWN, ICON, PICK_SVG } from './icons.ts';
+import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { CSS } from './ui.css.ts';
 import type { Prefs, Stats } from './prefs.ts';
 import { BOTS_ALONE, BOTS_FILL, BOTS_OFF, PH_LOBBY, PH_MATCH_END } from './wire.ts';
@@ -54,20 +55,20 @@ export class Ui {
 
   constructor(private readonly h: UiHandlers) {
     const style = document.createElement('style');
-    style.textContent = CSS;
+    style.textContent = SLIM_UI_CSS + CSS;
     document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'ui';
     root.innerHTML = [
       '<section id="start" class="screen"></section>',
-      '<aside id="lobby" class="panel hidden" aria-label="Lobby"></aside>',
-      '<section id="results" class="modal hidden" role="dialog" aria-modal="true" aria-label="Match results"></section>',
-      '<section id="help" class="modal hidden" role="dialog" aria-modal="true" aria-label="How to play"></section>',
-      '<section id="settings" class="modal hidden" role="dialog" aria-modal="true" aria-label="Settings"></section>',
-      '<section id="closed" class="modal hidden" role="alertdialog" aria-modal="true" aria-label="Disconnected"></section>',
-      '<div id="banner" class="banner hidden" role="status"></div>',
+      '<aside id="lobby" class="ui-panel hidden" aria-label="Lobby"></aside>',
+      '<section id="results" class="ui-overlay hidden" role="dialog" aria-modal="true" aria-label="Match results"></section>',
+      '<section id="help" class="ui-overlay hidden" role="dialog" aria-modal="true" aria-label="How to play"></section>',
+      '<section id="settings" class="ui-overlay hidden" role="dialog" aria-modal="true" aria-label="Settings"></section>',
+      '<section id="closed" class="ui-overlay hidden" role="alertdialog" aria-modal="true" aria-label="Disconnected"></section>',
+      '<div id="banner" class="banner ui-notice hidden" role="status"></div>',
       '<div id="topbar" class="topbar hidden"></div>',
-      '<div id="chip" class="chip hidden" role="status"></div>',
+      '<div id="chip" class="chip ui-hud hidden" role="status"></div>',
       '<div id="stick"><div id="knob"></div></div>',
       '<div id="tbtns"><button id="tdash" aria-label="Dash">DASH</button><button id="tuse" aria-label="Use item">ITEM</button></div>',
     ].join('');
@@ -196,11 +197,11 @@ export class Ui {
       <h1 class="logo">Bumper<span>Bay</span></h1>
       <p class="tag-line">Bump your friends off the pond. The pond shrinks.</p>
       <div class="row">
-        <button class="btn primary" data-act="play" ${ready ? '' : 'disabled'} id="playBtn">${ICON.play} ${play}</button>
+        <button class="ui-btn ui-btn--primary ui-btn--lg" data-act="play" ${ready ? '' : 'disabled'} id="playBtn">${ICON.play} ${play}</button>
       </div>
       <div class="row">
-        <button class="btn" data-act="help">${ICON.help} How to play</button>
-        <button class="btn" data-act="settings">${ICON.gear} Settings</button>
+        <button class="ui-btn" data-act="help">${ICON.help} How to play</button>
+        <button class="ui-btn" data-act="settings">${ICON.gear} Settings</button>
       </div>
       <div class="stats-line">${esc(stats)}</div>
       ${m.name ? `<div class="who">Playing as <b>${esc(m.name)}</b></div>` : ''}`);
@@ -209,10 +210,10 @@ export class Ui {
   private paintTop(m: UiModel): void {
     const inGame = m.screen === 'play';
     this.put('topbar', `
-      ${inGame ? `<button class="btn" data-act="menu" aria-label="Menu">${ICON.home}</button>` : ''}
-      <button class="btn" data-act="help" aria-label="How to play">${ICON.help}</button>
-      <button class="btn" data-act="settings" aria-label="Settings">${ICON.gear}</button>
-      <button class="btn" data-act="mute" aria-label="${m.muted ? 'Unmute' : 'Mute'}" aria-pressed="${m.muted}">${m.muted ? ICON.mute : ICON.sound}</button>`);
+      ${inGame ? `<button class="ui-btn" data-act="menu" aria-label="Menu">${ICON.home}</button>` : ''}
+      <button class="ui-btn" data-act="help" aria-label="How to play">${ICON.help}</button>
+      <button class="ui-btn" data-act="settings" aria-label="Settings">${ICON.gear}</button>
+      <button class="ui-btn" data-act="mute" aria-label="${m.muted ? 'Unmute' : 'Mute'}" aria-pressed="${m.muted}">${m.muted ? ICON.mute : ICON.sound}</button>`);
   }
 
   private paintChip(m: UiModel): void {
@@ -225,18 +226,18 @@ export class Ui {
   }
 
   private paintBanner(m: UiModel): void {
-    this.put('banner', m.net.status === 'reconnecting' ? 'Lost the connection. Trying to get back in...' : '');
+    this.put('banner', m.net.status === 'reconnecting' ? 'Connection lost. Reconnecting...' : '');
   }
 
   private paintClosed(m: UiModel): void {
     if (m.net.status !== 'closed') return;
     const text = CLOSED_TEXT[m.net.detail] ?? (m.net.detail.includes(' ') ? m.net.detail : 'The connection ended.');
     const full = m.net.detail === 'room_full';
-    this.put('closed', `<div class="card"><div class="big-msg"><h2>${full ? 'Room is full' : 'Disconnected'}</h2><p>${esc(text)}</p>${full ? '<p><button class="btn primary" data-act="retry">Try again</button></p>' : '<p>Close this window and press Play again to rejoin.</p>'}</div></div>`);
+    this.put('closed', `<div class="ui-sheet"><div class="big-msg"><h2>${full ? 'Room is full' : 'Disconnected'}</h2><p>${esc(text)}</p>${full ? '<p><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="retry">Try again</button></p>' : '<p>Close this window and press Play again to rejoin.</p>'}</div></div>`);
   }
 
   private memberRow(m: Member, you: string, hostId: string): string {
-    const tags = [m.id === you ? '<span class="pill you">You</span>' : '', m.id === hostId ? '<span class="pill">Host</span>' : '', m.bot ? '<span class="pill bot">Bot</span>' : '', m.late ? '<span class="pill bot">Next round</span>' : ''].join('');
+    const tags = [m.id === you ? '<span class="ui-pill">You</span>' : '', m.id === hostId ? '<span class="ui-pill ui-pill--muted">Host</span>' : '', m.bot ? '<span class="ui-pill ui-pill--muted">Bot</span>' : '', m.late ? '<span class="ui-pill ui-pill--muted">Next round</span>' : ''].join('');
     return `<li>${dot(m.slot)}<span class="nm">${esc(m.name)}</span>${tags}</li>`;
   }
 
@@ -246,7 +247,7 @@ export class Ui {
     const mem = [...st.members].sort((a, b) => a.slot - b.slot);
     const alone = m.humans < 2 && cfg.bots === BOTS_OFF;
     const seg = (act: string, cur: number, opts: Array<[number, string]>, label: string): string =>
-      `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+      `<div class="ui-seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
     const size = cfg.fill;
     this.put('lobby', `<div class="scroll">
       <div><h2>Lobby</h2><p class="sub">Anyone who opens Bumper Bay here joins.</p></div>
@@ -261,7 +262,7 @@ export class Ui {
       </div>
       <div class="more" aria-hidden="true">More settings below</div>
       <div class="foot">
-        <button class="btn primary" data-act="start" ${can ? '' : 'disabled'}>${ICON.play} Start match</button>
+        <button class="ui-btn ui-btn--primary ui-btn--lg" data-act="start" ${can ? '' : 'disabled'}>${ICON.play} Start match</button>
         <p class="hint">${can ? 'Anyone can start. Settings apply to everyone.' : 'Turn bots on to play alone, or wait for a friend.'} Drive around while you wait.</p>
       </div>`);
     this.syncMore();
@@ -271,7 +272,7 @@ export class Ui {
   private paintResults(m: UiModel, st: StateMsg): void {
     const rows = [...st.members].sort((a, b) => b.wins - a.wins || b.ko - a.ko || a.falls - b.falls);
     const champ = st.members.find((x) => x.slot === st.win);
-    const body = rows.map((r) => `<tr class="${r.slot === st.win ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${r.id === m.you ? ' <span class="pill you">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
+    const body = rows.map((r) => `<tr class="${r.slot === st.win ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
     const s = m.stats;
     const best = (key: 'ko' | 'falls', label: string): string => {
       const top = Math.max(0, ...st.members.map((x) => x[key]));
@@ -279,12 +280,12 @@ export class Ui {
       return top > 0 && who.length === 1 ? `<span style="color:${C.COLORS[who[0].slot] ?? '#fff'}">${label}: ${esc(who[0].name)} (${top})</span>` : '';
     };
     const awards = [best('ko', 'Most KOs'), best('falls', 'Most falls')].join('');
-    this.put('results', `<div class="card">
+    this.put('results', `<div class="ui-sheet">
       ${CROWN}
-      <p class="champ-name" style="color:${C.COLORS[st.win] ?? '#fff'}">${esc(champ?.name ?? 'Nobody')} wins the match</p>
+      <p class="champ-name" style="color:${C.COLORS[st.win] ?? '#fff'}">${esc(champ?.name ?? 'Nobody')} won the match</p>
       ${awards ? `<p class="awards">${awards}</p>` : ''}
-      <table><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
-      <div class="row"><button class="btn primary" data-act="again" id="againBtn">${ICON.play} Play again</button><button class="btn" data-act="tolobby">Back to lobby</button></div>
+      <table class="ui-table"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
+      <div class="row"><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn">${ICON.play} Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button></div>
       <p class="idle" id="idleTxt"></p>
     </div>`);
     const idle = document.getElementById('idleTxt');
@@ -292,9 +293,9 @@ export class Ui {
   }
 
   private paintHelp(): void {
-    this.put('help', `<div class="card">
-      <header><h2>How to play</h2><button class="x" data-act="close" aria-label="Close">${ICON.close}</button></header>
-      <p class="hint" style="font-size:15px;color:#cfe3f8">Everyone drives a round bumper boat on a pond that keeps shrinking. Knock the others over the edge. The last boat afloat wins the round, and the first to ${C.WIN_TARGETS[1]} rounds wins the match by default.</p>
+    this.put('help', `<div class="ui-sheet">
+      <header><h2>How to play</h2><button class="ui-btn ui-btn--icon ui-btn--ghost" data-act="close" aria-label="Close">${ICON.close}</button></header>
+      <p class="hint" style="font-size:15px;color:#cfe3f8">Everyone drives a round bumper boat on a pond that keeps shrinking. Knock the others over the edge. The last boat afloat wins the round, and the first to ${C.WIN_TARGETS[1]} rounds won the match by default.</p>
       <div><h3>Controls</h3><div class="help-grid">
         <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</div><div>Steer. Boats slide, so brake early near the edge.</div>
         <div class="keys"><kbd>Space</kbd></div><div>Dash. A dash hits much harder, then recharges.</div>
@@ -314,11 +315,11 @@ export class Ui {
   private paintSettings(m: UiModel): void {
     const p = m.prefs;
     const shake = [[0, 'Off'], [0.5, 'Low'], [1, 'Full']] as Array<[number, string]>;
-    this.put('settings', `<div class="card">
-      <header><h2>Settings</h2><button class="x" data-act="close" aria-label="Close">${ICON.close}</button></header>
+    this.put('settings', `<div class="ui-sheet">
+      <header><h2>Settings</h2><button class="ui-btn ui-btn--icon ui-btn--ghost" data-act="close" aria-label="Close">${ICON.close}</button></header>
       <div class="slider"><label for="sfx">Effects volume</label><output id="sfxOut"></output><input id="sfx" type="range" min="0" max="100" data-pref="sfx"></div>
       <div class="slider"><label for="music">Music volume</label><output id="musicOut"></output><input id="music" type="range" min="0" max="100" data-pref="music"></div>
-      <div class="field"><h3>Screen shake</h3><div class="seg" role="group" aria-label="Screen shake">${shake.map(([v, t]) => `<button data-act="shake" data-v="${v}">${t}</button>`).join('')}</div></div>
+      <div class="field"><h3>Screen shake</h3><div class="ui-seg" role="group" aria-label="Screen shake">${shake.map(([v, t]) => `<button data-act="shake" data-v="${v}">${t}</button>`).join('')}</div></div>
       <p class="hint">Settings are saved on the server for you, so they follow you between devices.</p>
     </div>`);
     const root = this.el.settings;

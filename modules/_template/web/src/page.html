@@ -6,23 +6,23 @@
 <meta name="color-scheme" content="dark light">
 <title>My Module</title>
 <style>
-:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
-body { margin: 0 auto; max-width: 32rem; padding: 1rem; }
-h1 { font-size: 1.25rem; margin: 0 0 1rem; }
-h2 { font-size: 1rem; margin: 1.5rem 0 .25rem; }
+body { margin: 0 auto; max-width: 32rem; padding: var(--s4); }
+h1.ui-title { margin: 0 0 var(--s4); }
+h2 { margin: var(--s6) 0 var(--s1); font-size: var(--fs-ui); font-weight: 500; color: var(--text-2); }
 p { margin: 0; }
-#pad { width: 100%; min-height: 12rem; border: 0; border-radius: .75rem; font: inherit; font-size: 1.25rem; color: #fff; background: #3d4a52; cursor: pointer; }
-#pad[data-mode=wait] { background: #8a3b2e; }
-#pad[data-mode=go] { background: #23744a; }
-#note { display: block; min-height: 1.5em; margin-top: .5rem; }
-ol { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
-li { display: flex; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #8884; }
-li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pad { width: 100%; min-height: 12rem; font-size: var(--fs-heading); border-radius: var(--r-lg); }
+#pad[data-mode=wait] { background: var(--danger-soft); border-color: var(--danger-border); }
+#pad[data-mode=go] { background: var(--ok); border-color: var(--ok); color: var(--accent-on); }
+#note { display: block; min-height: 1.5em; margin-top: var(--s2); color: var(--text-2); }
+ol { margin: 0; padding: 0; list-style: none; font-family: var(--mono); }
+li { display: flex; gap: var(--s4); padding: var(--s1) 0; border-top: 1px solid var(--border); }
+li:first-child { border-top: 0; }
+li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); }
 </style>
 </head>
 <body>
-<h1>Reaction test</h1>
-<button id="pad" data-mode="idle" disabled><span id="pad-text">Press to start</span></button>
+<h1 class="ui-title">Reaction test</h1>
+<button id="pad" class="ui-btn" data-mode="idle" disabled><span id="pad-text">Press to start</span></button>
 <output id="note"></output>
 <h2>Best times here</h2>
 <p id="empty">Nobody yet</p>

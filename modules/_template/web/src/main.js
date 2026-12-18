@@ -3,7 +3,11 @@
  * board lists everyone's best whether or not they are here. Replace all of it with your app.
  */
 import { connect } from './connect.js';
+import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { createStore } from './store.js';
+
+document.head.insertAdjacentHTML('afterbegin', '<style></style>');
+document.head.firstElementChild.textContent = SLIM_UI_CSS;
 
 const $ = (id) => document.getElementById(id);
 const pad = $('pad');

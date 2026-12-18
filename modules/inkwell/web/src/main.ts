@@ -10,7 +10,8 @@ import { LobbyScreen } from './ui/lobby.ts';
 import { PlayScreen } from './ui/play.ts';
 import { ResultsScreen } from './ui/results.ts';
 import { StartScreen } from './ui/start.ts';
-import { CSS, CSS2 } from './ui/styles.ts';
+import { SLIM_UI_CSS } from './slim-ui.css.js';
+import { CSS } from './ui/styles.ts';
 import type { Actions, Shot, View } from './ui/types.ts';
 
 interface Params { ticket: string; socket: string; test: boolean }
@@ -38,7 +39,7 @@ function readParams(): Params {
 
 const params = readParams();
 const style = document.createElement('style');
-style.textContent = CSS + CSS2;
+style.textContent = SLIM_UI_CSS + CSS;
 document.head.append(style);
 
 const settings: Settings = { ...DEFAULTS };
@@ -128,9 +129,8 @@ play.onBrush = () => {
   settings.width = play.brush.width;
   prefs.changed();
 };
-const banner = h('div', { class: 'banner' });
+const banner = h('div', { class: 'ui-notice banner' });
 const root = h('div', { attrs: { id: 'app' } },
-  h('div', { class: 'blobs' }, h('i', { class: 'blob a' }), h('i', { class: 'blob b' }), h('i', { class: 'blob c' })),
   start.el, lobby.el, play.el, results.el, how.modal, prefsSheet.modal, banner);
 document.body.append(root);
 
@@ -221,7 +221,7 @@ function render(): void {
   const bad = netStatus === 'reconnecting' || (netStatus === 'closed' && which !== 'start');
   toggle(banner, 'on', bad || quiet);
   toggle(banner, 'bad', netStatus === 'closed');
-  if (bad) setText(banner, netStatus === 'closed' ? netDetail || 'Disconnected' : 'Connection lost, reconnecting...');
+  if (bad) setText(banner, netStatus === 'closed' ? netDetail || 'Disconnected' : 'Connection lost. Reconnecting...');
   else if (quiet) setText(banner, 'Waiting for the host to reconnect...');
 }
 

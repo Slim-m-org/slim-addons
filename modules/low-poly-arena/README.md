@@ -100,6 +100,12 @@ node dev/server.mjs <app.html>                     # a local relay with the 0149
 
 The wasm side is only the cover picture: a `cover` command that answers a static `scene/1` frame.
 
+## Shared look
+
+`web/src/slim-ui.css.js` is the stylesheet every slim module app shares: tokens that match the slim app's design language, plus buttons, panels, lists, inputs, toggles, overlays and typography, all prefixed `ui-`.
+It is a byte-for-byte copy of `modules/_template/web/src/slim-ui.css.js`, because each module builds on its own; change the template copy first, then re-copy it into the other web modules.
+The app injects it as a style element ahead of its own CSS, so the app CSS only holds layout and game-specific parts.
+
 ## Licence
 
 three.js is MIT licensed, Copyright (c) 2010-2026 three.js authors.

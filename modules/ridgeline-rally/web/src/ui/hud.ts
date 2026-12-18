@@ -72,36 +72,36 @@ export class Hud {
     this.tags = el('div', 'tags', '', this.root);
     const tl = el('div', 'hud-tl', '', this.root);
     const lap = el('div', 'stat lap', '', tl);
-    el('span', '', 'LAP', lap);
+    el('span', '', 'Lap', lap);
     this.lap = el('b', '', '1/3', lap);
     const t = el('div', 'stat', '', tl);
-    el('span', '', 'TIME', t);
+    el('span', '', 'Time', t);
     this.time = el('b', '', '0:00.000', t);
     const b = el('div', 'stat', '', tl);
-    el('span', '', 'BEST', b);
+    el('span', '', 'Best', b);
     this.best = el('b', '', '--:--.---', b);
     const pos = el('div', 'pos title', '', this.root);
     const num = el('b', '', '', pos);
     this.pos = el('span', '', '1', num);
     this.suffix = el('small', '', 'st', num);
-    this.posOf = el('em', '', 'OF 8', pos);
+    this.posOf = el('em', '', 'of 8', pos);
     const mini = el('div', 'mini panel', '', this.root);
     const canvas = el('canvas', '', '', mini);
     this.mini = new Minimap(canvas);
     this.board = el('div', 'board panel', '', this.root);
     const sp = el('div', 'speed', '', this.root);
     this.speed = el('b', '', '0', sp);
-    this.unit = el('small', '', 'KM/H', sp);
+    this.unit = el('small', '', 'km/h', sp);
     const bar = el('div', 'bar', '', sp);
     this.bar = el('i', '', '', bar);
     this.itembox = el('div', 'itembox panel', '', this.root);
     this.itembox.addEventListener('pointerdown', () => onItem());
-    this.itemName = el('small', '', 'ITEM', this.itembox);
+    this.itemName = el('small', '', 'Item', this.itembox);
     this.drift = el('div', 'drift', '', this.root);
     this.driftFill = el('i', '', '', this.drift);
     this.big = el('div', 'big title', '', this.root);
     this.toast = el('div', 'toast', '', this.root);
-    this.wrong = el('div', 'wrong', 'WRONG WAY', this.root);
+    this.wrong = el('div', 'wrong', 'Wrong way', this.root);
     this.watch = el('div', 'watch panel', '', this.root);
     this.watch.addEventListener('pointerdown', () => onWatch());
     this.focus = el('div', 'focus panel', 'Click the game, then use the keyboard', this.root);
@@ -134,7 +134,7 @@ export class Hud {
 
   finished(place: number, ms: number): void {
     this.finB.textContent = place === 1 ? 'WINNER' : ordinal(place);
-    this.finB.style.color = place === 1 ? '#ffd24a' : '#ffffff';
+    this.finB.style.color = place === 1 ? '#58b4d8' : '#ffffff';
     this.finS.textContent = `FINISHED  ${fmtTime(ms)}`;
     this.fin.classList.remove('on');
     void this.fin.offsetWidth;
@@ -157,9 +157,9 @@ export class Hud {
     setText(this.best, fmtTime(d.bestMs));
     setText(this.pos, String(d.place));
     setText(this.suffix, ordinal(d.place).replace(/^\d+/, ''));
-    setText(this.posOf, d.spectating ? `OF ${d.total} - ${d.spectating.replace(' (bot)', '')}` : `OF ${d.total}`);
+    setText(this.posOf, d.spectating ? `of ${d.total} - ${d.spectating.replace(' (bot)', '')}` : `of ${d.total}`);
     setText(this.speed, String(Math.round(d.speed * (d.mph ? 2.237 : 3.6) * 1.15)));
-    setText(this.unit, d.mph ? 'MPH' : 'KM/H');
+    setText(this.unit, d.mph ? 'mph' : 'km/h');
     this.bar.style.width = `${Math.min(100, d.speedFrac * 100)}%`;
     this.setItem(d.item);
     this.drift.classList.toggle('on', d.driftLevel > 0);
@@ -200,7 +200,7 @@ export class Hud {
       this.itembox.insertBefore(this.itemIcon, this.itemName);
       this.itemGot();
     }
-    this.itemName.textContent = item > 0 ? ITEM_NAMES[item].toUpperCase() : 'ITEM';
+    this.itemName.textContent = item > 0 ? ITEM_NAMES[item] : 'Item';
   }
 
   private renderBoard(rows: Standing[]): void {

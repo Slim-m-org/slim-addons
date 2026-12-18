@@ -31,7 +31,7 @@ export function icon(name: string, size = 22): SVGElement {
   svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-width', '1.5');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
@@ -44,7 +44,7 @@ export function icon(name: string, size = 22): SVGElement {
 }
 
 export function button(label: string, cls: string, onClick: () => void, iconName?: string): HTMLButtonElement {
-  const b = el('button', `btn ${cls}`);
+  const b = el('button', ['ui-btn', ...cls.split(' ').filter(Boolean).map((c) => `ui-btn--${c}`)].join(' '));
   b.type = 'button';
   if (iconName) b.appendChild(icon(iconName, 20));
   el('span', '', label, b);
@@ -56,10 +56,10 @@ export interface Segment<T> { label: string; value: T }
 
 // A row of choices where exactly one is on.
 export function segmented<T>(parent: HTMLElement, options: Array<Segment<T>>, get: () => T, pick: (v: T) => void): { refresh(): void; buttons: HTMLButtonElement[] } {
-  const row = el('div', 'seg', '', parent);
+  const row = el('div', 'ui-seg', '', parent);
   row.setAttribute('role', 'radiogroup');
   const buttons = options.map((o) => {
-    const b = el('button', 'seg-b', o.label, row);
+    const b = el('button', '', o.label, row);
     b.type = 'button';
     b.setAttribute('role', 'radio');
     b.addEventListener('click', () => pick(o.value));

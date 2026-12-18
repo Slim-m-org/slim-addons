@@ -2,10 +2,10 @@ import type { Settings } from '../prefs.ts';
 import { h } from './dom.ts';
 
 function sheet(title: string, ...kids: Array<Node | string>): { modal: HTMLElement; close: () => void; open: () => void } {
-  const modal = h('div', { class: 'modal' });
+  const modal = h('div', { class: 'ui-overlay' });
   const close = (): void => modal.classList.remove('on');
-  const box = h('div', { class: 'card sheet' }, h('h2', { class: 'serif', text: title }), ...kids,
-    h('div', { style: { textAlign: 'right', marginTop: '14px' } }, h('button', { class: 'btn primary', text: 'Done', style: { padding: '9px 26px', fontSize: '1rem' }, on: { click: close } })));
+  const box = h('div', { class: 'ui-sheet' }, h('h2', { text: title }), ...kids,
+    h('div', { style: { textAlign: 'right', marginTop: '14px' } }, h('button', { class: 'ui-btn ui-btn--primary', text: 'Done', on: { click: close } })));
   modal.append(box);
   modal.addEventListener('pointerdown', (e) => e.target === modal && close());
   return { modal, close, open: () => modal.classList.add('on') };
@@ -31,7 +31,7 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
       change();
     });
     input.addEventListener('change', cue);
-    return h('div', { class: 'slider' }, h('span', { text: label }), input);
+    return h('div', { class: 'ui-slider' }, h('span', { text: label }), input);
   };
   const motion = h('input', { attrs: { type: 'checkbox', id: 'motion' } });
   motion.checked = s.motion;
@@ -40,7 +40,7 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
     change();
   });
   const sh = sheet('Settings', slider('Effects', 'sfx'), slider('Music', 'music'),
-    h('label', { class: 'toggle', attrs: { for: 'motion' } }, motion, h('span', { text: 'Animations and moving background' })),
-    h('p', { text: 'Your settings are kept on this server for next time.' }));
+    h('label', { class: 'ui-toggle', attrs: { for: 'motion' } }, motion, h('span', { text: 'Animations' })),
+    h('p', { text: 'Settings are saved on this server.' }));
   return sh;
 }
