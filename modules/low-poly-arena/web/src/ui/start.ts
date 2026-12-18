@@ -13,13 +13,13 @@ export const MODE_INFO: ModeInfo[] = [
   { id: 0, title: 'Free for all', line: 'Everyone for themselves. Most kills wins.' },
   { id: 3, title: 'Team deathmatch', line: 'Two teams, no friendly fire. First to 40.' },
   { id: 1, title: 'Arms race', line: 'One kill a weapon. Finish with the blade.' },
-  { id: 2, title: 'Long Night', line: 'Co-op. Hold the station against waves.' },
+  { id: 2, title: 'Long Night', line: 'Co-op. Last ten waves, then reach the sled.' },
 ];
 
 export const MAP_INFO: MapInfo[] = [
-  { id: 0, title: 'Arena', line: 'Ramps and cover. Fast fights.' },
-  { id: 1, title: 'Pine Ridge', line: 'A forest for 1v1 sniper duels.' },
-  { id: 2, title: 'Brine Works', line: 'Three levels and ziplines.' },
+  { id: 0, title: 'Arena', line: 'Corner towers above, crawl tunnels below.' },
+  { id: 1, title: 'Pine Ridge', line: '1v1 sniper duels. Logs, trenches, lookouts.' },
+  { id: 2, title: 'Brine Works', line: 'Three levels, ziplines and a crawl pipe.' },
   { id: 3, title: 'Frostline Station', line: 'A night station, co-op only.' },
 ];
 
