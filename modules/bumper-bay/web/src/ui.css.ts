@@ -57,7 +57,7 @@ ul.roster li{display:flex;align-items:center;gap:10px;padding:4px 10px;border-ra
 .step-field{flex-direction:row!important;align-items:center;justify-content:space-between}.step-field h3{margin:0}.step-field .step{flex:1;max-width:190px}
 .hint{font-size:13px;color:var(--mut);margin:0}
 .hint kbd,.keys kbd{display:inline-block;min-width:22px;padding:1px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.3);border-bottom-width:3px;background:rgba(255,255,255,.1);color:#fff;font:800 12px "Trebuchet MS",system-ui,sans-serif;text-align:center}
-.modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,9,20,.62)}
+.modal{z-index:30;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,9,20,.62)}
 .modal .card{width:min(560px,100%);max-height:calc(100% - 20px);overflow:auto;padding:22px;display:flex;flex-direction:column;gap:16px}
 .modal header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .x{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-size:20px;line-height:1}
@@ -75,7 +75,7 @@ tr.champ td:first-child{box-shadow:inset 3px 0 0 #ffe38a}
 .slider label{font-weight:800}
 .slider output{color:var(--mut);font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
 input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px;margin:0}
-.topbar{position:fixed;right:12px;bottom:12px;display:flex;gap:8px}
+.topbar{z-index:10;position:fixed;right:12px;bottom:12px;display:flex;gap:8px}
 .topbar .btn{padding:9px 11px;background:rgba(7,20,42,.8)}
 .chip{position:fixed;left:12px;bottom:12px;padding:6px 12px;border-radius:999px;background:rgba(7,20,42,.8);border:1px solid var(--line);font-size:12px;color:var(--mut);display:flex;gap:8px;align-items:center}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--good)}
@@ -104,6 +104,8 @@ body.touch.playing #tbtns{display:flex}
 .topbar{bottom:auto;top:84px;right:8px}
 .chip{display:none}
 }
+@media (max-width:600px){.help-grid{grid-template-columns:1fr;gap:4px}.modal .card{padding:16px;padding-top:max(16px,env(safe-area-inset-top))}.modal{align-items:flex-start;padding-top:70px}.modal .card{max-height:calc(100% - 12px)}}
+@media (min-width:700px) and (max-height:560px){#lobby{left:auto;right:12px;top:12px;bottom:60px;width:min(340px,42vw);height:auto;border-radius:var(--r);padding:12px}.topbar{top:auto;bottom:12px;right:12px}}
 @media (max-height:560px){.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}
 @media (prefers-reduced-motion:reduce){.wait i{animation:none}}
 `;

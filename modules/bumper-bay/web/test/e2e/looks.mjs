@@ -8,7 +8,7 @@ const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if
 const click = (p, sel) => p.eval(`(() => { const e = document.querySelector('${sel}'); if (!e || e.disabled) return false; e.click(); return true; })()`);
 const r = await rig({ port: Number(process.env.PORT ?? 9391) });
 try {
-  const sizes = { desk: [1280, 720], phone: [390, 844], tablet: [820, 1180] };
+  const sizes = { desk: [1280, 720], phone: [390, 844], tablet: [820, 1180], small: [800, 450] };
   for (const [label, [w, h]] of Object.entries(sizes)) {
     const a = await r.open(`looks-${label}`, 'u1', 'Ada', { width: w, height: h });
     await sleep(2500);

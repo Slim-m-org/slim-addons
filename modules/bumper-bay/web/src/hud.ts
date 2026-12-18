@@ -190,7 +190,7 @@ function item(g: CanvasRenderingContext2D, x: number, y: number, key: string): v
   g.stroke();
   pickupIcon(g, C.PICK_PAD, 22);
   g.restore();
-  drawLabel(g, key, x, y + 34, 12, '#bfffd6');
+  drawLabel(g, `Bounce pad - ${key}`, x, y + 36, 12, '#bfffd6');
 }
 
 function effects(g: CanvasRenderingContext2D, x: number, y: number, me: { heavy: number; magnet: number }): void {
@@ -207,8 +207,8 @@ function effects(g: CanvasRenderingContext2D, x: number, y: number, me: { heavy:
     g.stroke();
     pickupIcon(g, kind, 20);
     g.restore();
-    drawLabel(g, `${Math.ceil(secs)}s`, dx - 22, y + 30, 12, '#ffffff');
-    dx -= 52;
+    drawLabel(g, `${C.PICK_NAMES[kind] ?? ''} ${Math.ceil(secs)}s`, dx - 22, y + 32, 12, '#ffffff');
+    dx -= 96;
   };
   if (me.heavy > 0) chip(C.PICK_HEAVY, me.heavy, '#9aa6b8');
   if (me.magnet > 0) chip(C.PICK_MAGNET, me.magnet, '#ff6b6b');
