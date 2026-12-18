@@ -7,6 +7,7 @@ export class TouchPad {
   readonly state: TouchState = { left: false, right: false, brake: false, drift: false };
   readonly root: HTMLElement;
   used = false;
+  onReset: () => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.root = el('div', 'touchpad', '', parent);
@@ -16,6 +17,14 @@ export class TouchPad {
     const acts = el('div', 'tp-acts', '', this.root);
     this.hold(el('button', 'tp tp-b', 'BRAKE', acts), 'brake', 'Brake');
     this.hold(el('button', 'tp tp-d', 'DRIFT', acts), 'drift', 'Drift');
+    const rst = el('button', 'tp tp-x', 'RESET', acts);
+    rst.type = 'button';
+    rst.setAttribute('aria-label', 'Reset to the road');
+    rst.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.used = true;
+      this.onReset();
+    });
   }
 
   private hold(b: HTMLButtonElement, key: keyof TouchState, label: string): void {

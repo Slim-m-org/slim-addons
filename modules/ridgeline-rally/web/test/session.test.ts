@@ -162,3 +162,18 @@ test('points carry across races into a room table', () => {
     assert.equal(t[0].wins + t[1].wins, 2);
   }
 });
+
+test('a page that resumes mid race does not replay the GO banner', () => {
+  const room = lobby(3, 1);
+  for (const s of room.sessions.values()) s.autopilot = true;
+  room.sessions.get('p0')!.sendCmd({ c: 'go' });
+  room.run(30, () => room.sessions.get('p0')!.phase === PHASE_RACING);
+  room.run(15);
+  room.remove('p2');
+  room.run(4);
+  let gos = 0;
+  const back = room.add('p2b', 'Player 2', { go: () => gos++ });
+  back.autopilot = true;
+  room.run(4);
+  assert.equal(gos, 0);
+});

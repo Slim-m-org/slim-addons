@@ -4,11 +4,12 @@ import { BOOST_PAD_S, giveBoost, newKart, spinOut, stepKart, type Controls, type
 import { loopDelta, type Near, type Track } from './track.ts';
 import type { TrackDef } from './trackdefs.ts';
 
-export interface StepNews { wall: number; driftStarted: boolean; turbo: number; pad: boolean; respawned: boolean }
+export interface StepNews { wall: number; driftStarted: boolean; turbo: number; pad: boolean; respawned: boolean; recovered: boolean }
 
 const PAD_HALF_LEN = 5;
 const PAD_HALF_WIDTH = 3.2;
 const STUCK_RESPAWN_S = 7;
+export const OFFROAD_RESPAWN_S = 3;
 const ZERO: Controls = { throttle: 0, steer: 0, drift: false };
 
 export interface PadSpot { x: number; z: number; yaw: number }
@@ -25,7 +26,8 @@ export class Driver {
   lastS = 0;
   wrongT = 0;
   stuckT = 0;
-  readonly news: StepNews = { wall: 0, driftStarted: false, turbo: 0, pad: false, respawned: false };
+  offT = 0;
+  readonly news: StepNews = { wall: 0, driftStarted: false, turbo: 0, pad: false, respawned: false, recovered: false };
   pads: PadSpot[] = [];
   private readonly ground: Ground = newGround();
   private readonly near = {} as Near;
@@ -56,6 +58,7 @@ export class Driver {
     this.prog = s;
     this.wrongT = 0;
     this.stuckT = 0;
+    this.offT = 0;
     this.mem.hint = this.near.i;
     this.mem.drifting = false;
     this.mem.stuckT = 0;
@@ -107,6 +110,7 @@ export class Driver {
     n.turbo = 0;
     n.pad = false;
     n.respawned = false;
+    n.recovered = false;
     let c: Controls = frozen ? ZERO : input;
     if (auto && !frozen) c = botDrive(this.k, this.track, this.mem, this.cfg, dt, this.near, this.ctl);
     groundAt(this.track, this.k.x, this.k.z, this.hint, this.k.yaw, this.ground, this.near);
@@ -132,7 +136,11 @@ export class Driver {
       this.wrongT = heading < -3 ? this.wrongT + dt : Math.max(0, this.wrongT - dt * 2);
       const slow = Math.hypot(this.k.vx, this.k.vz) < 1.2 && !auto;
       this.stuckT = slow && input.throttle !== 0 ? this.stuckT + dt : 0;
-      if (this.stuckT > STUCK_RESPAWN_S) this.respawn();
+      this.offT = this.k.offroad && !auto ? this.offT + dt : 0;
+      if (this.stuckT > STUCK_RESPAWN_S || this.offT > OFFROAD_RESPAWN_S) {
+        n.recovered = this.offT > OFFROAD_RESPAWN_S;
+        this.respawn();
+      }
     }
     return n;
   }

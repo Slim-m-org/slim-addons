@@ -63,6 +63,7 @@ try {
 const hud = new Hud(uiRoot, () => session.useItem());
 const touchPad = new TouchPad(hud.root);
 const touchDevice = isTouchDevice();
+touchPad.onReset = () => session.respawn();
 let screen: 'start' | 'lobby' = 'start';
 let needSnap = true;
 let sceneTrack = -1;

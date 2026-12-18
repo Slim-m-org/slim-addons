@@ -36,7 +36,7 @@ try {
   await victim.close();
   await sleep(6000);
   const back = await r.open('res', uid, vname, size);
-  await sleep(4000);
+  await until(async () => (await back.eval('__rally.session.mySlot')) >= 0, 12000);
   const slot = await back.eval('__rally.session.mySlot');
   const spec = await back.eval('__rally.session.spectating');
   check(slot >= 0 && spec === false, `the returning player has their kart back (slot ${slot}, spectating ${spec})`);

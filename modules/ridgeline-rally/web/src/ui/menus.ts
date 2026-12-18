@@ -202,7 +202,7 @@ export class Menus {
   private updateResults(): void {
     const s = this.api.session;
     const rows = s.standings();
-    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}`).join() + s.races;
+    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}${r.present}`).join() + s.races;
     const left = Math.max(0, Math.ceil((RESULTS_AUTO_MS - s.clockMs()) / 1000));
     if (key === this.resultsKey) {
       const note = this.results.querySelector('.auto');
@@ -226,7 +226,7 @@ export class Menus {
       chip.style.cssText = `display:inline-block;vertical-align:middle;margin-right:9px;background:${hex(COLORS[r.color % COLORS.length])}`;
       name.append(r.name.replace(' (bot)', ''));
       if (r.bot) el('span', 'pill', 'BOT', name);
-      el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : 'DNF', tr);
+      el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : r.present ? 'DNF' : 'Left', tr);
       el('td', 't', r.best >= 0 ? fmtTime(r.best) : '-', tr);
       el('td', 't', r.finishMs >= 0 ? String(POINTS[r.place - 1] ?? 0) : '0', tr);
     }

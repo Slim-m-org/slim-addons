@@ -59,7 +59,7 @@ export interface KartView {
 
 export interface Tally { id: string; name: string; pts: number; wins: number; races: number }
 
-export interface Standing { slot: number; id: string; name: string; color: number; bot: boolean; place: number; lap: number; finishMs: number; best: number; me: boolean; prog: number }
+export interface Standing { slot: number; id: string; name: string; color: number; bot: boolean; place: number; lap: number; finishMs: number; best: number; me: boolean; prog: number; present: boolean }
 
 interface Vis { hint: number; lastYaw: number; steer: number; wheel: number; spinAt: number; wasSpin: boolean; pitch: number; y: number }
 
@@ -327,7 +327,7 @@ export class Session {
       this.lastCount = -1;
       this.lapStartMs = 0;
       this.watchSlot = -1;
-    } else if (next === PHASE_RACING) {
+    } else if (next === PHASE_RACING && was === PHASE_COUNTDOWN) {
       this.lapStartMs = 0;
       const since = this.throttleSince;
       const perfect = since >= 0 && this.clock() - since <= PERFECT_START_MS && this.mySlot >= 0;
@@ -491,6 +491,7 @@ export class Session {
     if (n.turbo > 0) this.fx.turbo?.(n.turbo);
     if (n.pad) this.fx.pad?.();
     if (n.respawned) this.fx.respawned?.();
+    if (n.recovered) this.notice('Back on the road');
   }
 
   private announceCount(): void {
@@ -554,7 +555,7 @@ export class Session {
       const me = r.slot === this.mySlot;
       const done = r.finishMs >= 0 || ((rec?.flags ?? 0) & FLAG_DONE) !== 0;
       const prog = me && this.phase === PHASE_RACING && !done ? this.driver.prog : rec?.prog ?? -1000;
-      return { slot: r.slot, id: r.id, name: r.name, color: r.color, bot: r.bot, place: 0, lap: me && this.phase === PHASE_RACING ? Math.min(m.laps, this.driver.lap) : r.lap, finishMs: r.finishMs, best: r.best, me, prog };
+      return { slot: r.slot, id: r.id, name: r.name, color: r.color, bot: r.bot, place: 0, lap: me && this.phase === PHASE_RACING ? Math.min(m.laps, this.driver.lap) : r.lap, finishMs: r.finishMs, best: r.best, me, prog, present: r.bot || r.present };
     });
     rows.sort((a, b) => {
       const af = a.finishMs >= 0;

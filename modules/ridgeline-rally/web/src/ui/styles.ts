@@ -152,9 +152,10 @@ input[type=range]{width:200px;accent-color:var(--accent);height:24px;cursor:poin
 .tp.down{background:rgba(255,138,31,.75);border-color:#fff}
 .tp-l,.tp-r{width:96px;height:96px;font-size:34px}
 .tp-d{width:96px;height:96px}
+.tp-x{grid-column:1/3;height:34px;width:auto;font-size:12px;border-radius:12px}
 .tp-b{height:96px}
 #hud.touch .itembox{pointer-events:auto;bottom:calc(3.5vh + 120px)}
-@media (max-width:760px){.tp,.tp-d,.tp-b{width:74px;height:74px}.tp-l,.tp-r{width:80px;height:80px}.touchpad .tp-acts{gap:8px;right:2.5vw}}
+@media (max-width:760px){.tp,.tp-d,.tp-b{width:74px;height:74px}.tp-l,.tp-r{width:80px;height:80px}.touchpad .tp-acts{gap:8px;right:2.5vw}.tp-x{height:34px;width:auto}}
 
 /* results */
 #results .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,94vw);padding:26px 30px}
@@ -174,7 +175,7 @@ input[type=range]{width:200px;accent-color:var(--accent);height:24px;cursor:poin
 .pill{display:inline-block;font-size:10px;letter-spacing:.1em;padding:1px 7px;border-radius:6px;background:rgba(255,255,255,.14);margin-left:6px;vertical-align:middle;font-weight:800}
 .banner{position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;background:var(--bad);font-weight:700;display:none;z-index:30}
 .banner.on{display:block}
-@media (max-width:760px){#lobby .side{display:none}#lobby .main{left:3vw;width:auto}.hud-tl .stat{min-width:120px}.board{display:none}
+@media (max-width:760px){#lobby .side{left:3vw;right:3vw;width:auto;top:1.5vh;bottom:auto;padding:8px 10px;gap:6px}#lobby .side h3{display:none}.drivers{flex-direction:row;flex-wrap:wrap;max-height:64px;flex:none}.drv{padding:3px 8px;font-size:13px;gap:6px}.dots{gap:5px}.dot{width:22px;height:22px;border-radius:7px}#lobby .main{left:3vw;width:auto;top:calc(1.5vh + 132px);bottom:calc(2vh + 64px);overflow:auto}.card small{display:none}.card canvas{height:84px}.cta .btn{padding:11px;font-size:17px}.hud-tl .stat{min-width:120px}.board{display:none}
 .mini{width:112px;height:112px;border-radius:12px}
 .pos{left:2.2vw;top:calc(2.4vh + 168px);transform:none;text-align:left}
 .pos b{font-size:44px}.pos em{font-size:11px;margin-top:0}

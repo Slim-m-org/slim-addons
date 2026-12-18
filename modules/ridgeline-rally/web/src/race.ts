@@ -414,7 +414,7 @@ export class Race {
 
   private checkEnd(): void {
     const humans = this.racers.filter((r) => !r.bot);
-    const done = humans.length === 0 || humans.every((r) => r.finishMs >= 0);
+    const done = humans.length === 0 || humans.every((r) => r.finishMs >= 0 || !r.present);
     if (done && this.humansDoneAt < 0) this.humansDoneAt = this.clock;
     const everyone = this.racers.every((r) => r.finishMs >= 0);
     const settled = done && (everyone || this.clock - this.humansDoneAt > BOTS_FINISH_WAIT_MS);
