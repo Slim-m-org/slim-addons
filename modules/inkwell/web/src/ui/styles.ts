@@ -220,10 +220,14 @@ input{font:inherit;color:inherit}
   .scores>div{display:flex;gap:6px}
   .sc{padding:3px 5px 3px 3px;gap:4px;flex:none}
   .sc .avatar{width:22px!important;height:22px!important;font-size:11px!important}
-  .sc .nm{font-size:.7rem;max-width:44px}.sc .pts{font-size:.64rem}
+  .sc .nm{font-size:.7rem;max-width:84px}.sc .pts{font-size:.64rem}
   .sc .mark{width:12px}
   .scores .many .sc .nm,.scores .many .sc .meta{display:none}
   .scores .many .sc .mark{position:absolute;right:-2px;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--panel2)}
+  .scores .many .sc .mark:empty{display:none}
+  .scores .many .sc.peek{z-index:5;background:var(--panel2)}
+  .scores .many .sc.peek .meta{display:block}
+  .scores .many .sc.peek .nm{display:block;max-width:110px}
   .scores .many .sc .pts{display:none}
   .scores .many .sc{padding:3px}
   .sc .gain{right:0;left:0;top:-8px;margin:0;text-align:center}

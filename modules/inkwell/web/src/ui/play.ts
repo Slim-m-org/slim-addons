@@ -184,6 +184,10 @@ export class PlayScreen {
       const p = sorted.find((x) => x.id === id);
       const row = h('div', { class: 'sc' }, avatar(id, p?.name ?? '?', 32),
         h('div', { class: 'meta' }, h('div', { class: 'nm' }), h('div', { class: 'pts' })), h('div', { class: 'mark' }));
+      row.addEventListener('click', () => {
+        for (const o of this.scoreList.querySelectorAll('.peek')) if (o !== row) o.classList.remove('peek');
+        row.classList.toggle('peek');
+      });
       return row;
     });
     for (const p of sorted) {
@@ -193,7 +197,9 @@ export class PlayScreen {
       toggle(row, 'drawing', isDrawer);
       toggle(row, 'guessed', p.guessed && st.phase === 'draw');
       toggle(row, 'gone', !p.here);
-      setText(row.querySelector('.nm') as HTMLElement, p.id === s.selfId ? `${p.name} (you)` : p.name);
+      const label = p.id === s.selfId ? `${p.name} (you)` : p.name;
+      setText(row.querySelector('.nm') as HTMLElement, label);
+      row.title = label;
       setText(row.querySelector('.pts') as HTMLElement, p.here ? `${p.score} pts` : `${p.score} pts - left`);
       const mark = row.querySelector('.mark') as HTMLElement;
       const want = isDrawer ? 'd' : p.guessed && st.phase === 'draw' ? 'g' : '';
