@@ -5,16 +5,16 @@ export const SEND_BUDGET_PER_SEC = 45;
 export const SNAP_HZ = 24;
 export const INPUT_HZ = 30;
 
-export const R0 = 20;
+export const R0 = 15;
 export const R_MIN = 6.5;
-export const R_END = 2.6;
-export const SHRINK_DELAY = 7;
-export const SHRINK_TIME = 48;
-export const FINAL_TIME = 24;
-export const COLLAPSE_TIME = 10;
+export const R_END = 3.4;
+export const SHRINK_DELAY = 6;
+export const SHRINK_TIME = 36;
+export const FINAL_TIME = 20;
+export const COLLAPSE_TIME = 8;
 
-export const BOAT_R = 1;
-export const HEAVY_R = 1.25;
+export const BOAT_R = 1.5;
+export const HEAVY_R = 1.9;
 export const MASS = 1;
 export const HEAVY_MASS = 2.6;
 export const ACCEL = 17;
@@ -29,12 +29,12 @@ export const CREDIT_WINDOW = 3.5;
 
 export const HEAVY_TIME = 7;
 export const MAGNET_TIME = 6;
-export const MAGNET_RANGE = 8.5;
+export const MAGNET_RANGE = 10;
 export const MAGNET_PULL = 17;
-export const PAD_R = 1.5;
+export const PAD_R = 2.1;
 export const PAD_LIFE = 14;
-export const PAD_LAUNCH = 17;
-export const PICKUP_R = 0.95;
+export const PAD_LAUNCH = 18;
+export const PICKUP_R = 1.15;
 export const PICKUP_EVERY = 4.2;
 export const PICKUP_MAX = 3;
 

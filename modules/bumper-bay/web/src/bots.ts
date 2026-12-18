@@ -36,7 +36,7 @@ function pickTarget(sim: Sim, me: Boat): Boat | null {
 
 function nearestPickup(sim: Sim, me: Boat): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null;
-  let bd = 14;
+  let bd = 16;
   for (const k of sim.pickups) {
     if (k.kind === C.PICK_PAD && me.item !== 0) continue;
     const d = Math.hypot(k.x - me.x, k.y - me.y);
@@ -51,18 +51,18 @@ function decide(sim: Sim, me: Boat, mind: BotMind): void {
   const d = Math.hypot(me.x, me.y);
   mind.dash = false;
   mind.use = false;
-  const margin = 2.8 + (1 - mind.skill) * 0.8;
+  const margin = 3.6 + (1 - mind.skill) * 0.9;
   if (d > ring - margin) {
     const [cx, cy] = norm(-me.x, -me.y);
     mind.mx = cx;
     mind.my = cy;
-    mind.dash = d > ring - 1.3 && me.dashCd <= 0 && mind.rng() < 0.5 + mind.skill * 0.5;
+    mind.dash = d > ring - 1.8 && me.dashCd <= 0 && mind.rng() < 0.5 + mind.skill * 0.5;
     return;
   }
   const foe = pickTarget(sim, me);
   const pick = nearestPickup(sim, me);
   const foeDist = foe ? Math.hypot(foe.x - me.x, foe.y - me.y) : Infinity;
-  if (pick && foeDist > 6) {
+  if (pick && foeDist > 8) {
     [mind.mx, mind.my] = norm(pick.x - me.x, pick.y - me.y);
     return;
   }
@@ -77,9 +77,9 @@ function decide(sim: Sim, me: Boat, mind: BotMind): void {
   const behind = (me.x - foe.x) * ox + (me.y - foe.y) * oy;
   let gx = tx;
   let gy = ty;
-  if (behind > -0.6 && foeDist > 2.4) {
-    gx = foe.x - ox * 2.2;
-    gy = foe.y - oy * 2.2;
+  if (behind > -0.6 && foeDist > 3.4) {
+    gx = foe.x - ox * 3;
+    gy = foe.y - oy * 3;
   }
   const [dx, dy] = norm(gx - me.x, gy - me.y);
   const jitter = (mind.rng() - 0.5) * (1 - mind.skill) * 1.5;
@@ -88,8 +88,8 @@ function decide(sim: Sim, me: Boat, mind: BotMind): void {
   const [fx, fy] = norm(foe.x - me.x, foe.y - me.y);
   const speed = Math.hypot(me.vx, me.vy);
   const facing = speed > 0.5 ? (me.vx * fx + me.vy * fy) / speed : 0;
-  const lined = behind < -0.4 || foeDist < 2.2;
-  if (foeDist < 4.6 && lined && me.dashCd <= 0 && facing > 0.35 && mind.rng() < 0.08 + mind.skill * 0.85) mind.dash = true;
+  const lined = behind < -0.4 || foeDist < 3.2;
+  if (foeDist < 6.2 && lined && me.dashCd <= 0 && facing > 0.35 && mind.rng() < 0.08 + mind.skill * 0.85) mind.dash = true;
   const foeOut = Math.hypot(foe.x, foe.y) > d;
   if (me.item === C.PICK_PAD && foeDist < 5 && foeOut && mind.rng() < 0.5) mind.use = true;
 }

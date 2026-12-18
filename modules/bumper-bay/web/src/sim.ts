@@ -169,7 +169,7 @@ export class Sim {
         const dx = m.x - o.x;
         const dy = m.y - o.y;
         const d = Math.hypot(dx, dy);
-        if (d > C.MAGNET_RANGE || d < 1.5) continue;
+        if (d > C.MAGNET_RANGE || d < 2.2) continue;
         const pull = (C.MAGNET_PULL * (1 - d / C.MAGNET_RANGE) * dt) / d;
         o.vx += dx * pull;
         o.vy += dy * pull;
@@ -271,14 +271,14 @@ export class Sim {
   }
 
   private spawnPickup(): void {
-    const room = this.ring - 3;
+    const room = this.ring - 3.6;
     if (room < 1.5) return;
     for (let tries = 0; tries < 8; tries++) {
       const a = this.rng() * Math.PI * 2;
       const r = Math.sqrt(this.rng()) * room;
       const x = Math.cos(a) * r;
       const y = Math.sin(a) * r;
-      const crowded = this.boats.some((b) => b?.alive && Math.hypot(b.x - x, b.y - y) < 3) || this.pickups.some((k) => Math.hypot(k.x - x, k.y - y) < 3);
+      const crowded = this.boats.some((b) => b?.alive && Math.hypot(b.x - x, b.y - y) < 4) || this.pickups.some((k) => Math.hypot(k.x - x, k.y - y) < 4);
       if (crowded) continue;
       const kind = Math.floor(this.rng() * 3);
       this.pickups.push({ id: this.nextId++, kind, x: round1(x), y: round1(y), age: 0 });

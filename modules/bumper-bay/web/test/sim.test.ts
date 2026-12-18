@@ -42,12 +42,12 @@ test('a boat accelerates toward its input and settles at a top speed', () => {
   s.lobby = true;
   s.place([0]);
   const b = s.boats[0]!;
-  b.x = -19; b.y = 0; b.vx = 0; b.vy = 0;
+  b.x = 0; b.y = 0; b.vx = 0; b.vy = 0;
   const inp = none();
   inp[0] = { mx: 1, my: 0, dash: false, use: false };
   run(s, 0.5, inp);
   assert.ok(b.vx > 4);
-  run(s, 3, inp);
+  for (let i = 0; i < 180; i++) { b.x = 0; s.step(C.STEP, inp); }
   assert.ok(b.vx > 9 && b.vx < C.ACCEL / C.DRAG + 0.1);
   assert.ok(Math.abs(b.vy) < 1e-9);
 });
@@ -123,7 +123,7 @@ test('boats never overlap after a step', () => {
     s.step(C.STEP, inp);
     const live = s.alive();
     for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
-      assert.ok(Math.hypot(live[a].x - live[b].x, live[a].y - live[b].y) > 1.6, `overlap at step ${i}`);
+      assert.ok(Math.hypot(live[a].x - live[b].x, live[a].y - live[b].y) > 2.9, `overlap at step ${i}`);
     }
   }
 });

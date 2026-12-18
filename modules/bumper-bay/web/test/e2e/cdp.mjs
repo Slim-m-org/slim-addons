@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launchChrome({ port = 9333, size = '1280,720', extra = [] } = {}) {
-  const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'lpa-chrome-'));
+  const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'bay-chrome-'));
   const proc = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${size}`,
     '--no-sandbox', '--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
