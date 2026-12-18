@@ -11,7 +11,7 @@ import { PlayScreen } from './ui/play.ts';
 import { ResultsScreen } from './ui/results.ts';
 import { StartScreen } from './ui/start.ts';
 import { CSS, CSS2 } from './ui/styles.ts';
-import type { Actions, View } from './ui/types.ts';
+import type { Actions, Shot, View } from './ui/types.ts';
 
 interface Params { ticket: string; socket: string; test: boolean }
 
@@ -153,6 +153,7 @@ function screenFor(): 'start' | 'lobby' | 'play' | 'results' {
   return 'play';
 }
 
+const gallery: Shot[] = [];
 let lastScreen = '';
 let lastPhase = '';
 let lastTurn = -1;
@@ -160,7 +161,18 @@ let wasGuessed = false;
 let tickSecond = -1;
 
 function view(): View {
-  return { s: session, online: netStatus === 'online', detail: netDetail, entered };
+  return { s: session, online: netStatus === 'online', detail: netDetail, entered, gallery };
+}
+
+let lastTurnShot = -1;
+
+function shootGallery(turn: number, word: string, by: string): void {
+  if (turn === lastTurnShot) return;
+  lastTurnShot = turn;
+  setTimeout(() => {
+    const url = play.canvas.snapshot();
+    if (url) gallery.push({ turn, word, by, url });
+  }, 150);
 }
 
 function track(): void {
@@ -177,6 +189,11 @@ function track(): void {
     career.stats.solved(me.gain, Math.round(elapsed / 100));
   }
   if (st.phase !== lastPhase) {
+    if (st.phase === 'lobby') {
+      gallery.length = 0;
+      lastTurnShot = -1;
+    }
+    if (st.phase === 'reveal') shootGallery(st.turn, st.pattern, session.nameOf(st.drawer));
     if (st.phase === 'reveal' && st.drawer === session.selfId) {
       career.stats.drawn(me?.gain ?? 0, st.players.some((p) => p.id !== st.drawer && p.guessed));
     }
@@ -211,10 +228,12 @@ function render(): void {
   } else if (which === 'lobby') lobby.update(v);
   else if (which === 'play') play.update(v);
   else results.update(v);
+  const quiet = which !== 'start' && netStatus === 'online' && session.hostQuiet;
   const bad = netStatus === 'reconnecting' || (netStatus === 'closed' && which !== 'start');
-  toggle(banner, 'on', bad);
+  toggle(banner, 'on', bad || quiet);
   toggle(banner, 'bad', netStatus === 'closed');
   if (bad) setText(banner, netStatus === 'closed' ? netDetail || 'Disconnected' : 'Connection lost, reconnecting...');
+  else if (quiet) setText(banner, 'Waiting for the host to reconnect...');
 }
 
 function frame(): void {

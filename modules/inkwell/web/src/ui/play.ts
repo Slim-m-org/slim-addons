@@ -147,8 +147,10 @@ export class PlayScreen {
         setText(this.word, s.myWord || '...');
       } else {
         const n = st.pattern.replace(/ /g, '').length;
-        setText(this.wordLabel, st.pattern ? `${n} letters` : 'Guess the word');
-        this.word.replaceChildren(...this.patternNodes(st.pattern, s));
+        const solved = s.me?.guessed && s.myWord;
+        setText(this.wordLabel, solved ? 'You got' : st.pattern ? `${n} letters` : 'Guess the word');
+        if (solved) this.word.classList.add('mine');
+        this.word.replaceChildren(...(solved ? [document.createTextNode(s.myWord)] : this.patternNodes(st.pattern, s)));
       }
     } else if (phase === 'choose') {
       setText(this.wordLabel, '');

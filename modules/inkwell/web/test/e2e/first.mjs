@@ -51,6 +51,13 @@ try {
   await sleep(500);
   await pages[0].shot(`${SHOTS}/06-results.png`);
   console.log('scores', JSON.stringify((await state(host)).scores));
+  const shots = await pages[1].eval('document.querySelectorAll(".gallery .shot").length');
+  if (shots < 3) fail(`gallery has ${shots} drawings, wanted 3`);
+  await pages[1].shot(`${SHOTS}/07-results-guest.png`);
+  const at = (p, sel) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const [gx, gy] = await at(pages[1], '.results .btn');
+  await pages[1].click(gx, gy);
+  await until(async () => (await state(host))?.phase === 'lobby', 4000).catch(() => fail('guest Back to lobby did nothing'));
   for (const p of pages) for (const e of errorsOf(p)) fail(`${p.name}: ${e.text}`);
 } catch (e) {
   fail(e.stack ?? String(e));

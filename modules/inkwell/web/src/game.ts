@@ -122,7 +122,8 @@ export class Game {
 
   private catchUp(id: string): void {
     for (const c of this.board.replay()) this.out.to(id, { t: 's', r: 1, ...c });
-    if (this.phase === 'draw' && this.word && this.drawer === id) this.out.to(id, { t: 'mine', w: this.word });
+    const knows = this.drawer === id || this.find(id)?.guessed;
+    if (this.phase === 'draw' && this.word && knows) this.out.to(id, { t: 'mine', w: this.word });
   }
 
   leave(id: string, now: number): void {
@@ -283,6 +284,7 @@ export class Game {
       p.guessed = true;
       this.lastSay.delete(from);
       this.out.all({ t: 'ok', f: from, pts });
+      this.out.to(from, { t: 'mine', w: this.word });
       this.dirty = true;
       this.checkAllGuessed(now);
       return;

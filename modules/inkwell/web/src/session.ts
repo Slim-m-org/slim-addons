@@ -29,6 +29,7 @@ const encode = (m: FromHost): string => (m.t === 's' ? encodeChunk(m, m.r === 1)
 const BEAT_MS = 1000;
 const CATCH_UP_PER_TICK = 3;
 const SYNC_GAP_MS = 1500;
+const HOST_QUIET_MS = 3500;
 
 // One page's whole view of the table: what the host last said, the drawing, and, on the host page, the match itself.
 export class Session {
@@ -61,6 +62,11 @@ export class Session {
 
   get isDrawer(): boolean {
     return this.state?.drawer === this.selfId && (this.state.phase === 'draw' || this.state.phase === 'choose');
+  }
+
+  // The host beats every second; a guest that has heard nothing for a while knows the table is stalled.
+  get hostQuiet(): boolean {
+    return !this.isHost && !!this.state && this.o.clock() - this.stateAt > HOST_QUIET_MS;
   }
 
   nameOf(id: string): string {
@@ -167,6 +173,7 @@ export class Session {
       case 'u': g.undo(from); break;
       case 'x': g.clear(from); break;
       case 'sync': g.resync(from); break;
+      case 'again': g.backToLobby(); break;
     }
     this.flushState();
   }
@@ -274,10 +281,11 @@ export class Session {
   }
 
   again(): void {
-    if (this.game?.phase === 'results') {
+    if (this.isHost) {
+      if (this.game?.phase !== 'results') return;
       this.game.backToLobby();
       this.flushState();
-    }
+    } else if (this.state?.phase === 'results') this.send({ t: 'again' });
   }
 
   setSettings(s: Partial<Settings>): void {

@@ -358,3 +358,48 @@ test('a drawer who was the host is skipped as soon as the host role moves', () =
   assert.ok((room.host.session.state?.turn ?? 0) > turn);
   assert.notEqual(room.drawer().id, ms[0].id);
 });
+
+test('a guesser who solved the word is told it, and is told again after a reload', () => {
+  const { room, ms } = table();
+  ms[0].session.start();
+  room.settle();
+  const word = room.startTurnDrawing();
+  const g = ms.find((m) => m !== room.drawer() && m !== room.host) as Member;
+  room.advance(1000);
+  g.session.guess(word);
+  room.settle();
+  assert.equal(g.session.myWord, word);
+  room.leave(g);
+  const back = room.join(g.name);
+  room.settle();
+  assert.equal(back.session.myWord, word);
+});
+
+test('a guest can send everyone back to the lobby from the results', () => {
+  const { room, ms } = table();
+  ms[0].session.setSettings({ rounds: 2 });
+  ms[0].session.start();
+  room.settle();
+  for (let turns = 0; turns < 6; turns++) {
+    const word = room.startTurnDrawing();
+    for (const m of ms) if (m !== room.drawer()) m.session.guess(word);
+    room.advance(2600);
+    room.advance(6600);
+  }
+  assert.equal(phase(room), 'results');
+  const guest = ms.find((m) => m !== room.host) as Member;
+  guest.session.again();
+  room.settle();
+  assert.equal(phase(room), 'lobby');
+});
+
+test('a guest notices when the host goes quiet', () => {
+  const { room, ms } = table();
+  ms[0].session.start();
+  room.settle();
+  const guest = ms[1];
+  assert.equal(guest.session.hostQuiet, false);
+  room.now += 4000;
+  assert.equal(guest.session.hostQuiet, true);
+  assert.equal(room.host.session.hostQuiet, false);
+});

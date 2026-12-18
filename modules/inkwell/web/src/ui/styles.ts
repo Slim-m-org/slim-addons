@@ -168,6 +168,12 @@ input{font:inherit;color:inherit}
 .pod.p1 .step{background:linear-gradient(180deg,#ffd27a,#d49a2c);color:#2a1d00;height:130px}
 .pod.p2 .step{height:96px}
 .pod.p3 .step{height:70px}
+.gallery{display:flex;gap:10px;overflow-x:auto;max-width:min(94vw,860px);padding:4px 2px 8px}
+.shot{margin:0;flex:none;width:168px;border-radius:10px;overflow:hidden;background:#fbf6e6;box-shadow:0 0 0 1.5px var(--line)}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{display:flex;justify-content:space-between;gap:6px;padding:4px 8px;background:#232c5e;font-size:.76rem}
+.shot figcaption b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shot figcaption span{color:var(--muted);white-space:nowrap}
 .pod .sc2{color:var(--accent2);font-weight:800;font-variant-numeric:tabular-nums}
 .rest{width:min(420px,100%);padding:10px 14px}
 .rest div{display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(80,96,170,.25)}
@@ -208,11 +214,13 @@ input{font:inherit;color:inherit}
   .scores{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:6px;gap:6px;max-height:none}
   .scores h2{display:none}
   .scores>div{display:flex;gap:6px}
-  .sc{padding:4px 8px 4px 5px;gap:6px;flex:none}
-  .sc .avatar{width:26px!important;height:26px!important;font-size:12px!important}
-  .sc .nm{font-size:.8rem;max-width:84px}.sc .pts{font-size:.7rem}
-  .sc .mark{width:16px}
-  .chat{flex:1;min-height:110px}
+  .sc{padding:3px 6px 3px 4px;gap:5px;flex:none}
+  .sc .avatar{width:22px!important;height:22px!important;font-size:11px!important}
+  .sc .nm{font-size:.74rem;max-width:58px}.sc .pts{font-size:.64rem}
+  .sc .mark{width:12px}
+  .stage{flex:1;justify-content:center;min-height:0}
+  .chat{flex:none;height:150px;margin-top:auto}
+  .feed{max-height:84px}
   .chat h2{display:none}
   .toolbar{gap:6px;padding:6px;flex-wrap:wrap}
   .swatches{flex-wrap:nowrap;gap:3px;max-width:100%;padding:3px;width:100%;justify-content:space-between}

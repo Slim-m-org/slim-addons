@@ -10,12 +10,14 @@ export class ResultsScreen {
   private readonly rest = h('div', { class: 'card rest' });
   private readonly again = h('button', { class: 'btn primary', text: 'Play again' });
   private readonly wait = h('div', { class: 'muted' });
+  private readonly gallery = h('div', { class: 'gallery' });
+  private shots = 0;
   private readonly confetti = h('div', { class: 'blobs' });
   private key = '';
 
   constructor(a: Actions) {
     this.again.addEventListener('click', () => a.again());
-    this.el.append(this.confetti, this.title, this.podium, this.rest, this.again, this.wait);
+    this.el.append(this.confetti, this.title, this.podium, this.rest, this.gallery, this.again, this.wait);
   }
 
   update(v: View): void {
@@ -26,8 +28,15 @@ export class ResultsScreen {
     const key = ranked.map((p) => `${p.id}:${p.score}`).join('|');
     const top = ranked[0];
     setText(this.title, top ? (top.id === s.selfId ? 'You win!' : `${top.name} wins!`) : 'Game over');
-    this.again.style.display = s.isHost ? '' : 'none';
-    setText(this.wait, s.isHost ? '' : `Waiting for ${s.nameOf(s.hostId)} to start another game (back to the lobby in ${Math.ceil(s.left() / 1000)}s)`);
+    setText(this.again, s.isHost ? 'Play again' : 'Back to lobby');
+    setText(this.wait, s.isHost ? '' : `Back to the lobby in ${Math.ceil(s.left() / 1000)}s, or now with the button`);
+    if (v.gallery.length !== this.shots) {
+      this.shots = v.gallery.length;
+      this.gallery.style.display = this.shots ? '' : 'none';
+      this.gallery.replaceChildren(...v.gallery.map((g) => h('figure', { class: 'shot' },
+        h('img', { attrs: { src: g.url, alt: `${g.by} drew ${g.word}` } }),
+        h('figcaption', {}, h('b', { text: g.word }), h('span', { text: g.by })))));
+    }
     if (key === this.key) return;
     this.key = key;
     const order = [1, 0, 2];

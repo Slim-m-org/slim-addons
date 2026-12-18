@@ -42,6 +42,7 @@ export type ToHost =
   | { t: 'pick'; i: number }
   | { t: 'hint' }
   | { t: 'sync' }
+  | { t: 'again' }
   | { t: 'word'; w: string }
   | ({ t: 's' } & Chunk)
   | { t: 'u' }
@@ -83,6 +84,7 @@ export function parseToHost(d: unknown): ToHost | null {
     case 'pick': return isFiniteInt(d.i, 0, 5) ? { t: 'pick', i: d.i } : null;
     case 'hint': return { t: 'hint' };
     case 'sync': return { t: 'sync' };
+    case 'again': return { t: 'again' };
     case 'word': {
       const w = text(d.w, 40);
       return w ? { t: 'word', w } : null;

@@ -81,6 +81,18 @@ export class CanvasView {
     this.schedule();
   }
 
+  // A small copy of the sheet as it is right now, for the results gallery.
+  snapshot(w = 240): string {
+    const hh = Math.round((w * CANVAS_H) / CANVAS_W);
+    const c = h('canvas');
+    c.width = w;
+    c.height = hh;
+    const x = c.getContext('2d');
+    if (!x || this.canvas.width < 2) return '';
+    x.drawImage(this.canvas, 0, 0, w, hh);
+    return c.toDataURL('image/jpeg', 0.7);
+  }
+
   setDrawing(on: boolean): void {
     this.paper.classList.toggle('drawer', on);
     if (!on) this.cancelLive();
