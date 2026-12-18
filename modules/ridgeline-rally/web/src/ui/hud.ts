@@ -156,7 +156,7 @@ export class Hud {
     setText(this.best, fmtTime(d.bestMs));
     setText(this.pos, String(d.place));
     setText(this.suffix, ordinal(d.place).replace(/^\d+/, ''));
-    setText(this.posOf, `OF ${d.total}`);
+    setText(this.posOf, d.spectating ? `OF ${d.total} - ${d.spectating.replace(' (bot)', '')}` : `OF ${d.total}`);
     setText(this.speed, String(Math.round(d.speed * (d.mph ? 2.237 : 3.6) * 1.15)));
     setText(this.unit, d.mph ? 'MPH' : 'KM/H');
     this.bar.style.width = `${Math.min(100, d.speedFrac * 100)}%`;

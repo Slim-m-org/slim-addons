@@ -45,3 +45,8 @@ export const ordinal = (n: number): string => {
   if (v >= 11 && v <= 13) return `${n}th`;
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`;
 };
+
+// A kart this close behind the chase camera would fill the lower third of the screen.
+export function nearCamera(kart: { x: number; y: number; z: number }, cam: { x: number; y: number; z: number }): boolean {
+  return Math.hypot(kart.x - cam.x, kart.y - cam.y, kart.z - cam.z) < 3.6;
+}

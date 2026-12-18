@@ -4,7 +4,7 @@ import {
 import type { KartView } from '../session.ts';
 import { Track } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
-import { clamp, wrapAngle } from '../util.ts';
+import { clamp, nearCamera, wrapAngle } from '../util.ts';
 import { Decor } from './decor.ts';
 import { Particles } from './fx.ts';
 import { KartMesh } from './kartmesh.ts';
@@ -190,13 +190,16 @@ export class Scene3D {
     }
   }
 
+  // The countdown digit sits over the lettering, so the sign hides while it counts.
+  signHidden = false;
+
   // Lettering right in front of a phone camera sits behind the HUD cards, so it hides within reach.
   private hideCloseSign(): void {
     const tm = this.trackMesh;
     if (!tm) return;
     const g = tm.gantryAt();
     const near = Math.hypot(this.camera.position.x - g.x, this.camera.position.z - g.z) < 70;
-    tm.gantrySign.visible = !(near && this.camera.aspect < 0.8);
+    tm.gantrySign.visible = !this.signHidden && !(near && this.camera.aspect < 0.8);
   }
 
   // Snap the chase camera behind a kart, for the start of a race.
@@ -240,6 +243,7 @@ export class Scene3D {
   }
 
   render(): void {
+    for (const k of this.karts.values()) k.group.visible = !nearCamera(k.group.position, this.camera.position);
     this.sky.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);
   }

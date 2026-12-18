@@ -228,7 +228,7 @@ export class Menus {
       name.append(r.name.replace(' (bot)', ''));
       if (r.bot) el('span', 'pill', 'BOT', name);
       el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : r.present ? 'DNF' : 'Left', tr);
-      el('td', 't', r.best >= 0 ? fmtTime(r.best) : '-', tr);
+      el('td', 't', r.best >= 0 && (r.present || r.finishMs >= 0) ? fmtTime(r.best) : '-', tr);
       el('td', 't', r.finishMs >= 0 ? String(POINTS[r.place - 1] ?? 0) : '0', tr);
     }
     const room = s.roomTable();

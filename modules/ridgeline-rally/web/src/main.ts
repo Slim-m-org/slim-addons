@@ -335,6 +335,7 @@ function frame(): void {
   hud.show(inRace || (phase === PHASE_RESULTS && false));
   const showStart = phase === PHASE_LOBBY && screen === 'start';
   const views = showStart || !session.meta ? demoViews(now / 1000) : session.views(alphaAcc);
+  scene.signHidden = phase === PHASE_COUNTDOWN;
   scene.tick(dt);
   scene.setKarts(views);
   scene.setSlicks(showStart || phase === PHASE_LOBBY ? [] : session.slicks);
@@ -344,7 +345,8 @@ function frame(): void {
     const standings = session.standings();
     let target: KartView | undefined = me;
     if (session.spectating || !me) {
-      if (session.watchSlot < 0 && standings[0]) session.watchSlot = standings[0].slot;
+      const moving = standings.find((s) => views.some((v) => v.slot === s.slot && Math.abs(v.speed) > 1));
+      if (session.watchSlot < 0 && (moving || phase === PHASE_RESULTS) && standings[0]) session.watchSlot = (moving ?? standings[0]).slot;
       target = views.find((v) => v.slot === session.watchSlot) ?? views[0];
     }
     if (phase === PHASE_RESULTS) {
