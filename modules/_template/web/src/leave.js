@@ -6,9 +6,10 @@ const STILL_HERE_MS = 700;
 
 /** Asks the app to close the page. `stuck` runs if we are still here, which happens on an app too old to listen. */
 export function leaveApp(stuck = () => {}) {
-  if (window.parent !== window) window.parent.postMessage(LEAVE_MESSAGE, '*');
-  else window.close();
-  window.setTimeout(stuck, STILL_HERE_MS);
+  // A sandboxed page cannot know who framed it, so this goes to any parent. Never add data to it.
+  if (globalThis.parent !== globalThis) globalThis.parent.postMessage(LEAVE_MESSAGE, '*');
+  else globalThis.close();
+  globalThis.setTimeout(stuck, STILL_HERE_MS);
 }
 
 export const STUCK_TEXT = 'Use the back button at the top left';
