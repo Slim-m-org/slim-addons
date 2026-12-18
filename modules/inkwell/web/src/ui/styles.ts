@@ -111,7 +111,7 @@ input{font:inherit;color:inherit}
 .rcard{padding:6px 12px;gap:3px;background:rgba(18,24,56,.88)}
 .rcard .bigword{font-size:clamp(1.1rem,2.6vw,1.5rem)}
 .rcard>.muted{display:none}
-.rcard .gains{max-height:72px}
+.rcard .gains{max-height:none;overflow:visible;gap:2px}.rcard .gains div{padding:2px 12px}
 .over.on{display:flex;animation:fade .25s ease both}
 @keyframes fade{from{opacity:0}}
 .over h3{margin:0;font-size:clamp(1.1rem,2.6vw,1.6rem)}
@@ -222,7 +222,8 @@ input{font:inherit;color:inherit}
   .sc .avatar{width:22px!important;height:22px!important;font-size:11px!important}
   .sc .nm{font-size:.7rem;max-width:44px}.sc .pts{font-size:.64rem}
   .sc .mark{width:12px}
-  .scores .many .sc .nm{max-width:1.1em;overflow:hidden;text-overflow:clip}
+  .scores .many .sc .nm,.scores .many .sc .meta{display:none}
+  .scores .many .sc .mark{position:absolute;right:-2px;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--panel2)}
   .scores .many .sc .pts{display:none}
   .scores .many .sc{padding:3px}
   .sc .gain{right:0;left:0;top:-8px;margin:0;text-align:center}

@@ -22,7 +22,7 @@ doctor farmer chef painter fisherman firefighter detective clown magician
 bathtub toothbrush hammock fountain scarf mitten staircase chimney sailboat parachute
 skyscraper drawbridge beehive honeycomb anthill birdhouse greenhouse barn
 marching-band orchestra conductor ballerina acrobat juggler skier surfer diver swimmer
-wheelchair-ramp bakery pharmacy airport harbour subway taxi ambulance
+bakery pharmacy airport harbour subway taxi ambulance
 backyard-pool picnic barbecue bowling basketball tennis golf archery chess puzzle domino
 fossil volcano-eruption meteor comet planet satellite alien spaceship
 broken-heart rubber-duck hot-air-balloon baby-carriage wedding-cake`;

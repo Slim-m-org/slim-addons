@@ -32,7 +32,7 @@ export class StartScreen {
     const bad = !v.online && v.detail !== '';
     toggle(this.status, 'bad', bad);
     if (!v.online) setText(this.status, v.detail || 'Connecting to the table...');
-    else setText(this.status, n <= 1 ? 'You are the first one here. Press Play and wait for friends.' : `${n} ${n === 1 ? 'person is' : 'people are'} at the table.`);
+    else setText(this.status, n <= 1 ? 'You are the first one here. Press Play and wait for friends.' : `${n} here already. Press Play to join them.`);
     setText(this.play, s.state && s.state.phase !== 'lobby' && s.state.phase !== 'results' ? 'Join the game' : 'Play');
   }
 
