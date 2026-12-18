@@ -273,9 +273,16 @@ export class Ui {
     const champ = st.members.find((x) => x.slot === st.win);
     const body = rows.map((r) => `<tr class="${r.slot === st.win ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${r.id === m.you ? ' <span class="pill you">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
     const s = m.stats;
+    const best = (key: 'ko' | 'falls', label: string): string => {
+      const top = Math.max(0, ...st.members.map((x) => x[key]));
+      const who = st.members.filter((x) => x[key] === top);
+      return top > 0 && who.length === 1 ? `<span style="color:${C.COLORS[who[0].slot] ?? '#fff'}">${label}: ${esc(who[0].name)} (${top})</span>` : '';
+    };
+    const awards = [best('ko', 'Most KOs'), best('falls', 'Most falls')].join('');
     this.put('results', `<div class="card">
       ${CROWN}
       <p class="champ-name" style="color:${C.COLORS[st.win] ?? '#fff'}">${esc(champ?.name ?? 'Nobody')} wins the match</p>
+      ${awards ? `<p class="awards">${awards}</p>` : ''}
       <table><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
       <div class="row"><button class="btn primary" data-act="again" id="againBtn">${ICON.play} Play again</button><button class="btn" data-act="tolobby">Back to lobby</button></div>
       <p class="idle" id="idleTxt"></p>

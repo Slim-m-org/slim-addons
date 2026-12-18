@@ -27,9 +27,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 .who b{color:#fff}
 .panel,.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(10px);box-shadow:0 20px 50px rgba(0,0,0,.45)}
 #lobby{position:fixed;right:18px;top:16px;bottom:72px;width:340px;padding:16px;display:flex;flex-direction:column;gap:10px}
-#lobby .scroll{flex:1 1 0;min-height:0;overflow:auto;padding-bottom:12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent);display:flex;flex-direction:column;gap:10px;padding-right:4px}
+#lobby .scroll{flex:1 1 0;min-height:0;overflow:auto;padding-bottom:12px;display:flex;flex-direction:column;gap:10px;padding-right:4px}
 #lobby .more{flex:none;display:none;text-align:center;font-size:12px;font-weight:700;color:var(--muted,#a9cdf0)}
-#lobby .more.on{display:block}
+#lobby .more.on{display:block;padding-top:6px;border-top:1px solid var(--line)}
 #lobby .more::after{content:' \\25BE'}
 #lobby .foot{flex:none;display:flex;flex-direction:column;gap:8px}
 #lobby .foot .btn.primary{width:100%;font-size:18px;padding:12px}
@@ -74,6 +74,7 @@ tr.champ td:first-child{box-shadow:inset 3px 0 0 #ffe38a}
 .champ-name{font-size:clamp(24px,5vw,34px);font-weight:900;text-align:center;margin:0}
 .crown{display:block;margin:0 auto;width:56px;height:56px;stroke:#ffe38a;fill:rgba(255,227,138,.2);stroke-width:1.6}
 .idle{text-align:center;color:var(--mut);font-size:13px;margin:0}
+.awards{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:0}.awards span{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.08);font-size:13px;font-weight:800}
 .slider{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}
 .slider label{font-weight:800}
 .slider output{color:var(--mut);font-variant-numeric:tabular-nums;min-width:38px;text-align:right}

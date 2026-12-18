@@ -40,7 +40,7 @@ export const PICKUP_MAX = 3;
 
 export const COUNTDOWN = 3;
 export const ROUND_END = 3.4;
-export const MATCH_END_IDLE = 30;
+export const MATCH_END_IDLE = 60;
 export const WIN_TARGETS = [3, 5, 7] as const;
 
 export const COLORS = ['#ff5d5d', '#ffb23e', '#f4e04d', '#52d68a', '#3fc1e8', '#6f8cff', '#b277ff', '#ff7ac8'];
