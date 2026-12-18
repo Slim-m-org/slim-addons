@@ -427,3 +427,13 @@ test('the drawer knows the picked word the moment they pick, before the draw sta
   d.session.pick(0);
   assert.equal(d.session.myWord, first);
 });
+
+test('a guess that could not leave this page reports false so the text is kept', () => {
+  const { ms } = table();
+  const guest = ms[1].session;
+  assert.equal(guest.guess('anything'), true);
+  const o = (guest as unknown as { o: { transport: { send: (to: string, d: string) => boolean } } }).o;
+  o.transport.send = () => false;
+  assert.equal(guest.guess('anything'), false);
+  assert.equal(ms[0].session.guess('host line'), true);
+});

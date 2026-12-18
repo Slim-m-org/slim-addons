@@ -94,8 +94,7 @@ export class PlayScreen {
   private submit(): void {
     const t = this.input.value.trim();
     if (!t) return;
-    this.input.value = '';
-    this.a.guess(t);
+    if (this.a.guess(t)) this.input.value = '';
   }
 
   focusInput(): void {

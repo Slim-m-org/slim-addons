@@ -270,9 +270,9 @@ export class Session {
     }
   }
 
-  private send(m: ToHost): void {
-    if (this.isHost) return;
-    this.o.transport.send('host', JSON.stringify(m));
+  private send(m: ToHost): boolean {
+    if (this.isHost) return true;
+    return this.o.transport.send('host', JSON.stringify(m));
   }
 
   // What the page does.
@@ -294,11 +294,14 @@ export class Session {
     this.flushState();
   }
 
-  guess(text: string): void {
+  // False when the line never left this page, so the caller can keep the text for another try.
+  guess(text: string): boolean {
     if (this.isHost) {
       this.game?.guess(this.selfId, text, this.o.clock());
       this.flushState();
-    } else this.send({ t: 'g', s: text.slice(0, 240) });
+      return true;
+    }
+    return this.send({ t: 'g', s: text.slice(0, 240) });
   }
 
   pick(i: number): void {

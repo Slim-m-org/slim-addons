@@ -17,7 +17,7 @@ export interface Actions {
   start(): void;
   again(): void;
   config(p: Partial<Wire>): void;
-  guess(text: string): void;
+  guess(text: string): boolean;
   pick(i: number): void;
   hint(): void;
   undo(): void;

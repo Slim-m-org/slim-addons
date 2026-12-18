@@ -17,6 +17,7 @@ input{font:inherit;color:inherit}
 @keyframes drift{to{transform:translate3d(60px,-40px,0) scale(1.15)}}
 .nomotion .blob,.nomotion *{animation:none!important;transition:none!important}
 .screen{position:absolute;inset:0;display:none;overflow:auto}
+@media (pointer:coarse){.screen{scrollbar-width:none}.screen::-webkit-scrollbar{display:none}}
 .screen.on{display:flex}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:11px 20px;font-weight:700;background:var(--panel2);box-shadow:inset 0 0 0 1.5px var(--line);transition:transform .08s,background .15s,box-shadow .15s}
 .btn:hover:not(:disabled){background:#2c3772}
