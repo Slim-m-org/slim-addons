@@ -179,6 +179,7 @@ export class PlayScreen {
     const st = s.state;
     if (!st) return;
     const sorted = st.players.filter((p) => p.here || p.score > 0).sort((a, b) => b.score - a.score);
+    this.scoreList.classList.toggle('many', sorted.length > 4);
     syncList(this.scoreList, this.scoreRows, sorted.map((p) => p.id), (id) => {
       const p = sorted.find((x) => x.id === id);
       const row = h('div', { class: 'sc' }, avatar(id, p?.name ?? '?', 32),
@@ -245,7 +246,7 @@ export class PlayScreen {
     this.inkFill.style.width = `${Math.round(frac * 100)}%`;
     toggle(this.inkBar, 'low', frac < 0.2);
     setText(this.inkPct, `${Math.round(frac * 100)}%`);
-    setText(this.inkLabel, drawing ? (s.board.inkLeft <= 0 ? 'Out of ink' : `Your ink (saves up to +${Math.round(140 * frac)})`) : 'Ink left');
+    setText(this.inkLabel, drawing ? (s.board.inkLeft <= 0 ? 'Out of ink' : `Ink +${Math.round(140 * frac)} bonus`) : 'Ink left');
     const showTools = drawing;
     for (const el of [this.swatches, this.brushes, this.undoBtn, this.clearBtn]) el.style.display = showTools ? '' : 'none';
     this.toolbar.style.display = st.phase === 'draw' || st.phase === 'reveal' ? '' : 'none';

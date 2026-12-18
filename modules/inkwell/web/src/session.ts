@@ -226,7 +226,8 @@ export class Session {
     const prev = this.state;
     this.state = { ...s, host: this.hostId || s.host };
     this.stateAt = this.o.clock();
-    if (s.drawer && s.phase === 'choose' && (!prev || prev.turn !== s.turn)) this.say('sys', '', `${this.nameOf(s.drawer)} is drawing`);
+    if (s.drawer && s.phase === 'choose' && (!prev || prev.turn !== s.turn)) this.say('sys', '', `${this.nameOf(s.drawer)} is choosing a word`);
+    if (s.drawer && s.phase === 'draw' && prev && prev.phase === 'choose' && prev.turn === s.turn) this.say('sys', '', `${this.nameOf(s.drawer)} is drawing`);
     if (!prev || prev.turn !== s.turn) {
       this.myWord = '';
       this.myHints.clear();

@@ -24,7 +24,7 @@ export class LobbyScreen {
       this.seg('Drawing time', 'drawSec', TIME_CHOICES.map((n) => ({ label: `${n}s`, value: n }))),
       this.seg('Hints for guessers', 'hints', [{ label: 'On', value: true }, { label: 'Off', value: false }]),
       this.seg('Words', 'words', [{ label: 'All', value: 'all' }, { label: 'Easy only', value: 'easy' }]),
-      h('div', { class: 'field', style: { textAlign: 'center', marginTop: '18px' } }, this.start),
+      h('div', { class: 'field startrow', style: { textAlign: 'center', marginTop: '18px' } }, this.start),
       this.wait);
     this.el.append(people, setup,
       h('button', { class: 'fab', title: 'Settings', attrs: { 'aria-label': 'Settings' }, on: { click: () => a.settings() } }, svg(ICONS.gear)),
