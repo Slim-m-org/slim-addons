@@ -1,5 +1,6 @@
 import { lineOfSight, raycastWorld } from './combat.ts';
 import { SCORE_LIMIT, MATCH_MS } from './consts.ts';
+import { sneaks } from './yardsneak.ts';
 import { addCentered, addRailBoxes, addRamp, indexBoxes, openRails, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
 
 export const YARD_HALF = 24;
@@ -152,7 +153,7 @@ function hoppers(w: Acc): void {
   for (const x of [12.6, 17.5, 23.2]) box(b, x - 0.25, x + 0.25, -16.7, -16.3, SLAB, L1 - 0.3, Y.post);
   box(b, 12, 20.4, -15.65, -15.5, L1, L1 + 0.9, Y.rail);
   box(b, 12, 12.15, -17.5, -15.5, L1, L1 + 0.9, Y.rail);
-  stair(w, { x0: 20.5, x1: 22.5, z0: -15.5, z1: -8, axis: 'z', hiAt: -15.5, yHi: L1, yLo: SLAB, color: Y.ramp });
+  stair(w, { x0: 20.3, x1: 22.3, z0: -15.5, z1: -8, axis: 'z', hiAt: -15.5, yHi: L1, yLo: SLAB, color: Y.ramp });
   box(b, 13, 16, -14.2, -11.8, SLAB, SLAB + 2.2, Y.hopper);
   box(b, 17.6, 20, -14.2, -11.8, SLAB, SLAB + 2.2, Y.hopper);
   box(b, 12.5, 20.2, -10.2, -9.0, 2.9, 3.3, Y.conv);
@@ -169,7 +170,7 @@ function loadingBay(w: Acc): void {
   box(b, 11, 24, -2, 9, L1 - 0.3, L1, Y.deck);
   for (const [x, z] of [[11.5, -1.5], [11.5, 8.5], [15.4, 8.5], [15.4, -1.5]]) addCentered(b, x, z, 0.6, 0.6, L1 - 0.3 - SLAB, Y.post, SLAB);
   box(b, 15.3, 24, 8.85, 9, L1, L1 + 0.9, Y.rail);
-  box(b, 11, 24, -2, -1.85, L1, L1 + 0.9, Y.rail);
+  box(b, 11, 22.3, -2, -1.85, L1, L1 + 0.9, Y.rail);
   box(b, 11, 11.15, -2, 3.4, L1, L1 + 0.9, Y.rail);
   box(b, 11, 11.15, 5.6, 9, L1, L1 + 0.9, Y.rail);
   stair(w, { x0: 11.7, x1: 15.3, z0: 9, z1: 16.5, axis: 'z', hiAt: 9, yHi: L1, yLo: SLAB, color: Y.ramp });
@@ -249,7 +250,7 @@ const yaws = (x: number, z: number): number => Math.atan2(x, z);
 function spawnsFor(world: World): Spawn[] {
   const pts: Array<[number, number]> = [
     [-20.5, -9], [-16.5, -9.5], [-9, -17], [0, -21], [7, -12], [14, -4], [18, 12], [20.5, 18.2],
-    [16.5, 19], [-5.5, 13.5], [-10, 13.8], [-17, 9.8], [-8.4, 22.6], [-11, 0.5], [5, -3],
+    [16.5, 19], [-5.5, 13.5], [-10, 13.8], [-17, 9.8], [-8.4, 22.6], [-6, 0.5], [5, -3],
   ];
   const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
   return pts.map(([x, z], i) => {
@@ -290,6 +291,7 @@ export function buildYard(): World {
   loadingBay(acc);
   pipeRun(acc);
   furniture(boxes);
+  sneaks(boxes);
   const ziplines: Zipline[] = [
     { x0: 3.2, y0: L2 + CABLE, z0: -3.2, x1: 14.8, y1: BAY + CABLE, z1: -19 },
     { x0: -3.3, y0: L2 + CABLE, z0: 3.3, x1: -22.5, y1: PIPES + CABLE, z1: 20 },
