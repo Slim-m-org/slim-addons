@@ -243,7 +243,8 @@ export class Scene3D {
   }
 
   render(): void {
-    for (const k of this.karts.values()) k.group.visible = !nearCamera(k.group.position, this.camera.position);
+    const portrait = this.camera.aspect < 0.8;
+    for (const k of this.karts.values()) k.group.visible = !nearCamera(k.group.position, this.camera.position, portrait);
     this.sky.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);
   }

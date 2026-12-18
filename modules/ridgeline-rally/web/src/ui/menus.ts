@@ -219,7 +219,7 @@ export class Menus {
     const head = el('tr', '', '', table);
     for (const h of ['', 'Driver', 'Time', 'Best lap', 'Pts']) el('th', '', h, head);
     for (const r of rows) {
-      const tr = el('tr', r.me ? 'me' : '', '', table);
+      const tr = el('tr', `${r.me ? 'me' : ''}${!r.present && r.finishMs < 0 ? ' gone' : ''}`.trim(), '', table);
       el('td', 'n', String(r.place), tr);
       const cell = el('td', 'nm', '', tr);
       const name = el('div', 'nmw', '', cell);
@@ -371,6 +371,7 @@ export class Menus {
 
   // Shows one screen and hides the others.
   show(which: 'start' | 'lobby' | 'results' | 'none'): void {
+    if (which === 'none') for (const m of [this.how, this.records]) if (m.classList.contains('show')) m.classList.remove('show');
     const map = { start: this.start, lobby: this.lobby, results: this.results };
     for (const [k, v] of Object.entries(map)) {
       const on = k === which;

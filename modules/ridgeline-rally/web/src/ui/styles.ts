@@ -164,6 +164,7 @@ input[type=range]{width:200px;accent-color:var(--accent);height:24px;cursor:poin
 #results table{width:100%;border-collapse:collapse;margin:14px 0 18px}
 #results td,#results th{padding:8px 10px;text-align:left;font-size:15px}
 #results th{font-size:11px;letter-spacing:.14em;color:var(--dim)}
+#results tr.gone td{opacity:.5}
 #results tr.me td{background:rgba(255,138,31,.2)}
 #results tr.me td:first-child{border-radius:9px 0 0 9px}#results tr.me td:last-child{border-radius:0 9px 9px 0}
 #results td.n{font-weight:900;font-size:19px;width:44px}
