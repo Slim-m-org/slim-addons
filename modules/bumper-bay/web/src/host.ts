@@ -19,7 +19,7 @@ export interface HostDeps {
   seed?: number;
 }
 
-interface Pad { x: number; y: number; dash: boolean; use: boolean; seenD: number; seenU: number; seeded: boolean }
+interface Pad { x: number; y: number; dash: boolean; use: boolean; seenD: number; seenU: number; seeded: boolean; last: number }
 
 const ACTIVE = [PH_COUNTDOWN, PH_PLAYING, PH_ROUND_END];
 
@@ -34,7 +34,7 @@ export class Host {
   win = -1;
   n = 0;
   clock = 0;
-  private pads: Pad[] = Array.from({ length: C.MAX_PLAYERS }, () => ({ x: 0, y: 0, dash: false, use: false, seenD: 0, seenU: 0, seeded: false }));
+  private pads: Pad[] = Array.from({ length: C.MAX_PLAYERS }, () => ({ x: 0, y: 0, dash: false, use: false, seenD: 0, seenU: 0, seeded: false, last: 0 }));
   private minds = new Map<number, BotMind>();
   private pending: Ev[] = [];
   private stepAcc = 0;
@@ -75,11 +75,12 @@ export class Host {
     if (slot < 0) {
       const bot = [...this.members].reverse().find((m) => m.bot);
       if (!bot) return false;
+      this.sinkBoat(bot.slot);
       this.dropMember(bot);
       slot = this.freeSlot();
     }
     this.members.push({ id, slot, name: clean, bot: false, wins: 0, ko: 0, falls: 0, late: ACTIVE.includes(this.ph) });
-    this.pads[slot] = { x: 0, y: 0, dash: false, use: false, seenD: 0, seenU: 0, seeded: false };
+    this.pads[slot] = { x: 0, y: 0, dash: false, use: false, seenD: 0, seenU: 0, seeded: false, last: 0 };
     this.settled();
     return true;
   }
@@ -87,14 +88,17 @@ export class Host {
   removeHuman(id: string): void {
     const m = this.byId(id);
     if (!m) return;
-    const boat = this.sim.boats[m.slot];
-    if (boat?.alive && ACTIVE.includes(this.ph) && !this.sim.lobby) {
-      boat.alive = false;
-      boat.sink = 0.0001;
-      this.pending.push([EV_SINK, m.slot, Math.round(boat.x * 10), Math.round(boat.y * 10), -1]);
-    }
+    this.sinkBoat(m.slot);
     this.dropMember(m);
     this.settled();
+  }
+
+  private sinkBoat(slot: number): void {
+    const boat = this.sim.boats[slot];
+    if (!boat?.alive || !ACTIVE.includes(this.ph) || this.sim.lobby) return;
+    boat.alive = false;
+    boat.sink = 0.0001;
+    this.pending.push([EV_SINK, slot, Math.round(boat.x * 10), Math.round(boat.y * 10), -1]);
   }
 
   private freeSlot(): number {
@@ -156,6 +160,7 @@ export class Host {
     const m = this.byId(id);
     if (!m || m.bot) return;
     const p = this.pads[m.slot];
+    p.last = this.clock;
     p.x = msg.x;
     p.y = msg.y;
     if (!p.seeded) {
@@ -273,6 +278,14 @@ export class Host {
     return out;
   }
 
+  // A closed tab stays on the roster until the relay says so; its boat goes down meanwhile.
+  private sinkSilent(): void {
+    for (const m of this.members) {
+      const p = this.pads[m.slot];
+      if (!m.bot && !m.late && p.seeded && this.clock - p.last > C.SILENT_SINK) this.sinkBoat(m.slot);
+    }
+  }
+
   private clearPresses(): void {
     for (const p of this.pads) { p.dash = false; p.use = false; }
   }
@@ -294,6 +307,7 @@ export class Host {
     }
     const inputs = this.humanInputs();
     if (this.ph === PH_PLAYING) {
+      this.sinkSilent();
       for (const m of this.members) {
         const b = sim.boats[m.slot];
         if (!m.bot || !b?.alive) continue;
@@ -367,8 +381,20 @@ export class Host {
       sim.pads = snap.pads.map((p) => ({ ...p }));
     }
     for (const m of this.members) if (!sim.boats[m.slot] && !ACTIVE.includes(this.ph)) sim.boats[m.slot] = null;
-    if (!snap && this.ph !== PH_LOBBY) this.toLobby();
+    if (!snap && this.ph !== PH_LOBBY) this.resumeWithoutSnap();
     else if (this.ph === PH_LOBBY && !snap) sim.place(this.members.map((m) => m.slot));
     this.dirty = true;
+  }
+
+  // No snapshot yet: keep the wins and replay the round instead of wiping the match.
+  private resumeWithoutSnap(): void {
+    if (this.ph === PH_MATCH_END || this.win >= 0) {
+      this.ph = PH_MATCH_END;
+      this.phaseT = 0;
+      this.sim.hold = false;
+      return;
+    }
+    this.rd = Math.max(0, this.rd - 1);
+    this.startRound();
   }
 }

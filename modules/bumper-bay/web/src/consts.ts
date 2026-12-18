@@ -50,3 +50,4 @@ export const PICK_HEAVY = 0;
 export const PICK_MAGNET = 1;
 export const PICK_PAD = 2;
 export const PICK_NAMES = ['Heavy hull', 'Magnet', 'Bounce pad'];
+export const SILENT_SINK = 4;

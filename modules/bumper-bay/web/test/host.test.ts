@@ -237,3 +237,40 @@ test('a new host takes the match over from the last state and snapshot', () => {
   assert.ok(until(fresh, () => fresh.ph === PH_ROUND_END, 130));
   assert.ok(sent.every((s) => s.text.includes('"ep":2')));
 });
+
+test('a late human seated over a bot mid round does not leave a live boat behind', () => {
+  const { host } = rig();
+  host.command({ c: 'set', bots: BOTS_FILL, fill: 8 });
+  host.command({ c: 'start' });
+  advance(host, C.COUNTDOWN + 0.5);
+  assert.ok(host.addHuman('late', 'Late'));
+  const slot = host.byId('late')!.slot;
+  assert.ok(!host.sim.boats[slot]?.alive);
+});
+
+test('a boat whose player went silent is sunk during play', () => {
+  const { host } = rig(2, ['me', 'a', 'b']);
+  host.command({ c: 'start' });
+  advance(host, C.COUNTDOWN + 0.5);
+  const slot = host.byId('a')!.slot;
+  host.input('a', { x: 0, y: 0, d: 0, u: 0 });
+  host.input('b', { x: 0, y: 0, d: 0, u: 0 });
+  advance(host, 1);
+  assert.ok(host.sim.boats[slot]!.alive);
+  advance(host, C.SILENT_SINK + 0.5);
+  assert.ok(!host.sim.boats[slot]!.alive);
+});
+
+test('a new host with state but no snapshot keeps the match wins', () => {
+  const { host, sent } = rig(2, ['me', 'a']);
+  host.command({ c: 'set', bots: BOTS_OFF });
+  host.command({ c: 'start' });
+  host.byId('a')!.wins = 2;
+  host.update(0.05);
+  const st = decodeState(JSON.parse(sent.filter((x) => JSON.parse(x.text).m === 'st').pop()!.text));
+  assert.ok(st);
+  const { host: fresh } = rig(3, []);
+  fresh.restore(st!, null, new Set(['me', 'a']));
+  assert.notEqual(fresh.ph, PH_LOBBY);
+  assert.equal(fresh.byId('a')!.wins, 2);
+});

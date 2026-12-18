@@ -9,7 +9,7 @@ The host's page can run bots, so there is always someone to bump.
 - Everyone steers a round boat on a pond that shrinks as the round goes on.
 - Push the others over the edge. The last boat afloat wins the round.
 - The first to 5 round wins takes the match. The lobby can change that to 3 or 7.
-- The results screen has Play again, and returns to the lobby on its own after 30 seconds.
+- The results screen has Play again, and returns to the lobby on its own after 60 seconds.
 - A short countdown starts every round, then the pond holds for a few seconds and starts to close in.
   A dashed ring shows where the edge will be in about five seconds.
 
@@ -25,7 +25,7 @@ The host's page can run bots, so there is always someone to bump.
 - Late joiners watch the round in progress and play from the next one.
 - If the host leaves or its page is hidden, another page takes the match over from the last state it saw.
 - A dropped connection takes the same seat back, as the relay allows.
-- Keyboard, controller and touch.
+- Keyboard and touch; a controller is read too but is untested on real hardware.
 - Sound is made in the page (WebAudio): bumps, dashes, splashes, pickups, a countdown and a small looping tune, with separate effects and music volume.
 - Settings (effects volume, music volume, screen shake) and lifetime totals are kept on the server, up to 2 KB per player (`load` and `save` in decision 0149).
 
