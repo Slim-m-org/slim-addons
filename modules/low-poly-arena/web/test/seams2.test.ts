@@ -156,6 +156,7 @@ test('a foe of a kind that does not exist is refused', () => {
 test('a press in a frame too short to move in still counts', () => {
   const r = new FakeRoom();
   const m = r.join('Ada', false);
+  m.session.host?.setBots(0);
   m.session.playing = true;
   r.run(2);
   let swung = 0;

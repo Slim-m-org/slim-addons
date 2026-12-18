@@ -161,10 +161,13 @@ test('a grenade hurts the thrower and enemies but not teammates', () => {
 });
 
 test('a sentry leaves its owner team alone and shoots the other', () => {
-  const { h, a, b, c } = fourPlayers();
-  for (const [e, x, z] of [[a, 28, 9], [b, 28, 14], [c, 28, 20]] as const) {
+  const { h, a, b, c, d } = fourPlayers();
+  // The fourth player stands out of sight, so the sentry has one enemy to choose.
+  for (const [e, x, z] of [[a, 28, 9], [b, 28, 14], [c, 28, 20], [d, -28, -28]] as const) {
     e.body.x = x; e.body.y = 0; e.body.z = z; e.protectUntil = 0;
   }
+  // Set down straight ahead, clear of the cable post.
+  a.yaw = Math.PI;
   a.ks = { count: 3, ready: 1 << SENTRY, radarUntil: 0, armor: 0, autoAt: 0 };
   assert.ok(h.streaks.use(a, SENTRY));
   const shot: Array<{ slot: number; victim: number }> = [];
