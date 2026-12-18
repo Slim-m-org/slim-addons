@@ -27,6 +27,7 @@ import { Session, type SessionFx, type Transport } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
 import { swingTarget } from './meleehit.ts';
+import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
 import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
 import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
@@ -74,7 +75,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1], damageNumbers: false };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -133,6 +134,9 @@ function chooseKit(kit: Kit): void {
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
 const streakHud = new StreakHud(ui.extras);
+const numbers = new DamageNumbers(ui.extras);
+const killLine = new KillLine(ui.extras);
+const arcs = new DamageArcs(ui.extras);
 
 const prefs = new Prefs({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
@@ -170,7 +174,8 @@ const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
   hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
   hurt: (bearing, dmg) => {
-    ui.damageFlash(bearing, dmg);
+    ui.damageFlash(dmg);
+    arcs.add(bearing + session.me.yaw, dmg, performance.now());
     audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
@@ -303,8 +308,10 @@ function praise(victim: string, headshot: boolean, metres: number): void {
   streak = session.time - streakAt < 4500 ? streak + 1 : 1;
   streakAt = session.time;
   const how = [headshot ? 'Headshot' : '', metres >= 20 ? `${Math.round(metres)} m` : ''].filter(Boolean).join('  ');
-  ui.praise(streak > 1 ? STREAKS[Math.min(streak, STREAKS.length - 1)] : `Eliminated ${victim}`, how);
-  if (streak > 1) audio.own('streak', 0.35);
+  if (streak > 1) {
+    ui.praise(STREAKS[Math.min(streak, STREAKS.length - 1)], how);
+    audio.own('streak', 0.35);
+  } else killLine.show(victim, how);
 }
 
 function heardThroughWalls(x: number, y: number, z: number): boolean {
@@ -502,9 +509,13 @@ function boot(): void {
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   hitFeel = new HitFeel({
-    marker: (shape, guess) => ui.hitMarker(shape, guess),
-    cue: (name, gain) => audio.own(name, gain),
-    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5),
+    marker: (shape, guess, power) => ui.hitMarker(shape, guess, power),
+    cue: (name, gain, rate) => audio.own(name, gain, rate),
+    figure: (at, dmg, shape) => {
+      const p = settings.damageNumbers ? renderer?.project(at[0], at[1] + 0.3, at[2]) : null;
+      if (p?.visible) numbers.show(p.x, p.y, dmg, shape);
+    },
+    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5, flecks(at)),
     flinch: (slot) => renderer?.chars.flinch(slot, session.time),
     chest: (slot) => {
       const v = views.find((q) => q.slot === slot);
@@ -811,10 +822,17 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
 
 const tags = new NameTags();
 
+// Flecks of a hit are drawn bigger the further away it was, so it still shows at a hundred metres.
+function flecks(at: number[]): number {
+  const e = session.me.eye();
+  return clamp(1 + Math.hypot(at[0] - e[0], at[1] - e[1], at[2] - e[2]) / 7, 1, 7);
+}
+
 function updateHud(weaponName: string, reload: number): void {
   const me = session.me;
   const rows = session.scoreboard();
   ui.setPlaced(me.placed);
+  arcs.update(me.yaw, performance.now());
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
   ui.showMatch(!survival.active);

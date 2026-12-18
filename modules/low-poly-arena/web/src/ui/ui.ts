@@ -60,7 +60,6 @@ export class Ui {
   private readonly cardBody = el('div', '', 'cardbody');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
-  private readonly dmg = el('div', 'dmg');
   private readonly vitals = el('div', 'vitals', 'panel');
   private readonly ammo = el('div', 'ammo', 'panel');
   private readonly hpnum = el('div', 'hpnum');
@@ -116,7 +115,7 @@ export class Ui {
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
     this.hud.append(this.extras);
     this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
@@ -162,6 +161,10 @@ export class Ui {
       this.settings.adaptive = v === 1;
       onSettings();
     });
+    this.numbersSelect = this.select(sets, 'Damage numbers', ['Off', 'On'], this.settings.damageNumbers ? 1 : 0, (v) => {
+      this.settings.damageNumbers = v === 1;
+      onSettings();
+    });
     side.appendChild(sets);
     const grid = el('div', '', 'startgrid');
     grid.append(this.start.root, side);
@@ -183,6 +186,7 @@ export class Ui {
 
   qualitySelect: HTMLSelectElement | null = null;
   private adaptiveSelect: HTMLSelectElement | null = null;
+  private numbersSelect: HTMLSelectElement | null = null;
   private readonly sliders: Array<() => void> = [];
 
   // Shows settings that changed underneath the controls.
@@ -190,6 +194,7 @@ export class Ui {
     for (const show of this.sliders) show();
     if (this.qualitySelect) this.qualitySelect.value = String(this.settings.quality);
     if (this.adaptiveSelect) this.adaptiveSelect.value = this.settings.adaptive ? '1' : '0';
+    if (this.numbersSelect) this.numbersSelect.value = this.settings.damageNumbers ? '1' : '0';
     if (qualityPicked) this.qualityPicked = true;
   }
 
@@ -366,8 +371,8 @@ export class Ui {
     window.setTimeout(() => row.remove(), 7000);
   }
 
-  hitMarker(shape: HitShape, guess = false): void {
-    this.hits.show(shape, guess);
+  hitMarker(shape: HitShape, guess = false, power = 1): void {
+    this.hits.show(shape, guess, power);
   }
 
   praise(title: string, how: string): void {
@@ -393,16 +398,15 @@ export class Ui {
 
   private gap = 6;
 
-  damageFlash(bearing: number, dmg = 20): void {
+  // The screen's edge flushes red, harder and for longer the more it hurt.
+  damageFlash(dmg = 20): void {
     this.vig.classList.add('on');
+    this.vig.style.opacity = String(Math.min(1, 0.45 + dmg / 55));
     window.clearTimeout(this.vigTimer);
-    this.vigTimer = window.setTimeout(() => this.vig.classList.remove('on'), 80);
-    const b = el('b');
-    b.style.transform = `rotate(${(-bearing * 180) / Math.PI}deg)`;
-    b.style.scale = String(0.8 + Math.min(dmg, 60) / 50);
-    this.dmg.appendChild(b);
-    window.setTimeout(() => b.remove(), 1100);
-    while (this.dmg.children.length > 4) this.dmg.removeChild(this.dmg.firstChild!);
+    this.vigTimer = window.setTimeout(() => {
+      this.vig.classList.remove('on');
+      this.vig.style.opacity = '';
+    }, 90 + Math.min(dmg, 60) * 3);
   }
 
   showNotice(text: string): void {

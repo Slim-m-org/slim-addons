@@ -54,7 +54,8 @@ export interface SessionFx extends NadeHooks {
 }
 
 // Who was hit, as the host reported it: a foe of the survival mode, a player whose armour took part of it, or a player's sentry.
-export interface HitInfo { victim: number; foe: boolean; armored: boolean; post?: boolean }
+// `dmg` is what the hit took off, and `left` what the host last said the victim had.
+export interface HitInfo { victim: number; foe: boolean; armored: boolean; post?: boolean; dmg?: number; left?: number }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
 export interface ScoreRow { team: number; level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
@@ -528,7 +529,7 @@ export class Session {
         this.fx.killFeed?.(entry);
       } else if (e.k === 'hit' && e.shooter === this.mySlot) {
         const kill = e.kill === true || events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
-        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: !e.post && this.armorBefore(e.victim), ...(e.post ? { post: true } : {}) });
+        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: !e.post && this.armorBefore(e.victim), dmg: e.dmg, ...(e.post ? { post: true } : e.victim === e.shooter ? {} : { left: this.tracks.get(e.victim)?.rec.hp }) });
       } else if (e.k === 'hurt' && e.victim === this.mySlot) {
         const dx = e.ox / 100 - this.me.body.x;
         const dz = e.oz / 100 - this.me.body.z;

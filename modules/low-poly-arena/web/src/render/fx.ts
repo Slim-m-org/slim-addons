@@ -22,6 +22,7 @@ export class Fx {
   private readonly pos = new Float32Array(MAX_PARTICLES * 3);
   private readonly vel = new Float32Array(MAX_PARTICLES * 3);
   private readonly life = new Float32Array(MAX_PARTICLES);
+  private readonly size = new Float32Array(MAX_PARTICLES).fill(1);
   private cursor = 0;
   private pickupMeshes: Mesh[] = [];
   private stress: InstancedMesh | null = null;
@@ -253,7 +254,8 @@ export class Fx {
     this.tracers.setView(view);
   }
 
-  burst(at: number[], normal: number[], hex: number, count: number, speed = 4): void {
+  // `size` makes each fleck bigger, so a hit far away still shows.
+  burst(at: number[], normal: number[], hex: number, count: number, speed = 4, size = 1): void {
     const n = Math.max(1, Math.round(count * this.density));
     for (let k = 0; k < n; k++) {
       const i = this.cursor++ % MAX_PARTICLES;
@@ -264,6 +266,7 @@ export class Fx {
       this.vel[i * 3 + 1] = normal[1] * speed * (0.4 + Math.random()) + Math.random() * speed * 0.7;
       this.vel[i * 3 + 2] = normal[2] * speed * (0.4 + Math.random()) + (Math.random() - 0.5) * speed;
       this.life[i] = 0.35 + Math.random() * 0.4;
+      this.size[i] = size;
       this.col.setHex(hex).multiplyScalar(0.8 + Math.random() * 0.4);
       this.parts.setColorAt(i, this.col);
     }
@@ -284,7 +287,7 @@ export class Fx {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] = Math.max(groundAt(this.world, this.pos[i * 3], this.pos[i * 3 + 2]) + 0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      const s = Math.min(1, this.life[i] * 3);
+      const s = Math.min(1, this.life[i] * 3) * this.size[i];
       this.tmp.compose(new Vector3(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]), q, one.clone().multiplyScalar(s));
       this.parts.setMatrixAt(i, this.tmp);
     }
