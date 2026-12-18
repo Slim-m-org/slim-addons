@@ -136,7 +136,7 @@ export class LadderHud {
     this.lead.textContent = '';
     if (lead && s.players > 1) {
       if (s.leading && !s.tied) this.lead.append('You lead');
-      else if (s.tied) this.lead.append('Tied lead with ', Object.assign(node('b'), { textContent: lead.me ? 'another player' : lead.name }));
+      else if (s.tied) this.lead.append(lead.me ? 'Tied for the lead' : 'Tied for the lead with ', ...(lead.me ? [] : [Object.assign(node('b'), { textContent: lead.name })]));
       else this.lead.append('Leader ', Object.assign(node('b'), { textContent: lead.name }), ` ${lead.level + 1} / ${ladder.length}`);
     }
     this.drawStrip(rows, ladder.length, s.level, lead?.slot ?? -1);
