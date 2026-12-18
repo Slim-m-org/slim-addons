@@ -101,7 +101,7 @@ body.touch.playing #tbtns{display:flex}
 .screen{justify-content:flex-end;padding-bottom:max(18px,4vh);background:linear-gradient(0deg,rgba(5,13,26,.92) 0,rgba(5,13,26,.8) 45%,rgba(5,13,26,0) 72%)}
 .logo{font-size:clamp(40px,12vw,84px)}
 #lobby{right:0;left:0;top:auto;bottom:0;width:auto;height:46%;border-radius:20px 20px 0 0;padding:14px 16px}
-.topbar{bottom:auto;top:62px;right:8px}
+.topbar{bottom:auto;top:84px;right:8px}
 .chip{display:none}
 }
 @media (max-height:560px){.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}

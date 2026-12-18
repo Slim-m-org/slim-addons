@@ -46,7 +46,7 @@ function scoreStrip(g: CanvasRenderingContext2D, w: number, sc: HudScene, frame:
   if (list.length === 0) return;
   const compact = w < 640;
   const chipW = Math.min(compact ? 74 : 132, (w - 12) / list.length - 6);
-  const chipH = compact ? 34 : 40;
+  const chipH = compact ? 42 : 40;
   const total = list.length * (chipW + 6) - 6;
   let x = (w - total) / 2;
   const y = 10;
@@ -65,21 +65,19 @@ function scoreStrip(g: CanvasRenderingContext2D, w: number, sc: HudScene, frame:
     g.stroke();
     g.fillStyle = col;
     g.beginPath();
-    g.arc(x + 14, y + chipH / 2 - (compact ? 0 : 6), 6, 0, Math.PI * 2);
+    g.arc(x + 12, y + 13, 5, 0, Math.PI * 2);
     g.fill();
-    if (!compact) {
-      g.font = `800 12px ${FONT}`;
-      g.textAlign = 'left';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#eaf4ff';
-      g.fillText(m.name.slice(0, 11), x + 26, y + 13);
-    }
-    pips(g, x + (compact ? 26 : 12), y + chipH - (compact ? 17 : 11), m.wins, target, col, chipW - (compact ? 32 : 24));
+    g.font = `800 ${compact ? 10 : 12}px ${FONT}`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#eaf4ff';
+    g.fillText(m.name.slice(0, compact ? 7 : 11), x + (compact ? 21 : 26), y + 13);
+    pips(g, x + 12, y + chipH - 11, m.wins, target, col, chipW - 24);
     g.restore();
     x += chipW + 6;
   }
   const rd = sc.st?.rd ?? 0;
-  if (rd > 0) drawLabel(g, `Round ${rd} - first to ${target}`, w / 2, y + chipH + 14, 12, '#8fb4d8', 0.9);
+  if (rd > 0) drawLabel(g, `Round ${rd} - first to ${target}`, w / 2, y + chipH + 12, 12, '#8fb4d8', 0.9);
 }
 
 function pips(g: CanvasRenderingContext2D, x: number, y: number, wins: number, target: number, col: string, room: number): void {
@@ -134,8 +132,16 @@ function big(g: CanvasRenderingContext2D, text: string, x: number, y: number, si
 function playing(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, frame: Frame | null): void {
   const t = frame?.simT ?? 0;
   if (t < 1.1) big(g, 'GO!', w / 2, h * 0.45, Math.min(w, h) * 0.2 * pop(t), '#ffe38a', 1 - t / 1.1);
-  else if (t >= C.SHRINK_DELAY - 0.2 && t < C.SHRINK_DELAY + 2.4) {
-    drawLabel(g, 'The pond is shrinking', w / 2, 96, 20, '#ffb59e', Math.min(1, (C.SHRINK_DELAY + 2.4 - t) / 1));
+  else if (t >= C.SHRINK_DELAY - 1.5 && t < C.SHRINK_DELAY) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+    g.save();
+    g.strokeStyle = `rgba(255,107,107,${0.25 + 0.4 * pulse})`;
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, w - 10, h - 10);
+    g.restore();
+    drawLabel(g, 'The pond is about to shrink', w / 2, w < 640 ? 138 : 96, 20, '#ffb59e');
+  } else if (t >= C.SHRINK_DELAY - 0.2 && t < C.SHRINK_DELAY + 2.4) {
+    drawLabel(g, 'The pond is shrinking', w / 2, w < 640 ? 138 : 96, 20, '#ffb59e', Math.min(1, (C.SHRINK_DELAY + 2.4 - t) / 1));
   }
 }
 
@@ -145,10 +151,10 @@ function roundEnd(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScen
   const k = Math.min(1, sc.phaseT * 3);
   const col = winner ? C.COLORS[winner.slot] : '#cfe0f5';
   const size = Math.min(Math.min(w, h) * 0.07, 46) * (0.85 + 0.15 * k);
-  big(g, winner ? `${winner.name} wins the round` : 'Nobody wins that one', w / 2, 96, size, col, k);
+  big(g, winner ? `${winner.name} wins the round` : 'Nobody wins that one', w / 2, w < 640 ? 138 : 96, size, col, k);
   if (st.win >= 0) {
     const champ = sc.members.find((m) => m.slot === st.win);
-    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, 96 + size * 0.85, 20, '#ffe38a', k);
+    drawLabel(g, `${champ?.name ?? 'Someone'} takes the match`, w / 2, (w < 640 ? 138 : 96) + size * 0.85, 20, '#ffe38a', k);
   }
 }
 

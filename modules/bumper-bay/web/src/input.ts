@@ -25,6 +25,10 @@ export class Input {
   private override: [number, number] | null = null;
 
   constructor(private readonly hooks: InputHooks, private readonly host: HTMLElement) {
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) {
+      this.touch = true;
+      document.body.classList.add('touch');
+    }
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
     window.addEventListener('blur', () => { this.down.clear(); this.stick = null; });

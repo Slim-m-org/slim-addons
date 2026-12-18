@@ -243,7 +243,7 @@ export class Ui {
         ${alone ? '<div class="wait"><i></i>Waiting for another player</div>' : ''}
       </div>
       <div class="field"><h3>Bots</h3>${seg('bots', cfg.bots, [[BOTS_OFF, 'Off'], [BOTS_ALONE, 'When alone'], [BOTS_FILL, 'Fill seats']], 'Bots')}</div>
-      ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Fill to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
+      ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Bots fill up to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
       <div class="field"><h3>First to</h3>${seg('target', cfg.target, C.WIN_TARGETS.map((n) => [n, `${n} wins`] as [number, string]), 'Rounds to win')}</div>
       </div>
       <div class="foot">
@@ -260,7 +260,7 @@ export class Ui {
     this.put('results', `<div class="card">
       ${CROWN}
       <p class="champ-name" style="color:${C.COLORS[st.win] ?? '#fff'}">${esc(champ?.name ?? 'Nobody')} wins the match</p>
-      <table><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">Knock outs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
+      <table><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
       <div class="row"><button class="btn primary" data-act="again" id="againBtn">${ICON.play} Play again</button><button class="btn" data-act="tolobby">Back to lobby</button></div>
       <p class="idle" id="idleTxt"></p>
     </div>`);
