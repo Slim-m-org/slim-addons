@@ -1,6 +1,7 @@
 import * as C from './consts.ts';
 import { CROWN, ICON, PICK_SVG } from './icons.ts';
 import { SLIM_UI_CSS } from './slim-ui.css.js';
+import { STUCK_TEXT, leaveApp } from './leave.js';
 import { CSS } from './ui.css.ts';
 import type { Prefs, Stats } from './prefs.ts';
 import { BOTS_ALONE, BOTS_FILL, BOTS_OFF, PH_LOBBY, PH_MATCH_END } from './wire.ts';
@@ -51,6 +52,8 @@ export class Ui {
   private modal: ModalName = null;
   private sig = new Map<string, string>();
   private last: UiModel | null = null;
+  // The app did not answer Leave game, so the button says where its own way out is.
+  private stuck = false;
   private readonly el: Record<string, HTMLElement> = {};
 
   constructor(private readonly h: UiHandlers) {
@@ -116,6 +119,7 @@ export class Ui {
       case 'play': this.h.play(); break;
       case 'retry': location.reload(); break;
       case 'menu': this.h.menu(); break;
+      case 'leave': leaveApp(() => { this.stuck = true; }); break;
       case 'help': this.openModal('help'); break;
       case 'settings': this.openModal('settings'); break;
       case 'close': this.openModal(null); break;
@@ -202,6 +206,7 @@ export class Ui {
       <div class="row">
         <button class="ui-btn" data-act="help">${ICON.help} How to play</button>
         <button class="ui-btn" data-act="settings">${ICON.gear} Settings</button>
+        <button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button>
       </div>
       <div class="stats-line">${esc(stats)}</div>
       ${m.name ? `<div class="who">Playing as <b>${esc(m.name)}</b></div>` : ''}`);
@@ -321,6 +326,7 @@ export class Ui {
       <div class="slider"><label for="music">Music volume</label><output id="musicOut"></output><input id="music" type="range" min="0" max="100" data-pref="music"></div>
       <div class="field"><h3>Screen shake</h3><div class="ui-seg" role="group" aria-label="Screen shake">${shake.map(([v, t]) => `<button data-act="shake" data-v="${v}">${t}</button>`).join('')}</div></div>
       <p class="hint">Settings are saved on the server for you, so they follow you between devices.</p>
+      <div class="row"><button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div>
     </div>`);
     const root = this.el.settings;
     for (const key of ['sfx', 'music'] as const) {
