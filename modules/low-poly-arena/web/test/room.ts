@@ -1,3 +1,4 @@
+import type { Plan } from '../src/ballot.ts';
 import { AiDriver } from '../src/aidriver.ts';
 import { Session, type SessionFx, type Transport } from '../src/session.ts';
 import { worldOf } from '../src/maps.ts';
@@ -113,6 +114,12 @@ export class FakeRoom {
 
   host(): Member {
     return this.members.find((m) => m.id === this.hostId)!;
+  }
+
+  // What a passed vote does, without sitting through one.
+  choose(p: Partial<Plan>): void {
+    const h = this.host().session.host!;
+    h.applyPlan({ ...h.plan(), ...p });
   }
 
   maxRate(m: Member, windowMs = 1000): number {

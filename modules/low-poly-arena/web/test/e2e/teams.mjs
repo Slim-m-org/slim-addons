@@ -1,6 +1,6 @@
 // Team deathmatch with three people and bots: teams, colours and marks, names, the scoreboard by team, the end screen.
 import { mkdirSync } from 'node:fs';
-import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { agree, SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
 const r = await rig();
@@ -25,8 +25,7 @@ try {
   const bea = await r.open('teams', 'u2', 'Bea', { theme: 'light' });
   const cy = await r.open('teams', 'u3', 'Cy');
   await sleep(3500);
-  await ada.eval("__arena.session().setOption('mode', 3)");
-  await ada.eval("__arena.session().setOption('bots', 2)");
+  await agree([ada, bea, cy], { mode: 3, bots: 2 });
   await sleep(2500);
   for (const p of [ada, bea, cy]) { await p.eval('__arena.start()'); await p.eval(ENEMY_AUTOPLAY); }
   await sleep(12000);

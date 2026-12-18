@@ -24,7 +24,7 @@ const MODE = MODES.indexOf(SURVIVAL);
 function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: SurvivalGame } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `Player ${i}`));
-  h.handleCmd('p0', { c: 'mode', v: MODE });
+  h.setMode(MODE);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
   const sv = svOf(h);

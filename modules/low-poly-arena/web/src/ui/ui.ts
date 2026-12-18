@@ -7,6 +7,9 @@ import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { TEAM_DEFS } from '../teamdefs.ts';
 import { StartScreen } from './start.ts';
+import { leaveApp } from './leave.ts';
+import { VOTE_CSS, VoteHud } from './votehud.ts';
+import type { Plan } from '../ballot.ts';
 import { SLIM_UI_CSS } from '../slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
@@ -41,7 +44,8 @@ const CONTROLS: Array<[string, string]> = [
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
   ['F4', 'Stress test'],
-  ['Esc', 'Pause'],
+  ['Esc', 'Menu, and leave the game'],
+  ['Y  N', 'Answer a vote'],
 ];
 
 export class Ui {
@@ -53,6 +57,11 @@ export class Ui {
   private readonly zoomTag = el('span');
   readonly board = new Board();
   private readonly start: StartScreen;
+  readonly vote: VoteHud;
+  // Where else to leave, once the app did not answer the button.
+  private stuck = '';
+  private readonly escHint = el('div', 'eschint');
+  private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Leave game');
   private readonly keysPanel = el('div', 'keysPanel', 'hidden');
   private readonly controlsBtn = el('button', 'controlsBtn', 'ui-btn ui-btn--sm', 'Controls');
   private readonly cardBody = el('div', '', 'cardbody');
@@ -93,10 +102,11 @@ export class Ui {
   readonly extras = el('div');
   private readonly ctx2d: CanvasRenderingContext2D | null;
 
-  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, onOption: (c: 'map' | 'bots' | 'mode' | 'level', v: number) => void, onKit: (kit: Kit) => void) {
-    this.start = new StartScreen({ option: onOption, kit: onKit });
+  constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, onOption: (c: 'map' | 'bots' | 'mode' | 'level', v: number) => void, onKit: (kit: Kit) => void, onSuggest: (plan: Plan) => void = () => undefined, onVote: (id: number, yes: boolean) => void = () => undefined) {
+    this.start = new StartScreen({ option: onOption, kit: onKit, suggest: onSuggest });
+    this.vote = new VoteHud(onVote, (text) => this.showNotice(text));
     const style = document.createElement('style');
-    style.textContent = SLIM_UI_CSS + CSS + START_CSS;
+    style.textContent = SLIM_UI_CSS + CSS + START_CSS + VOTE_CSS;
     document.head.appendChild(style);
     if (theme === 'light') document.documentElement.classList.add('light');
     parent.appendChild(this.root);
@@ -118,7 +128,8 @@ export class Ui {
     this.hud.append(this.extras);
     this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
-    this.hud.append(this.overlay, this.fatalBox, this.perfBox);
+    this.escHint.append(el('kbd', '', '', 'Esc'), 'Menu and leave');
+    this.hud.append(this.escHint, this.overlay, this.vote.root, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
     this.hpnum.textContent = '100';
     this.setAmmo(30, 150, 'VX-7 Rifle', 0);
@@ -133,7 +144,13 @@ export class Ui {
     this.controlsBtn.setAttribute('aria-expanded', 'false');
     this.controlsBtn.setAttribute('aria-controls', 'keysPanel');
     this.controlsBtn.addEventListener('click', () => this.showControls(this.keysPanel.classList.contains('hidden')));
-    head.append(h1, this.controlsBtn);
+    this.leaveBtn.type = 'button';
+    this.leaveBtn.addEventListener('click', () => leaveApp(() => {
+      this.stuck = 'To leave, use the back button at the top left of the window, or close this tab.';
+    }));
+    const heads = el('div', '', 'heads');
+    heads.append(this.controlsBtn, this.leaveBtn);
+    head.append(h1, heads);
     const keys = el('div', '', 'keys');
     for (const [k, v] of CONTROLS) keys.append(el('kbd', '', '', k), el('span', '', '', v));
     const back = el('button', '', 'ui-btn', 'Back to the game');
@@ -239,8 +256,8 @@ export class Ui {
     return sel;
   }
 
-  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
-    this.start.sync(map, mode, bots, enabled, level);
+  setMatchOptions(map: number, mode: number, bots: number, enabled: boolean, level = 1, people = 1, voting = false): void {
+    this.start.sync(map, mode, bots, enabled, level, people, voting);
   }
 
   // The weapon choice, shown only where the mode and map hand out a choice.
@@ -270,11 +287,16 @@ export class Ui {
     setText(this.sub, sub);
     setText(this.play, button);
     this.play.disabled = !enabled;
-    setText(this.warn, warning);
+    setText(this.warn, warning || this.stuck);
+    this.escHint.classList.add('hidden');
+    if (this.vote.root.parentElement !== this.cardBody) this.warn.after(this.vote.root);
   }
 
   hideOverlay(): void {
     this.overlay.classList.add('hidden');
+    this.escHint.classList.remove('hidden');
+    this.stuck = '';
+    if (this.vote.root.parentElement !== this.hud) this.hud.append(this.vote.root);
   }
 
   overlayVisible(): boolean {

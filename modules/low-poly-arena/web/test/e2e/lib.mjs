@@ -50,6 +50,15 @@ export async function rig({ port = Number(process.env.PORT ?? 9333), size = '128
   };
 }
 
+// Everybody on these pages agrees on what to play: the first suggests it and the rest vote for it.
+export async function agree(pages, patch) {
+  const s = '__arena.session()';
+  await pages[0].eval(`${s}.suggest({ mode: ${s}.mode, map: ${s}.world.id, bots: ${s}.bots, level: ${s}.level, ...${JSON.stringify(patch)} })`);
+  await sleep(700);
+  for (const p of pages.slice(1)) await p.eval(`${s}.ballot && ${s}.vote(${s}.ballot.id, true)`);
+  await sleep(700);
+}
+
 export const errorsOf = (page) => page.logs.filter((l) => /error|exception/.test(l.type) && !/Unrecognized Content-Security-Policy directive 'webrtc'/.test(l.text));
 
 export { sleep };

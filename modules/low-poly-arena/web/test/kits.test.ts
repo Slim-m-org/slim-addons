@@ -99,7 +99,7 @@ test('a page that chose gets its weapons at the next spawn, in free for all and 
     const c = r.join('Cy', false);
     for (const m of [a, b, c]) m.session.playing = true;
     r.run(3);
-    if (mode) c.session.setOption('mode', mode);
+    if (mode) r.choose({ mode: mode });
     c.session.setKit([LMG, PISTOL]);
     r.run(4);
     const host = a.session.host!;

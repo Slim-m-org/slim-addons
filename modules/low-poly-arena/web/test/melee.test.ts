@@ -185,7 +185,7 @@ test('in arms race the blade still takes a level from the one it kills', () => {
 test('in survival a strike hurts a foe, and a teammate is never hurt', () => {
   const h = new Host(instanceOf(0), { rnd: mulberry32(5), bots: BOTS_OFF });
   const hands = [new Hand(h, 'p0', 'Ada'), new Hand(h, 'p1', 'Bea')];
-  h.handleCmd('p0', { c: 'mode', v: MODES.indexOf(SURVIVAL) });
+  h.setMode(MODES.indexOf(SURVIVAL));
   for (const hand of hands) hand.send(64);
   assert.equal(h.world.id, SURVIVAL_MAP);
   advanceSv(h, 14, () => hands.forEach((x) => (x.aims = false)));

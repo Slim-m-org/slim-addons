@@ -21,7 +21,7 @@ const SURVIVAL_MODE = MODES.indexOf(SURVIVAL);
 function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: SurvivalGame } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `Player ${i}`));
-  h.handleCmd('p0', { c: 'mode', v: SURVIVAL_MODE });
+  h.setMode(SURVIVAL_MODE);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
   return { h, hands, sv: svOf(h) };
@@ -34,14 +34,14 @@ test('choosing the mode moves the room to the station and choosing a map leaves 
   assert.equal(h.world.id, SURVIVAL_MAP);
   assert.equal(h.mode, SURVIVAL_MODE);
   advance(h, 4);
-  h.handleCmd('p0', { c: 'map', v: 1 });
+  h.setMap(1);
   assert.equal(h.world.id, 1);
   assert.equal(h.mode, 0, 'a map that is not the station leaves the mode');
   advance(h, 4);
-  h.handleCmd('p0', { c: 'mode', v: SURVIVAL_MODE });
+  h.setMode(SURVIVAL_MODE);
   assert.equal(h.world.id, SURVIVAL_MAP);
   advance(h, 4);
-  h.handleCmd('p0', { c: 'mode', v: 0 });
+  h.setMode(0);
   assert.equal(h.mode, 0);
   assert.notEqual(h.world.id, SURVIVAL_MAP, 'the free mode does not stay on the station');
 });
@@ -355,7 +355,7 @@ test('two pages play it: the second page sees the foes and the boards, and carri
   const b = r.join('Bea', false);
   a.session.playing = b.session.playing = true;
   r.run(2);
-  a.session.setOption('mode', SURVIVAL_MODE);
+  r.choose({ mode: SURVIVAL_MODE });
   r.run(4);
   assert.equal(a.session.world.id, SURVIVAL_MAP);
   assert.equal(b.session.world.id, SURVIVAL_MAP, 'the second page moved to the station too');

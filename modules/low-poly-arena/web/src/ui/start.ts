@@ -2,6 +2,7 @@ import { LEVEL_LABELS } from '../botlevel.ts';
 import { WEAPONS } from '../combat.ts';
 import { DEFAULT_KIT, PRIMARIES, SECONDARIES, type Kit } from '../loadout.ts';
 import { MODES } from '../modes.ts';
+import { RETRY_MS, samePlan, type Plan } from '../ballot.ts';
 import { Choice, type ChoiceItem } from './choice.ts';
 
 export interface ModeInfo { id: number; title: string; line: string }
@@ -62,6 +63,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''
 };
 
 export interface StartHandlers {
+  suggest(plan: Plan): void;
   option(c: 'map' | 'bots' | 'mode' | 'level', v: number): void;
   kit(kit: Kit): void;
 }
@@ -79,12 +81,23 @@ export class StartScreen {
   private readonly kitLine = make('p', 'hint');
   private readonly mapTitle = make('h3', '', 'Map');
   private kit: Kit = [...DEFAULT_KIT];
+  private readonly shared = make('p', 'hint');
+  private readonly askRow = make('div', 'askrow');
+  private readonly ask = make('button', 'ui-btn ui-btn--primary ui-btn--sm', 'Suggest to everyone');
+  private readonly undo = make('button', 'ui-btn ui-btn--sm', 'Undo');
+  // With company the choices are this player's own draft until they suggest it.
+  private draft: Plan | null = null;
+  private live: Plan = { mode: 0, map: 0, bots: 1, level: 1 };
+  private people = 1;
+  private enabled = false;
+  private voting = false;
+  private askedAt = -1e9;
 
   constructor(private readonly on: StartHandlers) {
-    this.modes = new Choice('Mode', (v) => on.option('mode', v), 'cards');
-    this.maps = new Choice('Map', (v) => on.option('map', v), 'cards3');
-    this.bots = new Choice('Bots', (v) => on.option('bots', v), 'seg');
-    this.skill = new Choice('Bot skill', (v) => on.option('level', v), 'seg');
+    this.modes = new Choice('Mode', (v) => this.choose('mode', v), 'cards');
+    this.maps = new Choice('Map', (v) => this.choose('map', v), 'cards3');
+    this.bots = new Choice('Bots', (v) => this.choose('bots', v), 'seg');
+    this.skill = new Choice('Bot skill', (v) => this.choose('level', v), 'seg');
     this.primary = new Choice('Primary weapon', (v) => this.pickKit(v, this.kit[1]), 'seg');
     this.secondary = new Choice('Secondary weapon', (v) => this.pickKit(this.kit[0], v), 'seg');
     this.modes.setItems(MODE_INFO.map((m) => ({ value: m.id, title: m.title, line: m.line })));
@@ -100,10 +113,18 @@ export class StartScreen {
     };
     const kitRows = make('div', 'kitrows');
     kitRows.append(make('span', '', 'Primary'), this.primary.root, make('span', '', 'Secondary'), this.secondary.root);
-    this.kitBox.append(make('h3', '', 'Weapons'), kitRows, this.kitLine);
+    this.kitBox.append(make('h3', '', 'Your weapons'), kitRows, this.kitLine);
     const botRows = make('div', 'kitrows');
     botRows.append(make('span', '', 'Play'), this.bots.root, make('span', '', 'Skill'), this.skill.root);
+    this.ask.type = this.undo.type = 'button';
+    this.ask.addEventListener('click', () => this.suggest());
+    this.undo.addEventListener('click', () => {
+      this.draft = null;
+      this.render();
+    });
+    this.askRow.append(this.shared, this.undo, this.ask);
     this.root.append(
+      this.askRow,
       section(make('h3', '', 'Mode'), this.modes.root),
       section(this.mapTitle, this.maps.root),
       section(make('h3', '', 'Bots'), botRows),
@@ -121,15 +142,64 @@ export class StartScreen {
     this.kitLine.textContent = `${WEAPONS[this.kit[0]].name}: ${WEAPON_LINES[this.kit[0]]}  ${WEAPONS[this.kit[1]].name}: ${WEAPON_LINES[this.kit[1]]}  Held from your next spawn.`;
   }
 
+  private choose(c: 'map' | 'bots' | 'mode' | 'level', v: number): void {
+    if (this.people < 2) {
+      this.on.option(c, v);
+      return;
+    }
+    const next = { ...(this.draft ?? this.live), [c]: v };
+    const maps = mapsFor(next.mode);
+    if (!maps.some((m) => m.id === next.map)) next.map = maps[0].id;
+    this.draft = samePlan(next, this.live) ? null : next;
+    this.render();
+  }
+
+  private suggest(): void {
+    if (!this.draft) return;
+    this.askedAt = performance.now();
+    this.on.suggest(this.draft);
+    this.draft = null;
+    this.render();
+  }
+
   // Follows what the host says is in play; a game that cannot be changed from here leaves every choice disabled.
-  sync(map: number, mode: number, bots: number, enabled: boolean, level = 1): void {
+  sync(map: number, mode: number, bots: number, enabled: boolean, level = 1, people = 1, voting = false): void {
+    const live = { mode, map, bots, level };
+    // Somebody else's change wins over a draft made for the match before it.
+    if (!samePlan(live, this.live) || people < 2) this.draft = null;
+    this.live = live;
+    this.people = people;
+    this.enabled = enabled;
+    this.voting = voting;
+    this.render();
+  }
+
+  private render(): void {
+    const { mode, map, bots, level } = this.draft ?? this.live;
+    const company = this.people > 1;
+    const enabled = this.enabled && !(company && this.voting);
     const maps = mapsFor(mode);
     this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line })));
-    this.mapTitle.textContent = maps.length > 1 ? 'Map' : 'Map (this mode has one)';
-    this.modes.setValue(mode, enabled);
-    this.maps.setValue(map, enabled && maps.length > 1);
-    this.bots.setValue(bots, enabled && MODES[mode]?.noBots !== true);
-    this.skill.setValue(level, enabled && bots !== 0 && MODES[mode]?.noBots !== true);
+    const title = maps.length > 1 ? 'Map' : 'Map (this mode has one)';
+    if (this.mapTitle.textContent !== title) this.mapTitle.textContent = title;
+    const own = company;
+    this.modes.setValue(mode, enabled, own);
+    this.maps.setValue(map, enabled && maps.length > 1, own);
+    this.bots.setValue(bots, enabled && MODES[mode]?.noBots !== true, own);
+    this.skill.setValue(level, enabled && bots !== 0 && MODES[mode]?.noBots !== true, own);
+    this.askRow.hidden = !company;
+    this.ask.hidden = this.undo.hidden = !this.draft;
+    if (!company) return;
+    const wait = Math.ceil((this.askedAt + RETRY_MS - performance.now()) / 1000);
+    const words = this.voting
+      ? 'A vote is open. Picks come back when it is done.'
+      : this.draft
+        ? 'Only you see these picks until you suggest them.'
+        : `${this.people} people share this match. Pick what to play next and suggest it.`;
+    if (this.shared.textContent !== words) this.shared.textContent = words;
+    const label = wait > 0 && !this.voting && this.draft ? `Suggest again in ${wait} s` : 'Suggest to everyone';
+    if (this.ask.textContent !== label) this.ask.textContent = label;
+    this.ask.disabled = !this.draft || !enabled || wait > 0;
   }
 
   // The weapon choice only exists where the mode and map let players carry it.

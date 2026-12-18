@@ -1,3 +1,4 @@
+import { readBallot, readPlan, type BallotMsg, type Plan } from './ballot.ts';
 import { SHOT_ANGLE, WEAPONS } from './combat.ts';
 import { MAX_DMG, MAX_SLOTS } from './consts.ts';
 import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
@@ -25,7 +26,7 @@ export interface StateMsg {
 }
 
 // Raised when pages of two versions could no longer follow each other.
-export const PROTO = 6;
+export const PROTO = 7;
 
 export const sameVersion = (roster: unknown): boolean => (roster as { pv?: unknown } | null)?.pv === PROTO;
 
@@ -35,6 +36,7 @@ const pair = (v: unknown): [number, number] => {
 };
 
 export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] }
+  | { c: 'suggest'; plan: Plan } | { c: 'vote'; id: number; yes: boolean }
 
 export interface EntRec {
   slot: number;
@@ -98,6 +100,8 @@ export interface RosterMsg {
   // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
   tm?: number[];
   ts?: number[];
+  // The vote on what to play next, while there is one.
+  bl?: BallotMsg;
 }
 
 export const FLAG_ALIVE = 1;
@@ -205,6 +209,8 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c === 'level') return { c: 'level', v: int(d.v, 0, 2) };
+    if (d.c === 'suggest') return { c: 'suggest', plan: readPlan(d.v, int, MAX_MODE, MAX_MAP) };
+    if (d.c === 'vote') return { c: 'vote', id: int(d.id, 0, 0xffff), yes: int(d.v, 0, 1) === 1 };
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
   });
@@ -303,6 +309,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       x: int(d.x, 0, 1) as 0 | 1,
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
       ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
+      ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
       ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
       ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),

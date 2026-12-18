@@ -120,7 +120,7 @@ let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: numbe
 const ui = new Ui(document.body, settings, params.theme, () => {
   applySettings();
   prefs.changed();
-}, (c, v) => session.setOption(c, v), (kit) => chooseKit(kit));
+}, (c, v) => session.setOption(c, v), (kit) => chooseKit(kit), (plan) => session.suggest(plan), (id, yes) => session.vote(id, yes));
 
 function chooseKit(kit: Kit): void {
   [settings.primary, settings.secondary] = kit;
@@ -706,7 +706,12 @@ function frame(nowMs: number): void {
   lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
-  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online', session.level);
+  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online', session.level, session.humanCount(), session.ballot !== null);
+  const by = session.ballot?.by ?? -1;
+  ui.vote.update({
+    ballot: session.ballot, leftMs: session.ballot ? session.ballot.left - (session.time - session.ballotAt) : 0, mySlot: session.mySlot,
+    name: (by >= 0 && session.scoreboard().find((row) => row.slot === by)?.name) || 'Somebody', now: { mode: session.mode, map: session.world.id, bots: session.bots, level: session.level },
+  });
   ui.setKit(session.kit, session.usesKits);
   ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);

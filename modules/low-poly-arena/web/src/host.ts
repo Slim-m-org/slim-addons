@@ -1,3 +1,4 @@
+import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
@@ -96,6 +97,7 @@ export class Host {
   private mapChangedAt = -1e9;
   private modeChangedAt = -Infinity;
   // A switch asked for too soon after the last one; only the newest is kept.
+  readonly ballots = new Ballots(this);
   private later: { at: number; go: () => void } | null = null;
   private events: GameEvent[] = [];
   readonly streaks = new Streaks(this);
@@ -112,7 +114,7 @@ export class Host {
     },
     hurt: (victim, amount, by, x, z) => this.damage(victim, amount, by, GRENADE_KILL, false, [x, 0, z]),
   });
-  private rosterDirty = true;
+  rosterDirty = true;
   private rosterTimer = 0;
   private snapAcc = 0;
   private readonly rnd: () => number;
@@ -206,6 +208,7 @@ export class Host {
     this.ents.delete(ent.slot);
     this.reseat();
     this.rosterDirty = true;
+    this.ballots.settle();
   }
 
   private botCount(): number {
@@ -262,6 +265,20 @@ export class Host {
 
   loadoutOf(ent: HostEnt): number[] {
     return this.rules.loadoutFor?.(this, ent) ?? this.world.loadout;
+  }
+
+  plan(): Plan {
+    return { mode: this.mode, map: this.world.id, bots: this.bots, level: this.level };
+  }
+
+  // Everything at once, without the pauses that keep a single player's quick clicks apart.
+  applyPlan(p: Plan): void {
+    this.setBots(p.bots);
+    this.setLevel(p.level);
+    this.modeChangedAt = this.mapChangedAt = -1e9;
+    this.setMode(p.mode);
+    this.mapChangedAt = -1e9;
+    if (this.rules.map === undefined) this.setMap(p.map);
   }
 
   setMode(mode: number): void {
@@ -370,6 +387,14 @@ export class Host {
   }
 
   handleCmd(peer: string, cmd: CmdMsg): void {
+    if (cmd.c === 'suggest' || cmd.c === 'vote') {
+      const ent = this.byPeer(peer);
+      if (ent && cmd.c === 'suggest') this.ballots.suggest(ent, cmd.plan);
+      else if (ent && cmd.c === 'vote') this.ballots.vote(ent, cmd.id, cmd.yes);
+      return;
+    }
+    // With company, what everyone plays is put to a vote instead of changed by whoever clicks last.
+    if (this.humans().length > 1 && ['stress', 'map', 'mode', 'level', 'bots'].includes(cmd.c)) return;
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
     else if (cmd.c === 'mode') this.setMode(cmd.v);
@@ -641,6 +666,7 @@ export class Host {
   step(dt = SIM_DT): void {
     this.t += dt * 1000;
     if (this.later && this.t >= this.later.at) this.later.go();
+    this.ballots.step();
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0) {
@@ -787,7 +813,8 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', pv: PROTO, k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    const bl = this.ballots.save();
+    return encode({ t: 'r', pv: PROTO, k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(bl ? { bl } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -847,6 +874,7 @@ export class Host {
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
     this.seatSeq += MAX_SLOTS;
     this.reseat();
+    if (roster.bl) this.ballots.restore(roster.bl);
     this.rosterDirty = true;
     this.rules.adopted?.(this, roster.sv, seen);
   }

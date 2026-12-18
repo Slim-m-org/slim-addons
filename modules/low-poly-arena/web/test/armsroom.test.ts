@@ -11,7 +11,7 @@ function armsRoom(): { room: FakeRoom; a: ReturnType<FakeRoom['join']>; b: Retur
   const b = room.join('Bea', false);
   for (const m of [a, b]) m.session.playing = true;
   room.run(4);
-  b.session.setOption('mode', ARMS);
+  room.choose({ mode: ARMS });
   room.run(4);
   return { room, a, b };
 }
@@ -64,7 +64,7 @@ test('the level survives the host leaving', () => {
 
 test('leaving the mode gives the weapons and ammo back', () => {
   const { room, b } = armsRoom();
-  b.session.setOption('mode', 0);
+  room.choose({ mode: 0 });
   room.run(5);
   assert.equal(b.session.me.infiniteAmmo, false);
   assert.deepEqual(b.session.me.loadout, b.session.world.loadout);

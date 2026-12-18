@@ -280,7 +280,7 @@ function room(n: number): { room: FakeRoom; ms: ReturnType<FakeRoom['join']>[] }
   const ms = Array.from({ length: n }, (_, i) => r.join(`P${i}`, false));
   for (const m of ms) m.session.playing = true;
   r.run(3);
-  ms[ms.length - 1].session.setOption('mode', MODE_TDM);
+  r.choose({ mode: MODE_TDM });
   r.run(4);
   return { room: r, ms };
 }

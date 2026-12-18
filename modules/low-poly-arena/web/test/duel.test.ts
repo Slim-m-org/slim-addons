@@ -29,13 +29,13 @@ test('bots can be turned off, and a room without them stays without them', () =>
   const h = mk(0, BOTS_FILL);
   play(h, 'a');
   assert.equal(bots(h), 5);
-  h.handleCmd('a', { c: 'bots', v: BOTS_OFF });
+  h.setBots(BOTS_OFF);
   assert.equal(bots(h), 0);
   play(h, 'b');
   h.removeHuman('b');
-  h.handleCmd('a', { c: 'map', v: 1 });
+  h.setMap(1);
   advance(h, 3000);
-  h.handleCmd('a', { c: 'map', v: 0 });
+  h.setMap(0);
   assert.equal(h.world.id, 0);
   assert.equal(bots(h), 0);
 });
@@ -90,8 +90,8 @@ test('changing the map restarts everyone on it with its weapons, and a new host 
   const a = room.join('Ada');
   const b = room.join('Bea');
   room.run(1);
-  b.session.setOption('map', 1);
-  b.session.setOption('bots', BOTS_OFF);
+  room.choose({ map: 1 });
+  room.choose({ bots: BOTS_OFF });
   room.run(2);
   for (const m of [a, b]) {
     assert.equal(m.session.world.id, 1);
@@ -113,7 +113,7 @@ test('a third page in a duel is told to wait, then plays when a seat opens', () 
   const a = room.join('Ada');
   const b = room.join('Bea');
   const c = room.join('Cy');
-  a.session.setOption('map', 1);
+  room.choose({ map: 1 });
   room.run(2);
   const waiting = [a, b, c].filter((m) => m.session.queued);
   assert.equal(waiting.length, 1);
@@ -259,7 +259,7 @@ test('a bot duel in the forest plays out, with hits from far away', () => {
   const room = new FakeRoom();
   const far: number[] = [];
   const a = room.join('Ada', true, { killFeed: (f) => far.push(f.metres) });
-  a.session.setOption('map', 1);
+  room.choose({ map: 1 });
   room.run(400);
   assert.ok(far.length >= 2, `kills ${far.length}`);
   assert.ok(Math.max(...far) > 25, `longest ${Math.max(...far)}`);

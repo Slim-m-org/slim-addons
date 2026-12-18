@@ -1,7 +1,7 @@
 // Look at the forest map from fixed viewpoints, through the scope, and on the start screen.
 // GPU=1 draws with the machine's own graphics card instead of the software renderer.
 import { mkdirSync } from 'node:fs';
-import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { agree, SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
 const extra = process.env.GPU ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--disable-software-rasterizer'] : [];
@@ -15,7 +15,7 @@ try {
   const b = await r.open('forest', 'u2', 'Bea', { width: w, height: h });
   await sleep(3500);
   await a.shot(`${SHOTS}/start.png`);
-  await b.eval("__arena.session().setOption('map', 1); __arena.session().setOption('bots', 0)");
+  await agree([b, a], { map: 1, bots: 0 });
   await a.eval(`__arena.setQuality(${quality})`);
   await b.eval('__arena.setQuality(0)');
   await sleep(4000);

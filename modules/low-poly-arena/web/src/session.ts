@@ -1,3 +1,4 @@
+import type { BallotMsg, Plan } from './ballot.ts';
 import { BLADE, MELEE, SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
@@ -79,6 +80,9 @@ export class Session {
   hp = 100;
   protect = false;
   stress = false;
+  // The vote on what to play next, and when this page heard of it.
+  ballot: BallotMsg | null = null;
+  ballotAt = 0;
   bots: number;
   // Bot difficulty: 0 easy, 1 normal, 2 hard.
   level = 1;
@@ -202,10 +206,21 @@ export class Session {
     }
   }
 
-  // Anyone in the room may change these; the host applies them for everybody.
+  // Applied at once for somebody alone in the room; with company the host ignores it, see `suggest`.
   setOption(c: 'map' | 'bots' | 'mode' | 'level', v: number): void {
     if (this.host) this.host.handleCmd(this.selfId, { c, v });
     else this.opts.transport.send('host', encode({ t: 'c', c, v }));
+  }
+
+  // Puts an idea for the next match to everyone.
+  suggest(plan: Plan): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'suggest', plan });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'suggest', v: [plan.mode, plan.map, plan.bots, plan.level] }));
+  }
+
+  vote(id: number, yes: boolean): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'vote', id, yes });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'vote', id, v: yes ? 1 : 0 }));
   }
 
   private useMap(id: number): void {
@@ -272,7 +287,7 @@ export class Session {
   }
 
   setStress(on: boolean): void {
-    if (this.host) this.host.setStress(on);
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'stress', v: on ? 1 : 0 });
     else this.opts.transport.send('host', encode({ t: 'c', c: 'stress', v: on ? 1 : 0 }));
   }
 
@@ -412,6 +427,8 @@ export class Session {
     this.roles.clear();
     for (const e of r.s) this.roles.set(e.slot, { kind: e.kind, ref: e.ref });
     this.teams.onRoster(r);
+    this.ballot = r.bl ?? null;
+    this.ballotAt = this.time;
     this.mySlot = r.s.find((e) => e.kind === 0 && e.ref === this.selfId)?.slot ?? -1;
     for (const slot of [...this.tracks.keys()]) if (!this.roles.has(slot)) this.tracks.delete(slot);
     this.stress = r.x === 1;
