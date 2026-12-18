@@ -61,7 +61,7 @@ test('the sump house roof is climbed from the crates, and the east ledge carries
     still = b.onGround && Math.hypot(b.x - px, b.z - pz) < 0.004 ? still + 1 : 0;
   }
   assert.ok(b.y >= SLAB + 2.7, `the sump house roof is out of reach, ended at ${b.y.toFixed(2)}`);
-  const ledge = newBody(22.9, L1, -15.3);
+  const ledge = newBody(23.1, L1, -15.3);
   for (let i = 0; i < 60 * 10; i++) stepBody(yard, ledge, { fwd: 1, side: 0, yaw: Math.PI, jump: false, sprint: false, crouch: false }, SIM_DT);
   assert.ok(ledge.z > -4 && Math.abs(ledge.y - L1) < 0.05, `the east ledge ended at z ${ledge.z.toFixed(1)} y ${ledge.y.toFixed(2)}`);
 });

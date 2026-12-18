@@ -5,10 +5,11 @@ import type { World } from '../src/world.ts';
 import { drawnNotSolid, drawnTris, shotDisagreements, solidNotDrawn, walkIntoWalls } from './mapaudit.ts';
 
 // Ceilings are what each map measures today; they only come down. Brine Works was 472 clusters, 480 shots on a drawn wall that was not there and 59 deep clips before the rim and fixtures were fixed.
+// Pine Ridge gained a hollow timber, a stand and a bastion, whose bevelled blocks add undrawn solid edge faces and nothing floating.
 // The Arena was rebuilt with cheap box drawings, so its ceilings came down; Brine Works gained a culvert and a sump house whose crate and pipe faces add solid faces drawn as one block.
 const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: number; clips: number; solid: number; shots: number }> = [
   { id: 0, name: 'Arena', clusters: 4, drawnFront: 0, clips: 0, solid: 110, shots: 40 },
-  { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 60, shots: 4 },
+  { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 100, shots: 4 },
   { id: 2, name: 'Brine Works', clusters: 60, drawnFront: 10, clips: 7, solid: 455, shots: 190 },
   { id: 3, name: 'Frostline Station', clusters: 128, drawnFront: 29, clips: 3, solid: 98, shots: 140 },
 ];

@@ -38,7 +38,7 @@ function sumpHouse(b: Box[]): void {
 
 // A one metre ledge along the east wall joining the bin catwalk to the loading bay roof, above the containers.
 function ledge(b: Box[]): void {
-  box(b, 22.3, 23.6, -15.5, -2, L1 - 0.3, L1, Y.deck);
+  box(b, 22.5, 23.8, -15.5, -2, L1 - 0.3, L1, Y.deck);
 }
 
 export function sneaks(b: Box[]): void {
