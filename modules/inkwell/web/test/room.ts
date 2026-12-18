@@ -46,6 +46,14 @@ export class FakeRoom {
     this.settle();
   }
 
+  // The relay hands the host role on at once but only announces the leave much later.
+  dropHostQuietly(): void {
+    const old = this.host;
+    this.hostId = this.members.find((m) => m !== old)?.id ?? '';
+    for (const o of this.members) if (o !== old) o.session.onHost(this.hostId);
+    this.settle();
+  }
+
   get host(): Member {
     return this.members.find((m) => m.id === this.hostId) as Member;
   }

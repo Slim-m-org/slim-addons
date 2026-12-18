@@ -329,3 +329,32 @@ test('guess spam is spaced out and repeats are dropped', () => {
   room.settle();
   assert.equal(lines() - before, 2);
 });
+
+test('a near miss is shown only to its sender, the others just hear that someone is close', () => {
+  const { room, ms } = table(4);
+  ms[0].session.start();
+  room.settle();
+  const word = room.startTurnDrawing();
+  const d = room.drawer();
+  const [a, b] = ms.filter((m) => m !== d);
+  a.session.guess(`${word.slice(0, -1)}${word.endsWith('x') ? 'z' : 'x'}`);
+  room.settle();
+  const seen = (m: Member): string[] => m.session.chat.map((c) => `${c.kind}:${c.text}`);
+  assert.ok(seen(a).some((l) => l.startsWith('say:')));
+  assert.ok(!seen(b).some((l) => l.startsWith('say:')));
+  assert.ok(seen(b).some((l) => l.includes('is close!')));
+  assert.ok(seen(d).some((l) => l.startsWith('secret:')));
+});
+
+test('a drawer who was the host is skipped as soon as the host role moves', () => {
+  const { room, ms } = table(4);
+  ms[0].session.start();
+  room.settle();
+  const d = room.drawer();
+  assert.equal(d, ms[0]);
+  const turn = room.host.session.state?.turn ?? 0;
+  room.dropHostQuietly();
+  room.advance(200);
+  assert.ok((room.host.session.state?.turn ?? 0) > turn);
+  assert.notEqual(room.drawer().id, ms[0].id);
+});

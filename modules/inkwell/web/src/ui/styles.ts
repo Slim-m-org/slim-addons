@@ -50,7 +50,7 @@ input{font:inherit;color:inherit}
 .board tr.me td{color:var(--accent2);font-weight:700}
 .board tr+tr td{border-top:1px solid rgba(80,96,170,.25)}
 /* lobby */
-.lobby{align-items:flex-start;justify-content:center;padding:20px;gap:18px;flex-wrap:wrap;align-content:center}
+.lobby{align-items:flex-start;justify-content:center;padding:20px;gap:18px;flex-wrap:wrap;align-content:safe center}
 .lobby .card{padding:20px;width:min(420px,100%)}
 .lobby h2,.panel h2{margin:0 0 12px;font-size:1.25rem}
 .who{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;animation:rise .3s ease both}
@@ -97,7 +97,7 @@ input{font:inherit;color:inherit}
 .sc .pts{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .sc .mark{width:22px;display:flex;justify-content:center;color:var(--accent2)}
 .sc.guessed .mark{color:var(--mint)}
-.sc .gain{position:absolute;left:52px;top:-2px;font-size:.8rem;font-weight:800;color:var(--mint);animation:floatup 1.6s ease both}
+.sc .gain{position:absolute;right:38px;top:50%;margin-top:-.6em;pointer-events:none;text-shadow:0 1px 3px #000;font-size:.8rem;font-weight:800;color:var(--mint);animation:floatup 1.6s ease both}
 @keyframes floatup{from{opacity:0;transform:translateY(8px)}15%{opacity:1}to{opacity:0;transform:translateY(-14px)}}
 .stage{grid-area:main;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
 .canvaswrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
@@ -105,6 +105,10 @@ input{font:inherit;color:inherit}
 .paper canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .paper.drawer{cursor:crosshair}
 .over{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(180deg,rgba(22,29,66,.97),rgba(14,19,46,.98));text-align:center;padding:16px}
+.over.reveal{background:rgba(14,19,46,.18);justify-content:flex-end;padding:10px}
+.rcard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 16px;border-radius:14px;background:rgba(18,24,56,.93);box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:100%}
+.rcard .bigword{font-size:clamp(1.4rem,4vw,2.2rem)}
+.rcard .gains{max-height:96px}
 .over.on{display:flex;animation:fade .25s ease both}
 @keyframes fade{from{opacity:0}}
 .over h3{margin:0;font-size:clamp(1.1rem,2.6vw,1.6rem)}
@@ -136,6 +140,7 @@ input{font:inherit;color:inherit}
 .iconbtn:disabled{opacity:.4}
 .chat{grid-area:chat;min-height:0}
 .feed{flex:1;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:2px 2px 8px;user-select:text;-webkit-user-select:text;font-size:.93rem}
+.feed>:first-child{margin-top:auto}
 .feed div{padding:3px 8px;border-radius:8px;word-break:break-word;animation:rise .2s ease both}
 .feed b{color:var(--accent2)}
 .feed .ok{background:rgba(91,227,168,.14);color:#aef5d3}
@@ -200,7 +205,7 @@ input{font:inherit;color:inherit}
   .wordbox .hint{font-size:.66rem}
   .stage{flex:none;gap:6px}
   .canvaswrap{flex:none;height:auto}
-  .scores{flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:6px;gap:6px;max-height:none}
+  .scores{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:6px;gap:6px;max-height:none}
   .scores h2{display:none}
   .scores>div{display:flex;gap:6px}
   .sc{padding:4px 8px 4px 5px;gap:6px;flex:none}

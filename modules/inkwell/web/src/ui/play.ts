@@ -24,7 +24,7 @@ export class PlayScreen {
   private readonly scoreRows = new Map<string, HTMLElement>();
   private readonly gains = new Map<string, number>();
   private readonly overChoose = h('div', { class: 'over' });
-  private readonly overReveal = h('div', { class: 'over' });
+  private readonly overReveal = h('div', { class: 'over reveal' });
   private readonly watch = h('div', { class: 'watch', text: 'Watching - you join next turn' });
   private readonly toolbar = h('div', { class: 'card toolbar' });
   private readonly swatches = h('div', { class: 'swatches' });
@@ -229,10 +229,10 @@ export class PlayScreen {
     }
     if (st.phase === 'reveal') {
       const rows = st.players.filter((p) => p.gain > 0).sort((a, b) => b.gain - a.gain);
-      this.overReveal.replaceChildren(h('div', { class: 'muted', text: 'The word was' }), h('div', { class: 'bigword', text: st.pattern }),
+      this.overReveal.replaceChildren(h('div', { class: 'rcard' }, h('div', { class: 'muted', text: 'The word was' }), h('div', { class: 'bigword', text: st.pattern }),
         rows.length
           ? h('div', { class: 'gains' }, ...rows.map((p) => h('div', {}, h('span', { text: p.id === st.drawer ? `${p.name} (drew it)` : p.name }), h('small', { class: 'why', text: p.why }), h('b', { text: `+${p.gain}` }))))
-          : h('div', { class: 'muted', text: 'Nobody got it this time.' }));
+          : h('div', { class: 'muted', text: 'Nobody got it this time.' })));
     }
   }
 
@@ -243,7 +243,7 @@ export class PlayScreen {
     this.inkFill.style.width = `${Math.round(frac * 100)}%`;
     toggle(this.inkBar, 'low', frac < 0.2);
     setText(this.inkPct, `${Math.round(frac * 100)}%`);
-    setText(this.inkLabel, drawing ? (s.board.inkLeft <= 0 ? 'Out of ink' : 'Your ink') : 'Ink left');
+    setText(this.inkLabel, drawing ? (s.board.inkLeft <= 0 ? 'Out of ink' : `Your ink (saves up to +${Math.round(140 * frac)})`) : 'Ink left');
     const showTools = drawing;
     for (const el of [this.swatches, this.brushes, this.undoBtn, this.clearBtn]) el.style.display = showTools ? '' : 'none';
     this.toolbar.style.display = st.phase === 'draw' || st.phase === 'reveal' ? '' : 'none';

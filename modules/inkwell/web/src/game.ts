@@ -155,6 +155,13 @@ export class Game {
     if (gone && (this.phase === 'choose' || this.phase === 'draw')) this.nextTurn(now);
   }
 
+  // The relay holds a dropped host for a while; a drawer who was the old host is not coming back in time.
+  skipDrawerOf(was: string, now: number): void {
+    if (this.drawer !== was || (this.phase !== 'choose' && this.phase !== 'draw')) return;
+    this.out.all({ t: 'sys', s: `${this.find(was)?.name ?? 'The drawer'} dropped, so this turn is skipped.` });
+    this.nextTurn(now);
+  }
+
   setSettings(raw: Partial<Settings>): void {
     if (this.phase !== 'lobby') return;
     this.settings = cleanSettings({ ...this.settings, ...raw });
@@ -285,8 +292,13 @@ export class Game {
       for (const q of this.players) if (q.here && (q.guessed || q.id === this.drawer)) this.out.to(q.id, { t: 'c', f: from, s, h: 1 });
       return;
     }
+    if (guessing && isClose(s, this.word)) {
+      this.out.to(from, { t: 'c', f: from, s });
+      this.out.to(from, { t: 'near', s: 'So close!' });
+      for (const q of this.players) if (q.here && q.id !== from) this.out.to(q.id, q.guessed || q.id === this.drawer ? { t: 'c', f: from, s, h: 1 } : { t: 'near', s: `${p.name} is close!` });
+      return;
+    }
     this.out.all({ t: 'c', f: from, s });
-    if (guessing && isClose(s, this.word)) this.out.to(from, { t: 'near', s: 'So close!' });
   }
 
   hint(from: string): void {

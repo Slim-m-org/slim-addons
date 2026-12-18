@@ -201,6 +201,7 @@ function render(): void {
   toggle(results.el, 'on', which === 'results');
   if (which !== lastScreen) {
     lastScreen = which;
+    if (which === 'lobby') lobby.el.scrollTop = 0;
     if (which === 'play') requestAnimationFrame(() => play.canvas.fit());
   }
   const v = view();

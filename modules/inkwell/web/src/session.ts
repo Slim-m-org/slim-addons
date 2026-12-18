@@ -90,7 +90,7 @@ export class Session {
     this.hostId = w.host;
     this.peers.clear();
     for (const p of w.peers) this.peers.set(p.id, cleanName(p.name));
-    if (this.isHost && !this.game) this.becomeHost();
+    if (this.isHost && !this.game) this.becomeHost('');
     else if (!this.isHost) {
       this.game = null;
       this.send({ t: 'sync' });
@@ -113,7 +113,7 @@ export class Session {
   onHost(id: string): void {
     const was = this.hostId;
     this.hostId = id;
-    if (id === this.selfId && !this.game) this.becomeHost();
+    if (id === this.selfId && !this.game) this.becomeHost(was);
     if (id !== this.selfId) {
       this.game = null;
       if (was !== id && this.isDrawer && this.myWord && this.state?.phase === 'draw') this.send({ t: 'word', w: this.myWord });
@@ -123,13 +123,16 @@ export class Session {
   }
 
   // Taking over: the last state everybody saw becomes the match, and the picture on this page stays.
-  private becomeHost(): void {
+  private becomeHost(was: string): void {
     const now = this.o.clock();
     if (this.state && this.state.phase !== 'lobby') {
       this.game = Game.adopt(this.state, this.out, this.board, this.o.rnd, this.selfId, now);
       for (const p of this.game.players) p.here = this.peers.has(p.id);
       if (this.game.here.length < 2) this.game.abort('Not enough players to keep going.');
-      else this.game.checkDrawer(now);
+      else {
+        this.game.checkDrawer(now);
+        if (was && was !== this.selfId) this.game.skipDrawerOf(was, now);
+      }
     } else {
       this.game = new Game(this.out, this.board, this.o.rnd, this.selfId);
     }
