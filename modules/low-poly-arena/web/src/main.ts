@@ -25,6 +25,7 @@ import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type SessionFx, type Transport } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
+import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
 import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
 import { ZipRide } from './zipline.ts';
@@ -769,6 +770,8 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
   for (const v of views) if (v.zip && v.alive && Math.hypot(v.x - eye[0], v.z - eye[2]) < 45) audio.zipPass([v.x, v.y + 2, v.z], heardThroughWalls(v.x, v.y + 2, v.z));
 }
 
+const tags = new NameTags();
+
 function updateHud(weaponName: string, reload: number): void {
   const me = session.me;
   const rows = session.scoreboard();
@@ -793,8 +796,10 @@ function updateHud(weaponName: string, reload: number): void {
     if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
-  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team: number }> = [];
+  const cands: TagCandidate[] = [];
   const r = renderer!;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
   for (const v of views) {
     if (!v.alive || v.watching || !me.placed) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
@@ -804,9 +809,11 @@ function updateHud(weaponName: string, reload: number): void {
     if (!friend && (d > (session.world.duel ? 18 : 55) || !lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z))) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
     if (!p.visible) continue;
-    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot, team: session.teams.teamOf(v.slot) });
+    const body = r.project(v.x, v.y + 0.9, v.z);
+    const feet = r.project(v.x, v.y, v.z);
+    cands.push({ slot: v.slot, x: p.x, y: p.y, text: v.name, bot: v.bot, team: session.teams.teamOf(v.slot), friend, hp: v.hp, off: Math.hypot(body.x - cx, body.y - cy), reach: reachPx(Math.abs(feet.y - p.y)) });
   }
-  ui.drawNames(items, window.innerWidth, window.innerHeight);
+  ui.drawNames(tags.step(performance.now(), cands), window.innerWidth, window.innerHeight);
 }
 
 const RADAR_RANGE = 60;

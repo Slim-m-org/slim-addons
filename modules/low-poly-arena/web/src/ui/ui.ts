@@ -10,6 +10,7 @@ import { StartScreen } from './start.ts';
 import { SLIM_UI_CSS } from '../slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
+import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -480,7 +481,7 @@ export class Ui {
     }
   }
 
-  drawNames(items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team?: number }>, w: number, h: number): void {
+  drawNames(items: Tag[], w: number, h: number): void {
     const c = this.ctx2d;
     if (!c) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -493,17 +494,21 @@ export class Ui {
     c.font = '600 13px system-ui, sans-serif';
     c.textAlign = 'center';
     for (const it of items) {
-      const marked = it.team !== undefined && it.team >= 0;
+      c.globalAlpha = it.alpha;
+      const marked = it.team >= 0;
       const tw = c.measureText(it.text).width + 14 + (marked ? 16 : 0);
       c.fillStyle = 'rgba(8,10,20,.62)';
       c.fillRect(it.x - tw / 2, it.y - 20, tw, 18);
       c.fillStyle = it.bot ? '#b9c2e0' : '#ffffff';
       c.fillText(it.text, it.x + (marked ? 8 : 0), it.y - 6);
       if (marked) drawMark(c, it.x - tw / 2 + 10, it.y - 11, it.team!);
-      c.fillStyle = 'rgba(255,255,255,.2)';
-      c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
-      c.fillStyle = it.hp > 30 ? '#58b4d8' : '#ff5a4d';
-      c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
+      if (it.hp >= 0) {
+        c.fillStyle = 'rgba(255,255,255,.2)';
+        c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
+        c.fillStyle = it.hp > 30 ? '#58b4d8' : '#ff5a4d';
+        c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
+      }
     }
+    c.globalAlpha = 1;
   }
 }
