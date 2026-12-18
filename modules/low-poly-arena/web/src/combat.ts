@@ -80,6 +80,7 @@ export function raycastWorld(w: World, ox: number, oy: number, oz: number, dx: n
     }
   }
   for (const b of w.queryRay(ox, oz, dx, dz, best)) {
+    if (b.open) continue;
     const t = rayBox(ox, oy, oz, dx, dy, dz, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
     if (t < best) {
       best = t;

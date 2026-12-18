@@ -209,7 +209,8 @@ function rail(p: Parts, b: Box): void {
     if (alongX) p.metal.block(x0 + a, ya, m - thick, x0 + c, yb, m + thick, hex, cut);
     else p.metal.block(m - thick, ya, z0 + a, m + thick, yb, z0 + c, hex, cut);
   };
-  for (let i = 0; i < n; i++) put((len * i) / n + 0.09, (len * (i + 1)) / n - 0.09, y0 + 0.1, y1 - 0.14, 0.05, 0x59636d, 0.02);
+  // Bars, not a plate: shots and sight pass between them.
+  for (const h of [0.34, 0.64]) put(0, len, y0 + (y1 - y0) * h - 0.025, y0 + (y1 - y0) * h + 0.025, 0.03, 0x59636d, 0.01);
   for (let i = 0; i <= n; i++) put(Math.max(0, (len * i) / n - 0.06), Math.min(len, (len * i) / n + 0.06), y0, y1 - 0.02, 0.1, DARK, 0.02);
   put(0, len, y1 - 0.1, y1, 0.13, WARN, 0.03);
   put(0, len, y0, y0 + 0.08, 0.12, DARK, 0.02);

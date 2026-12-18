@@ -1,6 +1,6 @@
 import { lineOfSight, raycastWorld } from './combat.ts';
 import { SCORE_LIMIT, MATCH_MS } from './consts.ts';
-import { addCentered, addRailBoxes, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
+import { addCentered, addRailBoxes, addRamp, indexBoxes, openRails, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
 
 export const YARD_HALF = 24;
 // The salt floor of the yard; the sunken channels are the only low ground.
@@ -266,7 +266,7 @@ function spawnsFor(world: World): Spawn[] {
         best = a;
       }
     }
-    return { x, y: SLAB, z, yaw: best };
+  return { x, y: SLAB, z, yaw: best };
   });
 }
 
@@ -301,6 +301,7 @@ export function buildYard(): World {
       boxes.push({ x0: x - 0.16, x1: x + 0.16, z0: zz - 0.16, z1: zz + 0.16, y0: y, y1: y + CABLE + 0.2, color: POST });
     }
   });
+  openRails(boxes, Y.rail);
   const world: World = {
     id: 2, name: 'Brine Works', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 55, spawnFar: 26, navSpacing: 1.5, tall: true,
     boxes, ramps, spawns: [], pickups: PICKUPS, ziplines, half: YARD_HALF, terrain: null, forest: null, ...indexBoxes(boxes, YARD_HALF),

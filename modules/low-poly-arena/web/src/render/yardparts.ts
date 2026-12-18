@@ -133,8 +133,12 @@ export function railPanel(p: Parts, b: Box, r: Rnd): void {
   const len = alongX ? x1 - x0 : z1 - z0;
   const mx = (x0 + x1) / 2;
   const mz = (z0 + z1) / 2;
-  if (alongX) p.metal.block(x0, y0, mz - 0.03, x1, y1 - 0.1, mz + 0.03, mix(C.ochre, C.rust, 0.3 + r() * 0.3), 0.012);
-  else p.metal.block(mx - 0.03, y0, z0, mx + 0.03, y1 - 0.1, z1, mix(C.ochre, C.rust, 0.3 + r() * 0.3), 0.012);
+  // Bars, not a plate: shots and sight pass between them.
+  const hex = mix(C.ochre, C.rust, 0.3 + r() * 0.3);
+  for (const h of [0.36, 0.66]) {
+    const y = y0 + (y1 - y0) * h;
+    p.metal.bar(alongX ? [x0, y, mz] : [mx, y, z0], alongX ? [x1, y, mz] : [mx, y, z1], 0.026, 0.026, 6, hex);
+  }
   p.metal.bar(alongX ? [x0, y1 - 0.05, mz] : [mx, y1 - 0.05, z0], alongX ? [x1, y1 - 0.05, mz] : [mx, y1 - 0.05, z1], 0.045, 0.045, 6, C.steel);
   const n = Math.max(2, Math.round(len / 1.1) + 1);
   for (let i = 0; i < n; i++) {

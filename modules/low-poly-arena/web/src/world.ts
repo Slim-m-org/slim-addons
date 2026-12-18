@@ -10,6 +10,8 @@ export interface Box {
   ramp?: boolean;
   // Solid, but drawn by something else or not at all.
   hidden?: boolean;
+  // Solid to a body, but made of bars: shots and sight pass through.
+  open?: boolean;
   // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
   gate?: number;
   slat?: number;
@@ -129,6 +131,11 @@ export function addRailBoxes(boxes: Box[], ramp: Ramp, color: number): void {
   }
 }
 
+// Railings are drawn as posts and bars, so every box of that colour lets shots through.
+export function openRails(boxes: Box[], color: number): void {
+  for (const b of boxes) if (b.color === color) b.open = true;
+}
+
 function perimeter(boxes: Box[]): void {
   const t = 1.5;
   const h = 7;
@@ -225,6 +232,7 @@ export function buildWorld(): World {
 
   const ziplines = arenaZiplines();
   addZipPosts(boxes, ziplines);
+  openRails(boxes, PALETTE.rail);
   return {
     id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2,
     boxes, ramps, spawns: spawns(), pickups: pickups(), ziplines, half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
