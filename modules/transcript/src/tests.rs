@@ -501,7 +501,7 @@ fn a_call_stored_before_channels_were_kept_is_never_handed_to_a_caller() {
     let host = FakeHost::default();
     start(&host, S, &["ada"]);
     say(&host, S, "ada", (1, 2), "hello");
-    host.clear_columns(S, &["channel_id", "attempts", "claimed_from", "claimed_to", "claimed_ms"]);
+    host.clear_columns(S, &["channel_id", "attempts", "claimed_from", "claimed_ms"]);
     assert_eq!(ask(&host, "c1")["output"], "No call is being transcribed right now.");
     stop(&host, S, "stopped", 1);
     assert_eq!(posts(&host).len(), 1, "an upgraded row still posts when it ends");
@@ -576,7 +576,7 @@ fn lines_claimed_by_a_run_that_was_cut_off_are_posted_on_the_next_run() {
     assert_eq!(first["ok"], false, "{first}");
     host.fail_data_after_post.set(false);
     let row = host.call(S);
-    assert_eq!((row["posted"].as_i64(), row["claimed_to"].as_i64()), (Some(1), Some(1)), "the claim is marked in flight");
+    assert_eq!((row["posted"].as_i64(), row["claimed_from"].as_i64(), row["claimed_ms"].as_i64()), (Some(1), Some(0), Some(T0 + MIN)), "the claim is marked in flight");
     let before = posts(&host).len();
     flush(&host, T0 + MIN);
     assert_eq!(posts(&host).len(), before, "a claim that may still be in flight is left alone");

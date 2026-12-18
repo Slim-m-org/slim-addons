@@ -33,9 +33,8 @@ pub struct Call {
     pub channel_id: String,
     /// Posts the host refused in a row for this call.
     pub attempts: i64,
-    /// The lines claimed for a post that was not confirmed yet, and when; zero when nothing is in flight.
+    /// Where the unconfirmed claim starts, and when it was taken; `claimed_ms` is zero when nothing is in flight and the claim ends at `posted`.
     pub claimed_from: i64,
-    pub claimed_to: i64,
     pub claimed_ms: i64,
 }
 
@@ -104,7 +103,7 @@ impl<'a, H: Host> Store<'a, H> {
         let values = json!({
             "session_id": session_id, "started_ms": started_ms, "stopped_ms": 0, "last_ms": started_ms, "state": "on",
             "reason": "", "sent": -1, "seen": 0, "dropped": 0, "speakers": 0, "posted": 0, "parts": 0,
-            "channel_id": channel_id, "attempts": 0, "claimed_from": 0, "claimed_to": 0, "claimed_ms": 0
+            "channel_id": channel_id, "attempts": 0, "claimed_from": 0, "claimed_ms": 0
         });
         match self.data("insert", "calls", json!({"values": values})) {
             Ok(_) => Ok(true),
@@ -161,22 +160,22 @@ impl<'a, H: Host> Store<'a, H> {
     /// Takes the next `lines` of the transcript for this run and marks them in flight; false when another run took them first.
     pub fn claim_lines(&self, session_id: &str, (from, lines): (i64, i64), now_ms: i64) -> Result<bool, String> {
         let filters = json!([eq("session_id", session_id), {"col": "posted", "op": "eq", "val": from}]);
-        let values = json!({"posted": from + lines, "claimed_from": from, "claimed_to": from + lines, "claimed_ms": now_ms});
+        let values = json!({"posted": from + lines, "claimed_from": from, "claimed_ms": now_ms.max(1)});
         let reply = self.data("update", "calls", json!({"values": values, "add": {"parts": 1}, "where": filters}))?;
         Ok(reply["changed"].as_i64().unwrap_or(0) == 1)
     }
 
     /// Marks a claim as posted and forgets earlier refusals.
     pub fn confirm_lines(&self, session_id: &str, to: i64) -> Result<(), String> {
-        let filters = json!([eq("session_id", session_id), {"col": "claimed_to", "op": "eq", "val": to}]);
-        let values = json!({"claimed_from": 0, "claimed_to": 0, "claimed_ms": 0, "attempts": 0});
+        let filters = json!([eq("session_id", session_id), {"col": "posted", "op": "eq", "val": to}, {"col": "claimed_ms", "op": "gt", "val": 0}]);
+        let values = json!({"claimed_from": 0, "claimed_ms": 0, "attempts": 0});
         self.data("update", "calls", json!({"values": values, "where": filters})).map(|_| ())
     }
 
     /// Gives a claim back after the post failed or was never confirmed, so the next run posts those lines; false when the claim had moved on.
     pub fn release_lines(&self, session_id: &str, (from, lines): (i64, i64)) -> Result<bool, String> {
         let filters = json!([eq("session_id", session_id), {"col": "posted", "op": "eq", "val": from + lines}]);
-        let values = json!({"posted": from, "claimed_from": 0, "claimed_to": 0, "claimed_ms": 0});
+        let values = json!({"posted": from, "claimed_from": 0, "claimed_ms": 0});
         let reply = self.data("update", "calls", json!({"values": values, "add": {"parts": -1}, "where": filters}))?;
         Ok(reply["changed"].as_i64().unwrap_or(0) == 1)
     }
@@ -286,7 +285,6 @@ fn parse_call(row: &Value) -> Call {
         channel_id: text("channel_id"),
         attempts: int("attempts"),
         claimed_from: int("claimed_from"),
-        claimed_to: int("claimed_to"),
         claimed_ms: int("claimed_ms"),
     }
 }

@@ -265,6 +265,65 @@ class CatalogueTest(unittest.TestCase):
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
+    def assert_limit(self, change, message):
+        self.edit_manifest("table", change)
+        done = self.run_check()
+        self.assertEqual(done.returncode, 1, message)
+        self.assertIn(message, done.stderr)
+
+    @staticmethod
+    def with_data(columns, name="calls"):
+        return lambda m: m.update(data={"tables": [{"name": name, "columns": columns}]})
+
+    def test_a_table_with_too_many_columns_is_refused(self):
+        columns = [{"name": f"c{i}", "type": "int"} for i in range(17)]
+        self.assert_limit(self.with_data(columns), "table calls declares 17 columns; the server allows 1 to 16")
+        self.edit_manifest("table", self.with_data(columns[:16]))
+        self.assertEqual(self.run_check().returncode, 0, "sixteen is the most the server takes")
+
+    def test_a_data_name_the_server_would_refuse_is_refused(self):
+        for name, message in (("Calls", "must be 1 to 32 lowercase"), ("9lives", "must be 1 to 32 lowercase"), ("a" * 33, "must be 1 to 32 lowercase"), ("order", "is reserved by SQLite"), ("sqlite_x", "is reserved by SQLite")):
+            self.assert_limit(self.with_data([{"name": name, "type": "int"}]), message)
+
+    def test_a_member_column_must_be_text_and_names_must_be_unique(self):
+        self.assert_limit(self.with_data([{"name": "who", "type": "int", "member": True}]), "marks a member id, so it must be text")
+        self.assert_limit(self.with_data([{"name": "a", "type": "int"}, {"name": "a", "type": "int"}]), "column a is declared twice in calls")
+
+    def test_too_many_tables_or_a_big_file_cap_is_refused(self):
+        def table(i):
+            return {"name": f"t{i}", "columns": [{"name": "a", "type": "int"}]}
+
+        self.assert_limit(lambda m: m.update(data={"tables": [table(i) for i in range(9)]}), "data must declare 1 to 8 tables")
+        self.assert_limit(lambda m: m.update(data={"max_mb": 65, "tables": [table(0)]}), "data.max_mb must be 1 to 64")
+
+    def test_a_setting_over_the_servers_limits_is_refused(self):
+        setting = {"key": "k", "type": "string", "label": "Label", "help": "x" * 140}
+        self.edit_manifest("table", lambda m: m.update(settings=[setting]))
+        self.assertEqual(self.run_check().returncode, 0, "140 characters of help is allowed")
+        self.assert_limit(lambda m: m.update(settings=[{**setting, "help": "x" * 141}]), "setting k help must be 1 to 140 characters")
+        self.assert_limit(lambda m: m.update(settings=[{**setting, "label": "x" * 41}]), "setting k label must be 1 to 40 characters")
+        self.assert_limit(lambda m: m.update(settings=[{**setting, "key": "Bad-Key"}]), "must be 1 to 64 lowercase letters, digits and underscores")
+        self.assert_limit(lambda m: m.update(settings=[setting, setting]), "duplicate setting key k")
+        self.assert_limit(lambda m: m.update(settings=[{**setting, "key": f"k{i}"} for i in range(33)]), "settings lists 33 entries; the server allows at most 32")
+
+    def test_choice_limits_are_enforced(self):
+        choice = {"key": "k", "type": "choice", "label": "Label", "choices": [{"value": f"v{i}", "label": "L"} for i in range(17)]}
+        self.assert_limit(lambda m: m.update(settings=[choice]), "setting k choices lists 17 entries; the server allows at most 16")
+        dup = {**choice, "choices": [{"value": "a", "label": "A"}, {"value": "a", "label": "B"}]}
+        self.assert_limit(lambda m: m.update(settings=[dup]), "setting k has a duplicate choice value")
+
+    def test_text_fields_are_bounded_and_hidden_characters_refused(self):
+        self.assert_limit(lambda m: m.update(summary="x" * 2001), "summary must be 1 to 2000 characters")
+        self.assert_limit(lambda m: m.update(name="x" * 201), "name must be 1 to 200 characters")
+        self.assert_limit(lambda m: m.update(name="Tab‮le"), "name must not contain control or hidden text-direction characters")
+
+    def test_list_and_slug_limits_are_enforced(self):
+        self.assert_limit(lambda m: m.update(permissions=[{"key": "Not_A_Slug", "name": "n", "description": "d"}]), "permission key 'Not_A_Slug' must be")
+        self.assert_limit(lambda m: m.update(subscriptions=[{"event": "message.created"}] * 9), "subscriptions lists 9 entries; the server allows at most 8")
+        self.assert_limit(lambda m: m.update(schedules=[{"command": "c", "every_minutes": 4}]), "schedule every_minutes must be 5 to 10080")
+        self.assert_limit(lambda m: m.update(extension_points=[{"kind": "command", "name": "two words", "permission": "p"}]), "must be one keyword")
+
+
 
 class AgainstBaseTest(unittest.TestCase):
     """--base REF: what a pull request may not do to a module the base commit already published."""
@@ -287,7 +346,7 @@ class AgainstBaseTest(unittest.TestCase):
         manifest = {
             "id": mid, "name": mid, "version": version, "summary": summary,
             "artifact": {"path": f"modules/{mid}/{version}/module.wasm", "sha256": sha256(wasm)},
-            "permissions": [{"key": "use"}],
+            "permissions": [{"key": "use", "name": "Use", "description": "Use the module."}],
             "extension_points": [{"kind": "command", "name": "run", "permission": "use"}],
         }
         if changelog is not None:

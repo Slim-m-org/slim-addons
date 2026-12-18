@@ -154,7 +154,7 @@
     {
       "id": "transcript",
       "name": "Call transcript",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "summary": "Writes down a voice call, with everyone's agreement, and posts the transcript when it ends."
     },
     {
@@ -166,7 +166,7 @@
     {
       "id": "word-filter",
       "name": "Word filter",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "summary": "Mask or block the words and patterns you list, before a message is stored."
     },
     {
