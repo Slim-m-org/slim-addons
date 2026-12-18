@@ -1,7 +1,9 @@
+import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { BLADE, damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
+import { BACKSTAB_DAMAGE, swingTarget } from './meleehit.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, STRESS_BOTS,
@@ -96,6 +98,7 @@ export class Host {
   private mapChangedAt = -1e9;
   private modeChangedAt = -Infinity;
   // A switch asked for too soon after the last one; only the newest is kept.
+  readonly ballots = new Ballots(this);
   private later: { at: number; go: () => void } | null = null;
   private events: GameEvent[] = [];
   readonly streaks = new Streaks(this);
@@ -112,7 +115,7 @@ export class Host {
     },
     hurt: (victim, amount, by, x, z) => this.damage(victim, amount, by, GRENADE_KILL, false, [x, 0, z]),
   });
-  private rosterDirty = true;
+  rosterDirty = true;
   private rosterTimer = 0;
   private snapAcc = 0;
   private readonly rnd: () => number;
@@ -206,6 +209,7 @@ export class Host {
     this.ents.delete(ent.slot);
     this.reseat();
     this.rosterDirty = true;
+    this.ballots.settle();
   }
 
   private botCount(): number {
@@ -262,6 +266,20 @@ export class Host {
 
   loadoutOf(ent: HostEnt): number[] {
     return this.rules.loadoutFor?.(this, ent) ?? this.world.loadout;
+  }
+
+  plan(): Plan {
+    return { mode: this.mode, map: this.world.id, bots: this.bots, level: this.level };
+  }
+
+  // Everything at once, without the pauses that keep a single player's quick clicks apart.
+  applyPlan(p: Plan): void {
+    this.setBots(p.bots);
+    this.setLevel(p.level);
+    this.modeChangedAt = this.mapChangedAt = -1e9;
+    this.setMode(p.mode);
+    this.mapChangedAt = -1e9;
+    if (this.rules.map === undefined) this.setMap(p.map);
   }
 
   setMode(mode: number): void {
@@ -370,6 +388,14 @@ export class Host {
   }
 
   handleCmd(peer: string, cmd: CmdMsg): void {
+    if (cmd.c === 'suggest' || cmd.c === 'vote') {
+      const ent = this.byPeer(peer);
+      if (ent && cmd.c === 'suggest') this.ballots.suggest(ent, cmd.plan);
+      else if (ent && cmd.c === 'vote') this.ballots.vote(ent, cmd.id, cmd.yes);
+      return;
+    }
+    // With company, what everyone plays is put to a vote instead of changed by whoever clicks last.
+    if (this.humans().length > 1 && ['stress', 'map', 'mode', 'level', 'bots'].includes(cmd.c)) return;
     if (cmd.c === 'stress') this.setStress(cmd.v === 1);
     else if (cmd.c === 'map') this.setMap(cmd.v);
     else if (cmd.c === 'mode') this.setMode(cmd.v);
@@ -482,12 +508,12 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w))) return;
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
     // The blade and the quick strike are one pair of hands.
-    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE]) : ent.fireTat[claim.w], this.t);
+    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE], ent.fireTat[STAB]) : ent.fireTat[claim.w], this.t);
     const slack = w.melee ? MELEE_SLACK_MS : w.interval > 0.5 ? SLOW_GUN_SLACK_MS : FIRE_SLACK_MS;
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
@@ -504,7 +530,7 @@ export class Host {
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
     ent.lastFire[claim.w] = this.t;
-    for (const i of w.melee ? [BLADE, MELEE] : [claim.w]) ent.fireTat[i] = tat + w.interval * 1000 * 0.8;
+    for (const i of w.melee ? [BLADE, MELEE, STAB] : [claim.w]) ent.fireTat[i] = tat + w.interval * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
@@ -523,7 +549,7 @@ export class Host {
       let bestEnt: HostEnt | null = null;
       let bestHead = false;
       let bestSentry: Sentry | null = null;
-      for (const { e, pose } of targets) {
+      for (const { e, pose } of w.melee ? [] : targets) {
         const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], pose);
         if (hit && hit.t < best) {
           best = hit.t;
@@ -554,12 +580,20 @@ export class Host {
         dmg.set(bestEnt.slot, cur);
       }
     }
+    if (w.melee) this.swingAt(shooter, o, yaw, wi, targets, dmg);
     for (const [post, d] of posts) this.streaks.hurtSentry(post, d, shooter);
     for (const [slot, d] of dmg) {
       const victim = this.ents.get(slot);
       if (victim) this.damage(victim, d.dmg, shooter, wi, d.head, o);
     }
     this.rules.shotEnd?.(this, shooter, wi);
+  }
+
+  // One blow lands on the nearest body inside its cone that is not behind a wall; from behind it kills.
+  private swingAt(shooter: HostEnt, o: [number, number, number], yaw: number, wi: number, targets: Array<{ e: HostEnt; pose: Pose }>, dmg: Map<number, { dmg: number; head: boolean }>): void {
+    const w = WEAPONS[wi];
+    const hit = swingTarget(this.world, o, yaw, w, targets.map((t) => ({ who: t.e, pose: t.pose })));
+    if (hit) dmg.set(hit.who.slot, { dmg: hit.contact.behind ? BACKSTAB_DAMAGE : w.damage, head: false });
   }
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
@@ -641,6 +675,7 @@ export class Host {
   step(dt = SIM_DT): void {
     this.t += dt * 1000;
     if (this.later && this.t >= this.later.at) this.later.go();
+    this.ballots.step();
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0) {
@@ -787,7 +822,8 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
-    return encode({ t: 'r', pv: PROTO, k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    const bl = this.ballots.save();
+    return encode({ t: 'r', pv: PROTO, k: this.tick, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(bl ? { bl } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -847,6 +883,7 @@ export class Host {
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
     this.seatSeq += MAX_SLOTS;
     this.reseat();
+    if (roster.bl) this.ballots.restore(roster.bl);
     this.rosterDirty = true;
     this.rules.adopted?.(this, roster.sv, seen);
   }

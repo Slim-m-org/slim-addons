@@ -1,7 +1,9 @@
 import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../util.ts';
-import { PALETTE, type Box, type World } from '../world.ts';
+import { PALETTE, groundAt, type Box, type World } from '../world.ts';
 import { SURVIVAL_MAP } from '../survival/layout.ts';
+import { crateLite, concreteWall, containerShell, gantrySlab, hollowLog } from './arenaparts.ts';
+import { HOLLOW_BARK, HOLLOWS } from '../forestcover.ts';
 import { GeoBuilder } from './geo.ts';
 import { buildStationMeshes } from './stationmesh.ts';
 
@@ -56,8 +58,8 @@ function rampTrim(p: Parts, r: World['ramps'][number], rails: number): void {
     else p.metal.box(c - 0.035, h - 0.04, s0 + 0.15, c + 0.035, h + 0.018, s1 - 0.15, rails);
   }
   for (const s of [s0 + 0.05, s1 - 0.05]) {
-    const a = along === 'z' ? [s, r.yHi + 0.03, r.hiAt] : [r.hiAt, r.yHi + 0.03, s];
-    const b = along === 'z' ? [s, r.yLo + 0.03, lo] : [lo, r.yLo + 0.03, s];
+    const a = along === 'z' ? [s, r.yHi - 0.02, r.hiAt] : [r.hiAt, r.yHi - 0.02, s];
+    const b = along === 'z' ? [s, r.yLo - 0.02, lo] : [lo, r.yLo - 0.02, s];
     p.metal.bar(a, b, 0.05, 0.05, 6, rails);
   }
 }
@@ -136,38 +138,6 @@ function crate(p: Parts, b: Box, teal: boolean): void {
   }
 }
 
-function container(p: Parts, b: Box, hex: number): void {
-  const { x0, x1, y0, y1, z0, z1 } = b;
-  const alongX = x1 - x0 > z1 - z0;
-  const body = new Color(hex).multiplyScalar(0.85).getHex();
-  p.metal.box(x0 + 0.06, y0 + 0.1, z0 + 0.06, x1 - 0.06, y1 - 0.06, z1 - 0.06, body);
-  const len = alongX ? x1 - x0 : z1 - z0;
-  const wide = alongX ? z1 - z0 : x1 - x0;
-  // Corrugated sides and roof.
-  const n = Math.round(len / 0.34);
-  for (let i = 0; i < n; i++) {
-    const c = 0.14 + ((len - 0.28) * (i + 0.5)) / n;
-    const h = 0.075;
-    if (alongX) p.metal.block(x0 + c - h, y0 + 0.16, z0 + 0.01, x0 + c + h, y1 - 0.02, z1 - 0.01, body, 0.04, 0.04);
-    else p.metal.block(x0 + 0.01, y0 + 0.16, z0 + c - h, x1 - 0.01, y1 - 0.02, z0 + c + h, body, 0.04, 0.04);
-  }
-  const f = 0.14;
-  const frame = new Color(hex).multiplyScalar(0.62).getHex();
-  for (const x of [x0, x1 - f]) for (const z of [z0, z1 - f]) p.metal.block(x, y0, z, x + f, y1, z + f, frame, 0.02);
-  for (const y of [y0, y1 - f]) {
-    for (const z of [z0, z1 - f]) p.metal.block(x0 + f, y, z, x1 - f, y + f, z + f, frame, 0.02);
-    for (const x of [x0, x1 - f]) p.metal.block(x, y, z0 + f, x + f, y + f, z1 - f, frame, 0.02);
-  }
-  // Door bars on both ends.
-  for (const k of [0.3, 0.42, 0.58, 0.7]) {
-    const o = wide * k;
-    for (const s of [0, 1]) {
-      const a = alongX ? [s ? x1 + 0.005 : x0 - 0.005, y0 + 0.18, z0 + o] : [x0 + o, y0 + 0.18, s ? z1 + 0.005 : z0 - 0.005];
-      p.metal.bar(a, [a[0], y1 - 0.18, a[2]], 0.022, 0.022, 6, STEEL);
-    }
-  }
-}
-
 function pillar(p: Parts, b: Box): void {
   const { x0, x1, y0, y1, z0, z1 } = b;
   p.dull.block(x0, y0, z0, x1, y1, z1, CONCRETE, 0.09, -0.08);
@@ -209,7 +179,8 @@ function rail(p: Parts, b: Box): void {
     if (alongX) p.metal.block(x0 + a, ya, m - thick, x0 + c, yb, m + thick, hex, cut);
     else p.metal.block(m - thick, ya, z0 + a, m + thick, yb, z0 + c, hex, cut);
   };
-  for (let i = 0; i < n; i++) put((len * i) / n + 0.09, (len * (i + 1)) / n - 0.09, y0 + 0.1, y1 - 0.14, 0.05, 0x59636d, 0.02);
+  // Bars, not a plate: shots and sight pass between them.
+  for (const h of [0.34, 0.64]) put(0, len, y0 + (y1 - y0) * h - 0.025, y0 + (y1 - y0) * h + 0.025, 0.03, 0x59636d, 0.01);
   for (let i = 0; i <= n; i++) put(Math.max(0, (len * i) / n - 0.06), Math.min(len, (len * i) / n + 0.06), y0, y1 - 0.02, 0.1, DARK, 0.02);
   put(0, len, y1 - 0.1, y1, 0.13, WARN, 0.03);
   put(0, len, y0, y0 + 0.08, 0.12, DARK, 0.02);
@@ -229,10 +200,10 @@ function deck(p: Parts, b: Box): void {
     p.glow.box(k ? x1 + 0.04 : x0 - e, y0 + 0.28, z0 + 0.4, k ? x1 + e : x0 - 0.04, y0 + 0.34, z1 - 0.4, CYAN, 0.9);
   }
   for (const t of [-5, -2.5, 0, 2.5, 5]) {
-    p.metal.box(t - 0.1, y0 - 0.16, z0 + 0.2, t + 0.1, y0 + 0.14, z1 - 0.2, 0x4a525b);
+    p.metal.box(t - 0.1, y0 - 0.04, z0 + 0.2, t + 0.1, y0 + 0.14, z1 - 0.2, 0x4a525b);
     if (t === 0) continue;
-    p.glow.box(t - 0.05, y0 - 0.19, -5.5, t + 0.05, y0 - 0.15, -2, 0xfff0d2, 2.2);
-    p.glow.box(t - 0.05, y0 - 0.19, 2, t + 0.05, y0 - 0.15, 5.5, 0xfff0d2, 2.2);
+    p.glow.box(t - 0.05, y0 - 0.09, -5.5, t + 0.05, y0 - 0.05, -2, 0xfff0d2, 2.2);
+    p.glow.box(t - 0.05, y0 - 0.09, 2, t + 0.05, y0 - 0.05, 5.5, 0xfff0d2, 2.2);
   }
 }
 
@@ -315,8 +286,9 @@ function pads(p: Parts, world: World): void {
 }
 
 function forestBuildings(p: Parts, world: World, rnd: () => number): void {
+  for (const h of HOLLOWS) if (!h.stone) for (const s of [1, -1]) hollowLog(p, h.x * s, h.z * s, h.alongX, groundAt(world, h.x * s, h.z * s));
   for (const b of world.boxes) {
-    if (b.ramp || b.hidden) continue;
+    if (b.ramp || b.hidden || b.color === HOLLOW_BARK) continue;
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     const h = b.y1 - b.y0;
@@ -342,7 +314,10 @@ function arenaBuildings(p: Parts, world: World): void {
     if (b.y1 === 7) perimeter(p, b, wall++);
     else if (b.color === PALETTE.crate) crate(p, b, false);
     else if (b.color === PALETTE.crateTeal) crate(p, b, true);
-    else if (b.color === PALETTE.container || b.color === PALETTE.containerRed) container(p, b, b.color);
+    else if (b.color === PALETTE.container || b.color === PALETTE.containerRed) containerShell(p, b, b.color);
+    else if (b.color === PALETTE.crateLite) crateLite(p, b);
+    else if (b.color === PALETTE.gantry) gantrySlab(p, b);
+    else if (b.color === PALETTE.bunker || b.color === PALETTE.parapet) concreteWall(p, b, b.color === PALETTE.parapet);
     else if (b.color === PALETTE.pillar) pillar(p, b);
     else if (b.color === PALETTE.concrete) barrier(p, b);
     else if (b.color === PALETTE.rail) rail(p, b);

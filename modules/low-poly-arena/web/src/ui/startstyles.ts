@@ -23,6 +23,14 @@ export const START_CSS = `
 .kitrows{display:grid;grid-template-columns:68px 1fr;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted)}
 .kitrows .choice{min-width:0}
 .pick .hint{line-height:1.4}
+.askrow{display:flex;gap:8px;align-items:center;min-height:32px;margin:0 0 12px}
+.askrow .hint{flex:1;margin:0}
+.askrow .ui-btn[hidden]{display:none}
+.askrow[hidden]{display:none}
+.heads{display:flex;gap:8px}
+#leftcol{position:absolute;left:22px;top:16px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+#eschint{font-size:var(--fs-caption);color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000}
+#eschint kbd{margin-right:6px;color:var(--text)}
 .side{min-width:0}
 .side .pick{margin-top:14px}
 #who{max-height:132px;overflow:auto;scrollbar-width:thin}

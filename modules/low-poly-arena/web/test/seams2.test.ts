@@ -71,6 +71,7 @@ test('the host does not let the slack of each message add up to speed', () => {
 
 test('a blade blow and a quick strike in one message are one blow', () => {
   const { h, a, b } = duo();
+  b.yaw = Math.PI;
   h.handleCmd('a', { c: 'kit', p: SMG, s: BLADE });
   h.handleState('a', { n: 5, p: [2800, 0, 900, 0, 0], f: 4, w: BLADE, rc: a.rc, sh: [blow(a, 1, BLADE), blow(a, 2, MELEE)] });
   assert.ok(b.hp > 0 && b.hp < MAX_HP, `left with ${b.hp}`);
@@ -121,7 +122,7 @@ test('a huge hit still fits on the wire, and a shot sentry is told apart from it
   assert.equal(eventToWire({ k: 'hit', shooter: 1, victim: 2, dmg: 5, head: true, kill: true })[4], 3);
   let flinched = 0;
   let burst = 0;
-  const feel = new HitFeel({ marker: () => {}, cue: () => {}, burst: () => burst++, flinch: () => flinched++, chest: () => [0, 0, 0], now: () => 0 });
+  const feel = new HitFeel({ figure: () => undefined, marker: () => {}, cue: () => {}, burst: () => burst++, flinch: () => flinched++, chest: () => [0, 0, 0], now: () => 0 });
   feel.confirmed(false, false, { victim: 1, foe: false, armored: false, post: true });
   assert.deepEqual([flinched, burst], [0, 0]);
 });
@@ -156,6 +157,7 @@ test('a foe of a kind that does not exist is refused', () => {
 test('a press in a frame too short to move in still counts', () => {
   const r = new FakeRoom();
   const m = r.join('Ada', false);
+  m.session.host?.setBots(0);
   m.session.playing = true;
   r.run(2);
   let swung = 0;

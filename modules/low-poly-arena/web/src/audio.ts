@@ -376,7 +376,7 @@ export class Audio3 {
   }
 
   // A sound of the player's own, as it is.
-  own(name: string, gain: number): void {
-    this.play(name, { gain, echo: 0.12 });
+  own(name: string, gain: number, rate = 1): void {
+    this.play(name, { gain, rate, echo: 0.12 });
   }
 }

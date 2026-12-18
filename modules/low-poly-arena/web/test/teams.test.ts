@@ -161,10 +161,13 @@ test('a grenade hurts the thrower and enemies but not teammates', () => {
 });
 
 test('a sentry leaves its owner team alone and shoots the other', () => {
-  const { h, a, b, c } = fourPlayers();
-  for (const [e, x, z] of [[a, 28, 9], [b, 28, 14], [c, 28, 20]] as const) {
+  const { h, a, b, c, d } = fourPlayers();
+  // The fourth player stands out of sight, so the sentry has one enemy to choose.
+  for (const [e, x, z] of [[a, 28, 9], [b, 28, 14], [c, 28, 20], [d, -28, -28]] as const) {
     e.body.x = x; e.body.y = 0; e.body.z = z; e.protectUntil = 0;
   }
+  // Set down straight ahead, clear of the cable post.
+  a.yaw = Math.PI;
   a.ks = { count: 3, ready: 1 << SENTRY, radarUntil: 0, armor: 0, autoAt: 0 };
   assert.ok(h.streaks.use(a, SENTRY));
   const shot: Array<{ slot: number; victim: number }> = [];
@@ -277,7 +280,7 @@ function room(n: number): { room: FakeRoom; ms: ReturnType<FakeRoom['join']>[] }
   const ms = Array.from({ length: n }, (_, i) => r.join(`P${i}`, false));
   for (const m of ms) m.session.playing = true;
   r.run(3);
-  ms[ms.length - 1].session.setOption('mode', MODE_TDM);
+  r.choose({ mode: MODE_TDM });
   r.run(4);
   return { room: r, ms };
 }
@@ -314,7 +317,9 @@ test('teams and score survive the host leaving', () => {
   assert.equal(next.session.mode, MODE_TDM);
   for (const m of ms.slice(1)) {
     assert.equal(m.session.teams.teamOf(m.session.mySlot), before.get(m.id), `${m.name} keeps their team`);
-    assert.deepEqual(m.session.teams.scores, score);
+    // The page's own fighters keep playing while the host changes, so a score may have grown but never fell.
+    assert.ok(m.session.teams.scores.every((v, i) => v >= score[i]), `${m.name} keeps the score`);
+    assert.deepEqual(m.session.teams.scores, next.session.teams.scores);
   }
 });
 

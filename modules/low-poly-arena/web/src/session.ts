@@ -1,4 +1,5 @@
-import { BLADE, MELEE, SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
+import type { BallotMsg, Plan } from './ballot.ts';
+import { BLADE, MELEE, SENTRY_GUN, SNIPER, STAB, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
@@ -54,7 +55,8 @@ export interface SessionFx extends NadeHooks {
 }
 
 // Who was hit, as the host reported it: a foe of the survival mode, a player whose armour took part of it, or a player's sentry.
-export interface HitInfo { victim: number; foe: boolean; armored: boolean; post?: boolean }
+// `dmg` is what the hit took off, and `left` what the host last said the victim had.
+export interface HitInfo { victim: number; foe: boolean; armored: boolean; post?: boolean; dmg?: number; left?: number }
 
 export interface FeedEntry { killer: string; victim: string; killerSlot: number; victimSlot: number; weapon: number; head: boolean; mine: boolean; at: number; metres: number; bot: boolean }
 export interface ScoreRow { team: number; level: number; slot: number; name: string; bot: boolean; watching: boolean; queued: boolean; kills: number; deaths: number; me: boolean }
@@ -79,6 +81,9 @@ export class Session {
   hp = 100;
   protect = false;
   stress = false;
+  // The vote on what to play next, and when this page heard of it.
+  ballot: BallotMsg | null = null;
+  ballotAt = 0;
   bots: number;
   // Bot difficulty: 0 easy, 1 normal, 2 hard.
   level = 1;
@@ -202,10 +207,21 @@ export class Session {
     }
   }
 
-  // Anyone in the room may change these; the host applies them for everybody.
+  // Applied at once for somebody alone in the room; with company the host ignores it, see `suggest`.
   setOption(c: 'map' | 'bots' | 'mode' | 'level', v: number): void {
     if (this.host) this.host.handleCmd(this.selfId, { c, v });
     else this.opts.transport.send('host', encode({ t: 'c', c, v }));
+  }
+
+  // Puts an idea for the next match to everyone.
+  suggest(plan: Plan): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'suggest', plan });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'suggest', v: [plan.mode, plan.map, plan.bots, plan.level] }));
+  }
+
+  vote(id: number, yes: boolean): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'vote', id, yes });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'vote', id, v: yes ? 1 : 0 }));
   }
 
   private useMap(id: number): void {
@@ -272,17 +288,19 @@ export class Session {
   }
 
   setStress(on: boolean): void {
-    if (this.host) this.host.setStress(on);
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'stress', v: on ? 1 : 0 });
     else this.opts.transport.send('host', encode({ t: 'c', c: 'stress', v: on ? 1 : 0 }));
   }
 
   // A press that came in a frame too short to move in, kept for the next one.
   private late: PlayerInput | null = null;
+  private pickPending = 0;
 
   update(dtSec: number, now: PlayerInput): void {
     const p = this.late;
     const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
     this.useHeld = input.use === true;
+    if (input.pick) this.pickPending = input.pick;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
     while (this.acc >= MOVE_DT && steps < 8 * MOVE_STEPS) {
@@ -392,8 +410,9 @@ export class Session {
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
       ...(me.rope.active ? { z: 1 } : {}),
-      ...(this.useHeld ? { v: 1 } : {}),
+      ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
+    this.pickPending = 0;
     if (this.host) {
       const parsed = parseState(msg);
       if (parsed) this.host.handleState(this.selfId, parsed);
@@ -412,6 +431,8 @@ export class Session {
     this.roles.clear();
     for (const e of r.s) this.roles.set(e.slot, { kind: e.kind, ref: e.ref });
     this.teams.onRoster(r);
+    this.ballot = r.bl ?? null;
+    this.ballotAt = this.time;
     this.mySlot = r.s.find((e) => e.kind === 0 && e.ref === this.selfId)?.slot ?? -1;
     for (const slot of [...this.tracks.keys()]) if (!this.roles.has(slot)) this.tracks.delete(slot);
     this.stress = r.x === 1;
@@ -468,7 +489,7 @@ export class Session {
     const t = this.tracks.get(s.slot);
     if (t) {
       t.lastShotAt = this.time;
-      if (s.w === MELEE || s.w === BLADE) t.swung(this.time);
+      if (s.w === MELEE || s.w === BLADE || s.w === STAB) t.swung(this.time);
     }
     if (s.slot !== this.mySlot || s.w === SENTRY_GUN) this.fx.shot?.(s, false);
   }
@@ -528,7 +549,7 @@ export class Session {
         this.fx.killFeed?.(entry);
       } else if (e.k === 'hit' && e.shooter === this.mySlot) {
         const kill = e.kill === true || events.some((k) => k.k === 'kill' && k.victim === e.victim && k.killer === this.mySlot);
-        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: !e.post && this.armorBefore(e.victim), ...(e.post ? { post: true } : {}) });
+        this.fx.hitMarker?.(e.head, kill, { victim: e.victim, foe: e.victim === e.shooter, armored: !e.post && this.armorBefore(e.victim), dmg: e.dmg, ...(e.post ? { post: true } : e.victim === e.shooter ? {} : { left: this.tracks.get(e.victim)?.rec.hp }) });
       } else if (e.k === 'hurt' && e.victim === this.mySlot) {
         const dx = e.ox / 100 - this.me.body.x;
         const dz = e.oz / 100 - this.me.body.z;

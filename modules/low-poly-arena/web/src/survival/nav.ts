@@ -80,6 +80,6 @@ export function findRoute(nav: StationNav, from: number, to: number, gates: Gate
   return [];
 }
 
-export const nodeAt = (nav: StationNav, x: number, z: number): number => nearestNode(nav.nodes, x, 0, z);
+export const nodeAt = (nav: StationNav, x: number, z: number, y = 0): number => nearestNode(nav.nodes, x, y, z);
 
 export const GATE_WIDTH = GAP_W + WALL_T;

@@ -33,6 +33,8 @@ export interface MoveInput {
   jump: boolean;
   sprint: boolean;
   crouch: boolean;
+  // A multiplier on ground speed, for a light weapon in hand.
+  boost?: number;
 }
 
 const EPS = 0.001;
@@ -275,7 +277,7 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
   const sprinting = inp.sprint && inp.fwd > 0.1 && !b.crouch && b.onGround;
   const top = buildSprint(b, sprinting, dt);
   if (b.sliding) slideMove(b, wx, wz, slopeAhead(w, b), dt);
-  else if (b.onGround) groundMove(b, wx, wz, b.crouch ? CROUCH_SPEED : top, dt);
+  else if (b.onGround) groundMove(b, wx, wz, (b.crouch ? CROUCH_SPEED : top) * (inp.boost ?? 1), dt);
   else airMove(b, wx, wz, dt);
 
   const wasGround = b.onGround;

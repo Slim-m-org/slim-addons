@@ -1,0 +1,103 @@
+import type { HostEnt } from '../host.ts';
+import { newBody } from '../physics.ts';
+import type { Foe } from './foeai.ts';
+import { FOES, growth, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
+import type { SurvivalGame } from './game.ts';
+import { OPENINGS, PAD_SECS, VENTS } from './layout.ts';
+import { PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
+import { newPlayer } from './shop.ts';
+import { planOf, queueOf } from './waves.ts';
+
+function recOf(f: Foe): FoeRec {
+  return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
+}
+
+// A reward can only be picked between waves, so that is when pages hear of it; the keys belong to the weapons the rest of the time.
+export function frameOf(g: SurvivalGame): SvFrame {
+  const t = g.host.t;
+  g.history.record(t, g.foes);
+  const players = [...g.players.values()].map((p) => ({
+    slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
+    cards: p.cards, offer: g.phase === PHASE_PREP ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
+  }));
+  return {
+    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron,
+    wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
+    kills: g.kills, earned: g.earned, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
+  };
+}
+
+export function saveOf(g: SurvivalGame): SvSave {
+  const counts = FOES.map(() => 0);
+  for (const k of g.queue) counts[k]++;
+  for (const f of g.foes) if (f.state !== ST_DYING) counts[f.kind]++;
+  const f = frameOf(g);
+  const { foes: _foes, left: _left, ...rest } = f;
+  void _foes;
+  void _left;
+  return { ...rest, boards: g.boards.slice(), queue: counts, players: [...g.players.values()].map((p) => ({ ...f.players.find((q) => q.slot === p.slot)!, offer: p.offer, earned: p.earned })) };
+}
+
+// A page that becomes the host carries on from the last roster, and brings back the foes it last saw walking.
+export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: FoeRec[]): void {
+  g.reset();
+  if (!saved) return;
+  g.wave = saved.wave;
+  g.special = saved.special;
+  g.gifts.restore(saved.buffs, saved.drops);
+  g.traps.restore(saved.traps);
+  g.iron = saved.iron;
+  g.exitOpen = saved.exit === 1;
+  g.padT = (saved.pad / 100) * PAD_SECS;
+  g.phase = saved.phase === PHASE_OVER ? PHASE_PREP : saved.phase;
+  g.breakMs = saved.phase === PHASE_PREP || saved.phase === PHASE_OVER ? Math.max(4000, saved.breakMs) : 0;
+  g.boards = saved.boards.slice();
+  g.doors = saved.doors;
+  g.kills = saved.kills;
+  g.won = saved.won;
+  g.earned = saved.earned;
+  const coming = saved.queue.slice();
+  for (const f of seen) coming[f.kind] = Math.max(0, coming[f.kind] - 1);
+  g.queue = queueOf(planOf(coming), g.rnd);
+  for (const sp of saved.players) {
+    if (!g.host.ents.has(sp.slot)) continue;
+    const p = newPlayer(sp.slot, sp.points);
+    Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs });
+    const e = g.host.ents.get(sp.slot) as HostEnt;
+    if (p.st !== 0) {
+      e.alive = false;
+      e.respawnAt = Infinity;
+    }
+    g.players.set(sp.slot, p);
+  }
+  g.applyWorld();
+  if (g.phase === PHASE_ON) for (const r of seen) bringBack(g, r);
+}
+
+export function bringBack(game: SurvivalGame, r: FoeRec): void {
+  if (r.state === ST_DYING) return;
+  let op = 0;
+  let bd = Infinity;
+  for (const o of OPENINGS) {
+    const d = Math.hypot(o.x - r.x, o.z - r.z);
+    if (d < bd) {
+      bd = d;
+      op = o.id;
+    }
+  }
+  const inside = r.kind !== KIND_CRAWLER && (r.state >= ST_CHASE || r.state === ST_CLIMB) && r.y < 1;
+  const f = game.spawnFoe(r.kind, op, [r.x, r.z]);
+  if (!f) return;
+  const g = growth(r.kind, Math.max(1, game.wave), Math.max(1, game.players.size));
+  f.hp = Math.max(1, (g.hp * r.hp) / 15);
+  f.max = g.hp;
+  f.yaw = r.yaw;
+  if (r.kind === KIND_CRAWLER && r.y > 0.5) {
+    f.vent = VENTS.reduce((best, v) => (Math.hypot(v.hatch[0] - r.x, v.hatch[1] - r.z) < Math.hypot(VENTS[best].hatch[0] - r.x, VENTS[best].hatch[1] - r.z) ? v.id : best), 0);
+    f.state = ST_CHASE;
+    Object.assign(f.body, newBody(VENTS[f.vent].hatch[0], 0, VENTS[f.vent].hatch[1]));
+  } else if (inside) {
+    Object.assign(f.body, newBody(r.x, 0, r.z));
+    f.state = ST_CHASE;
+  }
+}

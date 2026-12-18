@@ -86,10 +86,11 @@ test('a stranger cannot make themselves the host or change the arena', () => {
   const b = room.join('Bea');
   room.run(5);
   const before = a.session.host!.ents.size;
-  b.session.host === null && a.session.onMsg('p2', { t: 'c', c: 'stress', v: 1 });
+  for (const c of ['stress', 'map', 'mode', 'bots', 'level']) b.session.host === null && a.session.onMsg('p2', { t: 'c', c, v: 1 });
   room.run(1);
-  assert.ok(a.session.host!.stress);
-  assert.ok(a.session.host!.ents.size > before);
+  assert.equal(a.session.host!.stress, false);
+  assert.equal(a.session.host!.ents.size, before);
+  assert.equal(a.session.host!.world.id, 0);
   a.session.onMsg('p2', { t: 'w', k: 1 });
 });
 

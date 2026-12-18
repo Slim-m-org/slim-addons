@@ -35,8 +35,8 @@ export function deck(p: Parts, b: Box, r: Rnd): void {
   const k = Math.max(2, Math.round(len / 1.6));
   for (let i = 0; i <= k; i++) {
     const t = (len * i) / k;
-    if (long) p.metal.box(x0 + Math.min(t, len - 0.1), y0 - 0.2, z0 + 0.1, x0 + Math.min(t, len - 0.1) + 0.1, y0 + 0.06, z1 - 0.1, C.dark);
-    else p.metal.box(x0 + 0.1, y0 - 0.2, z0 + Math.min(t, len - 0.1), x1 - 0.1, y0 + 0.06, z0 + Math.min(t, len - 0.1) + 0.1, C.dark);
+    if (long) p.metal.box(x0 + Math.min(t, len - 0.1), y0 - 0.04, z0 + 0.1, x0 + Math.min(t, len - 0.1) + 0.1, y0 + 0.06, z1 - 0.1, C.dark);
+    else p.metal.box(x0 + 0.1, y0 - 0.04, z0 + Math.min(t, len - 0.1), x1 - 0.1, y0 + 0.06, z0 + Math.min(t, len - 0.1) + 0.1, C.dark);
   }
 }
 

@@ -2,8 +2,8 @@ import { EARN_AT, REWARD_NAMES } from '../streaks.ts';
 
 const SIZE = 148;
 const CSS = `
-#radar{position:absolute;left:16px;top:16px;width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
-#radar+b{position:absolute;left:16px;top:${SIZE + 20}px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
+#radar{width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
+#radar+b{margin-top:-6px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
 #streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch}
 #streaks .chip{min-width:112px;padding:5px 10px;text-align:center;font-size:12px;opacity:.55}
 #streaks .chip b{display:block;font-size:13px}
@@ -12,8 +12,6 @@ const CSS = `
 #streaks .chip.ready small{color:var(--accent);font-weight:700}
 #armor{position:absolute;left:22px;bottom:104px;min-width:210px;padding:4px 14px;font-size:12px;letter-spacing:.12em;color:var(--muted)}
 #armor .bar>div{background:linear-gradient(90deg,#4aa8ff,#8fd0ff)}
-#ladder{position:absolute;top:84px;left:50%;transform:translateX(-50%);padding:4px 16px;font-size:13px;font-weight:700;white-space:nowrap}
-#ladder small{color:var(--muted);font-weight:500;margin-left:8px}
 `;
 
 export interface RadarDot { x: number; z: number; sentry: boolean }
@@ -25,19 +23,18 @@ function div(id: string, cls = ''): HTMLDivElement {
   return d;
 }
 
-// The extras a mode or a killstreak puts on the screen: reward chips, armour, the weapon ladder and the radar.
+// The extras a mode or a killstreak puts on the screen: reward chips, armour, and the radar.
 export class StreakHud {
   private readonly chips: HTMLElement[] = [];
   private readonly streaks = div('streaks', 'hidden');
   private readonly armor = div('armor', 'panel hidden');
   private readonly armorBar = document.createElement('div');
-  private readonly ladder = div('ladder', 'panel hidden');
   private readonly radar = document.createElement('canvas');
   private readonly radarTag = document.createElement('b');
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly key = new Map<HTMLElement, string>();
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, corner: HTMLElement = parent) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -58,7 +55,8 @@ export class StreakHud {
     const bar = div('', 'bar');
     bar.appendChild(this.armorBar);
     this.armor.append(document.createTextNode('ARMOUR'), bar);
-    parent.append(this.radar, this.radarTag, this.streaks, this.armor, this.ladder);
+    corner.append(this.radar, this.radarTag);
+    parent.append(this.streaks, this.armor);
   }
 
   private text(e: HTMLElement, value: string): void {
@@ -78,12 +76,6 @@ export class StreakHud {
       this.text(chip.firstElementChild as HTMLElement, `${3 + kind}  ${REWARD_NAMES[kind]}`);
       this.text(chip.lastElementChild as HTMLElement, on ? 'READY' : `${Math.min(count, EARN_AT[kind])} / ${EARN_AT[kind]} kills`);
     });
-  }
-
-  setLadder(level: number, total: number, next: string): void {
-    this.ladder.classList.toggle('hidden', level < 1);
-    if (level < 1) return;
-    this.text(this.ladder, `Weapon ${level} of ${total}${next ? `  -  next: ${next}` : '  -  last weapon'}`);
   }
 
   // A small round map with you in the middle, facing up, and everyone else as dots.

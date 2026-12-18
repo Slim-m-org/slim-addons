@@ -64,7 +64,8 @@ export function decals(p: Parts, world: World, r: Rnd): void {
 }
 
 // The pit wall: salt strata, with timber shoring, plates, ladders and a lit gantry run, and a sand lip on top.
-export function rim(p: Parts, half: number, r: Rnd): void {
+// `reachable` says a spot on the wall has floor close under it, where a lamp would stand in the way of whoever walks there.
+export function rim(p: Parts, half: number, r: Rnd, reachable: (x: number, y: number, z: number) => boolean = () => false): void {
   const h = 9.6;
   const layers: Array<[number, number]> = [];
   for (let y = 0; y < h; ) {
@@ -103,7 +104,7 @@ export function rim(p: Parts, half: number, r: Rnd): void {
     for (let u = -half + 1.5; u < half; u += 6) {
       const at = turn(u, 4.9, RIM_FACE + 0.05);
       const inward = [[1, 0], [-1, 0], [0, 1], [0, -1]][side];
-      lamp(p, at[0], 4.9, at[2], inward[0], inward[1]);
+      if (!reachable(at[0] + inward[0] * 0.5, 4.9, at[2] + inward[1] * 0.5)) lamp(p, at[0], 4.9, at[2], inward[0], inward[1]);
     }
     // A ladder up to the lip.
     const lu = [-8, 11, -15, 6][side];

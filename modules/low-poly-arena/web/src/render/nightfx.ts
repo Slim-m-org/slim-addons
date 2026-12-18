@@ -1,14 +1,18 @@
-import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry } from 'three';
+import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, RingGeometry } from 'three';
 import { raycastWorld } from '../combat.ts';
 import { BUFFS } from '../survival/buffs.ts';
-import { CAST_CALL, CAST_LANE, CAST_SLAM, FOES, KIND_BOSS, ST_CAST, ST_DYING } from '../survival/foes.ts';
+import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_SLAM, CAST_WAIL, FOES, KIND_BLISTER, KIND_BOSS, ST_CAST, ST_DYING, ST_WINDUP } from '../survival/foes.ts';
+import { EXIT_PAD, TRAPS } from '../survival/layout.ts';
 import { CAST_SECS, LANE_HALF, LANE_LEN, SLAM_RADIUS } from '../survival/casting.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import type { World } from '../world.ts';
 
 const LANES = 6;
-const RINGS = 2;
+const RINGS = 4;
+const BURST_R = 3.4;
+const RUSH_LEN = 13;
+const RUSH_HALF = 0.7;
 const GIFTS = 6;
 const SHARDS = 36;
 const DANGER = 0xff4a22;
@@ -19,6 +23,7 @@ const glowMat = (color: number): MeshBasicMaterial => new MeshBasicMaterial({ co
 interface Lane { mesh: Mesh; mat: MeshBasicMaterial }
 interface Ring { disc: Mesh; edge: Mesh; pillar: Mesh; discMat: MeshBasicMaterial; edgeMat: MeshBasicMaterial; pillarMat: MeshBasicMaterial }
 interface Gift { root: Group; gem: Mesh; beam: Mesh; ground: Mesh; mat: MeshBasicMaterial[] }
+interface Cloud { mesh: Mesh; mat: MeshBasicMaterial }
 interface Shard { mesh: Mesh; life: number; vx: number; vy: number; vz: number; spin: number }
 
 // What warns of danger and what is worth running to: the lanes and rings drawn on the floor before an attack lands, the gifts that foes leave, and the shards when one breaks.
@@ -28,6 +33,9 @@ export class NightFx {
   private readonly rings: Ring[] = [];
   private readonly gifts: Gift[] = [];
   private readonly shards: Shard[] = [];
+  private readonly clouds: Cloud[] = [];
+  private readonly pad: Group;
+  private readonly padMat: MeshBasicMaterial[];
   private readonly seenDying = new Set<number>();
   private clock = 0;
 
@@ -57,6 +65,40 @@ export class NightFx {
       this.rings.push(r);
     }
     for (let i = 0; i < GIFTS; i++) this.gifts.push(this.makeGift());
+    for (const t of TRAPS) {
+      const mat = glowMat(t.slow > 0 ? 0x9fdcff : t.dps > 100 ? 0x9fd0ff : 0xe8f4ff);
+      const mesh = new Mesh(new BoxGeometry(t.x1 - t.x0, 2.3, t.z1 - t.z0), mat);
+      mesh.position.set((t.x0 + t.x1) / 2, 1.15, (t.z0 + t.z1) / 2);
+      mesh.visible = false;
+      mesh.renderOrder = 19;
+      this.group.add(mesh);
+      this.clouds.push({ mesh, mat });
+    }
+    this.padMat = [glowMat(0x7dff9a), glowMat(0x7dff9a)];
+    this.pad = new Group();
+    const padRing = new Mesh(new RingGeometry(EXIT_PAD.r - 0.25, EXIT_PAD.r, 48).rotateX(-Math.PI / 2), this.padMat[0]);
+    const padBeam = new Mesh(new CylinderGeometry(EXIT_PAD.r, EXIT_PAD.r, 9, 32, 1, true), this.padMat[1]);
+    padRing.position.y = 0.06;
+    padBeam.position.y = 4.5;
+    this.pad.add(padRing, padBeam);
+    const paint = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number): void => {
+      const m = new Mesh(new BoxGeometry(w, h, d), new MeshLambertMaterial({ color: hex }));
+      m.position.set(x, y, z);
+      this.pad.add(m);
+    };
+    paint(3.2, 0.8, 1.7, 4.6, 0.7, 0, 0xd9822b);
+    paint(1.3, 0.7, 1.5, 4.9, 1.45, 0, 0x2b3a4a);
+    paint(0.25, 0.9, 2.3, 2.85, 0.55, 0, 0x8a949e);
+    paint(3.4, 0.25, 0.3, 4.6, 0.25, -0.95, 0x2a2f35);
+    paint(3.4, 0.25, 0.3, 4.6, 0.25, 0.95, 0x2a2f35);
+    const lamp = new Mesh(new BoxGeometry(0.1, 0.25, 0.4), new MeshBasicMaterial({ color: 0xfff1c0 }));
+    lamp.position.set(2.95, 0.95, 0.5);
+    const lamp2 = lamp.clone();
+    lamp2.position.z = -0.5;
+    this.pad.add(lamp, lamp2);
+    this.pad.position.set(EXIT_PAD.x, 0, EXIT_PAD.z);
+    this.pad.visible = false;
+    this.group.add(this.pad);
     const shard = new BoxGeometry(0.16, 0.16, 0.16);
     const shardMat = new MeshBasicMaterial({ color: 0xdff4ff });
     for (let i = 0; i < SHARDS; i++) {
@@ -82,9 +124,15 @@ export class NightFx {
     return { root, gem, beam, ground, mat: mats };
   }
 
-  update(views: FoeView[], drops: Drop[], dt: number): void {
+  update(views: FoeView[], drops: Drop[], dt: number, traps: number[] = [], exit = 0): void {
     this.clock += dt;
     this.casts(views);
+    this.trapClouds(traps);
+    this.pad.visible = exit === 1;
+    if (exit === 1) {
+      this.padMat[0].opacity = 0.7 + 0.2 * Math.sin(this.clock * 4);
+      this.padMat[1].opacity = 0.1 + 0.05 * Math.sin(this.clock * 3);
+    }
     this.droppings(drops);
     this.breaks(views);
     for (const s of this.shards) {
@@ -105,34 +153,41 @@ export class NightFx {
     let lane = 0;
     let ring = 0;
     for (const v of views) {
+      if (v.kind === KIND_BLISTER && v.state === ST_WINDUP && ring < RINGS) {
+        const k = Math.min(1, v.age / FOES[v.kind].windup);
+        this.ringAt(this.rings[ring++], v, k, k > 0.7 ? 0.5 + 0.5 * Math.sin(this.clock * 40) : 0, 'burst');
+        continue;
+      }
       if (v.state !== ST_CAST) continue;
       const k = Math.min(1, v.age / (CAST_SECS[v.cast] ?? 1.2));
       const flash = k > 0.75 ? 0.5 + 0.5 * Math.sin(this.clock * 40) : 0;
-      if (v.cast === CAST_LANE && lane < LANES) this.laneAt(this.lanes[lane++], v, k, flash);
-      else if (ring < RINGS && (v.cast === CAST_SLAM || v.cast === CAST_CALL)) this.ringAt(this.rings[ring++], v, k, flash);
+      if ((v.cast === CAST_LANE || v.cast === CAST_RUSH) && lane < LANES) this.laneAt(this.lanes[lane++], v, k, flash, v.cast === CAST_RUSH);
+      else if (ring < RINGS && (v.cast === CAST_SLAM || v.cast === CAST_CALL || v.cast === CAST_WAIL)) this.ringAt(this.rings[ring++], v, k, flash, v.cast === CAST_SLAM ? 'slam' : 'call');
     }
     for (let i = lane; i < LANES; i++) this.lanes[i].mesh.visible = false;
     for (let i = ring; i < RINGS; i++) for (const m of [this.rings[i].disc, this.rings[i].edge, this.rings[i].pillar]) m.visible = false;
   }
 
-  private laneAt(l: Lane, v: FoeView, k: number, flash: number): void {
-    const hit = raycastWorld(this.world, v.x, v.y + 1.2, v.z, -Math.sin(v.yaw), 0, -Math.cos(v.yaw), LANE_LEN);
-    const len = hit ? hit.t : LANE_LEN;
+  private laneAt(l: Lane, v: FoeView, k: number, flash: number, rush = false): void {
+    const reach = rush ? RUSH_LEN : LANE_LEN;
+    const hit = raycastWorld(this.world, v.x, v.y + 1.2, v.z, -Math.sin(v.yaw), 0, -Math.cos(v.yaw), reach);
+    const len = hit ? hit.t : reach;
     l.mesh.visible = true;
-    l.mesh.scale.set(LANE_HALF * 2, 1, len);
+    l.mesh.scale.set((rush ? RUSH_HALF : LANE_HALF) * 2, 1, len);
     l.mesh.position.set(v.x - Math.sin(v.yaw) * (len / 2), 0.05, v.z - Math.cos(v.yaw) * (len / 2));
     l.mesh.rotation.y = v.yaw;
     l.mat.opacity = 0.14 + 0.4 * k + 0.3 * flash;
   }
 
-  private ringAt(r: Ring, v: FoeView, k: number, flash: number): void {
-    const call = v.cast === CAST_CALL;
+  private ringAt(r: Ring, v: FoeView, k: number, flash: number, mode: 'slam' | 'call' | 'burst'): void {
+    const call = mode === 'call';
+    const radius = mode === 'burst' ? BURST_R : SLAM_RADIUS;
     const at = (m: Mesh, y: number): void => {
       m.visible = true;
       m.position.set(v.x, y, v.z);
     };
     at(r.edge, 0.05);
-    r.edge.scale.setScalar(call ? 0.62 : 1);
+    r.edge.scale.setScalar(call ? 0.62 : radius / SLAM_RADIUS);
     r.edgeMat.color.setHex(call ? CALL : DANGER);
     r.edgeMat.opacity = 0.7 + 0.3 * flash;
     r.disc.visible = !call;
@@ -144,8 +199,17 @@ export class NightFx {
       return;
     }
     at(r.disc, 0.045);
-    r.disc.scale.set(SLAM_RADIUS * Math.max(0.05, k), 1, SLAM_RADIUS * Math.max(0.05, k));
+    r.disc.scale.set(radius * Math.max(0.05, k), 1, radius * Math.max(0.05, k));
     r.discMat.opacity = 0.16 + 0.34 * k + 0.25 * flash;
+  }
+
+  // Steam, sparks or frost hanging over the floor a trap is working.
+  private trapClouds(traps: number[]): void {
+    this.clouds.forEach((c, i) => {
+      const on = (traps[i] ?? 0) > 100;
+      c.mesh.visible = on;
+      if (on) c.mat.opacity = 0.2 + 0.1 * Math.sin(this.clock * 9 + i * 2) + 0.05 * Math.sin(this.clock * 23);
+    });
   }
 
   private droppings(drops: Drop[]): void {
@@ -178,7 +242,7 @@ export class NightFx {
   }
 
   private burst(v: FoeView): void {
-    const n = v.kind === KIND_BOSS ? 24 : v.kind === 2 ? 12 : 7;
+    const n = v.kind === KIND_BOSS ? 24 : v.kind === 2 ? 12 : v.kind === KIND_BLISTER ? 14 : 7;
     const tall = FOES[v.kind].height;
     for (let i = 0; i < n; i++) {
       const s = this.shards.find((q) => q.life <= 0);

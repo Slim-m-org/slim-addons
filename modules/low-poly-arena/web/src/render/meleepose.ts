@@ -2,7 +2,7 @@ import { SWING_SECONDS } from '../melee.ts';
 
 // How far the gun or blade is moved from where it rests, in the view model's own space: metres and radians.
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
-export type Clip = 'slashA' | 'slashB' | 'bash' | 'draw';
+export type Clip = 'slashA' | 'slashB' | 'bash' | 'stab' | 'draw';
 
 export const REST: Pose = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 
@@ -15,6 +15,8 @@ type Keys = Array<[number, Pose]>;
 const SLASH_A: Keys = [[0, REST], [0.26, P(0.1, 0.05, 0.05, 0.1, -0.95, -0.55)], [0.55, P(-0.13, -0.03, -0.11, -0.2, 1.05, 0.45)], [0.78, P(-0.05, -0.01, -0.03, -0.05, 0.3, 0.12)], [1, REST]];
 const SLASH_B: Keys = SLASH_A.map(([t, p]) => [t, t === 0 || t === 1 ? p : mirror({ ...p, y: p.y - 0.02 })]);
 const BASH: Keys = [[0, REST], [0.22, P(0.02, 0.01, 0.06, 0.2, -0.1, 0)], [0.5, P(-0.03, -0.01, -0.17, -0.38, 0.3, 0.05)], [0.75, P(0, 0, -0.04, -0.08, 0.06, 0)], [1, REST]];
+// Drawn back to the shoulder, then driven straight ahead with the whole arm, and brought home.
+const STAB: Keys = [[0, REST], [0.3, P(0.07, 0.04, 0.09, 0.28, -0.25, -0.2)], [0.5, P(-0.02, -0.01, -0.3, -0.12, 0.08, 0.05)], [0.72, P(0, 0, -0.1, -0.03, 0.02, 0)], [1, REST]];
 // Up from below with a turn of the wrist, a little past rest and back.
 const DRAW: Keys = [[0, P(0.04, -0.26, 0.08, -0.7, 0.5, 1.4)], [0.55, P(-0.01, 0.02, -0.02, 0.12, -0.2, -0.22)], [0.8, P(0, -0.006, 0.004, -0.03, 0.05, 0.05)], [1, REST]];
 
@@ -22,6 +24,7 @@ const CLIPS: Record<Clip, { keys: Keys; secs: number }> = {
   slashA: { keys: SLASH_A, secs: SWING_SECONDS + 0.08 },
   slashB: { keys: SLASH_B, secs: SWING_SECONDS + 0.08 },
   bash: { keys: BASH, secs: SWING_SECONDS },
+  stab: { keys: STAB, secs: 0.55 },
   draw: { keys: DRAW, secs: 0.55 },
 };
 

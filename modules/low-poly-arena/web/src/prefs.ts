@@ -10,7 +10,7 @@ export const RANGES = {
   motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; ambience: number; motion: number; quality: number; adaptive: boolean; primary: number; secondary: number }
+export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; ambience: number; motion: number; quality: number; adaptive: boolean; primary: number; secondary: number; damageNumbers: boolean }
 
 const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;
@@ -32,6 +32,7 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
   const kit = cleanKit(o.primary, o.secondary);
   if (kit) [out.primary, out.secondary] = kit;
   if (typeof o.adaptive === 'boolean') out.adaptive = o.adaptive;
+  if (typeof o.damageNumbers === 'boolean') out.damageNumbers = o.damageNumbers;
   return out;
 }
 

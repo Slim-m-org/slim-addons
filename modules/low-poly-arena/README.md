@@ -6,12 +6,13 @@ The host's page can run bots, so there is something to play alone.
 
 ## What is in the box
 
-- Arena: two levels, ramps, cover and 16 spawn points, five minute matches to 25 kills.
-- Pine Ridge: a 200 by 200 metre forest with hills, two lookouts and two cabins, for 1v1 sniper duels to 7 kills.
+- Arena: four climbable corner towers, crawl tunnels, hollow containers and a room under the central deck, five minute matches to 25 kills.
+- Pine Ridge: a 200 by 200 metre forest with hills, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
-- Brine Works: a three level salt works in the desert, with three ziplines.
+- Brine Works: a three level salt works in the desert, with three ziplines, a crawl pipe, a sump house and a ledge along the east wall.
 - Frostline Station: a night map for Long Night, co-op survival for up to four. Foes pull boards off the openings and climb in; hits, kills and repairs earn points for doors, weapons and upgrades.
-  Waves bring new foes, a storm, gifts and a boss, and there is a forge and weapons on the walls to spend points on.
+  There are eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
+  Clear wave 10 and the garage opens: get everyone standing onto the sled pad to win, or stay on for an endless night.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Arms Race: eight weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
@@ -19,6 +20,7 @@ The host's page can run bots, so there is something to play alone.
 - Two grenades per life, and lifetime stats with a leaderboard for the space.
 - A choice of main gun (rifle, SMG, marksman rifle, LMG) and sidearm (Scatter shotgun, pistol, blade) in free for all and team deathmatch.
 - A quick melee with any weapon.
+- Shared choices: with more than one person in the game, a new map, mode or bot setting is put to a vote.
 - Bots in three skill levels, which use ramps and ziplines.
 - A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
 - Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
@@ -39,19 +41,22 @@ The host's page can run bots, so there is something to play alone.
 | Wheel | Change weapon, or scope zoom |
 | R | Reload |
 | 1, 2 or Q | First weapon, second weapon, or the other one |
-| B or middle button | Quick melee with any weapon |
+| V, F, B or middle button | Quick melee with any weapon (not V in Long Night) |
 | G (hold) | Cook a grenade, let go to throw |
 | X | Grab or let go of a zipline |
 | 3, 4, 5 | Call in a killstreak reward |
-| V | Survival: repair, revive, buy |
+| V | Long Night: repair, revive, buy, pull a lever, start the next wave |
+| 1, 2, 3 | Long Night: pick a reward card when one is offered |
+| Y, N | Answer a vote |
 | Tab (hold) | Scoreboard |
-| Esc | Release the mouse and pause |
+| Esc | Menu, with Leave game |
 | F3 | Performance readout |
 | F4 | Stress test: many extra bots and objects |
 
 A controller works too, and the page names its buttons on screen when you use one.
 
-Map, mode and bots are on the start screen, and a change applies to everyone in the game.
+Map, mode and bots are on the start screen, and a change applies at once when you are alone.
+With other people in the game it becomes a suggestion, which passes with more than half of the votes, or with more yes than no when time runs out.
 Bots are off, only there when you are alone (the default), or filling the empty spots.
 
 Sensitivity, scope sensitivity, field of view, effects and ambience volume, camera motion, quality and adaptive resolution are on the start screen too.
@@ -62,7 +67,7 @@ The page itself runs in an opaque origin with no storage, so on an older server 
 
 ## How it works
 
-The page is a single `app.html` with everything inlined, under 1 MiB.
+The page is a single `app.html` with everything inlined, about 1 MiB.
 It makes no request except the realtime socket the slim-m server hands it (`docs/decisions/0149-module-web-apps.md`).
 
 - Every player's page simulates their own movement at a fixed 240 Hz and sends its state about 20 times a second.

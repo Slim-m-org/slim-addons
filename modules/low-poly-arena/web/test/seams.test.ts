@@ -24,25 +24,25 @@ function room(): { h: Host; hand: Hand } {
 
 test('choosing the station map starts the mode that owns it, and another mode leaves it', () => {
   const { h } = room();
-  h.handleCmd('p0', { c: 'map', v: SURVIVAL_MAP });
+  h.setMap(SURVIVAL_MAP);
   assert.equal(h.mode, SURVIVE);
   assert.equal(h.world.id, SURVIVAL_MAP);
   advance(h, 2);
-  h.handleCmd('p0', { c: 'mode', v: ARMS });
+  h.setMode(ARMS);
   assert.equal(h.mode, ARMS);
   assert.notEqual(h.world.id, SURVIVAL_MAP);
 });
 
 test('the mode cannot be flipped back and forth faster than the map', () => {
   const { h } = room();
-  h.handleCmd('p0', { c: 'mode', v: ARMS });
-  h.handleCmd('p0', { c: 'mode', v: 0 });
+  h.setMode(ARMS);
+  h.setMode(0);
   assert.equal(h.mode, ARMS);
 });
 
 test('a lost night names no winner', () => {
   const { h } = room();
-  h.handleCmd('p0', { c: 'mode', v: SURVIVE });
+  h.setMode(SURVIVE);
   advance(h, 0.5);
   h.buildSnapshot();
   h.endRound();
@@ -52,7 +52,7 @@ test('a lost night names no winner', () => {
 
 test('foes keep moving when a new host starts its clock again', () => {
   const { h } = room();
-  h.handleCmd('p0', { c: 'mode', v: SURVIVE });
+  h.setMode(SURVIVE);
   advance(h, 0.5);
   const sv = svOf(h);
   const f = sv.spawnFoe(0, 0, [-12, 0])!;

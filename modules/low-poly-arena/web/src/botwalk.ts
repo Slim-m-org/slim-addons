@@ -65,6 +65,8 @@ export class BotWalker {
   private stuckCount = 0;
   private unstickLeft = 0;
   private unstickSide = 1;
+  // True while the path runs through a gap only a crouched body fits.
+  crawling = false;
 
   constructor(private readonly world: World, private readonly nav: NavNode[], private readonly rnd: () => number) {}
 
@@ -82,6 +84,7 @@ export class BotWalker {
   }
 
   clear(): void {
+    this.crawling = false;
     this.path = [];
     this.pathIdx = 0;
     this.goal = null;
@@ -170,6 +173,7 @@ export class BotWalker {
       const n = this.nav[this.path[this.pathIdx]];
       const d = Math.hypot(n.x - me.x, n.z - me.z);
       const next = this.nav[this.path[this.pathIdx + 1]];
+      this.crawling = n.low === true || next?.low === true || this.nav[this.path[this.pathIdx - 1]]?.low === true;
       // A node before a ramp or a step is only walkable from its centre, so it is reached exactly.
       const gate = next !== undefined && Math.abs(next.y - n.y) > 0.2;
       const arrived = d < (gate ? 0.3 : Math.max(0.7, sp * 0.3)) && Math.abs(n.y - me.y) < Math.max(0.8, sp * 0.4);
@@ -181,6 +185,7 @@ export class BotWalker {
       }
       this.pathIdx++;
     }
+    this.crawling = false;
     const g = this.goal;
     if (g) {
       const d = Math.hypot(g.x - me.x, g.z - me.z);

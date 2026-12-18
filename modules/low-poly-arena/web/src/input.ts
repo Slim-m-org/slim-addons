@@ -8,6 +8,10 @@ export interface InputHandlers {
   onTogglePerf(): void;
   onToggleStress(): void;
   lookScale(): number;
+  // V is the use key where there is something to use; elsewhere it is the main melee key.
+  meleeOnV(): boolean;
+  // True while a reward is on offer: the number keys and the pad's arrows choose it instead of a weapon.
+  picking(): boolean;
 }
 
 // WebKit keeps only the last movement of each frame on the event itself, so a 1000 Hz mouse loses most of its travel; the
@@ -25,6 +29,7 @@ export class Input {
   private aim = false;
   private weapon = -1;
   private streak = -1;
+  private pick = 0;
   private wheel = 0;
   private jumpQueued = false;
   private zipQueued = false;
@@ -134,12 +139,14 @@ export class Input {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
-      if (!chord && code === 'KeyB' && !e.repeat) this.melee = true;
+      if (!chord && !e.repeat && (code === 'KeyB' || code === 'KeyF' || (code === 'KeyV' && this.h.meleeOnV()))) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
-      if (!chord && code === 'Digit1') this.weapon = 0;
-      if (!chord && code === 'Digit2') this.weapon = 1;
+      const picks = this.h.picking() && ['Digit1', 'Digit2', 'Digit3'].includes(code);
+      if (!chord && !e.repeat && picks) this.pick = Number(code.slice(5));
+      if (!chord && code === 'Digit1' && !picks) this.weapon = 0;
+      if (!chord && code === 'Digit2' && !picks) this.weapon = 1;
       if (!chord && code === 'KeyQ') this.weapon = -2;
-      if (!chord && !e.repeat && ['Digit3', 'Digit4', 'Digit5'].includes(code)) this.streak = Number(code.slice(5)) - 3;
+      if (!chord && !e.repeat && !picks && ['Digit3', 'Digit4', 'Digit5'].includes(code)) this.streak = Number(code.slice(5)) - 3;
     } else this.keys.delete(code);
   }
 
@@ -169,20 +176,23 @@ export class Input {
     if (hint || this.padHints) (this.padHints ??= new PadHints(document.body)).update(hint);
     const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) || g.fwd;
     const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) || g.side;
+    const padPick = g.streak >= 0 && this.h.picking();
+    if (padPick) this.pick = g.streak + 1;
     const switchToggle = this.weapon === -2 || g.switchToggle;
     const input: PlayerInput = {
       fwd, side,
       jump: this.jumpQueued || k.has('Space') || g.jump,
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || g.sprint,
       crouch: k.has('ControlLeft') || k.has('KeyC') || g.crouch,
-      fire: this.fire || k.has('KeyF') || g.fire,
+      fire: this.fire || g.fire,
       reload: this.reload || g.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
       aim: this.aim || k.has('KeyE') || g.aim,
       grenade: k.has('KeyG') || g.grenade,
       zip: this.zipQueued || k.has('KeyX') || g.zip,
-      use: k.has('KeyV') || g.use,
+      use: (k.has('KeyV') && !this.h.meleeOnV()) || g.use,
       melee: this.melee || g.melee,
+      pick: this.pick,
     };
     const wheel = this.wheel;
     this.wheel = 0;
@@ -190,8 +200,9 @@ export class Input {
     this.zipQueued = false;
     this.reload = false;
     this.melee = false;
+    this.pick = 0;
     this.weapon = -1;
-    const streak = this.streak >= 0 ? this.streak : g.streak;
+    const streak = this.streak >= 0 ? this.streak : padPick ? -1 : g.streak;
     this.streak = -1;
     return { input, dyaw, dpitch, switchToggle, wheel, streak };
   }

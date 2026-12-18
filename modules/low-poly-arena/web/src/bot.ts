@@ -1,3 +1,4 @@
+import { hiddenByThicket } from './concealment.ts';
 import { BLADE, eyeHeight, lineOfSight, SNIPER, WEAPONS } from './combat.ts';
 import type { NavNode } from './nav.ts';
 import { stepBody, type Body, type MoveInput } from './physics.ts';
@@ -236,7 +237,8 @@ export class BotBrain {
     const side = cy * moveX + -sy * moveZ;
     const len = Math.hypot(fwd, side);
     const n = len > 1 ? len : 1;
-    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving, crouch };
+    const crawl = this.walker.crawling && moving;
+    const input: MoveInput = { fwd: fwd / n, side: side / n, yaw: this.yaw, jump, sprint: !visible && moving && !crawl, crouch: crouch || crawl };
     const holding = this.cover !== null && this.atCover(me);
     return {
       input, pitch: this.pitch, fire, weapon, zip,
@@ -326,7 +328,8 @@ export class BotBrain {
     if (dist > this.world.sight * (t.crouch ? 0.6 : 1)) return false;
     const ang = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - this.yaw));
     if (dist > 5 && ang > 75 * DEG) return false;
-    return lineOfSight(this.world, me.x, me.y + eyeHeight(me.crouch), me.z, t.x, t.y + 1.2, t.z);
+    const eye = me.y + eyeHeight(me.crouch);
+    return lineOfSight(this.world, me.x, eye, me.z, t.x, t.y + 1.2, t.z) && !hiddenByThicket(this.world, me.x, eye, me.z, t.x, t.y + 1.2, t.z);
   }
 
   private pickTarget(me: SelfView, others: Other[]): void {

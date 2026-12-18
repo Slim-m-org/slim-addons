@@ -55,7 +55,9 @@ export class Choice {
     this.onPick(value);
   }
 
-  setValue(told: number, enabled: boolean): void {
+  // `sure` is for a value this page decides itself, with no host to wait for.
+  setValue(told: number, enabled: boolean, sure = false): void {
+    if (sure) this.pending = null;
     if (this.pending && told === this.pending.value) this.pending = null;
     const value = this.pending && performance.now() < this.pending.until ? this.pending.value : told;
     if (value === this.value && enabled === this.enabled) return;

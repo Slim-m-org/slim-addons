@@ -1,7 +1,7 @@
-import { BLADE, MELEE, SHOT_ANGLE, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
+import { BLADE, MELEE, SHOT_ANGLE, STAB, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
-import { LUNGE, LUNGE_TOP, Melee } from './melee.ts';
+import { BLADE_PACE, lungeOf, LUNGE_CONE, LUNGE_SEEK, Melee } from './melee.ts';
 import { newBody, stepBody, type Body } from './physics.ts';
 import { clamp, wrapAngle } from './util.ts';
 import type { ShotClaim } from './wire.ts';
@@ -25,6 +25,8 @@ export interface PlayerInput {
   use?: boolean;
   // The quick strike, whatever is in hand.
   melee?: boolean;
+  // A reward card taken with the 1, 2 or 3 key: 1 to 3, once per press.
+  pick?: number;
 }
 
 export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -59,6 +61,9 @@ export class LocalPlayer {
   readonly hand = new GrenadeHand();
   readonly rope = new ZipRide();
   readonly melee = new Melee();
+  // The nearest enemy on this page's screen, set each frame, so a swing can pull towards them.
+  lungeAt: { x: number; z: number } | null = null;
+  swingKind = 0;
   weapon = 0;
   loadout = [0, 1];
   mag = WEAPONS.map((w) => w.mag);
@@ -167,18 +172,29 @@ export class LocalPlayer {
     return s && Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) < 0.7 ? [s.x, s.y, s.z] : eye;
   }
 
+  // The way to lunge: at somebody in front when there is one, otherwise straight ahead.
+  private seek(): number {
+    const t = this.lungeAt;
+    if (!t) return this.yaw;
+    const dx = t.x - this.body.x;
+    const dz = t.z - this.body.z;
+    const to = Math.atan2(-dx, -dz);
+    return Math.hypot(dx, dz) < LUNGE_SEEK && Math.abs(wrapAngle(to - this.yaw)) < LUNGE_CONE ? to : this.yaw;
+  }
+
   // A swing leaves at once: the view lunges ahead and the host is told with a shot claim of the blade or the quick strike.
-  private strike(res: StepResult, nowMs: number, rnd: () => number, seenAt: number): void {
+  private strike(res: StepResult, nowMs: number, rnd: () => number, seenAt: number, w: number): void {
     const b = this.body;
     if (b.onGround) {
-      const ahead = -Math.sin(this.yaw) * b.vx - Math.cos(this.yaw) * b.vz;
-      const push = clamp(LUNGE_TOP - ahead, 0, LUNGE);
-      b.vx -= Math.sin(this.yaw) * push;
-      b.vz -= Math.cos(this.yaw) * push;
+      const heading = this.seek();
+      const lunge = lungeOf(w);
+      const ahead = -Math.sin(heading) * b.vx - Math.cos(heading) * b.vz;
+      const push = clamp(lunge + 1 - ahead, 0, lunge);
+      b.vx -= Math.sin(heading) * push;
+      b.vz -= Math.cos(heading) * push;
     }
     this.reloadLeft = 0;
     const o = this.muzzleLine();
-    const w = this.weapon === BLADE ? BLADE : MELEE;
     this.lastFireMs = nowMs;
     res.meleed = true;
     res.shots.push({
@@ -223,6 +239,12 @@ export class LocalPlayer {
     return this.hand.busy;
   }
 
+  // Which blow the buttons ask for: the blade cuts on fire and thrusts on aim, anything else takes the quick strike on its key.
+  private swingWanted(input: PlayerInput): number {
+    if (this.weapon !== BLADE) return input.melee ? MELEE : 0;
+    return input.aim && !input.melee ? STAB : input.melee || input.fire ? BLADE : 0;
+  }
+
   step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number, seenAt = 0): StepResult {
     const res: StepResult = { shots: [], fired: false, meleed: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
@@ -237,13 +259,14 @@ export class LocalPlayer {
     const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0 && !this.melee.busy;
     this.aim = clamp(this.aim + (aiming ? dt : -dt) / AIM_SECONDS, 0, 1);
     const pace = aiming ? AIM_SPEED : 1;
+    const boost = this.weapon === BLADE ? BLADE_PACE : 1;
 
     const yBefore = this.body.y;
     const groundBefore = this.body.onGround;
     const fall = -this.body.vy;
     const ride = this.rope.step(world, this.body, input, this.yaw, dt);
     res.zip = ride.attached || ride.left ? ride : null;
-    const news = ride.drove ? { jumped: false, slid: false, climbed: false } : stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch }, dt);
+    const news = ride.drove ? { jumped: false, slid: false, climbed: false } : stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch, boost }, dt);
     if (groundBefore && this.body.onGround && this.body.y - yBefore > 0.04) this.stepOffset -= this.body.y - yBefore;
     Object.assign(res, news);
     if (!this.wasGround && this.body.onGround && !news.climbed) res.landed = Math.max(0.1, fall);
@@ -252,7 +275,10 @@ export class LocalPlayer {
 
     this.switchLeft = Math.max(0, this.switchLeft - dt);
     const handsFull = this.throwStep(world, input, dt, res) || this.melee.busy;
-    if (this.melee.step(!!input.melee, !this.hand.busy && this.switchLeft === 0, dt)) this.strike(res, nowMs, rnd, seenAt);
+    const kind = this.swingWanted(input);
+    const fresh = kind !== 0 && kind !== this.swingKind;
+    this.swingKind = kind;
+    if (this.melee.step(fresh, !this.hand.busy && this.switchLeft === 0, dt, kind || MELEE)) this.strike(res, nowMs, rnd, seenAt, kind);
     if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
       this.reloadLeft = 0;
@@ -273,7 +299,7 @@ export class LocalPlayer {
     }
 
     if (!input.fire) this.burst = 0;
-    const wantFire = input.fire && !handsFull && (w.auto || !this.fireHeld);
+    const wantFire = input.fire && !handsFull && !w.melee && (w.auto || !this.fireHeld);
     res.dry = input.fire && !this.fireHeld && this.mag[this.weapon] === 0 && this.reserve[this.weapon] === 0;
     this.fireHeld = input.fire;
     if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {

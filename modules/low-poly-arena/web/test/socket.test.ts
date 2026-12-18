@@ -48,7 +48,7 @@ test('twelve peers over real sockets stay inside the relay limits, with stress b
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       for (const p of peers) p.session.update(dt, p.ai.input(dt));
-      if (!stressed && now - started > 4000) { stressed = true; peers[3].session.setStress(true); }
+      if (!stressed && now - started > 4000) { stressed = true; peers.find((p) => p.session.host)?.session.host?.setStress(true); }
     }, 16);
     await new Promise((r) => setTimeout(r, 22000));
     clearInterval(tick);

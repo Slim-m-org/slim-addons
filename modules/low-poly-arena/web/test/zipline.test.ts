@@ -179,7 +179,7 @@ test('another page sees a rider hanging from the cable', () => {
   const a = room.join('Ada', false);
   const b = room.join('Bea', false);
   for (const m of [a, b]) m.session.playing = true;
-  a.session.setOption('bots', 0);
+  room.choose({ bots: 0 });
   room.run(1.5);
   const z = world.ziplines[0];
   a.session.me.place(z.x0 + 1.4, 0, z.z0, -Math.PI / 2, a.session.me.rc);
@@ -187,6 +187,7 @@ test('another page sees a rider hanging from the cable', () => {
   const host = room.host().session.host!;
   host.byPeer(a.id)!.body.x = z.x0 + 1.4;
   host.byPeer(a.id)!.body.z = z.z0;
+  host.byPeer(a.id)!.body.y = 0;
   room.run(0.3);
   a.manual = { ...idle, zip: true };
   room.run(0.1);

@@ -283,9 +283,9 @@ export class Renderer3D {
   }
 
   // The foes of the survival mode, as the page sees them this frame.
-  setFoes(views: FoeView[], drops: Drop[] = [], special = 0): void {
+  setFoes(views: FoeView[], drops: Drop[] = [], special = 0, traps: number[] = [], exit = 0): void {
     this.foeViews = views;
-    this.survival?.setNight(drops, special);
+    this.survival?.setNight(drops, special, traps, exit);
   }
 
   // 0 in good health, 1 at death's door: the picture loses colour.
@@ -388,6 +388,7 @@ export class Renderer3D {
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.nades.update(this.nadeList, dt, this.camera);
     this.dim(this.survival?.update(this.foeViews, dt) ?? 0);
+    this.fx.setView({ x: cam.x, y: cam.y, z: cam.z, fovDeg: this.camera.fov, tall: this.drawnHeight });
     this.fx.update(dt, mask, timeMs);
     this.vm.update(dt, vm, this.camera.quaternion);
     this.renderer.info.reset();

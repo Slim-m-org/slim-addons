@@ -315,7 +315,7 @@ def sha256(data):
     def test_text_fields_are_bounded_and_hidden_characters_refused(self):
         self.assert_limit(lambda m: m.update(summary="x" * 2001), "summary must be 1 to 2000 characters")
         self.assert_limit(lambda m: m.update(name="x" * 201), "name must be 1 to 200 characters")
-        self.assert_limit(lambda m: m.update(name="Tab‮le"), "name must not contain control or hidden text-direction characters")
+        self.assert_limit(lambda m: m.update(name="Tab\u202ele"), "name must not contain control or hidden text-direction characters")
 
     def test_list_and_slug_limits_are_enforced(self):
         self.assert_limit(lambda m: m.update(permissions=[{"key": "Not_A_Slug", "name": "n", "description": "d"}]), "permission key 'Not_A_Slug' must be")

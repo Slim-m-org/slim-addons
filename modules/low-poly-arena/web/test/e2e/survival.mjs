@@ -1,7 +1,7 @@
 // Two pages play the survival mode: the station by night, a wave at the boards, the shop prompts, a downed teammate, the end of a run, and a host handover.
 // GPU=1 draws with the machine's own graphics card instead of the software renderer.
 import { mkdirSync } from 'node:fs';
-import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { agree, SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
 const extra = process.env.GPU ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--disable-software-rasterizer'] : [];
@@ -16,7 +16,7 @@ try {
   const firstHosts = await first.eval('!!__arena.session().host');
   const a = firstHosts ? first : second;
   const b = firstHosts ? second : first;
-  await a.eval("__arena.session().setOption('mode', 2)");
+  await agree([a, b], { mode: 2, map: 3, bots: 0 });
   await sleep(3500);
   check(await a.eval('__arena.session().world.id') === 3 && await b.eval('__arena.session().world.id') === 3, 'choosing the mode moves both pages to the station');
   for (const p of [a, b]) await p.eval('__arena.start()');
@@ -57,7 +57,7 @@ try {
   }
   await sleep(14000);
   await sv('sv.breakMs = 600000; return 0;');
-  await sv('sv.wave = 4; sv.doors = 1; sv.boards[2] = 1; __arena.session().host.world.live.apply(sv.doors, sv.boards); return 0;');
+  await sv('sv.queue = []; sv.foes = []; sv.wave = 4; sv.doors = 1; sv.boards[2] = 1; __arena.session().host.world.live.apply(sv.doors, sv.boards); return 0;');
   await sleep(1500);
   const before = await a.eval('JSON.stringify({ wave: __arena.session().sv.frame.wave, doors: __arena.session().sv.frame.doors })');
   await a.close();

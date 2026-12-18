@@ -35,7 +35,7 @@ try {
   const hpOf = (slot) => H.eval(`[...__arena.session().host.ents.values()].find((x) => x.slot === ${slot}).hp`);
   // A stands 1.6 m from B and looks at them.
   await where('a', 27.5, 0, 9, Math.PI);
-  await where('b', 27.5, 0, 7.4, 0);
+  await where('b', 27.5, 0, 7.4, Math.PI);
   await sleep(1800);
   await a.eval('(() => { const m = __arena.session().me; const v = __arena.session().views().find((x) => x.alive); m.yaw = Math.atan2(-(v.x - m.body.x), -(v.z - m.body.z)); m.pitch = Math.atan2(v.y + 1.2 - (m.body.y + 1.62), Math.hypot(v.x - m.body.x, v.z - m.body.z)); })()');
   const hp0 = await hpOf(slots.b);
@@ -48,15 +48,15 @@ try {
   await a.shot(`${SHOTS}/fight-bash-a2.png`);
   await sleep(500);
   const hp1 = await hpOf(slots.b);
-  check(hp0 - hp1 === 40, 'a quick strike with a rifle takes 40 off', `${hp0} -> ${hp1}`);
+  check(hp0 - hp1 === 55, 'a quick strike with a rifle takes 55 off', `${hp0} -> ${hp1}`);
   const seen = await b.eval('(() => { const v = __arena.session().views().find((x) => x.slot !== __arena.session().mySlot); return v && { swings: v.swings, age: __arena.session().time - v.meleeAt }; })()');
   check(seen && seen.swings >= 1, 'the other page saw the swing', JSON.stringify(seen));
-  await where('b', 27.5, 0, 7.4, 0);
+  await where('b', 27.5, 0, 7.4, Math.PI);
   await sleep(1200);
   const hp1b = await hpOf(slots.b);
   const spam = await a.eval(`new Promise((done) => { let n = 0; const s = __arena.session(); const t = setInterval(() => { __arena.setInput({ melee: n % 2 === 0 }); n++; if (n > 20) { clearInterval(t); __arena.setInput({ melee: false }); setTimeout(() => done(s.host ? s.host.stats.shotsAccepted : -1), 300); } }, 16); })`);
   const hp2 = await hpOf(slots.b);
-  check(hp2 >= 0 && hp1b - hp2 === 40, 'mashing the key lands exactly one blow', `${hp1b} -> ${hp2}`);
+  check(hp2 >= 0 && hp1b - hp2 === 55, 'mashing the key lands exactly one blow', `${hp1b} -> ${hp2}`);
 
   // Hit markers: the shooter's own ray draws a thin guess at once; the host's word draws the full one.
   await where('a', 27.5, 0, 19, 0);

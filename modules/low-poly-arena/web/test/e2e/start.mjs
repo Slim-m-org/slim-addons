@@ -12,7 +12,7 @@ const titles = (group) => `[...document.querySelectorAll('[aria-label="${group}"
 const press = (page, key, code, vk) => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk });
 try {
   const ada = await r.open('start', 'u1', 'Ada');
-  const bea = await r.open('start', 'u2', 'Bea', { theme: 'light' });
+  const bea = await r.open('alone', 'u2', 'Bea', { theme: 'light' });
   await sleep(3500);
   await ada.shot(`${SHOTS}/start-dark.png`);
   await bea.shot(`${SHOTS}/start-light.png`);
@@ -27,7 +27,6 @@ try {
   await sleep(1200);
   check(await ada.eval(checkedIn('Mode')) === 'Team deathmatch', 'clicking a mode picks it');
   check(await ada.eval(titles('Map')) === 'Arena,Brine Works', 'team deathmatch does not offer the duel map');
-  check(await bea.eval('__arena.session().mode') === 3, 'the other page is in team deathmatch too');
   await sleep(1000);
   await ada.eval(`${radio('Mode', 'Free for all')}.click()`);
   await sleep(2000);
@@ -56,7 +55,33 @@ try {
   check(await ada.eval(`!document.getElementById('keysPanel').classList.contains('hidden')`), 'the controls list opens');
   await ada.shot(`${SHOTS}/start-controls.png`);
   await ada.eval(`document.getElementById('controlsBtn').click()`);
-  for (const p of [ada, bea]) check(errorsOf(p).length === 0, `${p.name} console is clean ${JSON.stringify(errorsOf(p)).slice(0, 200)}`);
+  // With company a pick is only a draft, then a vote, and everybody sees who asked for what.
+  const cy = await r.open('start', 'u3', 'Cy');
+  await sleep(2500);
+  const voteOn = (p) => p.eval(`document.getElementById('vote').classList.contains('hidden') ? '' : document.getElementById('vote').textContent`);
+  await ada.eval(`${radio('Map', 'Brine Works')}.click()`);
+  await sleep(600);
+  check(await ada.eval(checkedIn('Map')) === 'Brine Works' && await ada.eval('__arena.session().world.id') === 0, 'a pick with company is only a draft');
+  check(await cy.eval(checkedIn('Map')) === 'Arena', 'the other page does not see the draft');
+  await ada.shot(`${SHOTS}/start-draft.png`);
+  await ada.eval(`[...document.querySelectorAll('.askrow button')].find((b) => b.textContent.startsWith('Suggest')).click()`);
+  await sleep(800);
+  check((await voteOn(cy)).includes('Ada suggests') && (await voteOn(cy)).includes('Brine Works'), `the other page is asked: ${await voteOn(cy)}`);
+  check((await voteOn(ada)).includes('You suggested'), 'the one who asked sees it is open');
+  await cy.shot(`${SHOTS}/vote-menu.png`);
+  await cy.eval('__arena.start()');
+  await sleep(900);
+  await cy.shot(`${SHOTS}/vote-playing.png`);
+  await press(cy, 'y', 'KeyY', 89);
+  await sleep(1500);
+  check(await ada.eval('__arena.session().world.id') === 2 && await cy.eval('__arena.session().world.id') === 2, 'Y passes the vote and both pages move');
+  check(await voteOn(ada) === '' && await voteOn(cy) === '', 'the vote closes');
+  await ada.eval(`window.__left = []; window.close = () => window.__left.push('close'); document.getElementById('leaveBtn').click()`);
+  await sleep(1000);
+  check(await ada.eval('__left.join()') === 'close', 'Leave game closes a page of its own');
+  check((await ada.eval(`document.getElementById('warn').textContent`)).startsWith('To leave'), 'and says where the way out is if the page is still here');
+  await ada.shot(`${SHOTS}/leave-stuck.png`);
+  for (const p of [ada, bea, cy]) check(errorsOf(p).length === 0, `${p.name} console is clean ${JSON.stringify(errorsOf(p)).slice(0, 200)}`);
 } finally {
   await r.close();
 }

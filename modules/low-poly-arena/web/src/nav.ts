@@ -1,11 +1,12 @@
 import { overlapping, newBody, stepBody } from './physics.ts';
-import { SIM_DT, STAND_H } from './consts.ts';
+import { CROUCH_H, SIM_DT, STAND_H } from './consts.ts';
 import { groundAt, type World } from './world.ts';
 import { addZipLinks, type ZipLink } from './navzip.ts';
 
-export interface NavNode { x: number; y: number; z: number; links: number[]; zips?: ZipLink[] }
+// `low` marks a spot only a crouched body fits, so walking to or from it is done crouched.
+export interface NavNode { x: number; y: number; z: number; links: number[]; zips?: ZipLink[]; low?: boolean }
 
-function candidateHeights(w: World, x: number, z: number): number[] {
+function candidateHeights(w: World, x: number, z: number): Array<{ h: number; low: boolean }> {
   const g = groundAt(w, x, z);
   const hs = new Set<number>([g]);
   for (const b of w.query(x, z, x, z)) {
@@ -13,22 +14,27 @@ function candidateHeights(w: World, x: number, z: number): number[] {
     if (b.hidden && Math.min(b.x1 - b.x0, b.z1 - b.z0) < 0.14) continue;
     if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + (w.tall ? 12 : 4)) hs.add(Math.round(b.y1 * 1000) / 1000);
   }
-  return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));
+  const out: Array<{ h: number; low: boolean }> = [];
+  for (const h of hs) {
+    if (!overlapping(w, x, h + 0.31, z, STAND_H - 0.31)) out.push({ h, low: false });
+    else if (!overlapping(w, x, h + 0.31, z, CROUCH_H - 0.31)) out.push({ h, low: true });
+  }
+  return out;
 }
 
 // Nodes sit on every standable spot of a coarse grid; a link exists only when the real movement code can walk it.
 export function buildNav(w: World): NavNode[] {
   const nodes: NavNode[] = [];
   const SPACING = w.navSpacing;
-  const rise = w.terrain ? SPACING * 0.7 : (w.tall ? Math.max(0.75, SPACING * 0.56) : 0.75);
+  const rise = w.navRise ?? (w.terrain ? SPACING * 0.7 : (w.tall ? Math.max(0.75, SPACING * 0.56) : 0.75));
   const byXZ = new Map<string, number[]>();
-  const half = w.half - 1.5;
+  const half = w.navHalf ?? w.half - 1.5;
   for (let x = -half; x <= half + 0.01; x += SPACING) {
     for (let z = -half; z <= half + 0.01; z += SPACING) {
-      for (const h of candidateHeights(w, x, z)) {
+      for (const { h, low } of candidateHeights(w, x, z)) {
         const key = `${x},${z}`;
         byXZ.set(key, [...(byXZ.get(key) ?? []), nodes.length]);
-        nodes.push({ x, y: h, z, links: [] });
+        nodes.push(low ? { x, y: h, z, links: [], low } : { x, y: h, z, links: [] });
       }
     }
   }
@@ -36,7 +42,7 @@ export function buildNav(w: World): NavNode[] {
     if (Math.abs(a.y - b.y) > rise) return false;
     const body = newBody(a.x, a.y, a.z);
     const yaw = Math.atan2(a.x - b.x, a.z - b.z);
-    const move = { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false };
+    const move = { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: a.low === true || b.low === true };
     for (let i = 0; i < 120; i++) {
       stepBody(w, body, move, SIM_DT);
       const near = Math.hypot(body.x - b.x, body.z - b.z) < 0.35;

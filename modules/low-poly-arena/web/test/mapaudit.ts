@@ -101,7 +101,7 @@ export function solidNotDrawn(w: World, tris = drawnTris(w)): Cluster[] {
   const out = new Map<string, Cluster>();
   const step = 0.4;
   const faces: Array<[Box, number, number]> = [];
-  for (const b of w.boxes) if (!b.hidden) for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) faces.push([b, axis, side]);
+  for (const b of w.boxes) if (!b.hidden && !b.open) for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) faces.push([b, axis, side]);
   for (const [b, axis, side] of faces) {
     const lo = [b.x0, b.y0, b.z0];
     const hi = [b.x1, b.y1, b.z1];
@@ -174,12 +174,17 @@ export function shotDisagreements(w: World, tris = drawnTris(w)): { tested: numb
   const bvh = buildBvh(tris);
   const bad: Disagree[] = [];
   let tested = 0;
+  // A railing is drawn as bars, so whether the picture is met there depends on the ray, and no shot stops on it.
+  const bars = w.boxes.filter((b) => b.open);
+  const atBars = (p: Vec): boolean => bars.some((b) => boxDist(b, p[0], p[1], p[2]) < 0.12);
   for (const f of faceSamples(w)) {
+    if (f.box.open) continue;
     const o: Vec = [f.p[0] + f.n[0] * 3, f.p[1], f.p[2] + f.n[2] * 3];
     if (solidDistance(w, o[0], o[1], o[2], 0.05) === 0) continue;
     const d: Vec = [-f.n[0], 0, -f.n[2]];
     const ts = raycastWorld(w, o[0], o[1], o[2], d[0], d[1], d[2], 6)?.t ?? Infinity;
     const td = traceHit(bvh, o, d, 6);
+    if (atBars([o[0] + d[0] * td, o[1], o[2] + d[2] * td])) continue;
     tested++;
     if (ts === Infinity && td === Infinity) continue;
     if (Math.abs(ts - td) > TOL) bad.push({ p: f.p, solidT: ts, drawnT: td });

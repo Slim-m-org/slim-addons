@@ -49,7 +49,8 @@ export class HitMarker {
     parent.appendChild(this.root);
   }
 
-  show(shape: HitShape, guess = false): void {
+  show(shape: HitShape, guess = false, power = 1): void {
+    this.root.style.scale = String(guess ? 1 : power);
     const plus = shape === 'armor';
     this.ticks.forEach((t, i) => t.style.setProperty('--r', `${plus ? ROT_PLUS[i] : ROT[i]}`));
     this.root.className = '';

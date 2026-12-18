@@ -201,7 +201,7 @@ const ENTRIES: Record<string, Entry> = {
   zipLoop: { takes: 1, make: zipLoop },
   zipPass: { takes: 3, make: (rate, r) => new Sheet(rate, 0.5, r).noise({ gain: 0.8, fade: 0.14, rise: 0.08, from: vary(r, 2100), to: 1500, q: 2.4 }).tone({ gain: 0.2, fade: 0.14, from: vary(r, 640, 0.06), rise: 0.06 }).finish(0.5) },
   shot0: { takes: 4, make: gun(0.42, { crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true }) },
-  shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [2.4, 118, 0.12], tail: [1.1, 1300, 0.16], drive: 2, peak: 0.95, action: false }) },
+  shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [3.1, 104, 0.15], tail: [1.3, 1100, 0.22], drive: 2.3, peak: 1, action: false }) },
   shot2: { takes: 3, make: gun(1.6, { crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false }) },
   shot3: { takes: 3, make: gun(0.5, { crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true }) },
   shot4: { takes: 4, make: gun(0.32, { crack: 1.2, body: [1.3, 1800, 0.026], thump: [0.9, 240, 0.03], tail: [0.35, 2600, 0.05], drive: 1.6, peak: 0.8, action: false }) },
