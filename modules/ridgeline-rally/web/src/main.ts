@@ -337,6 +337,7 @@ function frame(): void {
   const views = showStart || !session.meta ? demoViews(now / 1000) : session.views(alphaAcc);
   scene.tick(dt);
   scene.setKarts(views);
+  scene.setSlicks(showStart || phase === PHASE_LOBBY ? [] : session.slicks);
   scene.setBoxes(showStart || phase === PHASE_LOBBY ? 0xffffffff : session.boxes);
   const me = views.find((v) => v.me);
   if (inRace || phase === PHASE_RESULTS) {

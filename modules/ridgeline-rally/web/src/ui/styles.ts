@@ -32,7 +32,7 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;margin:0 2px;border-radi
 #start .tag{margin:16px 0 26px;color:#dbe6fa;font-size:18px;max-width:430px;line-height:1.4;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 #start .menu{display:flex;flex-direction:column;gap:12px;width:300px}
 #start .menu .btn{justify-content:flex-start;padding:14px 22px;font-size:16px}
-#start .foot{position:absolute;left:6vw;bottom:4vh;display:flex;gap:18px;align-items:center;flex-wrap:wrap;max-width:88vw}
+#start .foot{position:absolute;left:6vw;bottom:4vh;display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:88vw}
 #start .foot .hint{color:#e6eefc;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.9)}
 #start .foot .status{color:#e6eefc;text-shadow:0 1px 3px #000}
 #start .stripe{position:absolute;left:0;top:0;bottom:0;width:min(640px,100vw);background:linear-gradient(90deg,rgba(8,14,28,.84),rgba(8,14,28,.55) 70%,transparent)}

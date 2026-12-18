@@ -8,6 +8,7 @@ import { clamp, wrapAngle } from '../util.ts';
 import { Decor } from './decor.ts';
 import { Particles } from './fx.ts';
 import { KartMesh } from './kartmesh.ts';
+import { SlickLayer, type SlickSpot } from './slicks.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
 
@@ -37,6 +38,7 @@ export class Scene3D {
   private readonly sun = new DirectionalLight(0xffffff, 1.5);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9);
   private readonly karts = new Map<number, KartMesh>();
+  private readonly slicks = new SlickLayer((x, z) => this.groundAt(x, z));
   private camYaw = 0;
   private camPos = new Vector3();
   private fov = 68;
@@ -57,8 +59,12 @@ export class Scene3D {
     geo.setAttribute('color', new BufferAttribute(col, 3));
     this.sky = new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
     this.sky.renderOrder = -1;
-    this.scene.add(this.sky, this.sun, this.hemi, new AmbientLight(0xffffff, 0.12), this.fx.glow.points, this.fx.soft.points);
+    this.scene.add(this.sky, this.sun, this.hemi, new AmbientLight(0xffffff, 0.12), this.fx.glow.points, this.fx.soft.points, this.slicks.group);
     this.scene.add(this.sun.target);
+  }
+
+  setSlicks(spots: readonly SlickSpot[]): void {
+    this.slicks.set(spots);
   }
 
   setQuality(q: number): void {
@@ -154,16 +160,18 @@ export class Scene3D {
     this.fx.update(dt);
     this.decor?.update(this.time);
     this.shake = Math.max(0, this.shake - dt * 2.6);
+    this.hideCloseSign();
   }
 
   chase(v: KartView, dt: number, boost: boolean, shakeOn: boolean): void {
     const speedFrac = clamp(Math.abs(v.speed) / 34, 0, 1.4);
     const target = v.yaw + (v.drift !== 0 ? -v.drift * 0.22 : 0);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
-    const dist = 7.6 + speedFrac * 0.9;
+    const portrait = this.camera.aspect < 0.8;
+    const dist = (portrait ? 9.4 : 7.6) + speedFrac * 0.9;
     const wantX = v.x - Math.sin(this.camYaw) * dist;
     const wantZ = v.z - Math.cos(this.camYaw) * dist;
-    const wantY = v.y + 3.5 + speedFrac * 0.3;
+    const wantY = v.y + (portrait ? 4.6 : 3.5) + speedFrac * 0.3;
     const k = 1 - Math.exp(-dt * 14);
     this.camPos.x += (wantX - this.camPos.x) * k;
     this.camPos.z += (wantZ - this.camPos.z) * k;
@@ -182,10 +190,21 @@ export class Scene3D {
     }
   }
 
+  // Lettering right in front of a phone camera sits behind the HUD cards, so it hides within reach.
+  private hideCloseSign(): void {
+    const tm = this.trackMesh;
+    if (!tm) return;
+    const g = tm.gantryAt();
+    const near = Math.hypot(this.camera.position.x - g.x, this.camera.position.z - g.z) < 70;
+    tm.gantrySign.visible = !(near && this.camera.aspect < 0.8);
+  }
+
   // Snap the chase camera behind a kart, for the start of a race.
   snapChase(v: KartView): void {
     this.camYaw = v.yaw;
-    this.camPos.set(v.x - Math.sin(v.yaw) * 7.6, v.y + 3.5, v.z - Math.cos(v.yaw) * 7.6);
+    const portrait = this.camera.aspect < 0.8;
+    const back = portrait ? 9.4 : 7.6;
+    this.camPos.set(v.x - Math.sin(v.yaw) * back, v.y + (portrait ? 4.6 : 3.5), v.z - Math.cos(v.yaw) * back);
   }
 
   orbit(cx: number, cy: number, cz: number, radius: number, height: number, angle: number): void {

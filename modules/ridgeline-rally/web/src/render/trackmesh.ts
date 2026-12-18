@@ -134,6 +134,13 @@ export class TrackMesh {
     this.group.add(this.cubes, this.cores);
   }
 
+  // The lettering alone, so a close camera can hide it while the poles stay.
+  readonly gantrySign = new Group();
+  gantryAt(): { x: number; y: number; z: number } {
+    const t = this.t;
+    return { x: t.px[0], y: t.py[0] + 6.1, z: t.pz[0] };
+  }
+
   private addGantry(): void {
     const t = this.t;
     const hw = t.hw[0];
@@ -152,12 +159,13 @@ export class TrackMesh {
     const banner = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ map: bannerTexture() }));
     banner.position.set(mid.x, y0 + 6.1, mid.z);
     banner.rotation.y = yaw + Math.PI;
-    this.group.add(banner);
+    this.gantrySign.add(banner);
     const back = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ color: 0x16202b }));
     back.position.copy(banner.position);
     back.rotation.y = yaw;
     back.translateZ(0.02);
-    this.group.add(back);
+    this.gantrySign.add(back);
+    this.group.add(this.gantrySign);
     const c = new MeshBuilder();
     const cells = 10;
     const len = 1.8;
