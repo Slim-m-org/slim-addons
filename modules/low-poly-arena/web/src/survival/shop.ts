@@ -14,6 +14,8 @@ export interface Pl {
   // Bits of weapons held, and bits of upgrades bought (Hot Core 1, Frostmail 2, Quick Kettle 4, Steady Hands 8).
   owned: number;
   upg: number;
+  // Three bits a weapon: how far the forge has sharpened it, 0 to 5.
+  wl: number;
   tick: number;
   lastHurt: number;
   use: boolean;
@@ -22,10 +24,15 @@ export interface Pl {
 }
 
 export const newPlayer = (slot: number, points: number): Pl => ({
-  slot, points, earned: 0, kills: 0, st: 0, down: 0, prog: 0, owned: 1, upg: 0, tick: 0, lastHurt: 99, use: false, usePrev: false, repair: 0,
+  slot, points, earned: 0, kills: 0, st: 0, down: 0, prog: 0, owned: 1, upg: 0, wl: 0, tick: 0, lastHurt: 99, use: false, usePrev: false, repair: 0,
 });
 
 const HANDS = 8;
+export const FORGE_COSTS = [1200, 2800, 5000, 8000, 12000];
+export const FORGE_BOOST = 0.2;
+export const forgeLevel = (wl: number, weapon: number): number => (wl >> (3 * weapon)) & 7;
+export const forgeCost = (level: number): number => FORGE_COSTS[level] ?? Infinity;
+export const forgeMul = (wl: number, weapon: number): number => 1 + FORGE_BOOST * forgeLevel(wl, weapon);
 export const reviveSeconds = (p: Pl): number => ((p.upg & HANDS) !== 0 ? 1.5 : 3);
 export const repairGap = (p: Pl): number => ((p.upg & HANDS) !== 0 ? 0.35 : 0.7);
 
@@ -47,7 +54,7 @@ function refill(p: Pl, ent: HostEnt): void {
   p.tick = (p.tick + 1) & 15;
 }
 
-// A wall sells its weapon once and its ammunition at half price after that; a crate sells ammunition; a bench sells an upgrade once.
+// A wall sells its weapon once and its ammunition at half price after that; a crate sells ammunition; a bench sells an upgrade once; the forge sharpens the weapon in hand, five times at most.
 export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
   const s = STATIONS[id];
   if (s.kind === 'wall') {
@@ -61,6 +68,12 @@ export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
   if (s.kind === 'ammo') {
     if (!spend(p, s.cost)) return false;
     refill(p, ent);
+    return true;
+  }
+  if (s.kind === 'forge') {
+    const level = forgeLevel(p.wl, ent.weapon);
+    if (level >= FORGE_COSTS.length || !spend(p, forgeCost(level))) return false;
+    p.wl += 1 << (3 * ent.weapon);
     return true;
   }
   const bit = 1 << s.item;

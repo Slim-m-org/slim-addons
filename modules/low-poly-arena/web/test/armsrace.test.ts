@@ -188,7 +188,7 @@ test('the level survives a host handover and shows on the roster and records', (
 test('arms race is not offered on the duel map', () => {
   const h = mk(worldOf(1));
   h.setMode(ARMS);
-  assert.equal(h.mode, 0);
+  assert.deepEqual([h.mode, h.world.id], [ARMS, 0], 'the room moves to a map that can host it');
   const g = mk();
   g.setMode(ARMS);
   assert.equal(g.mode, ARMS);

@@ -1,13 +1,16 @@
 import { overlapping, newBody, stepBody } from './physics.ts';
 import { SIM_DT, STAND_H } from './consts.ts';
 import { groundAt, type World } from './world.ts';
+import { addZipLinks, type ZipLink } from './navzip.ts';
 
-export interface NavNode { x: number; y: number; z: number; links: number[] }
+export interface NavNode { x: number; y: number; z: number; links: number[]; zips?: ZipLink[] }
 
 function candidateHeights(w: World, x: number, z: number): number[] {
   const g = groundAt(w, x, z);
   const hs = new Set<number>([g]);
   for (const b of w.query(x, z, x, z)) {
+    // Nobody walks along the top of a handrail.
+    if (b.hidden && Math.min(b.x1 - b.x0, b.z1 - b.z0) < 0.14) continue;
     if (b.x0 <= x && b.x1 >= x && b.z0 <= z && b.z1 >= z && b.y1 > g && b.y1 < g + (w.tall ? 12 : 4)) hs.add(Math.round(b.y1 * 1000) / 1000);
   }
   return [...hs].filter((h) => !overlapping(w, x, h + 0.31, z, STAND_H - 0.31));
@@ -52,6 +55,7 @@ export function buildNav(w: World): NavNode[] {
       }
     }
   }
+  addZipLinks(w, nodes);
   return nodes;
 }
 
@@ -91,8 +95,9 @@ export function findPath(nodes: NavNode[], from: number, to: number): number[] {
     }
     if (closed.has(cur)) continue;
     closed.add(cur);
-    for (const nb of nodes[cur].links) {
-      const step = Math.hypot(nodes[cur].x - nodes[nb].x, nodes[cur].z - nodes[nb].z, nodes[cur].y - nodes[nb].y);
+    const edges: Array<[number, number]> = nodes[cur].links.map((nb) => [nb, Math.hypot(nodes[cur].x - nodes[nb].x, nodes[cur].z - nodes[nb].z, nodes[cur].y - nodes[nb].y)]);
+    for (const z of nodes[cur].zips ?? []) edges.push([z.to, z.cost]);
+    for (const [nb, step] of edges) {
       const ng = g.get(cur)! + step;
       if (ng < (g.get(nb) ?? Infinity)) {
         g.set(nb, ng);

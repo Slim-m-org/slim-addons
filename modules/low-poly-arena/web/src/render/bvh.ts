@@ -83,69 +83,96 @@ export function geometryTris(geo: BufferGeometry): Tri[] {
   return out;
 }
 
-const centre = (t: Tri, axis: number): number => (t.a[axis] + t.b[axis] + t.c[axis]) / 3;
+// Puts the `k`th triangle by centre along `axis` in place, with none further out on its left that is larger and none on its right that is smaller.
+function selectNth(order: Int32Array, cent: Float64Array, axis: number, from: number, to: number, k: number): void {
+  let lo = from;
+  let hi = to - 1;
+  while (lo < hi) {
+    const pivot = cent[order[(lo + hi) >> 1] * 3 + axis];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (cent[order[i] * 3 + axis] < pivot) i++;
+      while (cent[order[j] * 3 + axis] > pivot) j--;
+      if (i <= j) {
+        const t = order[i];
+        order[i] = order[j];
+        order[j] = t;
+        i++;
+        j--;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return;
+  }
+}
 
 // Median split along the widest spread of triangle centres; children of a node sit side by side so one index finds both.
 export function buildBvh(tris: Tri[]): Bvh {
-  const order = tris.map((_, i) => i);
-  const nodes: number[] = [];
-  const bounds = (from: number, to: number): { lo: Vec; hi: Vec } => {
-    const lo: Vec = [Infinity, Infinity, Infinity];
-    const hi: Vec = [-Infinity, -Infinity, -Infinity];
-    for (let i = from; i < to; i++) {
-      const t = tris[order[i]];
-      for (const v of [t.a, t.b, t.c]) for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k], v[k]);
-        hi[k] = Math.max(hi[k], v[k]);
-      }
+  const n = tris.length;
+  if (n === 0) return { nodes: new Float32Array(8), nodeCount: 1, tris: new Float32Array(12), triCount: 0 };
+  const lo = new Float64Array(n * 3);
+  const hi = new Float64Array(n * 3);
+  const cent = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const t = tris[i];
+    for (let k = 0; k < 3; k++) {
+      const a = t.a[k];
+      const b = t.b[k];
+      const c = t.c[k];
+      lo[i * 3 + k] = Math.min(a, b, c);
+      hi[i * 3 + k] = Math.max(a, b, c);
+      cent[i * 3 + k] = (a + b + c) / 3;
     }
-    return { lo, hi };
-  };
-  // Returns after writing the node at `at`; its children are allocated together at the end.
+  }
+  const order = new Int32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  const nodes = new Float32Array((2 * n + 1) * 8);
+  let used = 1;
+  // Writes the node at `at`; its children are allocated together at the end.
   const build = (at: number, from: number, to: number): void => {
-    const { lo, hi } = bounds(from, to);
+    const o = at * 8;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
+    for (let i = from; i < to; i++) {
+      const t = order[i] * 3;
+      x0 = Math.min(x0, lo[t]); y0 = Math.min(y0, lo[t + 1]); z0 = Math.min(z0, lo[t + 2]);
+      x1 = Math.max(x1, hi[t]); y1 = Math.max(y1, hi[t + 1]); z1 = Math.max(z1, hi[t + 2]);
+      cx0 = Math.min(cx0, cent[t]); cy0 = Math.min(cy0, cent[t + 1]); cz0 = Math.min(cz0, cent[t + 2]);
+      cx1 = Math.max(cx1, cent[t]); cy1 = Math.max(cy1, cent[t + 1]); cz1 = Math.max(cz1, cent[t + 2]);
+    }
     const count = to - from;
+    nodes[o] = x0; nodes[o + 1] = y0; nodes[o + 2] = z0;
+    nodes[o + 4] = x1; nodes[o + 5] = y1; nodes[o + 6] = z1;
     if (count <= LEAF_TRIS) {
-      nodes[at * 8] = lo[0]; nodes[at * 8 + 1] = lo[1]; nodes[at * 8 + 2] = lo[2]; nodes[at * 8 + 3] = from;
-      nodes[at * 8 + 4] = hi[0]; nodes[at * 8 + 5] = hi[1]; nodes[at * 8 + 6] = hi[2]; nodes[at * 8 + 7] = count;
+      nodes[o + 3] = from;
+      nodes[o + 7] = count;
       return;
     }
-    let axis = 0;
-    const spread = [0, 1, 2].map((k) => {
-      let a = Infinity;
-      let b = -Infinity;
-      for (let i = from; i < to; i++) {
-        const c = centre(tris[order[i]], k);
-        a = Math.min(a, c);
-        b = Math.max(b, c);
-      }
-      return b - a;
-    });
-    if (spread[1] > spread[axis]) axis = 1;
-    if (spread[2] > spread[axis]) axis = 2;
-    const part = order.slice(from, to).sort((p, q) => centre(tris[p], axis) - centre(tris[q], axis));
-    part.forEach((v, i) => (order[from + i] = v));
+    const sx = cx1 - cx0;
+    const sy = cy1 - cy0;
+    const sz = cz1 - cz0;
+    const axis = sy > sx && sy >= sz ? 1 : sz > sx && sz > sy ? 2 : 0;
     const mid = from + (count >> 1);
-    const kids = nodes.length / 8;
-    nodes.push(...new Array(16).fill(0));
-    nodes[at * 8] = lo[0]; nodes[at * 8 + 1] = lo[1]; nodes[at * 8 + 2] = lo[2]; nodes[at * 8 + 3] = kids;
-    nodes[at * 8 + 4] = hi[0]; nodes[at * 8 + 5] = hi[1]; nodes[at * 8 + 6] = hi[2]; nodes[at * 8 + 7] = 0;
+    selectNth(order, cent, axis, from, to, mid);
+    const kids = used;
+    used += 2;
+    nodes[o + 3] = kids;
+    nodes[o + 7] = 0;
     build(kids, from, mid);
     build(kids + 1, mid, to);
   };
-  nodes.push(...new Array(8).fill(0));
-  if (tris.length === 0) {
-    nodes[7] = 0;
-    return { nodes: new Float32Array(8), nodeCount: 1, tris: new Float32Array(12), triCount: 0 };
-  }
-  build(0, 0, tris.length);
-  const flat = new Float32Array(tris.length * 12);
-  order.forEach((src, i) => {
-    const t = tris[src];
+  build(0, 0, n);
+  const flat = new Float32Array(n * 12);
+  for (let i = 0; i < n; i++) {
+    const t = tris[order[i]];
     const o = i * 12;
-    flat.set([...t.a, packColor(t.color), t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2], 0, t.c[0] - t.a[0], t.c[1] - t.a[1], t.c[2] - t.a[2], 0], o);
-  });
-  return { nodes: new Float32Array(nodes), nodeCount: nodes.length / 8, tris: flat, triCount: tris.length };
+    flat[o] = t.a[0]; flat[o + 1] = t.a[1]; flat[o + 2] = t.a[2]; flat[o + 3] = packColor(t.color);
+    flat[o + 4] = t.b[0] - t.a[0]; flat[o + 5] = t.b[1] - t.a[1]; flat[o + 6] = t.b[2] - t.a[2];
+    flat[o + 8] = t.c[0] - t.a[0]; flat[o + 9] = t.c[1] - t.a[1]; flat[o + 10] = t.c[2] - t.a[2];
+  }
+  return { nodes: nodes.slice(0, used * 8), nodeCount: used, tris: flat, triCount: n };
 }
 
 // The reference the shader is written from: the nearest hit along a ray, or Infinity.

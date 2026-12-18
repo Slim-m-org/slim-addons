@@ -1,4 +1,5 @@
 import type { Box } from '../world.ts';
+import { L1 } from '../yard.ts';
 import { C, mix, tone, type Parts, type Rnd } from './yardparts.ts';
 
 // The calciner: banded brick drum with buckstays, furnace doors at each gallery, a flared cap and a tall stack.
@@ -6,8 +7,8 @@ export function kiln(p: Parts, b: Box, r: Rnd): void {
   const { x0, x1, y0, y1, z0, z1 } = b;
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
-  p.dull.block(x0 - 0.25, y0, z0 - 0.25, x1 + 0.25, y0 + 1.0, z1 + 0.25, C.concrete, 0.08);
-  p.dull.block(x0 - 0.12, y0 + 1.0, z0 - 0.12, x1 + 0.12, y0 + 1.15, z1 + 0.12, mix(C.concrete, C.dark, 0.3), 0.04);
+  p.dull.block(x0 - 0.05, y0, z0 - 0.05, x1 + 0.05, y0 + 1.0, z1 + 0.05, C.concrete, 0.04);
+  p.dull.block(x0 - 0.04, y0 + 1.0, z0 - 0.04, x1 + 0.04, y0 + 1.15, z1 + 0.04, mix(C.concrete, C.dark, 0.3), 0.02);
   // Brick courses: each band a little different, those low down stained.
   const bands = Math.round((y1 - y0 - 1.15) / 0.4);
   for (let i = 0; i < bands; i++) {
@@ -27,21 +28,22 @@ export function kiln(p: Parts, b: Box, r: Rnd): void {
   // Furnace doors: one per face at each gallery, with a hot slit and a hazard plate above.
   for (const ly of [4.4, 8.2]) {
     for (const [fx, fz, nx, nz] of [[cx, z1, 0, 1], [cx, z0, 0, -1], [x1, cz, 1, 0], [x0, cz, -1, 0]] as const) {
-      const sx = nz !== 0 ? 0.62 : 0.06;
-      const sz = nx !== 0 ? 0.62 : 0.06;
-      const ox = nx * 0.2;
-      const oz = nz * 0.2;
-      p.metal.block(fx - sx - 0.1 + ox, ly + 0.02, fz - sz - 0.1 + oz, fx + sx + 0.1 + ox, ly + 2.2, fz + sz + 0.1 + oz, C.dark, 0.04);
+      const sx = nz !== 0 ? 0.62 : 0.02;
+      const sz = nx !== 0 ? 0.62 : 0.02;
+      const ox = nx * 0.04;
+      const oz = nz * 0.04;
+      p.metal.block(fx - sx - (nz !== 0 ? 0.1 : 0.04) + ox, ly + 0.02, fz - sz - (nx !== 0 ? 0.1 : 0.04) + oz, fx + sx + (nz !== 0 ? 0.1 : 0.04) + ox, ly + 2.2, fz + sz + (nx !== 0 ? 0.1 : 0.04) + oz, C.dark, 0.04);
       p.metal.block(fx - sx + ox * 1.4, ly + 0.1, fz - sz + oz * 1.4, fx + sx + ox * 1.4, ly + 2.0, fz + sz + oz * 1.4, 0x4a3a30, 0.04);
       p.glow.box(fx - (nz !== 0 ? 0.42 : 0.015) + ox * 1.65, ly + 0.9, fz - (nx !== 0 ? 0.42 : 0.015) + oz * 1.65, fx + (nz !== 0 ? 0.42 : 0.015) + ox * 1.65, ly + 1.0, fz + (nx !== 0 ? 0.42 : 0.015) + oz * 1.65, 0xff7a2a, 1.9);
       p.dull.box(fx - (nz !== 0 ? 0.5 : 0.01) + ox * 1.5, ly + 2.35, fz - (nx !== 0 ? 0.5 : 0.01) + oz * 1.5, fx + (nz !== 0 ? 0.5 : 0.01) + ox * 1.5, ly + 2.55, fz + (nx !== 0 ? 0.5 : 0.01) + oz * 1.5, C.hazard);
     }
   }
-  // Pipes that rise up two corners and bend into the drum.
+  // Pipes that rise up two corners and bend into the drum under the first gallery.
+  const bend = L1 - 0.5;
   for (const [px, pz] of [[x0 - 0.35, z0 - 0.35], [x1 + 0.35, z1 + 0.35]]) {
-    p.metal.bar([px, y0, pz], [px, y1 - 1.6, pz], 0.22, 0.22, 8, 0x7a6a5c);
-    for (const y of [y0 + 1.5, y0 + 4.2, y0 + 7]) p.metal.block(px - 0.28, y, pz - 0.28, px + 0.28, y + 0.14, pz + 0.28, C.dark, 0.05);
-    p.metal.bar([px, y1 - 1.6, pz], [px + (px < cx ? 0.35 : -0.35), y1 - 1.6, pz + (pz < cz ? 0.35 : -0.35)], 0.22, 0.22, 8, 0x7a6a5c);
+    p.metal.bar([px, y0, pz], [px, bend, pz], 0.22, 0.22, 8, 0x7a6a5c);
+    for (const y of [y0 + 0.8, y0 + 2.1]) p.metal.block(px - 0.28, y, pz - 0.28, px + 0.28, y + 0.14, pz + 0.28, C.dark, 0.05);
+    p.metal.bar([px, bend, pz], [px + (px < cx ? 0.35 : -0.35), bend, pz + (pz < cz ? 0.35 : -0.35)], 0.22, 0.22, 8, 0x7a6a5c);
   }
   // Cap and stack, above anything that can be reached.
   p.dull.block(x0 - 0.5, y1, z0 - 0.5, x1 + 0.5, y1 + 0.45, z1 + 0.5, C.concrete, 0.1);

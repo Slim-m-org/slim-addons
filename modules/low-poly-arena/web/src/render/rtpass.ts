@@ -2,7 +2,7 @@ import {
   DataTexture, DepthTexture, FloatType, GLSL3, HalfFloatType, Matrix4, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, RGBAFormat, RedFormat,
   RepeatWrapping, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type BufferGeometry, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
-import { TEX_WIDTH, buildBvh, geometryTris, heightGrid, padRows } from './bvh.ts';
+import { TEX_WIDTH, buildBvh, geometryTris, heightGrid, padRows, type Bvh } from './bvh.ts';
 import { skyAt, type Look } from './looks.ts';
 import { RAY_GLSL } from './rtglsl.ts';
 import { MAX_CAPS } from './rtshared.ts';
@@ -13,8 +13,6 @@ import type { World } from '../world.ts';
 // Layer of everything solid, which is what the depth and normal pass draws.
 export const SOLID_LAYER = 2;
 const BLUE = 32;
-// Rays are traced at this fraction of the screen's size.
-const TRACE_DIV = 1;
 
 const QUAD = 'varying vec2 at; void main() { at = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
@@ -226,6 +224,9 @@ function blueNoise(): DataTexture {
   return t;
 }
 
+// The tree depends only on the geometry, so ray traced light switched off and on again does not rebuild it.
+const trees = new WeakMap<BufferGeometry, Bvh>();
+
 const pair = (w: number, h: number): WebGLRenderTarget => {
   const t = new WebGLRenderTarget(w, h, { count: 2, type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
   return t;
@@ -252,6 +253,8 @@ export class RayLight {
   private owned: DataTexture[] = [];
   private w = 1;
   private h = 1;
+  // Rays are traced at 1 over this of the screen's size along each side; the materials blend the samples back up by depth.
+  div = 2;
 
   constructor() {
     const base = { vertexShader: QUAD, depthTest: false, depthWrite: false, blending: NoBlending, glslVersion: GLSL3 } as const;
@@ -271,7 +274,8 @@ export class RayLight {
   // Uploads the map's triangles and terrain heights, and the light the rays see when they land.
   setWorld(world: World, look: Look, geos: BufferGeometry[]): void {
     for (const t of this.owned) t.dispose();
-    const bvh = buildBvh(geos.flatMap(geometryTris));
+    let bvh = trees.get(geos[0]);
+    if (!bvh) trees.set(geos[0], (bvh = buildBvh(geos.flatMap(geometryTris))));
     const make = (data: Float32Array, texels: number): DataTexture => {
       const rows = padRows(data, texels);
       const t = new DataTexture(rows.data, TEX_WIDTH, rows.height, RGBAFormat, FloatType);
@@ -311,8 +315,8 @@ export class RayLight {
   }
 
   resize(sw: number, sh: number, drawnW: number, drawnH: number): void {
-    const w = Math.max(1, Math.ceil(sw / TRACE_DIV));
-    const h = Math.max(1, Math.ceil(sh / TRACE_DIV));
+    const w = Math.max(1, Math.ceil(sw / this.div));
+    const h = Math.max(1, Math.ceil(sh / this.div));
     rtu.uDrawn.value.set(drawnW, drawnH);
     if (w === this.w && h === this.h && this.pre) return;
     this.free();
@@ -392,8 +396,11 @@ export class RayLight {
 
   dispose(): void {
     this.free();
+    this.quad.geometry.dispose();
+    for (const m of [this.normals, this.trace, this.denoise]) m.dispose();
     for (const t of this.owned) t.dispose();
     this.blue.dispose();
+    for (const m of [this.normals, this.trace, this.denoise, this.quad.geometry]) m.dispose();
     for (const u of [rtu.uBvh, rtu.uTris, rtu.uHeight, rtu.uRtA, rtu.uRtB]) u.value = null;
   }
 }

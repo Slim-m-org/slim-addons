@@ -2,10 +2,28 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and co-op survival waves, with or without bots.",
   "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena is a flat shaded map with two levels, a rifle and a shotgun, pickups and timed matches for up to 12 people. Brine Works is a three level salt works in the desert. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Arms Race gives you a new weapon with every kill, and Long Night is co-op survival for up to four people against waves that break in. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can change that or the map. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime stats on the server, nothing else. The stats are shown to everyone in the space who opens the game, as a leaderboard. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.6.0",
+      "changes": [
+        "Team deathmatch: two teams, no friendly fire, first to 40.",
+        "Pick your weapons: a main gun and a sidearm, kept for next time.",
+        "Quick melee with any weapon on B or the middle mouse button, and proper swings for the blade.",
+        "Hits are much clearer: a different mark, sound and flinch for body, head, armour and kill.",
+        "Sights line up with the middle of the screen on every weapon, and the sniper scope fades in.",
+        "Sound mix redone: quieter wind and water, louder shots, steps and hits, with separate sliders for effects and ambience.",
+        "Movement has momentum: sprint builds up, slides carry, and slide jumps chain together.",
+        "Brine Works: the pit walls stop you where you see them, and the stairs have real handrails and no longer catch your feet.",
+        "Long Night: a new foe, a boss, storm waves, gifts, a weapon forge and lifetime records.",
+        "Bots use the upper levels and ziplines, and can be easy, normal or hard.",
+        "Controller support.",
+        "Fewer lost shots and less snapping back on a slow connection.",
+        "A new start screen, and adaptive resolution to keep the frame rate steady."
+      ]
+    },
     {
       "version": "0.5.0",
       "changes": [
@@ -82,8 +100,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.5.0/module.wasm",
-    "sha256": "6e7b3e68b6ac19d0c0cea4d8483b8b5d05f7c44804cbbcb86aa2fa688c16dead"
+    "path": "modules/low-poly-arena/0.6.0/module.wasm",
+    "sha256": "192d2b5c36e97a0f490ab5c54ec994fd80440d831c53cb74d5cafac6065ec4a0"
   },
   "web_app": {
     "title": "Low Poly Arena",
@@ -91,8 +109,8 @@
     "max_players": 12,
     "shared_data": true,
     "artifact": {
-      "path": "modules/low-poly-arena/0.5.0/app.html",
-      "sha256": "7719c802b456383735c2b4a63f90b3ecab6f05f80253379ddffd6f338c695112"
+      "path": "modules/low-poly-arena/0.6.0/app.html",
+      "sha256": "27078538e04bc17c490cd1f55b68a1788c46af8fda50e5958547e2feecdaefcf"
     }
   },
   "permissions": [

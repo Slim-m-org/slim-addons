@@ -1,8 +1,11 @@
 import { EXTRAPOLATE_MS } from '../consts.ts';
+import { WEAPONS } from '../combat.ts';
 import type { LocalPlayer } from '../player.ts';
 import { lerp, lerpAngle } from '../util.ts';
-import { FOES, ST_CLIMB, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
+
+import { FOES, KIND_BOSS, ST_CAST, ST_CLIMB, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS, STATIONS, UPGRADES } from './layout.ts';
+import { FORGE_COSTS, forgeCost, forgeLevel } from './shop.ts';
 import { PHASE_OVER, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
 import { ownedList } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
@@ -19,6 +22,9 @@ export interface FoeView {
   speed: number;
   // How long it has been dying, in seconds.
   dying: number;
+  // Which telegraphed attack it is making, and how long ago it began.
+  cast: number;
+  age: number;
 }
 
 interface Sample { t: number; x: number; y: number; z: number; yaw: number; rec: FoeRec }
@@ -26,6 +32,8 @@ interface Sample { t: number; x: number; y: number; z: number; yaw: number; rec:
 class FoeTrack {
   samples: Sample[] = [];
   dyingSince = -1;
+  stateSince = 0;
+  lastState = -1;
   constructor(public kind: number) {}
 
   push(t: number, rec: FoeRec): void {
@@ -33,6 +41,10 @@ class FoeTrack {
     if (last && t <= last.t) return;
     if (last && (last.rec.kind !== rec.kind || Math.hypot(last.x - rec.x, last.z - rec.z) > 4)) this.samples = [];
     if (rec.state === ST_DYING && this.dyingSince < 0) this.dyingSince = t;
+    if (rec.state !== this.lastState) {
+      this.lastState = rec.state;
+      this.stateSince = t;
+    }
     this.kind = rec.kind;
     this.samples.push({ t, x: rec.x, y: rec.y, z: rec.z, yaw: rec.yaw, rec });
     while (this.samples.length > 3 && t - this.samples[1].t > 1500) this.samples.shift();
@@ -71,16 +83,21 @@ class FoeTrack {
       speed = (Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1, b.t - a.t)) * 1000;
     }
     const r = a.rec;
-    return { id: r.id, kind: r.kind, x, y, z, yaw, state: r.state, hp: r.hp / 15, phase: (r.ph / 16) * Math.PI * 2, speed, dying: this.dyingSince < 0 ? 0 : Math.max(0, (t - this.dyingSince) / 1000) };
+    return { id: r.id, kind: r.kind, x, y, z, yaw, state: r.state, hp: r.hp / 15, phase: (r.ph / 16) * Math.PI * 2, speed, dying: this.dyingSince < 0 ? 0 : Math.max(0, (t - this.dyingSince) / 1000), cast: r.state === ST_CAST ? r.ph : 0, age: Math.max(0, (t - this.stateSince) / 1000) };
   }
 }
 
 export type SvEvent =
   | { k: 'board'; op: number; up: boolean }
   | { k: 'door'; id: number }
-  | { k: 'wave'; wave: number }
+  | { k: 'wave'; wave: number; special: number; boss: boolean }
+  | { k: 'gift'; type: number }
+  | { k: 'drop'; x: number; z: number; type: number }
+  | { k: 'wind' }
+  | { k: 'forge' }
+  | { k: 'bought' }
   | { k: 'over' }
-  | { k: 'foe'; what: 'windup' | 'strike' | 'die' | 'climb'; kind: number; x: number; y: number; z: number }
+  | { k: 'foe'; cast?: number; what: 'windup' | 'strike' | 'die' | 'climb' | 'cast'; kind: number; x: number; y: number; z: number }
   | { k: 'down'; slot: number }
   | { k: 'up'; slot: number };
 
@@ -96,6 +113,8 @@ export class SvMirror {
   private lastOwned = -1;
   private events: SvEvent[] = [];
   private lastT = 0;
+  // This page's own slot, so the sounds that are only for you can tell.
+  mine = -1;
 
   get active(): boolean {
     return this.frame !== null;
@@ -136,14 +155,19 @@ export class SvMirror {
   }
 
   private foeEvent(was: FoeRec, now: FoeRec): void {
-    const what = now.state === ST_WINDUP ? 'windup' : now.state === ST_STRIKE ? 'strike' : now.state === ST_DYING ? 'die' : now.state === ST_CLIMB ? 'climb' : null;
-    if (what) this.events.push({ k: 'foe', what, kind: now.kind, x: now.x, y: now.y + FOES[now.kind].height * 0.5, z: now.z });
+    const what = now.state === ST_CAST ? 'cast' : now.state === ST_WINDUP ? 'windup' : now.state === ST_STRIKE ? 'strike' : now.state === ST_DYING ? 'die' : now.state === ST_CLIMB ? 'climb' : null;
+    if (what) this.events.push({ k: 'foe', what, kind: now.kind, x: now.x, y: now.y + FOES[now.kind].height * 0.5, z: now.z, ...(what === 'cast' ? { cast: now.ph } : {}) });
     void was;
   }
 
   private diff(a: SvFrame | null, b: SvFrame): void {
     if (!a) return;
-    if (b.wave > a.wave) this.events.push({ k: 'wave', wave: b.wave });
+    if (b.wave > a.wave) this.events.push({ k: 'wave', wave: b.wave, special: b.special, boss: b.foes.some((f) => f.kind === KIND_BOSS) });
+    for (const buff of b.buffs) {
+      const was = a.buffs.find((q) => q.type === buff.type);
+      if (!was || buff.sec > was.sec) this.events.push({ k: 'gift', type: buff.type });
+    }
+    for (const d of b.drops) if (!a.drops.some((q) => q.type === d.type && Math.hypot(q.x - d.x, q.z - d.z) < 0.2)) this.events.push({ k: 'drop', x: d.x, z: d.z, type: d.type });
     if (b.phase === PHASE_OVER && a.phase !== PHASE_OVER) this.events.push({ k: 'over' });
     for (const o of OPENINGS) {
       const d = b.boards[o.id] - a.boards[o.id];
@@ -154,6 +178,9 @@ export class SvMirror {
       const was = a.players.find((q) => q.slot === p.slot);
       if (was && was.st === 0 && p.st === 1) this.events.push({ k: 'down', slot: p.slot });
       if (was && was.st === 1 && p.st === 0) this.events.push({ k: 'up', slot: p.slot });
+      if (was && p.slot === this.mine && p.wl > was.wl) this.events.push({ k: 'forge' });
+      else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick)) this.events.push({ k: 'bought' });
+      if (was && p.slot === this.mine && (was.upg & 16) !== 0 && (p.upg & 16) === 0 && p.st === 0) this.events.push({ k: 'wind' });
     }
   }
 
@@ -179,6 +206,7 @@ export class SvMirror {
 
   // Gives this page's own player what the host says it owns: weapons, refilled ammunition, and a faster reload with Quick Kettle.
   syncMe(me: LocalPlayer, slot: number): void {
+    this.mine = slot;
     const p = this.players.get(slot);
     if (!p) return;
     const list = ownedList(p.owned);
@@ -204,7 +232,7 @@ export class SvMirror {
   }
 
   // The line shown near something the use key works on, and whether this player can afford it.
-  prompt(x: number, z: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string): Prompt | null {
+  prompt(x: number, z: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string, held = 0): Prompt | null {
     const me = this.players.get(slot);
     const st = this.useState(posOf);
     if (!me || me.st !== 0) return null;
@@ -220,6 +248,12 @@ export class SvMirror {
       return { text: `V: open the ${d.label.toLowerCase()} for ${d.cost}`, ok: me.points >= d.cost, progress: 0 };
     }
     const s = STATIONS[target.id];
+    if (s.kind === 'forge') {
+      const level = forgeLevel(me.wl, held);
+      const weapon = WEAPONS[held].name;
+      if (level >= FORGE_COSTS.length) return { text: `${weapon} is as sharp as it gets`, ok: true, progress: 0 };
+      return { text: `V: sharpen the ${weapon} to +${level + 1} for ${forgeCost(level)}`, ok: me.points >= forgeCost(level), progress: 0 };
+    }
     if (s.kind === 'ammo') return { text: `V: buy ammo for ${s.cost}`, ok: me.points >= s.cost, progress: 0 };
     if (s.kind === 'wall') {
       const have = (me.owned & (1 << s.item)) !== 0;

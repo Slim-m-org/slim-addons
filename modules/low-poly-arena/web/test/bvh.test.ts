@@ -68,3 +68,32 @@ test('colours survive being packed into a float', () => {
   assert.equal(f[0], packColor(0xd9823b));
   assert.equal(padRows(new Float32Array(8), 2).height, 1);
 });
+
+test('every triangle sits in exactly one leaf, even when many share a centre', () => {
+  const tris: ReturnType<typeof worldTris> = [];
+  for (let i = 0; i < 3000; i++) {
+    const x = i % 7 === 0 ? 0 : (i % 50) * 0.3;
+    tris.push({ a: [x, 0, 0], b: [x + 1, 0, 0], c: [x, 1, 0], color: i });
+  }
+  const bvh = buildBvh(tris);
+  const seen = new Set<number>();
+  for (let n = 0; n < bvh.nodeCount; n++) {
+    const count = bvh.nodes[n * 8 + 7];
+    if (count === 0) continue;
+    for (let i = bvh.nodes[n * 8 + 3]; i < bvh.nodes[n * 8 + 3] + count; i++) seen.add(bvh.tris[i * 12 + 3]);
+  }
+  assert.equal(seen.size, 3000);
+});
+
+test('a hundred thousand triangles build in well under a second', () => {
+  const rnd = mulberry32(3);
+  const tris: ReturnType<typeof worldTris> = [];
+  for (let i = 0; i < 100_000; i++) {
+    const x = rnd() * 200;
+    const z = rnd() * 200;
+    tris.push({ a: [x, 0, z], b: [x + 1, 0, z], c: [x, 1, z + 1], color: 0x808080 });
+  }
+  const t0 = performance.now();
+  buildBvh(tris);
+  assert.ok(performance.now() - t0 < 1000, `took ${performance.now() - t0} ms`);
+});

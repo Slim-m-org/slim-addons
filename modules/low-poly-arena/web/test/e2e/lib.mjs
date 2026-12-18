@@ -1,4 +1,5 @@
 import { startServer } from '../../dev/server.mjs';
+import { startNetem } from '../../dev/netem.mjs';
 import { launchChrome, openPage, sleep } from './cdp.mjs';
 
 export const SHOTS = process.env.SHOTS ?? '/home/npc/.slimm-scratch/wa-game/shots';
@@ -21,11 +22,13 @@ export const AUTOPLAY = `(() => {
   }, 33);
 })()`;
 
-export async function rig({ port = 9333, size = '1280,720', max = 12, extra = [], saves = true } = {}) {
+// netem: { delay, jitter, loss } puts every page behind a bad line.
+export async function rig({ port = Number(process.env.PORT ?? 9333), size = '1280,720', max = 12, extra = [], saves = true, netem = null } = {}) {
   const srv = startServer({ max, saves });
   const sport = await srv.listen(0);
   const chrome = await launchChrome({ port, size, extra: [...GPU, ...extra] });
-  const base = `http://127.0.0.1:${sport}`;
+  const line = netem ? await startNetem(sport, netem) : null;
+  const base = `http://127.0.0.1:${line ? line.port : sport}`;
   const pages = [];
   const open = async (room, user, name, { width = 1280, height = 720, extra = '', theme = 'dark' } = {}) => {
     const s = await (await fetch(`${base}/sessions?room=${room}&user=${user}&name=${encodeURIComponent(name)}`)).json();
@@ -41,6 +44,7 @@ export async function rig({ port = 9333, size = '1280,720', max = 12, extra = []
     async close() {
       for (const p of pages) { try { await p.close(); } catch { /* closed */ } }
       await chrome.close();
+      await line?.close();
       await srv.close();
     },
   };

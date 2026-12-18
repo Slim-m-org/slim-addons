@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MeshBasicMaterial, MeshStandardMaterial, type Mesh } from 'three';
-import { BLADE, SENTRY_GUN, WEAPONS } from '../src/combat.ts';
+import { BLADE, MELEE, SENTRY_GUN, WEAPONS } from '../src/combat.ts';
 import { GUN_MAKERS } from '../src/render/guns2.ts';
 import { SOUNDS } from '../src/sound/bank.ts';
 import { parseShot } from '../src/wire.ts';
@@ -25,7 +25,7 @@ test('every held weapon has its own model, sound, recoil and spread', () => {
 });
 
 test('only the blade is melee and it reaches a few metres at most', () => {
-  assert.deepEqual(WEAPONS.map((w, i) => (w.melee ? i : -1)).filter((i) => i >= 0), [BLADE]);
+  assert.deepEqual(WEAPONS.map((w, i) => (w.melee ? i : -1)).filter((i) => i >= 0), [BLADE, MELEE]);
   assert.ok(WEAPONS[BLADE].range < 3);
   assert.ok(WEAPONS.slice(3, 7).every((w) => w.range > 40));
 });

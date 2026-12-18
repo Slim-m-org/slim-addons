@@ -1,6 +1,11 @@
+import { WEAPONS } from '../combat.ts';
+import { BUFFS } from './buffs.ts';
+import { KIND_BOSS, KIND_NAMES, ST_DYING } from './foes.ts';
 import { UPGRADES } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_OVER, PHASE_PREP } from './pack.ts';
+import { forgeLevel } from './shop.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_WHITEOUT } from './waves.ts';
 
 const CSS = `
 .sv{position:fixed;inset:0;pointer-events:none;font:600 14px system-ui,sans-serif;color:#eaf2ff;text-shadow:0 1px 3px rgba(0,0,0,.8);z-index:6}
@@ -24,6 +29,19 @@ const CSS = `
 .sv .break{position:absolute;top:84px;left:50%;transform:translateX(-50%);font-size:15px;opacity:.9}
 .sv .down{position:absolute;left:50%;top:28%;transform:translateX(-50%);text-align:center;color:#ff8a7a;font-size:20px}
 .sv .down small{display:block;font-size:13px;color:#eaf2ff;opacity:.85}
+.sv .buffs{position:absolute;top:146px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
+.sv .buffs span{background:rgba(8,12,24,.62);border:1px solid;border-radius:14px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.sv .boss{position:absolute;top:104px;left:50%;transform:translateX(-50%);width:min(520px,70vw);text-align:center;font-size:13px;letter-spacing:.14em}
+.sv .boss div{height:9px;margin-top:4px;background:rgba(255,255,255,.18);border:1px solid rgba(255,106,90,.6);border-radius:5px;overflow:hidden}
+.sv .boss div div{height:100%;margin:0;border:0;border-radius:0;background:#ff5a2a}
+.sv .banner{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;white-space:nowrap}
+.sv .banner b{display:block;font-size:30px;letter-spacing:.16em}
+.sv .banner i{font-style:normal;font-size:15px;opacity:.9}
+.sv .banner.show{animation:svbanner 3.6s ease-out}
+@keyframes svbanner{0%{opacity:0;transform:translateX(-50%) scale(1.15)}8%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
+.sv .mood{position:absolute;inset:0;opacity:0;transition:opacity 1.6s}
+.sv .mood.white{opacity:1;background:radial-gradient(ellipse at center,rgba(214,230,255,.12) 20%,rgba(214,230,255,.5) 100%)}
+.sv .mood.black{opacity:1;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 28%,rgba(0,0,0,.6) 100%)}
 .sv .over{position:absolute;inset:0;background:rgba(4,8,18,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
 .sv .over h1{margin:0;font-size:40px;letter-spacing:.16em}
 .sv .over p{margin:0;font-size:18px}
@@ -46,10 +64,12 @@ export interface HudFeed {
   where: (slot: number) => { x: number; y: number; z: number } | null;
   project: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean };
   prompt: Prompt | null;
+  // The weapon in this player's hands, so the forge level can be shown.
+  held: number;
   summaryLeftSec: number;
 }
 
-const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
+const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a', '#ff6a8a'];
 
 // The survival screen furniture: wave, points, what the use key would do, teammates on the floor, and the end of the run.
 // Names come from other people, and these lines are set as HTML.
@@ -63,6 +83,10 @@ export class SurvivalHud {
   private readonly brk: HTMLDivElement;
   private readonly down: HTMLDivElement;
   private readonly over: HTMLDivElement;
+  private readonly mood: HTMLDivElement;
+  private readonly buffs: HTMLDivElement;
+  private readonly boss: HTMLDivElement;
+  private readonly note: HTMLDivElement;
   private readonly tags: HTMLDivElement[] = [];
   private last = new Map<string, string>();
 
@@ -72,7 +96,11 @@ export class SurvivalHud {
     document.head.appendChild(style);
     this.root = el('sv');
     this.root.hidden = true;
+    this.mood = el('mood', this.root);
     this.wave = el('wave', this.root);
+    this.buffs = el('buffs', this.root);
+    this.boss = el('boss', this.root);
+    this.note = el('banner', this.root);
     this.pts = el('pts', this.root);
     this.prompt = el('prompt', this.root);
     this.brk = el('break', this.root);
@@ -100,16 +128,40 @@ export class SurvivalHud {
     this.root.hidden = false;
     const me = f.mirror.players.get(f.slot);
     const wave = Math.max(1, z.wave);
-    this.text('wave', this.wave, `<b>${z.wave === 0 ? 'GET READY' : `WAVE ${wave}`}</b><i>${z.phase === PHASE_PREP && z.wave > 0 ? 'wave cleared' : z.wave === 0 ? 'repair the boards' : `${z.left} left`}</i>`);
+    const tag = z.special > 0 && z.phase !== PHASE_PREP ? ` - ${SPECIAL_NAMES[z.special]}` : '';
+    this.text('wave', this.wave, `<b>${z.wave === 0 ? 'GET READY' : `WAVE ${wave}${tag}`}</b><i>${z.phase === PHASE_PREP && z.wave > 0 ? 'wave cleared' : z.wave === 0 ? 'repair the boards' : `${z.left} left`}</i>`);
+    this.mood.className = `mood${z.special === SPECIAL_WHITEOUT && z.phase !== PHASE_PREP ? ' white' : z.special === SPECIAL_BLACKOUT && z.phase !== PHASE_PREP ? ' black' : ''}`;
+    this.showBuffs(z.buffs);
+    this.showBoss(z.foes);
     const owned = me?.upg ?? 0;
     const upg = UPGRADES.map((u, i) => `<span title="${u.name}" style="background:${(owned & (1 << i)) !== 0 ? COLORS[i] : 'transparent'}"></span>`).join('');
-    this.text('pts', this.pts, `<small>POINTS</small><b>${me?.points ?? 0}</b><div class="upg">${upg}</div>`);
+    const level = me ? forgeLevel(me.wl, f.held) : 0;
+    const gun = level > 0 ? `<small>${WEAPONS[f.held]?.name ?? ''} +${level}</small>` : '';
+    this.text('pts', this.pts, `<small>POINTS</small><b>${me?.points ?? 0}</b><div class="upg">${upg}</div>${gun}`);
     this.brk.style.display = z.phase === PHASE_PREP && z.breakMs > 0 ? '' : 'none';
     this.text('brk', this.brk, `${z.wave === 0 ? 'First wave' : 'Next wave'} in ${Math.ceil(z.breakMs / 1000)}`);
     this.showPrompt(f.prompt);
     this.showDown(f, z.phase === PHASE_OVER ? 0 : me?.st ?? 0, me?.rem ?? 0);
     this.tagTeam(f, z.phase === PHASE_OVER);
     this.showOver(f, z.phase === PHASE_OVER);
+  }
+
+  // Called when something worth announcing happens: a boss, a special wave, a gift.
+  banner(title: string, sub: string, color: number): void {
+    this.note.innerHTML = `<b style="color:#${color.toString(16).padStart(6, '0')}">${plain(title)}</b><i>${plain(sub)}</i>`;
+    this.note.classList.remove('show');
+    void this.note.offsetWidth;
+    this.note.classList.add('show');
+  }
+
+  private showBuffs(buffs: Array<{ type: number; sec: number }>): void {
+    this.text('buffs', this.buffs, buffs.map((b) => `<span style="border-color:#${BUFFS[b.type].color.toString(16).padStart(6, '0')}">${BUFFS[b.type].name} ${b.sec}</span>`).join(''));
+  }
+
+  private showBoss(foes: Array<{ kind: number; state: number; hp: number }>): void {
+    const boss = foes.find((f) => f.kind === KIND_BOSS && f.state !== ST_DYING);
+    this.boss.style.display = boss ? '' : 'none';
+    if (boss) this.text('boss', this.boss, `${KIND_NAMES[KIND_BOSS].toUpperCase()}<div><div style="width:${Math.round((boss.hp / 15) * 100)}%"></div></div>`);
   }
 
   private showPrompt(p: Prompt | null): void {

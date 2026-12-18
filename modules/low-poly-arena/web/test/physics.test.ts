@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { newBody, overlapping, stepBody, type Body, type MoveInput } from '../src/physics.ts';
 import { raycastWorld, lineOfSight } from '../src/combat.ts';
 import { rayBox } from '../src/rays.ts';
-import { MOVE_STEPS, SIM_DT, SPRINT, STAND_H } from '../src/consts.ts';
+import { MAX_SPEED, MOVE_STEPS, SIM_DT, SPRINT, STAND_H } from '../src/consts.ts';
 import { worldOf } from '../src/maps.ts';
 import { buildWorld, type World } from '../src/world.ts';
 
@@ -149,7 +149,7 @@ test('speed is kept through a jump with the keys released', () => {
   assert.ok(!b.onGround && Math.hypot(b.vx, b.vz) > before - 1e-6 && before > 6);
 });
 
-test('holding jump never builds speed past a slide', () => {
+test('mashing jump, slide and sprint never builds speed past the cap', () => {
   const w = flat();
   const b = newBody(0, 0, 0);
   let top = 0;
@@ -157,7 +157,7 @@ test('holding jump never builds speed past a slide', () => {
     stepBody(w, b, { ...idle, fwd: 1, side: i % 80 < 40 ? 1 : -1, sprint: true, jump: i % 3 === 0, crouch: i % 100 > 60, yaw: i * 0.01 }, SIM_DT);
     top = Math.max(top, Math.hypot(b.vx, b.vz));
   }
-  assert.ok(top <= 12, `top speed ${top}`);
+  assert.ok(top <= MAX_SPEED + 1e-6, `top speed ${top}`);
 });
 
 test('a crouched body fits under a low ceiling and stands up only when there is room', () => {

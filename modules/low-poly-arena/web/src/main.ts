@@ -1,9 +1,13 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, WEAPONS } from './combat.ts';
+import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
+import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
+import { HitFeel } from './hitfeel.ts';
+import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
+import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
@@ -13,6 +17,7 @@ import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { HeadMotion, type BodyNews } from './motion.ts';
 import { creekZ, surfaceAt, type Surface } from './surfaces.ts';
 import { air } from './render/surface.ts';
+import { aimFriction } from './gamepad.ts';
 import { Input } from './input.ts';
 import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
@@ -66,7 +71,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, motion: 1, quality: 2 };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -85,6 +90,7 @@ let deathBy: string | null = null;
 let deathAt = 0;
 const head = new HeadMotion();
 let gear: GearHud;
+let hitFeel: HitFeel | null = null;
 let zipPassAt = 0;
 let sunlit = 1;
 let sunCheck = 0;
@@ -114,7 +120,13 @@ let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: numbe
 const ui = new Ui(document.body, settings, params.theme, () => {
   applySettings();
   prefs.changed();
-}, (c, v) => session.setOption(c, v));
+}, (c, v) => session.setOption(c, v), (kit) => chooseKit(kit));
+
+function chooseKit(kit: Kit): void {
+  [settings.primary, settings.secondary] = kit;
+  session.setKit(kit);
+  prefs.changed();
+}
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
 const streakHud = new StreakHud(ui.extras);
@@ -124,6 +136,7 @@ const prefs = new Prefs({
   read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
   apply: (saved) => {
     Object.assign(settings, saved);
+    session.setKit(cleanKit(settings.primary, settings.secondary) ?? DEFAULT_KIT);
     ui.syncSettings(saved.quality !== undefined);
     applySettings();
   },
@@ -133,11 +146,13 @@ const prefs = new Prefs({
 function applySettings(): void {
   head.amount = settings.motion;
   audio.setVolume(settings.volume);
+  audio.setAmbience(settings.ambience);
   if (renderer && renderer.setQuality(settings.quality) !== settings.quality) {
     settings.quality = renderer.qualityLevel;
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
     ui.showNotice('Ray traced light needs more from this graphics card than it has, so the game is using Ultra');
   }
+  renderer?.setAdaptive(settings.adaptive, performance.now());
   perf.reset(performance.now());
 }
 
@@ -150,13 +165,10 @@ function setStatusUi(): void {
 
 const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
-  hitMarker: (head, kill) => {
-    ui.hitMarker(head, kill);
-    audio.hit(head, kill);
-  },
-  hurt: (bearing) => {
-    ui.damageFlash(bearing);
-    audio.own('hurt', 0.5);
+  hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
+  hurt: (bearing, dmg) => {
+    ui.damageFlash(bearing, dmg);
+    audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
   killFeed: (f) => {
@@ -196,8 +208,12 @@ const fx: SessionFx = {
       career.stats.matchOver(mine);
       career.save(performance.now(), true);
     }
+    if (coop && session.me.placed && !session.watching) {
+      career.stats.night(session.sv.frame?.wave ?? 0);
+      career.save(performance.now(), true);
+    }
     const top = session.scoreboard()[0];
-    audio.own(top?.me && !coop ? 'win' : 'lose', 0.5);
+    audio.own((session.teams.on ? mine : top?.me) && !coop ? 'win' : 'lose', 0.5);
   },
   died: () => {
     audio.own('death', 0.6);
@@ -208,6 +224,7 @@ const fx: SessionFx = {
     deathBy = null;
   },
   fired: () => onFired(),
+  meleed: () => renderer?.vm.strike(session.me.weapon),
   reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -312,39 +329,59 @@ function onShot(rec: ShotRec, mine: boolean): void {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
   }
-  const dirs = pelletDirs(yaw, pitch, rec.seed, w);
+  const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const shown = rec.w === 1 ? 4 : 1;
-  for (let i = 0; i < Math.min(shown, dirs.length); i++) {
-    const d = dirs[i];
-    let best = w.range;
-    let hitEnt = false;
-    const wall = raycastWorld(world, o[0], o[1], o[2], d[0], d[1], d[2], w.range);
-    if (wall) best = wall.t;
-    for (const v of views) {
-      if (!v.alive || v.slot === rec.slot) continue;
-      const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
-      if (h && h.t < best) {
-        best = h.t;
-        hitEnt = true;
-      }
-    }
-    const foe = survival.hit(o, d, best);
-    if (foe !== null) {
-      best = foe;
-      hitEnt = true;
-    }
-    const end = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+  const traces = dirs.slice(0, rec.w === 1 ? 4 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
+  // A swing counts once, along whichever of its rays met somebody first.
+  const shown = w.melee ? [traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
+  const first = shown.find((t) => t.hitEnt && !t.shielded);
+  if (mine && first && (first.victim < 0 || !modeOf(session.mode).noPvp)) hitFeel?.predicted(endOf(o, first), first.victim, first.victim < 0);
+  shown.forEach((t, i) => {
+    const { d, best, hitEnt, wall } = t;
+    const end = endOf(o, t);
     if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
       r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
+      if (w.melee && hitEnt) {
+        audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });
+        if (mine) r.vm.struckTarget();
+      }
     }
     if (i === 0 && !mine) passBy(o, d, best);
-  }
+  });
 }
+
+interface Trace { best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
+
+// Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
+function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D): Trace {
+  let best = range;
+  const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(session.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
+  if (out.wall) best = out.wall.t;
+  for (const v of views) {
+    if (!v.alive || v.slot === shooter || session.teams.allied(shooter, v.slot)) continue;
+    const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
+    if (h && h.t < best) {
+      best = h.t;
+      out.hitEnt = true;
+      out.victim = v.slot;
+      out.shielded = v.protect;
+    }
+  }
+  const foe = survival.hit(o, d, best);
+  if (foe !== null) {
+    best = foe;
+    out.hitEnt = true;
+    out.victim = -1;
+  }
+  out.best = best;
+  return out;
+}
+
+const endOf = (o: number[], t: { d: number[]; best: number }): number[] => [o[0] + t.d[0] * t.best, o[1] + t.d[1] * t.best, o[2] + t.d[2] * t.best];
 
 // A bullet that goes close by is heard as it passes.
 function passBy(o: number[], d: number[], far: number): void {
@@ -417,13 +454,25 @@ function boot(): void {
   }
   try {
     renderer = new Renderer3D(ui.canvas, session.world, settings.quality);
-    if (renderer.qualityLevel !== settings.quality) applySettings();
+    if (renderer.qualityLevel !== settings.quality || !settings.adaptive) applySettings();
   } catch {
     ui.fatal('WebGL could not start', 'The graphics context could not be created. Try restarting the app or enabling hardware acceleration.');
     return;
   }
+  renderer.teamLookup = (slot) => session.teams.teamOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
+  hitFeel = new HitFeel({
+    marker: (shape, guess) => ui.hitMarker(shape, guess),
+    cue: (name, gain) => audio.own(name, gain),
+    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5),
+    flinch: (slot) => renderer?.chars.flinch(slot, session.time),
+    chest: (slot) => {
+      const v = views.find((q) => q.slot === slot);
+      return v ? [v.x, v.y + (v.crouch ? 0.8 : 1.3), v.z] : null;
+    },
+    now: () => session.time,
+  });
   gear = new GearHud(ui.root);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
@@ -433,6 +482,13 @@ function boot(): void {
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
+  input.pad.onStart = onPadStart;
+  input.pad.friction = () => {
+    const { x, y, z } = session.me.body;
+    const foes = modeOf(session.mode).noPvp ? session.sv.lastFoes().map((f) => ({ ...f, alive: true, watching: false })) : views.filter((v) => !session.teams.allied(session.mySlot, v.slot));
+    // Nobody behind a wall slows the aim, or it would give them away.
+    return aimFriction(foes.filter((v) => lineOfSight(session.world, x, y + 1.6, z, v.x, v.y + 1.1, v.z)), [x, y + 1.6, z], session.me.yaw, session.me.pitch);
+  };
   window.addEventListener('resize', onResize);
   onResize();
   ui.stressBtn.addEventListener('click', toggleStress);
@@ -459,11 +515,21 @@ function beginPlay(): void {
   if (!input.locked) window.setTimeout(() => settlePlayState(), 250);
 }
 
+// The controller's menu button plays from the start screen, and pauses and resumes in a match.
+function onPadStart(): void {
+  if (ui.fatalVisible()) return;
+  if (!started || ui.overlayVisible()) beginPlay();
+  else {
+    document.exitPointerLock?.();
+    refreshOverlay();
+  }
+}
+
 function settlePlayState(): void {
   if (input.locked) return;
   if (input.lockFailed) {
     ui.hideOverlay();
-    ui.showNotice('Mouse lock is not available here. Use the arrow keys to look and F to fire.');
+    if (!input.pad.inUse) ui.showNotice('Mouse lock is not available here. Use the arrow keys to look and F to fire.');
   }
 }
 
@@ -485,12 +551,12 @@ function refreshOverlay(): void {
   ui.showOverlay(text, started ? 'Click to resume' : connected ? 'Click to play' : 'Connecting...', connected);
 }
 
-function whoRows(): Array<{ name: string; bot: boolean; color: string }> {
+function whoRows(): Array<{ name: string; bot: boolean; color: string; team: number }> {
   const r = renderer;
   const rows = session.scoreboard();
   return rows.map((row) => {
     const c = r ? r.teamColor(row.slot, row.bot) : null;
-    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888' };
+    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888', team: row.team };
   });
 }
 
@@ -589,17 +655,19 @@ function frame(nowMs: number): void {
   requestAnimationFrame(frame);
   const r = renderer;
   if (!r) return;
+  const frameStart = performance.now();
   const dtMs = Math.min(100, nowMs - lastFrame);
   lastFrame = nowMs;
   const dt = dtMs / 1000;
   perf.push(dtMs);
   const traced = QUALITY[r.qualityLevel].traced;
+  // A smaller picture comes first; a lower quality level only once that has nothing more to give.
   // Ray traced light is only ever picked, and when it cannot keep up it gives way to Ultra even then.
-  if (traced && perf.shouldStepDown(dtMs, nowMs)) {
+  if (traced && autoQuality && r.scaleSpent && perf.shouldStepDown(nowMs)) {
     settings.quality = r.setQuality(r.qualityLevel - 1);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
     ui.showNotice('Ray traced light was too slow here, so the game went back to Ultra');
-  } else if (!traced && autoQuality && !ui.qualityPicked && perf.shouldStepDown(dtMs, nowMs) && settings.quality > 0) {
+  } else if (!traced && r.scaleSpent && autoQuality && !ui.qualityPicked && perf.shouldStepDown(nowMs) && settings.quality > 0) {
     settings.quality--;
     r.setQuality(settings.quality);
     if (ui.qualitySelect) ui.qualitySelect.value = String(settings.quality);
@@ -631,13 +699,16 @@ function frame(nowMs: number): void {
   else ui.setBanner(null);
 
   const gun = WEAPONS[me.weapon];
-  const scoped = me.weapon === SNIPER && me.aim > 0.85 && me.alive && me.placed && !cameraOverride;
+  const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const scoped = sniping && me.aim > 0.85;
+  const scopeFade = sniping ? clamp((me.aim - 0.55) / 0.3, 0, 1) : 0;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
   lookFov = cameraOverride ? baseFov() : zoomedFov(baseFov(), zoom, me.placed ? me.aim : 0);
   fovNow = cameraOverride ? lookFov : lookFov * (1 + head.wide * settings.motion);
   if (me.aim === 0) zoomStep = 0;
-  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online');
-  ui.setScope(scoped, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive));
+  ui.setMatchOptions(session.world.id, session.mode, session.bots, netStatus === 'online', session.level);
+  ui.setKit(session.kit, session.usesKits);
+  ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 
@@ -666,6 +737,7 @@ function frame(nowMs: number): void {
     updatePerf(nowMs);
   }
   ui.setPerf(perfText, showPerf, stressLocal);
+  if (r.adapt(dtMs, performance.now() - frameStart, nowMs)) perf.holdOff(nowMs);
 }
 
 function updateGear(camYaw: number, speed: number, dt: number): void {
@@ -709,25 +781,28 @@ function updateHud(weaponName: string, reload: number): void {
   } else {
     const mine = rows.find((r) => r.me);
     const top = rows[0];
-    ui.setMatch(session.clockLeftMs(), top ? `${top.name} ${top.kills}` : 'No players yet', mine?.kills ?? 0, session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
+    const teams = session.teams;
+    const [a, b] = teams.scores;
+    const leader = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}` : top ? `${top.name} ${top.kills}` : 'No players yet';
+    ui.setMatch(session.clockLeftMs(), leader, mine?.kills ?? 0, teams.on ? TEAM_LIMIT : session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
     const ended = session.match.phase === 1;
-    ui.setScoreboard(rows, showScore && !ended);
-    ui.setEnd(ended, session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000));
+    ui.setScoreboard(rows, showScore && !ended, teams.scores);
+    ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on && teams.leader() < 0);
     if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
-  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean }> = [];
+  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team: number }> = [];
   const r = renderer!;
   for (const v of views) {
     if (!v.alive || v.watching || !me.placed) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
-    // Names give nobody away: not through walls, and in the forest only up close.
-    if (d > (session.world.duel ? 18 : 55)) continue;
+    // Names give nobody away: not through walls, and in the forest only up close. A teammate is named wherever they are.
+    const friend = session.teams.allied(session.mySlot, v.slot);
     const eye = me.eye();
-    if (!lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z)) continue;
+    if (!friend && (d > (session.world.duel ? 18 : 55) || !lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z))) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
     if (!p.visible) continue;
-    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot });
+    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot, team: session.teams.teamOf(v.slot) });
   }
   ui.drawNames(items, window.innerWidth, window.innerHeight);
 }
@@ -758,8 +833,8 @@ function updateStreakHud(yaw: number, nowMs: number): void {
 }
 
 function radarDots(): Array<{ x: number; z: number; sentry: boolean }> {
-  const out = views.filter((v) => v.alive && !v.watching).map((v) => ({ x: v.x, z: v.z, sentry: false }));
-  for (const s of session.streaks.sy) if (s.owner !== session.mySlot) out.push({ x: s.x / 100, z: s.z / 100, sentry: true });
+  const out = views.filter((v) => v.alive && !v.watching && !session.teams.allied(session.mySlot, v.slot)).map((v) => ({ x: v.x, z: v.z, sentry: false }));
+  for (const s of session.streaks.sy) if (s.owner !== session.mySlot && !session.teams.allied(session.mySlot, s.owner)) out.push({ x: s.x / 100, z: s.z / 100, sentry: true });
   return out;
 }
 
@@ -810,11 +885,18 @@ function exposeTestHooks(): void {
     showScore: (on: boolean) => (showScore = on),
     stress: toggleStress,
     settings: () => ({ ...settings }),
+    setFov: (fov: number) => (settings.fov = fov),
     setQuality: (q: number) => {
       autoQuality = false;
       settings.quality = q;
       applySettings();
     },
+    setAdaptive: (on: boolean) => {
+      settings.adaptive = on;
+      applySettings();
+    },
+    drawScale: () => renderer?.drawScale ?? 1,
+    gpuMs: () => renderer?.gpuMs ?? null,
     camera: (c: typeof cameraOverride) => (cameraOverride = c),
     overlay: (on: boolean) => (on ? refreshOverlay() : ui.hideOverlay()),
     clamp,

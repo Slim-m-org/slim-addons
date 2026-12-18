@@ -1,7 +1,7 @@
 // What a player keeps between matches, on the Space's own storage (slim-m's docs/modules/web-app-storage.md).
 
-export const COUNTS = ['kills', 'bots', 'deaths', 'heads', 'wins', 'matches', 'minutes'] as const;
-export const BESTS = ['streak', 'longest'] as const;
+export const COUNTS = ['kills', 'bots', 'deaths', 'heads', 'wins', 'matches', 'minutes', 'nights'] as const;
+export const BESTS = ['streak', 'longest', 'wave'] as const;
 export type Career = Record<(typeof COUNTS)[number] | (typeof BESTS)[number], number>;
 export interface Ranked extends Career { name: string; me: boolean }
 
@@ -9,7 +9,7 @@ const KEY = 'career';
 const MAX = 1e9;
 const SEND_AFTER_MS = 20000;
 
-export const emptyCareer = (): Career => ({ kills: 0, bots: 0, deaths: 0, heads: 0, wins: 0, matches: 0, minutes: 0, streak: 0, longest: 0 });
+export const emptyCareer = (): Career => ({ kills: 0, bots: 0, deaths: 0, heads: 0, wins: 0, matches: 0, minutes: 0, nights: 0, streak: 0, longest: 0, wave: 0 });
 
 // Anyone can write what they like under their own name, so every number is checked before it is shown or added to.
 export function cleanCareer(raw: unknown): Career {
@@ -60,6 +60,12 @@ export class Stats {
   matchOver(won: boolean): void {
     this.fresh.matches++;
     if (won) this.fresh.wins++;
+  }
+
+  // A Long Night run ended: one more night played, and the furthest wave if it is a record.
+  night(wave: number): void {
+    this.fresh.nights++;
+    this.fresh.wave = Math.max(this.fresh.wave, wave);
   }
 
   played(ms: number): void {

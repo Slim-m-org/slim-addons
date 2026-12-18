@@ -2,22 +2,27 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3, type Group, type Material, type Scene,
 } from 'three';
-import { SNIPER, WEAPONS } from '../combat.ts';
+import { BLADE, SNIPER, WEAPONS } from '../combat.ts';
 import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, type Stance } from '../hitbox.ts';
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
 import { GUN_MAKERS } from './guns2.ts';
+import { armSwing } from './meleepose.ts';
+import { SWING_SECONDS } from '../melee.ts';
 import { dress } from './surface.ts';
 
 const CAP = 64;
 const CLOTH = 0x3a3f47;
 const GEAR = 0x23272e;
 const WHITE = 0xe9e9e9;
+const WHITE_FLASH = new Color(1, 1, 1);
+const FLINCH_MS = 230;
+const SWING_MS = SWING_SECONDS * 1000;
 
 type Where = 'thighL' | 'thighR' | 'shinL' | 'shinR' | 'torso' | 'head' | 'aim' | 'antenna';
 
 // Parts that belong to one pose only: the arms round a gun, or the arms up on a zipline's handle.
-interface Part { mesh: InstancedMesh; where: Where; tint: boolean; mode?: 'gun' | 'zip' }
+interface Part { mesh: InstancedMesh; where: Where; tint: boolean; mode?: 'gun' | 'zip' | 'fin' | 'bar' }
 
 // One geometry out of a gun's parts, for seeing it in somebody else's hands.
 function whole(gun: Group): BufferGeometry {
@@ -121,6 +126,8 @@ export class CharRenderer {
   private readonly deadAt = new Map<number, number>();
   private readonly ease = new Map<number, Stance>();
   private readonly muzzles = new Map<number, Vector3>();
+  private readonly struck = new Map<number, number>();
+  private readonly flash2 = new Color();
   private readonly zero = new Matrix4().makeScale(0, 0, 0);
   private readonly tmp = new Matrix4();
   private readonly q = new Quaternion();
@@ -144,7 +151,7 @@ export class CharRenderer {
     const cloth = dress(new MeshLambertMaterial({ vertexColors: true }));
     const shell = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }));
     const steel = dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5 }));
-    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true, mode?: 'gun' | 'zip'): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint, mode });
+    const add = (geo: BufferGeometry, mat: Material, where: Where, tint = false, cast = true, mode?: Part['mode']): void => void this.parts.push({ mesh: make(geo, mat, cast), where, tint, mode });
     const l = leg();
     for (const w of ['thighL', 'thighR'] as const) add(l.thigh, cloth, w);
     for (const w of ['shinL', 'shinR'] as const) add(l.shin, cloth, w);
@@ -161,6 +168,13 @@ export class CharRenderer {
     const hang = hangArms();
     add(hang.tinted, cloth, 'aim', true, true, 'zip');
     add(hang.fixed, cloth, 'aim', false, true, 'zip');
+    // A team is also told by its helmet: a fin along the top, or a bar across it.
+    const fin = new GeoBuilder();
+    fin.block(-0.016, 0.27, -0.12, 0.016, 0.4, 0.1, WHITE, 0.012);
+    add(fin.build(), shell, 'head', true, true, 'fin');
+    const bar = new GeoBuilder();
+    bar.block(-0.15, 0.27, -0.1, 0.15, 0.32, 0.1, WHITE, 0.015);
+    add(bar.build(), shell, 'head', true, true, 'bar');
     const mast = new GeoBuilder();
     mast.bar([0.08, 0.24, 0.05], [0.08, 0.46, 0.07], 0.008, 0.005, 5, GEAR);
     mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
@@ -176,6 +190,8 @@ export class CharRenderer {
 
   // A mode where the fallen can be got up again leaves them lying.
   keepBodies = false;
+  // The team a player is on, or -1.
+  team: (slot: number) => number = () => -1;
 
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
@@ -191,9 +207,11 @@ export class CharRenderer {
       } else this.deadAt.delete(v.slot);
       if (v.protect && Math.floor(timeMs / 90) % 2 === 0) continue;
       this.pose(v, dead, dt, timeMs);
-      const c = color(v.slot, v.bot);
+      const side = this.team(v.slot);
+      const jolt = this.jolt(v.slot, timeMs);
+      const c = jolt > 0 ? this.flash2.copy(color(v.slot, v.bot)).lerp(WHITE_FLASH, jolt) : color(v.slot, v.bot);
       for (const p of this.parts) {
-        const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip);
+        const hidden = (p.where === 'antenna' && !v.bot) || (p.mode === 'gun' && v.zip) || (p.mode === 'zip' && !v.zip) || (p.mode === 'fin' && side !== 0) || (p.mode === 'bar' && side !== 1);
         p.mesh.setMatrixAt(n, hidden ? this.zero : this.joints[p.where]);
         if (p.tint) p.mesh.setColorAt(n, c);
       }
@@ -259,12 +277,28 @@ export class CharRenderer {
     legPose(-1, j.thighL, j.shinL);
     const lean = leanOf(e, on);
     const breathe = Math.sin(timeMs * 0.0017 + v.slot) * 0.006;
-    j.torso.copy(hips).multiply(rx(lean)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
+    const jolt = this.jolt(v.slot, timeMs);
+    j.torso.copy(hips).multiply(rx(lean + 0.34 * jolt)).multiply(new Matrix4().makeRotationY(s * 0.07 * stride));
     const pitch = (v.pitch - lean) * (1 - limp);
-    j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp));
+    j.head.copy(j.torso).multiply(at(0, 0.6 + breathe, -0.01)).multiply(rx(pitch * 0.75 - 0.3 * limp + 0.45 * jolt));
     j.antenna.copy(j.head);
     const lower = v.reloading ? -0.45 : 0;
     j.aim.copy(j.torso).multiply(at(0, 0.5 + breathe, 0)).multiply(rx(v.zip ? 0 : pitch + lower - 0.9 * limp));
+    const since = timeMs - v.meleeAt;
+    if (!v.zip && v.alive && since >= 0 && since < SWING_MS) {
+      const sw = armSwing(since / SWING_MS, v.swings % 2 === 0 ? 1 : -1, v.weapon === BLADE);
+      j.aim.multiply(new Matrix4().makeRotationY(sw.yaw)).multiply(at(0, 0, -sw.reach)).multiply(rx(sw.tilt));
+    }
+  }
+
+  // The body snaps back and the armour flashes white when a hit is confirmed.
+  flinch(slot: number, timeMs: number): void {
+    this.struck.set(slot, timeMs);
+  }
+
+  private jolt(slot: number, timeMs: number): number {
+    const age = timeMs - (this.struck.get(slot) ?? -1e9);
+    return age >= 0 && age < FLINCH_MS ? (1 - age / FLINCH_MS) ** 2 : 0;
   }
 
   // A scope pointed at you from far away catches the sun, which is the only warning a sniper gives.

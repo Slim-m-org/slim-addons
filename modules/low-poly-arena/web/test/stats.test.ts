@@ -28,7 +28,7 @@ test('a session adds to the saved numbers instead of replacing them', async () =
   s.matchOver(true);
   s.played(125000);
   assert.ok(await s.flush(1, true));
-  assert.deepEqual(db.rows.get('me'), { kills: 13, bots: 1, deaths: 1, heads: 1, wins: 1, matches: 1, minutes: 2, streak: 3, longest: 90 });
+  assert.deepEqual(db.rows.get('me'), { kills: 13, bots: 1, deaths: 1, heads: 1, wins: 1, matches: 1, minutes: 2, nights: 0, streak: 3, longest: 90, wave: 0 });
   assert.ok(!(await s.flush(2, true)), 'nothing is sent twice');
 });
 

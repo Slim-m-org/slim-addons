@@ -56,6 +56,12 @@ export class Bombs {
     this.fresh.push({ slot: ent.slot, th, t });
   }
 
+  // A grenade already flying when the host changed: the new host keeps its fuse and its blast.
+  adopt(ent: HostEnt, th: GrenadeThrow, leftMs: number): void {
+    const flight = fly(this.host.world(), th);
+    this.live.push({ by: ent, flight, at: this.host.now() + leftMs });
+  }
+
   take(): ThrowRec[] {
     return this.fresh.splice(0, 12);
   }

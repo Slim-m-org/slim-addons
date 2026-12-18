@@ -258,7 +258,7 @@ function perimeter(p: Parts, b: Box, at: number): void {
       put(p.dull, a + 0.42, a + w / 2 - 0.05, y0, y1, 0.05, 0x9a9b98, 0.04, tone);
       put(p.dull, a + w / 2 + 0.05, a + w - 0.42, y0, y1, 0.05, 0x9a9b98, 0.04, tone - 0.03);
     }
-    put(p.dull, a - 0.32, a + 0.32, 0, 6.8, 0.16, 0x7b7e80, 0.08);
+    put(p.dull, a - 0.32, a + 0.32, 0, 6.8, 0.05, 0x7b7e80, 0.08);
     put(p.glow, a + 0.5, a + w - 0.5, 3.42, 3.52, 0.05, (i + at) % 2 ? AMBER : 0xffe2b0, 0.01, 1.5);
     if ((i + at) % 3 === 1) {
       // A vent with slats.
