@@ -1,5 +1,5 @@
 // Balance model for the weapons a player may choose. It is a judgement aid, not the game: a steady human with some aim wobble.
-import { WEAPONS, damageAt, looseness } from '../src/combat.ts';
+import { WEAPONS, damageAt, looseness, pelletDirs } from '../src/combat.ts';
 import { mulberry32 } from '../src/util.ts';
 
 const HP = 100;
@@ -12,6 +12,12 @@ export function ideal(wi: number, head: boolean, d = 10): number {
   const per = head ? damageAt(w, d) * w.headMul * w.pellets : perShot(w, d);
   const shots = Math.ceil(HP / per);
   return (shots - 1) * w.interval + w.reload * Math.floor((shots - 1) / w.mag);
+}
+
+// Where each pellet of one shot lands, in degrees off the aim, from the same pattern the host uses.
+function pattern(w: typeof WEAPONS[number], rnd: () => number): Array<[number, number]> {
+  const seed = Math.floor(rnd() * 0xffffffff);
+  return pelletDirs(0, 0, seed, w).map((d) => [(Math.atan2(-d[0], -d[2]) * 180) / Math.PI, (Math.asin(d[1]) * 180) / Math.PI]);
 }
 
 function gauss(r: () => number): number {
@@ -44,9 +50,8 @@ export function sim(wi: number, dist: number, moving: boolean, ads: boolean, tri
         return [px + gauss(rnd) * sd * 0.5 + sway + Math.cos(a) * r, py + gauss(rnd) * sd * 0.5 + resid + Math.sin(a) * r];
       };
       const [bx, by] = base();
-      for (let p = 0; p < w.pellets; p++) {
-        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * w.spreadDeg;
-        if (Math.abs(bx + Math.cos(a) * r) < hw && Math.abs(by + Math.sin(a) * r) < hh) dmg += damageAt(w, dist);
+      for (const [px2, py2] of pattern(w, rnd)) {
+        if (Math.abs(bx + px2) < hw && Math.abs(by + py2) < hh) dmg += damageAt(w, dist);
       }
       hp -= dmg; mag--; burst++; n++;
       if (hp > 0) t += w.interval;
@@ -80,9 +85,8 @@ export function chain(wi: number, dist: number, moving: boolean, kills = 4, tria
         const resid = climb * 0.3, sway = w.sway * 0.3 * Math.sin(burst * 0.55 + 0.4);
         const a0 = rnd() * Math.PI * 2, r0 = Math.sqrt(rnd()) * loose;
         const bx = px + gauss(rnd) * sd * 0.5 + sway + Math.cos(a0) * r0, by = py + gauss(rnd) * sd * 0.5 + resid + Math.sin(a0) * r0;
-        for (let p = 0; p < w.pellets; p++) {
-          const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * w.spreadDeg;
-          if (Math.abs(bx + Math.cos(a) * r) < hw && Math.abs(by + Math.sin(a) * r) < hh) hp -= damageAt(w, dist);
+        for (const [px2, py2] of pattern(w, rnd)) {
+          if (Math.abs(bx + px2) < hw && Math.abs(by + py2) < hh) hp -= damageAt(w, dist);
         }
         mag--; burst++; n++;
         if (hp > 0) t += w.interval;

@@ -54,7 +54,7 @@ export function hintLines(kind: PadKind): string[] {
   const n = NAMES[kind];
   return [
     `Fire ${n.rt}   Aim ${n.lt}   Jump ${n.a}   Crouch ${n.b}   Reload ${n.x}   Weapon ${n.y}`,
-    `Grenade ${n.lb} (hold)   Zipline ${n.rb}   Sprint left stick (press)   Strike right stick (press)   Scores ${n.view}   Pause ${n.menu}`,
+    `Grenade ${n.lb} (hold)   Zipline ${n.rb}   Sprint left stick (press)   Melee right stick (press)   Scores ${n.view}   Pause ${n.menu}`,
   ];
 }
 

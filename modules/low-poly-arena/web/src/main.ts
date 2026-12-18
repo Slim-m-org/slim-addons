@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, lineOfSight, looseness, MARKSMAN, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { HitFeel } from './hitfeel.ts';
@@ -23,8 +23,13 @@ import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
-import { Session, type SessionFx, type Transport } from './session.ts';
+import { Session, type ScoreRow, type SessionFx, type Transport } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
+import { LUNGE_SEEK } from './melee.ts';
+import { swingTarget } from './meleehit.ts';
+import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
+import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
+import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
 import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
 import { ZipRide } from './zipline.ts';
@@ -71,7 +76,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1] };
+const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1], damageNumbers: false };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -130,6 +135,9 @@ function chooseKit(kit: Kit): void {
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
 const streakHud = new StreakHud(ui.extras);
+const numbers = new DamageNumbers(ui.extras);
+const killLine = new KillLine(ui.extras);
+const arcs = new DamageArcs(ui.extras);
 
 const prefs = new Prefs({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
@@ -167,7 +175,8 @@ const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
   hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
   hurt: (bearing, dmg) => {
-    ui.damageFlash(bearing, dmg);
+    ui.damageFlash(dmg);
+    arcs.add(bearing + session.me.yaw, dmg, performance.now());
     audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
@@ -224,7 +233,7 @@ const fx: SessionFx = {
     deathBy = null;
   },
   fired: () => onFired(),
-  meleed: () => renderer?.vm.strike(session.me.weapon),
+  meleed: () => onSwung(),
   reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -300,14 +309,18 @@ function praise(victim: string, headshot: boolean, metres: number): void {
   streak = session.time - streakAt < 4500 ? streak + 1 : 1;
   streakAt = session.time;
   const how = [headshot ? 'Headshot' : '', metres >= 20 ? `${Math.round(metres)} m` : ''].filter(Boolean).join('  ');
-  ui.praise(streak > 1 ? STREAKS[Math.min(streak, STREAKS.length - 1)] : `Eliminated ${victim}`, how);
-  if (streak > 1) audio.own('streak', 0.35);
+  if (streak > 1) {
+    ui.praise(STREAKS[Math.min(streak, STREAKS.length - 1)], how);
+    audio.own('streak', 0.35);
+  } else killLine.show(victim, how);
 }
 
 function heardThroughWalls(x: number, y: number, z: number): boolean {
   const e = session.me.placed ? session.me.eye() : [x, y, z];
   return !lineOfSight(session.world, e[0], e[1], e[2], x, y, z);
 }
+
+const tracerSeconds = (wi: number): number => (wi === SNIPER ? 0.7 : wi === MARKSMAN ? 0.4 : 0.1);
 
 function onShot(rec: ShotRec, mine: boolean): void {
   const r = renderer;
@@ -331,15 +344,16 @@ function onShot(rec: ShotRec, mine: boolean): void {
   }
   const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const traces = dirs.slice(0, rec.w === 1 ? 4 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
+  const traces = dirs.slice(0, rec.w === 1 ? 6 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r, w.melee) }));
   // A swing counts once, along whichever of its rays met somebody first.
-  const shown = w.melee ? [traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
+  const struck: (Trace & { d: number[] }) | null = w.melee ? swingTrace(o, yaw, w, rec.slot, r) : null;
+  const shown = w.melee ? [struck ?? traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
   const first = shown.find((t) => t.hitEnt && !t.shielded);
   if (mine && first && (first.victim < 0 || !modeOf(session.mode).noPvp)) hitFeel?.predicted(endOf(o, first), first.victim, first.victim < 0);
   shown.forEach((t, i) => {
     const { d, best, hitEnt, wall } = t;
     const end = endOf(o, t);
-    if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
+    if (!w.melee) r.fx.tracer(from, end, tracerSeconds(rec.w));
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
@@ -347,22 +361,25 @@ function onShot(rec: ShotRec, mine: boolean): void {
       if (i === 0) audio.impact(kind, end as Spot);
       if (w.melee && hitEnt) {
         audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });
-        if (mine) r.vm.struckTarget();
+        if (mine) {
+          r.vm.struckTarget();
+          head.land(rec.w === STAB ? 9 : 5);
+        }
       }
     }
     if (i === 0 && !mine) passBy(o, d, best);
   });
 }
 
-interface Trace { best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
+interface Trace { d?: number[]; best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
 
 // Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
-function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D): Trace {
+function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D, skipPlayers = false): Trace {
   let best = range;
   const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(session.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
   if (out.wall) best = out.wall.t;
   for (const v of views) {
-    if (!v.alive || v.slot === shooter || session.teams.allied(shooter, v.slot)) continue;
+    if (skipPlayers || !v.alive || v.slot === shooter || session.teams.allied(shooter, v.slot)) continue;
     const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
     if (h && h.t < best) {
       best = h.t;
@@ -379,6 +396,36 @@ function traceRay(o: number[], d: number[], range: number, shooter: number, r: R
   }
   out.best = best;
   return out;
+}
+
+// A blow lands on the nearest body in its cone, the same pick the host makes.
+function swingTrace(o: number[], yaw: number, w: WeaponDef, shooter: number, r: Renderer3D): (Trace & { d: number[] }) | null {
+  const cands = views.filter((v) => v.alive && v.slot !== shooter && !session.teams.allied(shooter, v.slot)).map((v) => ({ who: v, pose: { ...v, ...r.chars.stance(v.slot) } }));
+  const hit = swingTarget(session.world, o, yaw, w, cands);
+  if (!hit) return null;
+  const at = hit.contact.at;
+  const len = Math.hypot(at[0] - o[0], at[1] - o[1], at[2] - o[2]) || 1;
+  return { d: [(at[0] - o[0]) / len, (at[1] - o[1]) / len, (at[2] - o[2]) / len], best: len, hitEnt: true, victim: hit.who.slot, shielded: hit.who.protect, wall: null };
+}
+
+// The closest living enemy this page can see, which a swing leans towards.
+function nearestEnemy(): { x: number; z: number } | null {
+  const me = session.me;
+  let best: { x: number; z: number } | null = null;
+  let near = LUNGE_SEEK;
+  for (const v of views) {
+    const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
+    if (v.alive && v.slot !== session.mySlot && d < near && !session.teams.allied(session.mySlot, v.slot)) {
+      near = d;
+      best = { x: v.x, z: v.z };
+    }
+  }
+  return best;
+}
+
+function onSwung(): void {
+  const me = session.me;
+  renderer?.vm.strike(me.weapon, me.swingKind === STAB);
 }
 
 const endOf = (o: number[], t: { d: number[]; best: number }): number[] => [o[0] + t.d[0] * t.best, o[1] + t.d[1] * t.best, o[2] + t.d[2] * t.best];
@@ -463,9 +510,13 @@ function boot(): void {
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   hitFeel = new HitFeel({
-    marker: (shape, guess) => ui.hitMarker(shape, guess),
-    cue: (name, gain) => audio.own(name, gain),
-    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5),
+    marker: (shape, guess, power) => ui.hitMarker(shape, guess, power),
+    cue: (name, gain, rate) => audio.own(name, gain, rate),
+    figure: (at, dmg, shape) => {
+      const p = settings.damageNumbers ? renderer?.project(at[0], at[1] + 0.3, at[2]) : null;
+      if (p?.visible) numbers.show(p.x, p.y, dmg, shape);
+    },
+    burst: (at, hex, count) => renderer?.fx.burst(at, [0, 1, 0], hex, count, 4.5, flecks(at)),
     flinch: (slot) => renderer?.chars.flinch(slot, session.time),
     chest: (slot) => {
       const v = views.find((q) => q.slot === slot);
@@ -479,6 +530,7 @@ function boot(): void {
     onToggleScore: (on) => (showScore = on),
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
+    meleeOnV: () => !survival.active,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   ui.onOverlayClick(() => beginPlay());
@@ -679,6 +731,7 @@ function frame(nowMs: number): void {
   if (pin.fire && !watchHeld && session.queued) watchIdx++;
   watchHeld = pin.fire;
   sprinting = pin.sprint && pin.fwd > 0 && !pin.aim;
+  session.me.lungeAt = nearestEnemy();
   session.update(dt, pin);
   views = session.views();
   const me = session.me;
@@ -748,6 +801,7 @@ function frame(nowMs: number): void {
 function updateGear(camYaw: number, speed: number, dt: number): void {
   const me = session.me;
   const live = me.alive && me.placed;
+  gear.setMelee(input.pad.inUse ? 'R3' : survival.active ? 'F' : 'V', me.weapon === BLADE ? 'Cut, or aim to thrust' : 'Melee');
   gear.setGrenades(me.hand.count, live, me.hand.busy ? Math.max(0, 1 - me.hand.cookMs / FUSE_MS) : -1);
   const riding = me.rope.active;
   const grab = live && !riding && ZipRide.reach(session.world, me.body, me.yaw) !== null;
@@ -772,14 +826,46 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
   for (const v of views) if (v.zip && v.alive && Math.hypot(v.x - eye[0], v.z - eye[2]) < 45) audio.zipPass([v.x, v.y + 2, v.z], heardThroughWalls(v.x, v.y + 2, v.z));
 }
 
+const tags = new NameTags();
+const ladderHud = new LadderHud(ui.extras);
+const ladderWatch = new LadderWatch();
+
+// In a ladder mode the standings panel is always up, and big changes are announced.
+function showLadder(rows: ScoreRow[]): void {
+  const ladder = modeOf(session.mode).ladder;
+  ui.ladder = ladder ?? [];
+  if (!ladder) {
+    ladderHud.hide();
+    return;
+  }
+  ladderHud.update(rows, ladder);
+  const said = ladderWatch.notices(rows, ladder.length);
+  if (said.length > 0) ui.showNotice(said.join('  -  '));
+}
+
+// The free for all line: who leads, and where you are against them.
+function leadLine(top: ScoreRow | undefined, mine: ScoreRow | undefined): string {
+  if (!top) return 'No players yet';
+  if (top.me) return `You lead with ${top.kills}`;
+  return `Leader ${top.name} ${top.kills}  -  you ${mine?.kills ?? 0}`;
+}
+
+// Flecks of a hit are drawn bigger the further away it was, so it still shows at a hundred metres.
+function flecks(at: number[]): number {
+  const e = session.me.eye();
+  return clamp(1 + Math.hypot(at[0] - e[0], at[1] - e[1], at[2] - e[2]) / 7, 1, 7);
+}
+
 function updateHud(weaponName: string, reload: number): void {
   const me = session.me;
   const rows = session.scoreboard();
   ui.setPlaced(me.placed);
+  arcs.update(me.yaw, performance.now());
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
   ui.showMatch(!survival.active);
   if (survival.active) {
+    ladderHud.hide();
     ui.setScoreboard(rows, false);
     ui.setEnd(false, '', rows, 0);
     ui.setDeath(null, 0);
@@ -788,16 +874,19 @@ function updateHud(weaponName: string, reload: number): void {
     const top = rows[0];
     const teams = session.teams;
     const [a, b] = teams.scores;
-    const leader = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}` : top ? `${top.name} ${top.kills}` : 'No players yet';
-    ui.setMatch(session.clockLeftMs(), leader, mine?.kills ?? 0, teams.on ? TEAM_LIMIT : session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
+    const lead = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}  -  you ${mine?.kills ?? 0}` : leadLine(top, mine);
+    ui.setMatch(session.clockLeftMs(), lead, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : `first to ${teams.on ? TEAM_LIMIT : session.world.scoreLimit}`);
+    showLadder(rows);
     const ended = session.match.phase === 1;
     ui.setScoreboard(rows, showScore && !ended, teams.scores);
     ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on && teams.leader() < 0);
     if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
-  const items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team: number }> = [];
+  const cands: TagCandidate[] = [];
   const r = renderer!;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
   for (const v of views) {
     if (!v.alive || v.watching || !me.placed) continue;
     const d = Math.hypot(v.x - me.body.x, v.z - me.body.z);
@@ -807,9 +896,11 @@ function updateHud(weaponName: string, reload: number): void {
     if (!friend && (d > (session.world.duel ? 18 : 55) || !lineOfSight(session.world, eye[0], eye[1], eye[2], v.x, v.y + 1.5, v.z))) continue;
     const p = r.project(v.x, v.y + (v.crouch ? 1.55 : 2.05), v.z);
     if (!p.visible) continue;
-    items.push({ x: p.x, y: p.y, text: v.name, hp: v.hp, bot: v.bot, team: session.teams.teamOf(v.slot) });
+    const body = r.project(v.x, v.y + 0.9, v.z);
+    const feet = r.project(v.x, v.y, v.z);
+    cands.push({ slot: v.slot, x: p.x, y: p.y, text: v.name, bot: v.bot, team: session.teams.teamOf(v.slot), friend, hp: v.hp, off: Math.hypot(body.x - cx, body.y - cy), reach: reachPx(Math.abs(feet.y - p.y)) });
   }
-  ui.drawNames(items, window.innerWidth, window.innerHeight);
+  ui.drawNames(tags.step(performance.now(), cands), window.innerWidth, window.innerHeight);
 }
 
 const RADAR_RANGE = 60;
@@ -829,9 +920,6 @@ function updateStreakHud(yaw: number, nowMs: number): void {
       audio.own('streak', 0.4);
     }
   }
-  const ladder = rules.ladder;
-  const level = session.myLevel();
-  streakHud.setLadder(me.alive || level > 0 ? level : 0, ladder?.length ?? 0, ladder && level < ladder.length ? WEAPONS[ladder[level]].name : '');
   const leftMs = live && rec ? rec.radar * 100 - (session.time - session.streaksAt) : 0;
   const dots = leftMs > 0 ? radarDots() : [];
   streakHud.drawRadar(leftMs > 0, leftMs / 1000, { x: me.body.x, z: me.body.z, yaw }, dots, RADAR_RANGE, nowMs);

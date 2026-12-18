@@ -13,6 +13,8 @@ import type { Plan } from '../ballot.ts';
 import { SLIM_UI_CSS } from '../slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
+import { ladderWeaponName } from './ladderhud.ts';
+import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -36,10 +38,11 @@ const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
-  ['B or middle button', 'Quick melee with any weapon'],
+  ['V, F, B or middle button', 'Melee with any weapon (V is use in Long Night)'],
+  ['Knife', 'Left cut, right thrust that kills'],
   ['G', 'Grenade: hold to cook, let go to throw'],
   ['X', 'Grab or let go of a zipline'],
-  ['V', 'Use: repair, revive, buy'],
+  ['V (Long Night)', 'Use: repair, revive, buy'],
   ['3  4  5', 'Killstreak rewards'],
   ['Tab', 'Scoreboard'],
   ['F3', 'Performance readout'],
@@ -67,7 +70,6 @@ export class Ui {
   private readonly cardBody = el('div', '', 'cardbody');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
-  private readonly dmg = el('div', 'dmg');
   private readonly vitals = el('div', 'vitals', 'panel');
   private readonly ammo = el('div', 'ammo', 'panel');
   private readonly hpnum = el('div', 'hpnum');
@@ -124,7 +126,7 @@ export class Ui {
     const match = el('div', 'match', 'panel');
     match.append(this.clock, this.lead);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.dmg, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
     this.hud.append(this.extras);
     this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
@@ -177,6 +179,10 @@ export class Ui {
       this.settings.adaptive = v === 1;
       onSettings();
     });
+    this.numbersSelect = this.select(sets, 'Damage numbers', ['Off', 'On'], this.settings.damageNumbers ? 1 : 0, (v) => {
+      this.settings.damageNumbers = v === 1;
+      onSettings();
+    });
     side.appendChild(sets);
     const grid = el('div', '', 'startgrid');
     grid.append(this.start.root, side);
@@ -198,6 +204,7 @@ export class Ui {
 
   qualitySelect: HTMLSelectElement | null = null;
   private adaptiveSelect: HTMLSelectElement | null = null;
+  private numbersSelect: HTMLSelectElement | null = null;
   private readonly sliders: Array<() => void> = [];
 
   // Shows settings that changed underneath the controls.
@@ -205,6 +212,7 @@ export class Ui {
     for (const show of this.sliders) show();
     if (this.qualitySelect) this.qualitySelect.value = String(this.settings.quality);
     if (this.adaptiveSelect) this.adaptiveSelect.value = this.settings.adaptive ? '1' : '0';
+    if (this.numbersSelect) this.numbersSelect.value = this.settings.damageNumbers ? '1' : '0';
     if (qualityPicked) this.qualityPicked = true;
   }
 
@@ -371,11 +379,12 @@ export class Ui {
     this.clock.parentElement?.classList.toggle('hidden', !on);
   }
 
-  setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean, goal = `first to ${limit}`): void {
+  // `lead` says who is ahead and where you are, as one line.
+  setMatch(clockMs: number, lead: string, alone: boolean, goal: string): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     if (alone) setText(this.lead, 'Waiting for another player');
-    else setText(this.lead, `${leader}  -  you ${myKills}  -  ${goal}`);
+    else setText(this.lead, `${lead}  -  ${goal}`);
   }
 
   addFeed(f: FeedEntry): void {
@@ -386,8 +395,8 @@ export class Ui {
     window.setTimeout(() => row.remove(), 7000);
   }
 
-  hitMarker(shape: HitShape, guess = false): void {
-    this.hits.show(shape, guess);
+  hitMarker(shape: HitShape, guess = false, power = 1): void {
+    this.hits.show(shape, guess, power);
   }
 
   praise(title: string, how: string): void {
@@ -412,17 +421,18 @@ export class Ui {
   }
 
   private gap = 6;
+  // The weapons of a ladder mode, so the scoreboard can name each player's.
+  ladder: readonly number[] = [];
 
-  damageFlash(bearing: number, dmg = 20): void {
+  // The screen's edge flushes red, harder and for longer the more it hurt.
+  damageFlash(dmg = 20): void {
     this.vig.classList.add('on');
+    this.vig.style.opacity = String(Math.min(1, 0.45 + dmg / 55));
     window.clearTimeout(this.vigTimer);
-    this.vigTimer = window.setTimeout(() => this.vig.classList.remove('on'), 80);
-    const b = el('b');
-    b.style.transform = `rotate(${(-bearing * 180) / Math.PI}deg)`;
-    b.style.scale = String(0.8 + Math.min(dmg, 60) / 50);
-    this.dmg.appendChild(b);
-    window.setTimeout(() => b.remove(), 1100);
-    while (this.dmg.children.length > 4) this.dmg.removeChild(this.dmg.firstChild!);
+    this.vigTimer = window.setTimeout(() => {
+      this.vig.classList.remove('on');
+      this.vig.style.opacity = '';
+    }, 90 + Math.min(dmg, 60) * 3);
   }
 
   showNotice(text: string): void {
@@ -447,10 +457,10 @@ export class Ui {
     const groups = teamGroups(rows, scores);
     const ladder = rows.some((r) => r.level >= 0);
     const head = el('tr');
-    for (const h of ladder ? ['Player', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
+    for (const h of ladder ? ['Player', 'Level', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
     t.appendChild(head);
     for (const g of groups ?? [{ team: -1, score: 0, rows }]) {
-      if (g.team >= 0) t.appendChild(this.teamRow(g.team, g.score, ladder ? 4 : 3));
+      if (g.team >= 0) t.appendChild(this.teamRow(g.team, g.score, ladder ? 5 : 3));
       for (const r of g.rows) t.appendChild(this.scoreRow(r, ladder));
     }
     into.textContent = '';
@@ -472,7 +482,7 @@ export class Ui {
     if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
     if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
     if (r.queued) name.appendChild(el('span', '', 'tag', 'NEXT UP'));
-    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`));
+    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`), el('td', '', '', ladderWeaponName(this.ladder, r.level)));
     else tr.append(name);
     tr.append(el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
     return tr;
@@ -502,7 +512,7 @@ export class Ui {
     }
   }
 
-  drawNames(items: Array<{ x: number; y: number; text: string; hp: number; bot: boolean; team?: number }>, w: number, h: number): void {
+  drawNames(items: Tag[], w: number, h: number): void {
     const c = this.ctx2d;
     if (!c) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -515,17 +525,21 @@ export class Ui {
     c.font = '600 13px system-ui, sans-serif';
     c.textAlign = 'center';
     for (const it of items) {
-      const marked = it.team !== undefined && it.team >= 0;
+      c.globalAlpha = it.alpha;
+      const marked = it.team >= 0;
       const tw = c.measureText(it.text).width + 14 + (marked ? 16 : 0);
       c.fillStyle = 'rgba(8,10,20,.62)';
       c.fillRect(it.x - tw / 2, it.y - 20, tw, 18);
       c.fillStyle = it.bot ? '#b9c2e0' : '#ffffff';
       c.fillText(it.text, it.x + (marked ? 8 : 0), it.y - 6);
       if (marked) drawMark(c, it.x - tw / 2 + 10, it.y - 11, it.team!);
-      c.fillStyle = 'rgba(255,255,255,.2)';
-      c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
-      c.fillStyle = it.hp > 30 ? '#58b4d8' : '#ff5a4d';
-      c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
+      if (it.hp >= 0) {
+        c.fillStyle = 'rgba(255,255,255,.2)';
+        c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
+        c.fillStyle = it.hp > 30 ? '#58b4d8' : '#ff5a4d';
+        c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
+      }
     }
+    c.globalAlpha = 1;
   }
 }

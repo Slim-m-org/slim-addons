@@ -89,3 +89,9 @@ test('the adaptive resolution setting is kept, and an older save without it stil
   assert.deepEqual(cleanSettings({ sens: 2 }), { sens: 2 });
   assert.deepEqual(cleanSettings({ adaptive: 'no' }), {});
 });
+
+test('the damage numbers setting is kept, and an older save without it still loads', () => {
+  assert.deepEqual(cleanSettings({ sens: 2, damageNumbers: true }), { sens: 2, damageNumbers: true });
+  assert.deepEqual(cleanSettings({ sens: 2 }), { sens: 2 });
+  assert.deepEqual(cleanSettings({ damageNumbers: 1 }), {});
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HitFeel, type HitStage } from '../src/hitfeel.ts';
+import { cueRate, HitFeel, markerPower, type HitStage } from '../src/hitfeel.ts';
 import { Session, type SessionFx } from '../src/session.ts';
 import type { HitInfo } from '../src/session.ts';
 
@@ -10,6 +10,7 @@ function stage() {
   const s: HitStage = {
     marker: (shape, guess) => log.push(`marker:${shape}${guess ? ':guess' : ''}`),
     cue: (name) => log.push(`cue:${name}`),
+    figure: () => undefined,
     burst: (_at, hex) => log.push(`burst:${hex.toString(16)}`),
     flinch: (slot) => log.push(`flinch:${slot}`),
     chest: () => [1, 1, 1],
@@ -50,7 +51,7 @@ test('a hit on a person flinches them and a hit on a foe does not', () => {
 test('a confirmation bursts where the guess was, but only for the same victim and only for a short while', () => {
   const at: number[][] = [];
   let t = 0;
-  const feel = new HitFeel({ marker: () => undefined, cue: () => undefined, burst: (p) => at.push(p), flinch: () => undefined, chest: () => [9, 9, 9], now: () => t });
+  const feel = new HitFeel({ marker: () => undefined, cue: () => undefined, figure: () => undefined, burst: (p) => at.push(p), flinch: () => undefined, chest: () => [9, 9, 9], now: () => t });
   feel.predicted([1, 2, 3], 3, false);
   t = 200;
   feel.confirmed(false, false, info());
@@ -94,4 +95,36 @@ test('a hit on someone else is never shown as yours', () => {
   const s = seat({ hitMarker: () => got.push(1) });
   s.onMsg('h', frame(1000, [[2, 1, 0, 14, 0]]));
   assert.equal(got.length, 0);
+});
+
+test('the marker grows with the damage, a kill is always large, and a graze is small', () => {
+  assert.ok(markerPower(12, false) < markerPower(40, false) && markerPower(40, false) < markerPower(120, false));
+  assert.ok(markerPower(5, true) >= 1.35);
+  assert.ok(markerPower(1000, false) <= 1.6);
+});
+
+test('the hit sound rises only a few percent as the target runs low, and is plain when nothing is known', () => {
+  assert.equal(cueRate(undefined), 1);
+  assert.equal(cueRate(100), 1);
+  assert.ok(cueRate(10) > cueRate(60) && cueRate(0) <= 1.06 + 1e-9);
+});
+
+test('a hit hands the page its size and its place for a damage figure, and a kill does not bend the sound', () => {
+  const seen: unknown[] = [];
+  const rates: number[] = [];
+  const marks: number[] = [];
+  const feel = new HitFeel({ marker: (_s, _g, p) => marks.push(p), cue: (_n, _g, r) => rates.push(r), figure: (at, dmg, shape) => seen.push([at, dmg, shape]), burst: () => undefined, flinch: () => undefined, chest: () => [4, 5, 6], now: () => 0 });
+  feel.confirmed(false, false, info({ dmg: 30, left: 20 }));
+  feel.confirmed(false, true, info({ dmg: 30, left: 0 }));
+  assert.deepEqual(seen[0], [[4, 5, 6], 30, 'body']);
+  assert.ok(rates[0] > 1 && rates[1] === 1);
+  assert.ok(marks[1] > marks[0]);
+});
+
+test('the session passes the damage and what the victim had left', () => {
+  const got: HitInfo[] = [];
+  const s = seat({ hitMarker: (_h, _k, i) => got.push(i) });
+  s.onMsg('h', frame(1000, [[2, 0, 1, 14, 0]]));
+  assert.equal(got[0].dmg, 14);
+  assert.equal(got[0].left, 100);
 });

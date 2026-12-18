@@ -2,7 +2,8 @@ import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { BLADE, damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, damageAt, eyeHeight, lineOfSight, MELEE, pelletDirs, raycastWorld, SHOT_ANGLE, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
+import { BACKSTAB_DAMAGE, swingTarget } from './meleehit.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, STRESS_BOTS,
@@ -507,12 +508,12 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w))) return;
+    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
     // The blade and the quick strike are one pair of hands.
-    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE]) : ent.fireTat[claim.w], this.t);
+    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE], ent.fireTat[STAB]) : ent.fireTat[claim.w], this.t);
     const slack = w.melee ? MELEE_SLACK_MS : w.interval > 0.5 ? SLOW_GUN_SLACK_MS : FIRE_SLACK_MS;
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
@@ -529,7 +530,7 @@ export class Host {
     }
     if (!unlimited) ent.mag[claim.w] -= 1;
     ent.lastFire[claim.w] = this.t;
-    for (const i of w.melee ? [BLADE, MELEE] : [claim.w]) ent.fireTat[i] = tat + w.interval * 1000 * 0.8;
+    for (const i of w.melee ? [BLADE, MELEE, STAB] : [claim.w]) ent.fireTat[i] = tat + w.interval * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);
@@ -548,7 +549,7 @@ export class Host {
       let bestEnt: HostEnt | null = null;
       let bestHead = false;
       let bestSentry: Sentry | null = null;
-      for (const { e, pose } of targets) {
+      for (const { e, pose } of w.melee ? [] : targets) {
         const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], pose);
         if (hit && hit.t < best) {
           best = hit.t;
@@ -579,12 +580,20 @@ export class Host {
         dmg.set(bestEnt.slot, cur);
       }
     }
+    if (w.melee) this.swingAt(shooter, o, yaw, wi, targets, dmg);
     for (const [post, d] of posts) this.streaks.hurtSentry(post, d, shooter);
     for (const [slot, d] of dmg) {
       const victim = this.ents.get(slot);
       if (victim) this.damage(victim, d.dmg, shooter, wi, d.head, o);
     }
     this.rules.shotEnd?.(this, shooter, wi);
+  }
+
+  // One blow lands on the nearest body inside its cone that is not behind a wall; from behind it kills.
+  private swingAt(shooter: HostEnt, o: [number, number, number], yaw: number, wi: number, targets: Array<{ e: HostEnt; pose: Pose }>, dmg: Map<number, { dmg: number; head: boolean }>): void {
+    const w = WEAPONS[wi];
+    const hit = swingTarget(this.world, o, yaw, w, targets.map((t) => ({ who: t.e, pose: t.pose })));
+    if (hit) dmg.set(hit.who.slot, { dmg: hit.contact.behind ? BACKSTAB_DAMAGE : w.damage, head: false });
   }
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
