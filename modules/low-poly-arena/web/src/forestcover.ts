@@ -6,12 +6,12 @@ export interface Thicket { x: number; y: number; z: number; r: number; h: number
 export const THICKET_R = 1.6;
 export const THICKET_H = 1.55;
 const BARK = 0x5d4631;
-const MOSS = 0x4f5f36;
+const MOSS = 0x6b523c;
 const STONE = 0x8a8b82;
 const STONE_TOP = 0x797b73;
 const TIMBER = 0x7d5f42;
 
-export const TRENCH = { ax: -26, az: 30, bx: -8, bz: 20, depth: 1.7, spread: 2.2 };
+export const TRENCH = { ax: -26, az: 30, bx: -8, bz: 20, depth: 2.3, spread: 2.4 };
 
 // How far the ground drops at a point for the one trench; its mirror is added by the caller.
 export function trenchDrop(x: number, z: number): number {
