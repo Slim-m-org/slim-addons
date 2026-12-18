@@ -1,4 +1,4 @@
-import { BLADE, MELEE, SENTRY_GUN, SNIPER, WEAPONS } from './combat.ts';
+import { BLADE, MELEE, SENTRY_GUN, SNIPER, STAB, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
 import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
@@ -468,7 +468,7 @@ export class Session {
     const t = this.tracks.get(s.slot);
     if (t) {
       t.lastShotAt = this.time;
-      if (s.w === MELEE || s.w === BLADE) t.swung(this.time);
+      if (s.w === MELEE || s.w === BLADE || s.w === STAB) t.swung(this.time);
     }
     if (s.slot !== this.mySlot || s.w === SENTRY_GUN) this.fx.shot?.(s, false);
   }

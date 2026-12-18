@@ -8,6 +8,8 @@ export interface InputHandlers {
   onTogglePerf(): void;
   onToggleStress(): void;
   lookScale(): number;
+  // V is the use key where there is something to use; elsewhere it is the main melee key.
+  meleeOnV(): boolean;
 }
 
 // WebKit keeps only the last movement of each frame on the event itself, so a 1000 Hz mouse loses most of its travel; the
@@ -134,7 +136,7 @@ export class Input {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
-      if (!chord && code === 'KeyB' && !e.repeat) this.melee = true;
+      if (!chord && !e.repeat && (code === 'KeyB' || code === 'KeyF' || (code === 'KeyV' && this.h.meleeOnV()))) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       if (!chord && code === 'Digit1') this.weapon = 0;
       if (!chord && code === 'Digit2') this.weapon = 1;
@@ -175,13 +177,13 @@ export class Input {
       jump: this.jumpQueued || k.has('Space') || g.jump,
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || g.sprint,
       crouch: k.has('ControlLeft') || k.has('KeyC') || g.crouch,
-      fire: this.fire || k.has('KeyF') || g.fire,
+      fire: this.fire || g.fire,
       reload: this.reload || g.reload,
       weapon: this.weapon >= 0 ? this.weapon : -1,
       aim: this.aim || k.has('KeyE') || g.aim,
       grenade: k.has('KeyG') || g.grenade,
       zip: this.zipQueued || k.has('KeyX') || g.zip,
-      use: k.has('KeyV') || g.use,
+      use: (k.has('KeyV') && !this.h.meleeOnV()) || g.use,
       melee: this.melee || g.melee,
     };
     const wheel = this.wheel;

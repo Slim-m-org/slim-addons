@@ -32,6 +32,8 @@ export class GearHud {
   private readonly box = el('div', 'gear', 'panel hidden');
   private readonly pips = [el('i', '', 'pip'), el('i', '', 'pip')];
   private readonly fuse = el('div', '', 'fuse');
+  private readonly meleeKey = el('kbd', '', '', 'V');
+  private readonly meleeText = el('span');
   private readonly fuseBar = el('div');
   private readonly hint = el('div', 'zipHint', 'panel hidden');
   private readonly marks: HTMLElement[] = [];
@@ -44,7 +46,9 @@ export class GearHud {
     const row = el('div', '', 'row');
     row.append(el('kbd', '', '', 'G'), ...this.pips);
     this.fuse.appendChild(this.fuseBar);
-    this.box.append(row, this.fuse);
+    const melee = el('div', '', 'row');
+    melee.append(this.meleeKey, this.meleeText);
+    this.box.append(row, this.fuse, melee);
     this.layer.append(this.box, this.hint);
     parent.appendChild(this.layer);
   }
@@ -58,6 +62,12 @@ export class GearHud {
       this.fuseBar.style.transform = `scaleX(${Math.max(0, Math.min(1, cook))})`;
       this.fuse.classList.toggle('hot', cook < 0.34);
     }
+  }
+
+  // The key of the quick melee, named where the weapon is.
+  setMelee(key: string, text: string): void {
+    if (this.meleeKey.textContent !== key) this.meleeKey.textContent = key;
+    if (this.meleeText.textContent !== text) this.meleeText.textContent = text;
   }
 
   setHint(key: string, text: string | null): void {

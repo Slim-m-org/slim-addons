@@ -143,7 +143,7 @@ test('Alt, Ctrl and Meta chords never toggle the perf readout, the stress test o
   Object.assign(globalThis, { window: target, document: { ...target, pointerLockElement: null } });
   const { Input } = await import('../src/input.ts');
   const hits: string[] = [];
-  new Input({ addEventListener: () => undefined } as unknown as HTMLElement, { onLockChange: () => undefined, onToggleScore: (on) => hits.push(`score${on}`), onTogglePerf: () => hits.push('perf'), onToggleStress: () => hits.push('stress'), lookScale: () => 1 });
+  new Input({ addEventListener: () => undefined } as unknown as HTMLElement, { onLockChange: () => undefined, onToggleScore: (on) => hits.push(`score${on}`), onTogglePerf: () => hits.push('perf'), onToggleStress: () => hits.push('stress'), lookScale: () => 1, meleeOnV: () => true });
   const key = (code: string, mods: Record<string, boolean> = {}) => { for (const fn of listeners.get('keydown') ?? []) fn({ code, repeat: false, preventDefault: () => undefined, altKey: false, ctrlKey: false, metaKey: false, ...mods }); };
   key('F4', { altKey: true });
   key('F3', { ctrlKey: true });
@@ -164,7 +164,7 @@ function lookRig(userAgent: string) {
   return { emit };
 }
 
-const look = { onLockChange: () => undefined, onToggleScore: () => undefined, onTogglePerf: () => undefined, onToggleStress: () => undefined, lookScale: () => 1 };
+const look = { onLockChange: () => undefined, onToggleScore: () => undefined, onTogglePerf: () => undefined, onToggleStress: () => undefined, lookScale: () => 1, meleeOnV: () => true };
 
 test('on WebKit the look adds up every coalesced sample, as the event itself carries only the last', async () => {
   const { emit } = lookRig('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15');

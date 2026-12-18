@@ -97,6 +97,8 @@ export class ViewModel {
   private weapon = 0;
   private clip: { name: Clip; age: number } | null = null;
   private struck = -1;
+  // A blow that lands holds the swing still for a moment, which is what makes it feel solid.
+  private hold = 0;
   private swings = 0;
 
   constructor() {
@@ -187,8 +189,8 @@ export class ViewModel {
   }
 
   // The quick strike with whatever is in hand: the blade cuts, anything else is swung as a bash.
-  strike(weapon: number): void {
-    this.swing(weapon === BLADE ? (this.swings++ % 2 === 0 ? 'slashA' : 'slashB') : 'bash');
+  strike(weapon: number, heavy = false): void {
+    this.swing(heavy ? 'stab' : weapon === BLADE ? (this.swings++ % 2 === 0 ? 'slashA' : 'slashB') : 'bash');
   }
 
   private swing(name: Clip): void {
@@ -199,6 +201,7 @@ export class ViewModel {
   // The blow landed on somebody.
   struckTarget(): void {
     this.struck = 0;
+    this.hold = 0.065;
   }
 
   land(force: number): void {
@@ -274,7 +277,8 @@ export class ViewModel {
   private meleePose(dt: number, blade: boolean): Pose {
     let pose = blade ? idle(this.t) : REST;
     if (this.clip) {
-      this.clip.age += dt;
+      this.hold = Math.max(0, this.hold - dt);
+      if (this.hold === 0) this.clip.age += dt;
       const secs = clipSeconds(this.clip.name);
       pose = add(pose, sample(this.clip.name, this.clip.age / secs));
       if (this.clip.age >= secs) this.clip = null;

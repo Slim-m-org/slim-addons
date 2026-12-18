@@ -25,7 +25,7 @@ export interface StateMsg {
 }
 
 // Raised when pages of two versions could no longer follow each other.
-export const PROTO = 6;
+export const PROTO = 7;
 
 export const sameVersion = (roster: unknown): boolean => (roster as { pv?: unknown } | null)?.pv === PROTO;
 

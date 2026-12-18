@@ -1,4 +1,4 @@
-import { BLADE, LMG, MELEE, MARKSMAN, PISTOL, SMG, SNIPER } from './combat.ts';
+import { BLADE, LMG, MELEE, MARKSMAN, PISTOL, SMG, SNIPER, STAB } from './combat.ts';
 import type { GameMode } from './modes.ts';
 
 // The fixed order every player climbs. The weapon in hand is the whole state: the level is where it sits in this list.
@@ -30,7 +30,7 @@ export const ARMS_RACE: GameMode = {
     if (weapon === MELEE) return;
     killer.level = (killer.level ?? 0) + 1;
     killer.weapon = weaponAt(killer.level);
-    if (weapon !== BLADE) return;
+    if (weapon !== BLADE && weapon !== STAB) return;
     victim.level = Math.max(0, (victim.level ?? 0) - 1);
     victim.weapon = weaponAt(victim.level);
   },

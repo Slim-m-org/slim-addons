@@ -27,6 +27,8 @@ export interface WeaponDef {
   moveDeg: number;
   // A blade: it needs no ammo and only reaches as far as `range`.
   melee?: boolean;
+  // For a blow: the half angle, in degrees, of the cone in front of the swinger that it can land in.
+  arc?: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -37,11 +39,13 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Wasp SMG', damage: 9, pellets: 1, spreadDeg: 0.5, interval: 0.065, mag: 32, reserve: 192, reload: 1.6, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7 },
   { name: 'Heron Marksman', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6 },
   { name: 'Bulwark LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2 },
-  { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.4, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true },
+  { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.7, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 46 },
   // Fired by a sentry; no player can hold it.
   { name: 'Sentry', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
   // The quick strike on its own key, available whatever is in hand. Never carried: only its shots exist.
-  { name: 'Strike', damage: 40, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 0, reload: 0, range: 2.3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true },
+  { name: 'Strike', damage: 55, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 1, reserve: 0, reload: 0, range: 2.5, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 38 },
+  // The blade's heavy thrust on the aim button: slower, a little longer, and it kills.
+  { name: 'Blade Stab', damage: 150, pellets: 1, spreadDeg: 0, interval: 0.95, mag: 1, reserve: 0, reload: 0, range: 3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 40 },
 ];
 
 export const SNIPER = 2;
@@ -52,6 +56,7 @@ export const LMG = 6;
 export const BLADE = 7;
 export const SENTRY_GUN = 8;
 export const MELEE = 9;
+export const STAB = 10;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 
