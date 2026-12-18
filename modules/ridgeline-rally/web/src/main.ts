@@ -69,8 +69,6 @@ let needSnap = true;
 let sceneTrack = -1;
 let lastPhase = -1;
 let lastFrame = performance.now();
-let lastReport = 0;
-let alphaAcc = 0;
 let finishedShown = false;
 let tableHeld = false;
 let controls: Controls = { throttle: 0, steer: 0, drift: false };
@@ -125,6 +123,10 @@ const fx: Fx = {
   },
   lap(lap, ms, best) {
     sound.lap(best);
+    if (ms <= 0) {
+      session.notice(`Lap ${lap}`);
+      return;
+    }
     session.notice(`Lap ${lap}   ${fmtTime(ms)}${best ? '   Best' : ''}`);
     stats.lap(session.def.id, ms);
   },
@@ -328,7 +330,6 @@ function frame(): void {
   controls = inRace && !modal ? input.controls(dt) : { throttle: 0, steer: 0, drift: false };
   session.input = controls;
   session.update(dt);
-  alphaAcc = session.driver ? 1 : 1;
 
   if (session.def.id !== sceneTrack) {
     sceneTrack = session.def.id;
@@ -342,9 +343,9 @@ function frame(): void {
 
   const racing = phase === PHASE_RACING;
   menus.show(phase === PHASE_LOBBY ? screen : phase === PHASE_RESULTS ? 'results' : 'none');
-  hud.show(inRace || (phase === PHASE_RESULTS && false));
+  hud.show(inRace);
   const showStart = phase === PHASE_LOBBY && screen === 'start';
-  const views = showStart || !session.meta ? demoViews(now / 1000) : session.views(alphaAcc);
+  const views = showStart || !session.meta ? demoViews(now / 1000) : session.views(1);
   scene.signHidden = phase === PHASE_COUNTDOWN;
   scene.tick(dt);
   scene.setKarts(views);
@@ -383,10 +384,6 @@ function frame(): void {
   if (stats.pending()) void stats.flush(now);
   menus.update();
   scene.render();
-  if (now - lastReport > 2000) {
-    lastReport = now;
-    void 0;
-  }
   requestAnimationFrame(frame);
 }
 
@@ -473,7 +470,7 @@ function startNet(): void {
     },
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
-  watchVisibility(document, { flushForYield: () => { void prefs.save(); }, resync: () => { void 0; } }, net);
+  watchVisibility(document, { flushForYield: () => { void prefs.save(); }, resync: () => {} }, net);
   const keep = (): void => {
     void prefs.save();
     void stats.flush(performance.now(), true);

@@ -230,7 +230,7 @@ export class Net implements Transport {
 
   private raw(frame: string): boolean {
     if (this.status !== 'online' || !this.ws) return false;
-    if (frame.length > MAX_FRAME - 64) {
+    if (new TextEncoder().encode(frame).length > MAX_FRAME - 64) {
       this.dropped++;
       return false;
     }

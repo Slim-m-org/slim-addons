@@ -251,3 +251,19 @@ test('a player who quit mid race is ranked below the present and gets no time', 
   assert.equal(gone.finishMs, -1);
   assert.ok(gone.place > race.racers.filter((r) => r.finishMs >= 0).length);
 });
+
+test('a handoff keeps joiners names and never times the lap it interrupted', () => {
+  const race = new Race(5);
+  race.setLaps(2);
+  race.setBots(2);
+  race.join('a', 'Ann');
+  race.start();
+  run(race, 6, () => race.phase === PHASE_RACING);
+  const names = new Map([['a', 'Ann'], ['z', 'Zed']]);
+  const next = adopt(race.meta(), race.frame(), new Set(['a', 'z']), 5000, names);
+  assert.equal(next.people.get('z')?.name, 'Zed');
+  const bot = next.racers.find((r) => r.bot)!;
+  run(next, 120, () => next.events.some((e) => e.e === 'lap' && e.a[0] === bot.slot));
+  assert.ok(next.events.some((e) => e.e === 'lap' && e.a[0] === bot.slot && e.a[2] === 0));
+  assert.equal(bot.best, -1);
+});

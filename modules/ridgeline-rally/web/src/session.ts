@@ -170,7 +170,7 @@ export class Session {
 
   private becomeHost(): void {
     if (this.meta && this.meta.phase !== PHASE_LOBBY) {
-      this.race = adopt(this.meta, this.lastState, new Set(this.peers.keys()), this.clock());
+      this.race = adopt(this.meta, this.lastState, new Set(this.peers.keys()), this.clock(), this.peers);
     } else {
       this.race = new Race(Math.floor(this.clock()) + 1);
       if (this.meta) {
@@ -372,7 +372,8 @@ export class Session {
       case 'hit': this.fx.hit?.(slot, mine); break;
       case 'lap':
         if (mine) {
-          const best = this.bestMs < 0 || e.a[2] < this.bestMs;
+          const timed = e.a[2] > 0;
+          const best = timed && (this.bestMs < 0 || e.a[2] < this.bestMs);
           if (best) this.bestMs = e.a[2];
           this.lapStartMs = this.clockMs();
           this.fx.lap?.(e.a[1], e.a[2], best);

@@ -210,7 +210,6 @@ export class Race {
     return this.racers.find((r) => r.id === id);
   }
 
-  // A player's page says where its kart is.
   report(id: string, r: Report): void {
     const me = this.racerOf(id);
     if (!me || me.bot || !this.people.has(id) || this.phase === PHASE_LOBBY) return;
@@ -400,9 +399,12 @@ export class Race {
       const u = (crossed - before) / (r.prog - before);
       const at = this.clock - (1 - clamp(u, 0, 1)) * 16.7;
       for (let l = r.lap + 1; l <= lapNow; l++) {
-        const took = at - r.lapMark;
-        r.lastLap = took;
-        r.best = r.best < 0 ? took : Math.min(r.best, took);
+        const timed = r.lapMark >= 0;
+        const took = timed ? at - r.lapMark : 0;
+        if (timed) {
+          r.lastLap = took;
+          r.best = r.best < 0 ? took : Math.min(r.best, took);
+        }
         r.lapMark = at;
         this.events.push({ e: 'lap', a: [r.slot, l, Math.round(took)] });
       }
@@ -465,8 +467,11 @@ export class Race {
   }
 }
 
+// A lap in progress at a host handoff has no known start, so it is not timed.
+const UNTIMED_LAP = -1;
+
 // Takes over a race from what a player's page last heard: the new host after the old one left.
-export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>, nowMs: number): Race {
+export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>, nowMs: number, peerNames: ReadonlyMap<string, string> = new Map()): Race {
   const race = new Race(nowMs | 0);
   race.trackId = meta.track;
   race.def = trackDef(meta.track);
@@ -480,7 +485,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
   race.seq = meta.seq + 1;
   race.nowMs = nowMs;
   for (const p of meta.people) if (peers.has(p.id)) race.people.set(p.id, { ...p });
-  for (const id of peers) if (!race.people.has(id)) race.join(id, 'Driver');
+  for (const id of peers) if (!race.people.has(id)) race.join(id, peerNames.get(id) ?? 'Driver');
   for (const w of meta.watchers) if (peers.has(w)) race.watchers.add(w);
   const rnd = mulberry32(nowMs | 0);
   race.racers = meta.racers.map((m) => {
@@ -493,7 +498,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
     const item = ((rec?.flags ?? 0) >> ITEM_SHIFT) & 3;
     return {
       slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), quit: !m.bot && !peers.has(m.id) && m.finishMs < 0, k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
-      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, moveAt: nowMs, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
+      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.phase === PHASE_RACING && m.lap < race.laps ? UNTIMED_LAP : race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, moveAt: nowMs, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
       cfg: { skill: SKILL[meta.level] * (0.97 + rnd() * 0.05), lane: (rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
     };
   });

@@ -4,7 +4,7 @@
   "name": "Ridgeline Rally",
   "version": "0.1.0",
   "summary": "A low poly kart racing game for two to eight: two tracks, drifting with mini boosts, pickups, and bots that fill empty spots.",
-  "description": "Launch it from the apps menu and a Play button opens a 3D kart race inside the app. Pick Cliffside Run, a mountain road above the clouds, or Harbour Circuit, a quayside course by the sea, choose two, three or five laps, and race up to eight karts. Hold the drift key in a turn for a mini boost, grab item boxes for a boost, a shield or a slick to drop behind you, and watch the minimap for who is close. Bots can be off or fill the grid to four or eight, in three skill levels, and anyone in the room can change the track, laps and bots or start the race. People who open the game during a race watch it and join the next one. Keyboard and controller work, and the menus work without a mouse. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and totals on the server, nothing else. The best lap time on each track is shown to everyone in the space who opens the game, as a record board. The host player's page is trusted with the race, so a modified page can cheat; it is meant for games among friends.",
+  "description": "Launch it from the apps menu and a Play button opens a 3D kart race inside the app. Pick Cliffside Run, a mountain road above the clouds, or Harbour Circuit, a quayside course by the sea, choose two, three or five laps, and race up to eight karts. Hold the drift key in a turn for a mini boost, grab item boxes for a boost, a shield or a slick to drop behind you, and watch the minimap for who is close. Bots can be off or fill the grid to four or eight, in three skill levels, and anyone in the room can change the track, laps and bots or start the race. People who open the game during a race watch it and join the next one. Keyboard works, a controller is supported but has not been tried on real hardware, and the menus work without a mouse. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and totals on the server, nothing else. The best lap time on each track is shown to everyone in the space who opens the game, as a record board. Each player's page reports its own kart position and the host's page runs the rest of the race, and neither is checked, so a modified page can cheat, including on the best lap record board; it is meant for games among friends.",
   "changelog": [
     {
       "version": "0.1.0",
@@ -15,7 +15,7 @@
         "Bots fill the empty spots to four or eight in three skill levels.",
         "A lobby where anyone can pick the track, laps and bots, a minimap, standings, finish order and lap times.",
         "Join during a race to watch, then race the next one. If the host leaves, the race carries on.",
-        "Keyboard and controller, effects and music volume, graphics quality, and your totals and best laps kept on the server."
+        "Keyboard and controller (controller not yet tried on real hardware), effects and music volume, graphics quality, and your totals and best laps kept on the server."
       ]
     }
   ],
@@ -29,6 +29,11 @@
       "wall_ms": 1000,
       "fuel": 50000000
     }
+  },
+  "artifact": {
+    "kind": "wasm",
+    "path": "modules/ridgeline-rally/0.1.0/module.wasm",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "web_app": {
     "title": "Ridgeline Rally",

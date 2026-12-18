@@ -41,3 +41,10 @@ node dev/server.mjs
 ```
 
 The e2e runs in `web/test/e2e` drive headless Chrome against the dev server.
+
+## Limits
+
+- Each player's page reports its own kart, and the host's page runs everything else, so a modified page can cheat, including on the best lap board.
+- If the host leaves mid-race, the lap each player was on is not timed, so a handoff never writes a short lap to the record board.
+- Reloading the page drops you from the race: the relay ticket is one-use, so you rejoin as a new player and watch until the next race.
+- The controller mapping has not been tried on real hardware.
