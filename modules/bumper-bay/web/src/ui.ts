@@ -19,6 +19,7 @@ export interface UiModel {
   muted: boolean;
   idleLeft: number;
   humans: number;
+  rtt: number;
 }
 
 export interface UiHandlers {
@@ -206,7 +207,8 @@ export class Ui {
   private paintChip(m: UiModel): void {
     const bad = m.net.status !== 'online';
     const you = m.you === m.hostId ? ' - hosting' : '';
-    const text = m.net.status === 'online' ? `Online - ${m.humans} here${you}` : m.net.status === 'reconnecting' ? 'Reconnecting' : 'Connecting';
+    const ping = m.rtt > 0 && !you ? ` - ${m.rtt} ms` : '';
+    const text = m.net.status === 'online' ? `Online - ${m.humans} here${you}${ping}` : m.net.status === 'reconnecting' ? 'Reconnecting' : 'Connecting';
     this.el.chip.classList.toggle('warn', bad);
     this.put('chip', `<i></i>${text}`);
   }

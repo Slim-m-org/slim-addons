@@ -1,7 +1,7 @@
 export const CSS = `
 :root{--bg:#06142a;--card:rgba(7,20,42,.88);--line:rgba(255,255,255,.14);--txt:#eaf4ff;--mut:#9db6d1;--acc:#3fe0d0;--acc2:#ff7a59;--good:#7dffb2;--r:16px}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#050d1a;color:var(--txt);font:600 15px/1.35 "Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at center,#12365a 0,#050d1a 75%);color:var(--txt);font:600 15px/1.35 "Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas{position:fixed;inset:0;display:block}
 #ui{position:fixed;inset:0;pointer-events:none}
 #ui>*{pointer-events:auto}

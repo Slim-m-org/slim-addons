@@ -20,7 +20,74 @@ export function shade(hex: string, f: number): string {
 
 export interface Cam { cx: number; cy: number; s: number }
 
-export function drawWater(g: CanvasRenderingContext2D, cam: Cam, ring: number, t: number, shrinking: boolean, ahead: number): void {
+const BMP_SCALE = 30;
+const BMP_HALF = C.R0 + 2.2;
+
+function layer(draw: (g: CanvasRenderingContext2D, cam: Cam) => void): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(BMP_HALF * 2 * BMP_SCALE);
+  const g = c.getContext('2d')!;
+  draw(g, { cx: c.width / 2, cy: c.height / 2, s: BMP_SCALE });
+  return c;
+}
+
+// The parts of the pond that never change are drawn once, in world units, and only blitted afterwards.
+export class Pond {
+  private rim: HTMLCanvasElement | null = null;
+  private swirl: HTMLCanvasElement | null = null;
+  private water: HTMLCanvasElement | null = null;
+
+  private build(): void {
+    this.rim = layer((g, cam) => { drawRim(g, cam); drainBase(g, cam); });
+    this.swirl = layer((g, cam) => drainSwirl(g, cam));
+    this.water = layer((g, cam) => waterDisc(g, cam, C.R0));
+  }
+
+  private place(g: CanvasRenderingContext2D, bmp: HTMLCanvasElement, cam: Cam, angle = 0): void {
+    const size = BMP_HALF * 2 * cam.s;
+    if (angle === 0) {
+      g.drawImage(bmp, cam.cx - size / 2, cam.cy - size / 2, size, size);
+      return;
+    }
+    g.save();
+    g.translate(cam.cx, cam.cy);
+    g.rotate(angle);
+    g.drawImage(bmp, -size / 2, -size / 2, size, size);
+    g.restore();
+  }
+
+  draw(g: CanvasRenderingContext2D, cam: Cam, ring: number, t: number, shrinking: boolean, ahead: number): void {
+    if (!this.rim) this.build();
+    const { cx, cy, s } = cam;
+    this.place(g, this.rim!, cam);
+    if (ring < C.R0 - 0.05) this.place(g, this.swirl!, cam, t * 0.35);
+    const r = Math.max(0.1, ring) * s;
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.clip();
+    this.place(g, this.water!, cam);
+    caustics(g, cam, ring, t);
+    g.restore();
+    edgeFoam(g, cam, ring, t, shrinking);
+    if (ahead > 0.5 && ahead < ring - 0.2) aheadRing(g, cam, ahead, t);
+  }
+}
+
+function aheadRing(g: CanvasRenderingContext2D, cam: Cam, ahead: number, t: number): void {
+  const { cx, cy, s } = cam;
+  g.save();
+  g.setLineDash([s * 0.5, s * 0.6]);
+  g.lineDashOffset = -t * s * 0.6;
+  g.strokeStyle = 'rgba(255,255,255,0.32)';
+  g.lineWidth = Math.max(1.5, s * 0.08);
+  g.beginPath();
+  g.arc(cx, cy, ahead * s, 0, Math.PI * 2);
+  g.stroke();
+  g.restore();
+}
+
+function drawRim(g: CanvasRenderingContext2D, cam: Cam): void {
   const { cx, cy, s } = cam;
   const rim = g.createRadialGradient(cx, cy, C.R0 * s, cx, cy, (C.R0 + 1.7) * s);
   rim.addColorStop(0, '#6f5f49');
@@ -39,7 +106,10 @@ export function drawWater(g: CanvasRenderingContext2D, cam: Cam, ring: number, t
   g.beginPath();
   g.arc(cx, cy, (C.R0 + 1.5) * s, 0, Math.PI * 2);
   g.stroke();
-  drain(g, cam, t);
+}
+
+function waterDisc(g: CanvasRenderingContext2D, cam: Cam, ring: number): void {
+  const { cx, cy, s } = cam;
   const w = g.createRadialGradient(cx - ring * 0.25 * s, cy - ring * 0.3 * s, 0, cx, cy, Math.max(1, ring * s));
   w.addColorStop(0, '#4fe0da');
   w.addColorStop(0.55, '#21a8cc');
@@ -48,27 +118,9 @@ export function drawWater(g: CanvasRenderingContext2D, cam: Cam, ring: number, t
   g.beginPath();
   g.arc(cx, cy, Math.max(0.1, ring * s), 0, Math.PI * 2);
   g.fill();
-  g.save();
-  g.beginPath();
-  g.arc(cx, cy, Math.max(0.1, ring * s), 0, Math.PI * 2);
-  g.clip();
-  caustics(g, cam, ring, t);
-  g.restore();
-  edgeFoam(g, cam, ring, t, shrinking);
-  if (ahead > 0.5 && ahead < ring - 0.2) {
-    g.save();
-    g.setLineDash([s * 0.5, s * 0.6]);
-    g.lineDashOffset = -t * s * 0.6;
-    g.strokeStyle = 'rgba(255,255,255,0.32)';
-    g.lineWidth = Math.max(1.5, s * 0.08);
-    g.beginPath();
-    g.arc(cx, cy, ahead * s, 0, Math.PI * 2);
-    g.stroke();
-    g.restore();
-  }
 }
 
-function drain(g: CanvasRenderingContext2D, cam: Cam, t: number): void {
+function drainBase(g: CanvasRenderingContext2D, cam: Cam): void {
   const { cx, cy, s } = cam;
   const d = g.createRadialGradient(cx, cy, 0, cx, cy, C.R0 * s);
   d.addColorStop(0, '#02060d');
@@ -77,18 +129,18 @@ function drain(g: CanvasRenderingContext2D, cam: Cam, t: number): void {
   g.beginPath();
   g.arc(cx, cy, C.R0 * s, 0, Math.PI * 2);
   g.fill();
-  g.save();
-  g.beginPath();
-  g.arc(cx, cy, C.R0 * s, 0, Math.PI * 2);
-  g.clip();
+}
+
+function drainSwirl(g: CanvasRenderingContext2D, cam: Cam): void {
+  const { cx, cy, s } = cam;
   g.strokeStyle = 'rgba(120,190,230,0.13)';
   g.lineWidth = Math.max(1, s * 0.12);
   for (let k = 0; k < 7; k++) {
     g.beginPath();
-    const turn = t * 0.35 + k * 0.9;
+    const turn = k * 0.9;
     for (let i = 0; i <= 40; i++) {
       const u = i / 40;
-      const rr = (C.R0 * (1 - u * 0.92)) * s;
+      const rr = C.R0 * (1 - u * 0.92) * s;
       const a = turn + u * 4.4;
       const px = cx + Math.cos(a) * rr;
       const py = cy + Math.sin(a) * rr;
@@ -97,7 +149,6 @@ function drain(g: CanvasRenderingContext2D, cam: Cam, t: number): void {
     }
     g.stroke();
   }
-  g.restore();
 }
 
 function caustics(g: CanvasRenderingContext2D, cam: Cam, ring: number, t: number): void {
@@ -110,7 +161,7 @@ function caustics(g: CanvasRenderingContext2D, cam: Cam, ring: number, t: number
     g.stroke();
   }
   g.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let k = 0; k < 16; k++) {
+  for (let k = 0; k < 10; k++) {
     const a = k * 2.399 + t * 0.12;
     const r = ring * (0.12 + ((k * 0.37) % 0.8)) * s;
     g.beginPath();

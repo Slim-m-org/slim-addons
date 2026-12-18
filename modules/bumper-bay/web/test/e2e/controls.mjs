@@ -24,6 +24,7 @@ try {
   await a.key('KeyD', 'keyUp');
   await click(a, '[data-act=play]');
   await sleep(1000);
+  check(await a.eval('__bay.audio.ready'), 'the sound system starts on Play');
   await a.key('KeyD', 'keyDown');
   await sleep(700);
   const moved = await mine(a);

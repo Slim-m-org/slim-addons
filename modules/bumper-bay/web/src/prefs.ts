@@ -37,8 +37,7 @@ export interface PrefsLink {
   save(d: unknown): boolean;
 }
 
-// Keeps settings and lifetime stats on the server. Nothing is written until the server has answered `load`,
-// so a server without saves is left alone and a slow answer is never overwritten with defaults.
+// Nothing is written before the server answers `load`, so a slow answer is never overwritten with defaults.
 export class PrefsStore {
   prefs: Prefs = { ...DEFAULT_PREFS };
   stats: Stats = { ...EMPTY_STATS };

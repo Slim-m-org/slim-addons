@@ -13,7 +13,7 @@ import { BOT_NAMES } from './host.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 import type { Member } from './wire.ts';
 
-interface Params { ticket: string; socket: string; test: boolean; solo: boolean }
+interface Params { ticket: string; socket: string; test: boolean; solo: boolean; adapt: boolean }
 
 function readParams(): Params {
   let raw = '';
@@ -26,6 +26,7 @@ function readParams(): Params {
     socket: /^wss?:\/\//.test(socket) ? socket.slice(0, 1024) : '',
     test: q.get('test') === '1',
     solo: q.get('solo') === '1',
+    adapt: q.get('adapt') === '1',
   };
 }
 
@@ -42,6 +43,8 @@ let t = 0;
 let uiDirty = true;
 
 const canvas = document.createElement('canvas');
+canvas.setAttribute('role', 'img');
+canvas.setAttribute('aria-label', 'The pond');
 document.body.appendChild(canvas);
 const audio = new Audio();
 const demo = new Demo(5);
@@ -82,6 +85,10 @@ const ui = new Ui({
   click: () => { audio.unlock(); audio.play('click'); },
 });
 
+if (!canvas.getContext('2d')) {
+  document.body.textContent = 'This browser cannot draw the game. Try another browser.';
+  throw new Error('no 2d canvas');
+}
 const renderer = new Renderer(canvas, fx);
 renderer.resize();
 window.addEventListener('resize', () => renderer.resize());
@@ -153,6 +160,7 @@ function model(frameHostPt: number): UiModel {
     muted,
     idleLeft: Math.max(0, Math.ceil(C.MATCH_END_IDLE - frameHostPt)),
     humans: st ? st.members.filter((m) => !m.bot).length : 0,
+    rtt: net ? Math.round(net.rttMs) : 0,
   };
 }
 
@@ -170,6 +178,7 @@ function tick(now: number): void {
   quiet = !playing;
   if (!playing) demo.update(dt, (e) => fx.events(e));
   fx.update(dt);
+  if (!params.test || params.adapt) renderer.adapt(dt);
   const frame = playing ? session.frame(now) : demo.frame();
   const st = session.state();
   const members = playing ? st?.members ?? [] : demoMembers;
@@ -194,7 +203,7 @@ function tick(now: number): void {
 
 function exposeTestHooks(): void {
   (window as unknown as Record<string, unknown>).__bay = {
-    session, ui, renderer, fx, prefs, input, demo,
+    session, ui, renderer, fx, prefs, input, demo, audio,
     play: () => (document.querySelector('[data-act="play"]') as HTMLElement | null)?.click(),
     screen: () => screen,
     status: () => ({ status: netStatus, detail: netDetail }),

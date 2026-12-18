@@ -78,6 +78,8 @@ function scoreStrip(g: CanvasRenderingContext2D, w: number, sc: HudScene, frame:
     g.restore();
     x += chipW + 6;
   }
+  const rd = sc.st?.rd ?? 0;
+  if (rd > 0) drawLabel(g, `Round ${rd} - first to ${target}`, w / 2, y + chipH + 14, 12, '#8fb4d8', 0.9);
 }
 
 function pips(g: CanvasRenderingContext2D, x: number, y: number, wins: number, target: number, col: string, room: number): void {
@@ -152,6 +154,7 @@ function roundEnd(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScen
 
 function self(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, frame: Frame | null): void {
   const me = frame?.boats.find((b) => b.slot === sc.me);
+  if (me && !me.alive && sc.phase === PH_PLAYING) drawLabel(g, 'You are out. Watch the rest of the round.', w / 2, h - 60, 16, '#ffe9a8');
   if (!me || !me.alive) return;
   const cd = 1 - me.dashCd / C.DASH_CD;
   const bw = Math.min(260, w - 140);

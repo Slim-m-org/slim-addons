@@ -1,5 +1,5 @@
 import * as C from './consts.ts';
-import { drawBoat, drawFx, drawLabel, drawPad, drawPickup, drawWater } from './draw.ts';
+import { Pond, drawBoat, drawFx, drawLabel, drawPad, drawPickup } from './draw.ts';
 import type { Cam } from './draw.ts';
 import { Fx } from './fx.ts';
 import { drawHud } from './hud.ts';
@@ -16,19 +16,23 @@ export interface Scene extends HudScene {
 
 export class Renderer {
   readonly g: CanvasRenderingContext2D;
+  private readonly pond = new Pond();
   w = 1;
   h = 1;
   dpr = 1;
+  quality = 1;
+  private ema = 1 / 60;
+  private slow = 0;
   cam: Cam = { cx: 0, cy: 0, s: 10 };
   private target: Cam = { cx: 0, cy: 0, s: 10 };
   private reserve = { left: 0, right: 0, bottom: 0 };
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fx: Fx) {
-    this.g = canvas.getContext('2d', { alpha: false })!;
+    this.g = canvas.getContext('2d')!;
   }
 
   resize(): void {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(2, window.devicePixelRatio || 1) * this.quality;
     this.w = Math.max(200, window.innerWidth);
     this.h = Math.max(200, window.innerHeight);
     this.canvas.width = Math.round(this.w * this.dpr);
@@ -37,6 +41,21 @@ export class Renderer {
     this.canvas.style.height = `${this.h}px`;
     this.layout();
     this.cam = { ...this.target };
+  }
+
+  // Draws fewer pixels when frames keep taking too long, and gets them back when there is room.
+  adapt(dt: number): void {
+    this.ema = this.ema * 0.95 + Math.min(dt, 0.2) * 0.05;
+    this.slow += dt;
+    if (this.slow < 2) return;
+    this.slow = 0;
+    if (this.ema > 0.034 && this.quality * 0.8 >= 0.5) this.setQuality(this.quality * 0.8);
+    else if (this.ema < 0.019 && this.quality < 1) this.setQuality(Math.min(1, this.quality * 1.15));
+  }
+
+  private setQuality(q: number): void {
+    this.quality = q;
+    this.resize();
   }
 
   // Panels over the pond shove it aside, so the lobby never hides the boats.
@@ -73,11 +92,7 @@ export class Renderer {
     const { w, h } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.globalAlpha = 1;
-    const bg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-    bg.addColorStop(0, '#12365a');
-    bg.addColorStop(1, '#050d1a');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
+    g.clearRect(0, 0, w, h);
     this.ease(sc.dt);
     const frame = sc.frame;
     const cam = this.cam;
@@ -88,7 +103,7 @@ export class Renderer {
     const playing = !!frame && frame.ph === PH_PLAYING;
     const shrinking = playing && frame.simT > C.SHRINK_DELAY;
     const ahead = playing ? ringAt(frame.simT + 5) : 0;
-    drawWater(g, cam, ring, sc.t, shrinking, ahead);
+    this.pond.draw(g, cam, ring, sc.t, shrinking, ahead);
     if (frame) {
       for (const p of frame.pads) drawPad(g, cam, p, sc.t);
       for (const k of frame.pickups) drawPickup(g, cam, k, sc.t);
