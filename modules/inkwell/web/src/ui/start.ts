@@ -1,3 +1,4 @@
+import { leaveButton } from './leavebutton.ts';
 import type { Ranked } from '../stats.ts';
 import { h, setText, toggle } from './dom.ts';
 import type { Actions, View } from './types.ts';
@@ -18,7 +19,8 @@ export class StartScreen {
       h('div', { class: 'row' },
         this.play,
         h('button', { class: 'ui-btn', text: 'How to play', on: { click: () => a.how() } }),
-        h('button', { class: 'ui-btn', text: 'Settings', on: { click: () => a.settings() } })),
+        h('button', { class: 'ui-btn', text: 'Settings', on: { click: () => a.settings() } }),
+        leaveButton()),
       this.status,
       this.board);
     this.el.append(hero);

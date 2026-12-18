@@ -7,6 +7,7 @@ import { Track } from '../track.ts';
 import { TRACKS } from '../trackdefs.ts';
 import { fmtTime, ordinal } from '../util.ts';
 import { ITEM_NAMES } from '../wire.ts';
+import { STUCK_TEXT, leaveApp } from '../leave.js';
 import { button, el, hex, icon, segmented, setText } from './dom.ts';
 import { Minimap } from './minimap.ts';
 
@@ -33,6 +34,11 @@ function modal(parent: HTMLElement, id: string): { root: HTMLElement; box: HTMLE
   root.id = id;
   const box = el('div', 'box panel', '', root);
   return { root, box };
+}
+
+function leaveButton(): HTMLButtonElement {
+  const b: HTMLButtonElement = button('Leave game', '', () => leaveApp(() => setText(b.querySelector('span')!, STUCK_TEXT)), 'back');
+  return b;
 }
 
 export class Menus {
@@ -91,6 +97,7 @@ export class Menus {
     menu.appendChild(button('How to play', '', () => this.open(this.how), 'help'));
     menu.appendChild(button('Records', '', () => this.openRecords(), 'trophy'));
     menu.appendChild(button('Settings', '', () => this.open(this.settings), 'settings'));
+    menu.appendChild(leaveButton());
     const foot = el('div', 'foot', '', this.start);
     const status = el('div', 'status', '', foot);
     el('i', '', '', status);
@@ -277,6 +284,7 @@ export class Menus {
     range('Keyboard steering', 'steer', 'How quickly the keys turn the wheel');
     this.refreshers.push(q.refresh, sh.refresh, un.refresh);
     const act = el('div', 'actions', '', box);
+    act.appendChild(leaveButton());
     act.appendChild(button('Reset', 'ghost', () => { for (const k of Object.keys(DEFAULTS) as Array<keyof Settings>) if (k !== 'color') a.set(k, DEFAULTS[k] as never); this.refreshers.forEach((f) => f()); }));
     const done = button('Done', 'primary', () => this.close(this.settings));
     done.dataset.back = '1';

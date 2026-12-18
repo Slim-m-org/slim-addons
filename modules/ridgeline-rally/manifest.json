@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "ridgeline-rally",
   "name": "Ridgeline Rally",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "summary": "A low poly kart racing game for two to eight: two tracks, drifting with mini boosts, pickups, and bots that fill empty spots.",
   "description": "Launch it from the apps menu and a Play button opens a 3D kart race inside the app. Pick Cliffside Run, a mountain road above the clouds, or Harbour Circuit, a quayside course by the sea, choose two, three or five laps, and race up to eight karts. Hold the drift key in a turn for a mini boost, grab item boxes for a boost, a shield or a slick to drop behind you, and watch the minimap for who is close. Bots can be off or fill the grid to four or eight, in three skill levels, and anyone in the room can change the track, laps and bots or start the race. People who open the game during a race watch it and join the next one. Keyboard works, a controller is supported but has not been tried on real hardware, and the menus work without a mouse. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and totals on the server, nothing else. The best lap time on each track is shown to everyone in the space who opens the game, as a record board. Each player's page reports its own kart position and the host's page runs the rest of the race, and neither is checked, so a modified page can cheat, including on the best lap record board; it is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.1.3",
+      "changes": [
+        "A Leave game button on the start screen and in settings takes you back to the chat."
+      ]
+    },
     {
       "version": "0.1.2",
       "changes": [
@@ -44,7 +50,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/ridgeline-rally/0.1.2/module.wasm",
+    "path": "modules/ridgeline-rally/0.1.3/module.wasm",
     "sha256": "ce5fa97fc26faf3cad0893d8fdea5cedde985c2998252aea839b5cc7d524197f"
   },
   "web_app": {
@@ -53,8 +59,8 @@
     "max_players": 8,
     "shared_data": true,
     "artifact": {
-      "path": "modules/ridgeline-rally/0.1.2/app.html",
-      "sha256": "531776f0749340fcb8b7eb24dfc508e730af42a3e74c3531ce939f3d5188898f"
+      "path": "modules/ridgeline-rally/0.1.3/app.html",
+      "sha256": "17395b6f4a5c9af162313fc42aa9969e8623fb9ca30a2b40570aa8cd2da0db90"
     }
   },
   "permissions": [
