@@ -4,7 +4,7 @@ import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KI
 
 export const MAX_ALIVE = 24;
 export const FIRST_PREP_MS = 30000;
-export const BREAK_MS = 18000;
+export const BREAK_MS = 20000;
 // Once everybody is ready the break runs down to this.
 export const READY_SKIP_MS = 2500;
 export const START_POINTS = 500;
@@ -42,7 +42,7 @@ export function planWave(wave: number, players: number): WavePlan {
   const boss = isBossWave(wave);
   const crowd = 0.5 + 0.5 * p;
   const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + 0.6 * (wave - 10);
-  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.85 : sp === SPECIAL_RUSH ? 1.15 : 1));
+  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : sp === SPECIAL_RUSH ? 1 : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
   if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));

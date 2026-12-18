@@ -1,6 +1,6 @@
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
-import type { Foe } from './foeai.ts';
+import { stagger, type Foe } from './foeai.ts';
 import { KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { EXIT_PAD, PAD_SECS, TRAPS } from './layout.ts';
@@ -14,8 +14,7 @@ export function runTraps(game: SurvivalGame, dt: number): void {
       if (f.state === ST_DYING || !game.traps.inside(t.id, f.body.x, f.body.z, f.body.y)) continue;
       if (t.slow > 0) f.chill = Math.max(f.chill, 1.2);
       if (t.id === 1 && f.kind !== KIND_BOSS && f.state !== ST_SCALE && f.state !== ST_DROP && game.traps.pulse[t.id] % 0.9 < dt) {
-        f.state = ST_STAGGER;
-        f.t = 0;
+        stagger(f);
       }
       game.damage(f, t.dps * dt, by ? by.slot : -1, false);
       if (by) game.trapPay += (t.dps * dt * trapPayMul(by.cards)) / 40;
@@ -71,8 +70,7 @@ export function runBurst(game: SurvivalGame, f: Foe, credit: number): void {
 export function runFlinch(f: Foe, dmg: number): void {
   if (f.kind === KIND_BOSS || f.guard > 0 || f.state === ST_CAST || f.state === ST_CHARGE || f.state === ST_STUN || f.state === ST_STAGGER || f.state === ST_CLIMB || f.state === ST_SCALE || f.state === ST_DROP) return;
   if (dmg < f.max * STAGGER_SHARE * (f.kind === KIND_BRUTE ? 2.2 : 1)) return;
-  f.state = ST_STAGGER;
-  f.t = 0;
+  stagger(f);
   f.guard = 1.6;
 }
 
@@ -86,4 +84,25 @@ export function runSummon(game: SurvivalGame, by: Foe, kind: number, n: number):
 export function runDrop(game: SurvivalGame, f: Foe): void {
   const n = f.kind === KIND_BOSS ? 2 : game.rnd() < DROP_CHANCE[f.kind] ? 1 : 0;
   for (let i = 0; i < n; i++) game.gifts.leave(Math.floor(game.rnd() * BUFFS.length), f.body.x + (i ? 1.2 : 0), f.body.z);
+}
+
+const STALE_PUT_BACK = 50;
+const STALE_GIVE_UP = 130;
+const LOST_SECONDS = 12;
+
+// A wave nobody can finish is no wave: stragglers are put back outside after a while, and after a longer one they give up.
+export function runStalemate(game: SurvivalGame, dt: number, alive: number): void {
+  if (game.kills !== game.lastKills || game.queue.length > 0 || alive === 0) {
+    game.lastKills = game.kills;
+    game.stale = 0;
+    return;
+  }
+  game.stale += dt;
+  if (game.stale > STALE_PUT_BACK && game.stale - dt <= STALE_PUT_BACK) for (const f of game.foes) if (f.kind !== KIND_BOSS) f.lost = LOST_SECONDS;
+  if (game.stale <= STALE_GIVE_UP) return;
+  for (const f of game.foes) {
+    if (f.kind === KIND_BOSS || f.state === ST_DYING) continue;
+    f.state = ST_DYING;
+    f.t = 0;
+  }
 }

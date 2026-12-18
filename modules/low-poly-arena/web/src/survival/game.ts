@@ -15,7 +15,7 @@ import { PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvSav
 import { newPlayer, startLives, type Pl } from './shop.ts';
 import { Traps } from './traps.ts';
 import { useBoards, useStation } from './gameuse.ts';
-import { runBurst, runDrop, runExit, runFlinch, runSummon, runTraps } from './gamesteps.ts';
+import { runStalemate, runBurst, runDrop, runExit, runFlinch, runSummon, runTraps } from './gamesteps.ts';
 import { bringBack, frameOf, restoreGame, saveOf } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
 import { ASSIST_SHARE, BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, hitPoints, killBonus, maxAlive, planOf, planWave, queueOf, spawnGap, specialOf, START_POINTS } from './waves.ts';
@@ -53,6 +53,8 @@ export class SurvivalGame {
   private seq = 0;
   over = false;
   trapPay = 0;
+  lastKills = 0;
+  stale = 0;
   private shot = new Map<number, { foe: Foe; dmg: number; weak: boolean }>();
   rnd: () => number;
 
@@ -282,6 +284,7 @@ export class SurvivalGame {
       this.clearWave();
       return;
     }
+    runStalemate(this, dt, alive);
     this.spawnIn -= dt;
     if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n)) {
       this.spawnFoe(this.queue.shift() as number);

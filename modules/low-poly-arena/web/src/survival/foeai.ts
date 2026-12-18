@@ -50,6 +50,8 @@ export interface Foe {
   vent: number;
   aux: number;
   flank: number;
+  // What it was doing before a stagger, so a foe knocked back at a window goes back to the window.
+  was: number;
 }
 
 export interface Target { slot: number; x: number; y: number; z: number }
@@ -88,7 +90,7 @@ export function makeFoe(id: number, kind: number, x: number, z: number, hp: numb
   return {
     id, kind, body: newBody(x, 0, z), yaw: 0, hp, max: hp, speed, state: ST_WALK, t: 0, op, rank: 0, seq, path: [], pathIdx: 0, replan: 0, target: -1, phase: 0,
     stuckAt: 0, stuckX: x, stuckZ: z, nudge: 0, from: [x, z], cast: 0, cd: 1.5, locked: false, calls: 0, lost: 0,
-    vx: 0, vz: 0, vent: -1, aux: 0, flank: (id * 2.399) % TAU, chill: 0, guard: 0, by: [],
+    vx: 0, vz: 0, vent: -1, aux: 0, flank: (id * 2.399) % TAU, was: ST_CHASE, chill: 0, guard: 0, by: [],
   };
 }
 
@@ -172,6 +174,11 @@ export function setState(f: Foe, s: number): void {
   f.t = 0;
 }
 
+export function stagger(f: Foe): void {
+  if (f.state !== ST_STAGGER) f.was = f.state;
+  setState(f, ST_STAGGER);
+}
+
 export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
   const spec = FOES[f.kind];
   const b = f.body;
@@ -181,7 +188,7 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
   if (f.state === ST_DYING) return;
   if (f.kind === KIND_CRAWLER && stepCrawler(f, dt, c)) return;
   if (f.state === ST_STAGGER) {
-    if (f.t >= 0.5) setState(f, ST_CHASE);
+    if (f.t >= 0.5) setState(f, f.was === ST_WALK || f.was === ST_TEAR ? f.was : ST_CHASE);
     return;
   }
   if (f.state === ST_CHARGE) {

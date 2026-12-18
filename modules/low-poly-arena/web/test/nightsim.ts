@@ -34,7 +34,7 @@ export function playRun(players: number, seed: number, maxSecs: number): SimResu
     h.step(SIM_DT);
     if (sv.runOver()) { over = true; break; }
   }
-  void over;
+  if (!over) console.log(`stuck: wave ${sv.wave} phase ${sv.phase} queue ${sv.queue.length} breakMs ${Math.round(sv.breakMs)} foes ${sv.foes.map((f) => `${f.kind}:s${f.state}@${f.body.x.toFixed(1)},${f.body.y.toFixed(1)},${f.body.z.toFixed(1)} op${f.op} lost${f.lost.toFixed(0)}`).join(' | ')} players ${[...sv.players.values()].map((p) => `st${p.st} lives${p.lives}`).join(',')}`);
   return { wave: sv.wave, secs: Math.round(h.t / 1000), won: sv.won, kills: sv.kills, hurt };
 }
 

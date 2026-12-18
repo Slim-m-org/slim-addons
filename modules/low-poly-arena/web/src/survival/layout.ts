@@ -108,7 +108,7 @@ export interface Vent { id: number; area: number; base: [number, number]; edge: 
 
 export const VENTS: Vent[] = [
   { id: 0, area: 0, base: [-4.5, -6.4], edge: [-4.5, -5.0], hatch: [-4.5, -2.0] },
-  { id: 1, area: 2, base: [-7.9, 7.5], edge: [-6.5, 7.5], hatch: [-3.0, 8.0] },
+  { id: 1, area: 2, base: [-7.9, 8.6], edge: [-6.5, 8.6], hatch: [-5.2, 8.6] },
   { id: 2, area: 1, base: [12.7, -6.4], edge: [12.7, -5.0], hatch: [11.5, -2.2] },
   { id: 3, area: 3, base: [12, 13.9], edge: [12, 12.6], hatch: [12, 10.9] },
 ];

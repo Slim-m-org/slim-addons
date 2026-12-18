@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOTS_OFF } from '../src/consts.ts';
+import { overlapping } from '../src/physics.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../src/util.ts';
 import { parseRoster, parseWorld, PROTO, sameVersion } from '../src/wire.ts';
 import { CARDS, OFFER_EVERY } from '../src/survival/cards.ts';
-import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, FOES, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
+import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, FOES, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
 import { CRATE_COST, EXIT_PAD, GARAGE, PAD_SECS, STATIONS, TRAPS, VENTS } from '../src/survival/layout.ts';
 import { PHASE_OVER, PHASE_PREP } from '../src/survival/pack.ts';
@@ -242,6 +243,42 @@ test('a hard hit staggers a foe and cuts short its wind-up, but never a boss', (
   assert.notEqual(boss.state, ST_STAGGER);
 });
 
+test('a wave nobody can finish ends: stragglers are put back outside, then give up', () => {
+  const { h, sv } = room(1);
+  sv.phase = 1;
+  sv.queue = [];
+  const f = sv.spawnFoe(KIND_COMMON, 0, [-3, 0], true)!;
+  f.hp = f.max = 1e9;
+  f.state = ST_STAGGER;
+  const freeze = (): void => {
+    f.state = ST_STAGGER;
+    f.t = 0;
+  };
+  for (let i = 0; i < 160 && sv.phase === 1; i++) {
+    freeze();
+    advance(h, 1);
+  }
+  assert.equal(sv.phase, PHASE_PREP, 'the wave ended');
+});
+
+test('a foe knocked back at a window goes back to the window, not out into the snow chasing nobody', () => {
+  const { h, sv } = room(1);
+  const f = sv.spawnFoe(KIND_COMMON, 0)!;
+  f.state = ST_TEAR;
+  f.hp = f.max = 100;
+  sv.damage(f, 15, 0, false);
+  assert.equal(f.state, ST_STAGGER);
+  assert.equal(f.was, ST_TEAR);
+  advance(h, 0.7);
+  assert.notEqual(f.state, ST_CHASE);
+  const g = sv.spawnFoe(KIND_COMMON, 1)!;
+  g.state = ST_WALK;
+  g.hp = g.max = 100;
+  sv.damage(g, 15, 0, false);
+  advance(h, 0.7);
+  assert.equal(g.state, ST_WALK);
+});
+
 test('a Cairnback runs down somebody it can see across the floor, and a wall that stops it leaves it stunned', () => {
   const { h, hands, sv } = room(1);
   stand(hands[0], 4, -3);
@@ -293,6 +330,14 @@ test('a Rimecrawler goes up the outside wall, crosses the roof and drops in thro
   assert.equal(f.state, ST_CHASE);
   assert.ok(f.body.y < 0.5, 'and is on the floor inside');
   assert.ok(Math.hypot(f.body.x - v.hatch[0], f.body.z - v.hatch[1]) < 3);
+});
+
+test('every roof hatch drops onto open floor with a clear way to the nearest node', () => {
+  const { h } = room(1);
+  for (const v of VENTS) {
+    assert.equal(overlapping(h.world, v.hatch[0], 0.01, v.hatch[1], 1.8), false, `vent ${v.id} lands inside something`);
+    assert.equal(overlapping(h.world, v.base[0], 0.01, v.base[1], 1.8), false, `vent ${v.id} starts inside something`);
+  }
 });
 
 test('a Wailer quickens every foe while it lives and calls Skitters when it cries', () => {
