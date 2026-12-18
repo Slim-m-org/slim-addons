@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from '../src/consts.ts';
-import { Race } from '../src/race.ts';
+import { adopt, Race } from '../src/race.ts';
+import { ITEM_BOOST, ITEM_SLICK } from '../src/wire.ts';
 import { TRACKS } from '../src/trackdefs.ts';
 
 function run(race: Race, seconds: number, until?: () => boolean): number {
@@ -125,4 +126,82 @@ test('lap and finish events are reported', () => {
   assert.equal(race.phase, PHASE_RESULTS);
   run(race, 60, () => race.phase === PHASE_LOBBY);
   assert.equal(race.phase, PHASE_LOBBY);
+});
+
+function racing(bots = 0): Race {
+  const race = new Race(9);
+  race.setBots(bots);
+  race.join('a', 'A');
+  race.start();
+  run(race, 6, () => race.phase === PHASE_RACING);
+  return race;
+}
+
+test('driving through an item box gives one item, and the box waits before it gives another', () => {
+  const race = racing();
+  const me = race.racerOf('a')!;
+  const at = race.track.at(race.def.boxes[0] * race.track.length, 0);
+  const put = (): void => race.report('a', { x: at.x, z: at.z, yaw: at.yaw, vx: 0, vz: 0, flags: 0 });
+  put();
+  race.step(34);
+  assert.ok(me.item >= 1 && me.item <= 3, `item ${me.item}`);
+  assert.equal(race.drain().filter((e) => e.e === 'pick').length, 1);
+  assert.equal(race.boxMask() & 2, 0, 'the middle box is taken');
+  const had = me.item;
+  put();
+  race.step(34);
+  assert.equal(me.item, had, 'holding one, you take no more');
+});
+
+test('using an item clears it, and a slick lands behind the kart', () => {
+  const race = racing();
+  const me = race.racerOf('a')!;
+  me.item = ITEM_SLICK;
+  me.k.x = 10;
+  me.k.z = 20;
+  me.k.yaw = 0;
+  race.use('a', ITEM_BOOST);
+  assert.equal(me.item, ITEM_SLICK, 'a claim for an item you do not hold is ignored');
+  race.use('a', ITEM_SLICK);
+  assert.equal(me.item, 0);
+  assert.equal(race.slicks.length, 1);
+  assert.ok(race.slicks[0].z < 20 && Math.abs(race.slicks[0].x - 10) < 0.1);
+  race.slickHit('a', race.slicks[0].id);
+  assert.equal(race.slicks.length, 0);
+});
+
+test('a bot that drives over a slick spins out, unless its shield takes it', () => {
+  const race = racing(1);
+  const bots = race.racers.filter((r) => r.bot);
+  const [bot] = bots;
+  race.slicks.push({ id: 99, x: bot.k.x, z: bot.k.z, owner: -1, age: 5 });
+  race.step(17);
+  assert.ok(bot.k.spinT > 0);
+  assert.equal(race.slicks.some((s) => s.id === 99), false);
+  bot.k.spinT = 0;
+  bot.k.shieldT = 5;
+  race.slicks.push({ id: 100, x: bot.k.x, z: bot.k.z, owner: -1, age: 5 });
+  race.step(17);
+  assert.equal(bot.k.spinT, 0);
+  assert.equal(bot.k.shieldT, 0);
+});
+
+test('a slick does not catch the kart that dropped it', () => {
+  const race = racing(1);
+  const [bot] = race.racers.filter((r) => r.bot);
+  race.slicks.push({ id: 5, x: bot.k.x, z: bot.k.z, owner: bot.slot, age: 0.2 });
+  race.step(17);
+  assert.equal(bot.k.spinT, 0);
+});
+
+test('a race handed over to a new host keeps its laps, places and items', () => {
+  const race = racing(3);
+  run(race, 20);
+  const before = race.rank().map((r) => [r.id, Math.round(r.prog / 10)]);
+  const next = adopt(race.meta(), race.frame(), new Set(['a']), 5000);
+  assert.equal(next.phase, PHASE_RACING);
+  assert.equal(next.racers.length, 4);
+  assert.deepEqual(next.rank().map((r) => [r.id, Math.round(r.prog / 10)]), before);
+  next.step(5000);
+  assert.ok(next.racers.every((r) => r.prog > 0));
 });

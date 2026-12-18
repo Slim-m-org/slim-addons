@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
-const r = await rig({ size: '960,540', extra: ['--window-size=960,540'] });
+const r = await rig({ size: '800,450', extra: ['--window-size=800,450'] });
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 const until = async (fn, ms, step = 250) => {
@@ -12,7 +12,7 @@ const until = async (fn, ms, step = 250) => {
   return false;
 };
 try {
-  const size = { width: 960, height: 540 };
+  const size = { width: 800, height: 450 };
   const ada = await r.open('arena', 'u1', 'Ada', size);
   const bea = await r.open('arena', 'u2', 'Bea', size);
   const cy = await r.open('arena', 'u3', 'Cy', size);
@@ -50,7 +50,7 @@ try {
   const rows = JSON.parse(await bea.eval('JSON.stringify(__rally.session.standings().map(r => [r.name, r.place, r.finishMs]))'));
   console.log(JSON.stringify(rows));
   check(rows.length === 8, 'eight on the grid, three people and five bots');
-  check(rows.filter((x) => x[2] > 0).length >= 3, 'the three people finished');
+  check(['Ada', 'Bea', 'Cy'].every((n) => rows.find((x) => x[0] === n)?.[2] > 0), 'the three people finished');
   await sleep(1500);
   await ada.shot(`${SHOTS}/play-results.png`);
   await bea.eval("__rally.session.sendCmd({ c: 'again' })");

@@ -277,12 +277,7 @@ export class Session {
     this.mySlot = me ? me.slot : -1;
     const next = m.phase;
     if (next !== this.phase) this.changePhase(next, was);
-    this.def = trackDef(m.track);
-    if (this.def.id !== (this.track ? this.trackIdOf() : -1)) this.loadTrack(m.track);
-  }
-
-  private trackIdOf(): number {
-    return this.def.id;
+    if (m.track !== this.def.id) this.loadTrack(m.track);
   }
 
   private loadTrack(id: number): void {
