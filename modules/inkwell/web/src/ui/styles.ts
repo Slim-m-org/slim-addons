@@ -176,6 +176,7 @@ input{font:inherit;color:inherit}
 .gallery{display:flex;gap:10px;overflow-x:auto;max-width:min(94vw,860px);padding:4px 2px 8px}
 .shot{margin:0;flex:none;width:168px;border-radius:10px;overflow:hidden;background:#fbf6e6;box-shadow:0 0 0 1.5px var(--line)}
 .shot img{display:block;width:100%;height:auto}
+.noshot{aspect-ratio:4/3;display:grid;place-items:center;color:var(--muted);font-size:.8rem;background:#1c2350}
 .shot figcaption{display:flex;justify-content:space-between;gap:6px;padding:4px 8px;background:#232c5e;font-size:.76rem}
 .shot figcaption b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shot figcaption span{color:var(--muted);white-space:nowrap}

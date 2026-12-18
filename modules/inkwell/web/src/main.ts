@@ -46,13 +46,7 @@ const sound = new Sound();
 let net: Net | null = null;
 let netStatus: NetStatus = 'connecting';
 let netDetail = '';
-const SEAT_KEY = 'inkwell-seated';
 let entered = false;
-try {
-  entered = sessionStorage.getItem(SEAT_KEY) === '1';
-} catch {
-  entered = false;
-}
 
 const session = new Session({
   transport: { send: (to, json) => (net ? net.send(to, json) : false) },
@@ -93,11 +87,6 @@ const actions: Actions = {
     sound.unlock();
     sound.cue('click');
     entered = true;
-    try {
-      sessionStorage.setItem(SEAT_KEY, '1');
-    } catch {
-      // Private mode: the seat just is not remembered.
-    }
   },
   start: () => {
     sound.unlock();
@@ -171,7 +160,7 @@ function shootGallery(turn: number, word: string, by: string): void {
   lastTurnShot = turn;
   setTimeout(() => {
     const url = play.canvas.snapshot();
-    if (url) gallery.push({ turn, word, by, url });
+    gallery.push({ turn, word, by, url });
   }, 150);
 }
 
@@ -275,7 +264,10 @@ function startNet(): void {
     prefs.flush();
     career.save(performance.now(), true);
   };
-  document.addEventListener('visibilitychange', () => document.hidden && keep());
+  document.addEventListener('visibilitychange', () => {
+    net?.setYield(document.hidden);
+    if (document.hidden) keep();
+  });
   window.addEventListener('pagehide', keep);
 }
 

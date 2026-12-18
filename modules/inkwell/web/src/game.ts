@@ -12,7 +12,7 @@ export interface Out {
   to(id: string, m: FromHost): void;
 }
 
-interface P extends PlayerView {
+interface P extends Omit<PlayerView, 'hints'> {
   hints: number[];
 }
 
@@ -43,6 +43,7 @@ export class Game {
   private lastSay = new Map<string, { at: number; text: string }>();
   private closing = false;
   private quickChoose = false;
+  private pending: { from: string; s: string }[] = [];
 
   constructor(
     private readonly out: Out,
@@ -59,7 +60,7 @@ export class Game {
     g.turn = s.turn;
     g.drawer = s.drawer;
     g.queue = s.queue.slice();
-    g.players = s.players.map((p) => ({ ...p, hints: [] }));
+    g.players = s.players.map(({ hints, ...p }) => ({ ...p, hints: new Array<number>(hints).fill(-1) }));
     const left = Math.max(1500, s.left);
     g.endsAt = now + left;
     g.startedAt = now - Math.max(0, s.settings.drawSec * 1000 - left);
@@ -89,6 +90,9 @@ export class Game {
     this.endsAt = this.startedAt + this.settings.drawSec * 1000;
     if (this.endsAt < now + 5000) this.endsAt = now + 5000;
     this.dirty = true;
+    const held = this.pending;
+    this.pending = [];
+    for (const h of held) this.guess(h.from, h.s, now);
   }
 
   join(id: string, name: string): void {
@@ -98,7 +102,7 @@ export class Game {
     if (known) {
       known.here = true;
       known.name = clean;
-    } else if (this.players.length < MAX_PLAYERS * 2) {
+    } else if (this.makeRoom()) {
       const mid = this.phase === 'choose' || this.phase === 'draw';
       this.players.push({ id, name: clean, score: 0, gain: 0, why: '', guessed: false, here: true, watching: mid, hints: [] });
     }
@@ -107,6 +111,16 @@ export class Game {
       this.out.to(id, { t: 'rs' });
       this.catchUp(id);
     }
+  }
+
+  // The roster never outgrows one state frame: the longest-gone absent seat makes way for a newcomer.
+  private makeRoom(): boolean {
+    if (this.players.length < MAX_PLAYERS) return true;
+    const i = this.players.findIndex((p) => !p.here && p.id !== this.drawer);
+    if (i < 0) return false;
+    const [gone] = this.players.splice(i, 1);
+    this.queue = this.queue.filter((q) => q !== gone.id);
+    return true;
   }
 
   // A player who reloads comes back under a new peer id, so the absent seat with the same name is theirs.
@@ -235,6 +249,7 @@ export class Game {
     this.drawer = drawer;
     this.word = '';
     this.waitingForWord = false;
+    this.pending = [];
     this.closing = false;
     this.board.reset();
     for (const p of this.players) Object.assign(p, { guessed: false, gain: 0, why: '', watching: false, hints: [] });
@@ -277,6 +292,10 @@ export class Game {
     const p = this.find(from);
     const s = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_CHAT);
     if (!p || !p.here || !s) return;
+    if (this.phase === 'draw' && this.waitingForWord) {
+      if (this.pending.length < 30) this.pending.push({ from, s });
+      return;
+    }
     const prev = this.lastSay.get(from);
     if (prev && !isMatch(s, this.word) && (now - prev.at < GUESS_GAP_MS || (prev.text === s.toLowerCase() && now - prev.at < REPEAT_GAP_MS))) return;
     this.lastSay.set(from, { at: now, text: s.toLowerCase() });
@@ -382,6 +401,7 @@ export class Game {
     else if (this.phase === 'draw') {
       if (this.waitingForWord) {
         this.waitingForWord = false;
+        this.pending = [];
         this.nextTurn(now);
       } else this.endTurn(now);
     } else if (this.phase === 'reveal') this.nextTurn(now);
@@ -397,7 +417,7 @@ export class Game {
       round: this.round,
       turn: this.turn,
       drawer: this.drawer,
-      players: this.players.map(({ hints: _h, ...v }) => v),
+      players: this.players.map(({ hints, ...v }) => ({ ...v, hints: hints.length })),
       queue: this.queue.slice(),
       settings: this.settings,
       left: this.phase === 'lobby' ? 0 : Math.max(0, Math.round(this.endsAt - now)),

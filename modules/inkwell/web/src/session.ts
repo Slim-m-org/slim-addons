@@ -2,7 +2,7 @@ import { Board, type Chunk } from './board.ts';
 import { CHAT_KEEP } from './consts.ts';
 import { Game, type Out } from './game.ts';
 import { cleanName } from './util.ts';
-import { encodeChunk, type FromHost, parseFromHost, parseToHost, type PublicState, type Settings, type ToHost } from './wire.ts';
+import { encodeChunk, type FromHost, packState, parseFromHost, parseToHost, type PublicState, type Settings, type ToHost } from './wire.ts';
 
 export interface Transport { send(to: string, dJson: string): boolean }
 export interface PeerInfo { id: string; name: string }
@@ -248,7 +248,7 @@ export class Session {
     if (!force && !g.dirty && now - this.lastBeat < BEAT_MS) return;
     this.lastBeat = now;
     const st = g.state(now);
-    this.o.transport.send('all', JSON.stringify({ t: 'st', s: st }));
+    this.o.transport.send('all', JSON.stringify({ t: 'st', s: packState(st) }));
     this.handle({ t: 'st', s: st });
   }
 

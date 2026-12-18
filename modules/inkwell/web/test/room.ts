@@ -17,7 +17,7 @@ export class FakeRoom {
     const transport: Transport = {
       send: (to, dJson) => {
         m.sent++;
-        m.maxFrame = Math.max(m.maxFrame, dJson.length + 40);
+        m.maxFrame = Math.max(m.maxFrame, new TextEncoder().encode(dJson).length + 40);
         const d: unknown = JSON.parse(dJson);
         const targets = to === 'all' ? this.members.filter((x) => x !== m) : to === 'host' ? this.members.filter((x) => x.id === this.hostId && x !== m) : this.members.filter((x) => x.id === to);
         for (const t of targets) this.queue.push({ to: t, from: id, d });

@@ -19,6 +19,7 @@ try {
     const w = await d.eval('window.__inkwell.session.myWord');
     const g = all.find((p) => p !== d);
     await until(async () => (await state(g)).phase === 'draw', 5000);
+    await sleep(250);
     await say(g, w);
     await sleep(900);
     const other = all.find((q) => q !== d && q !== g);

@@ -18,6 +18,8 @@ export interface PlayerView {
   here: boolean;
   // Cannot guess until the next turn starts.
   watching: boolean;
+  // Hints bought this turn, so a new host keeps charging for them.
+  hints: number;
 }
 
 export interface PublicState {
@@ -106,7 +108,18 @@ export function cleanSettings(raw: unknown): Settings {
   return { rounds, drawSec, hints: o.hints !== false, words: o.words === 'easy' ? 'easy' : 'all' };
 }
 
-function cleanPlayer(v: unknown): PlayerView | null {
+// Players travel as arrays so a full roster of long names stays inside one relay frame.
+export const packPlayer = (p: PlayerView): unknown[] => [p.id, p.name, p.score, p.gain, p.why, p.guessed ? 1 : 0, p.here ? 1 : 0, p.watching ? 1 : 0, p.hints];
+
+export const packState = (s: PublicState): unknown => ({ ...s, players: s.players.map(packPlayer) });
+
+function unpackPlayer(a: unknown[]): unknown {
+  const [id, name, score, gain, why, guessed, here, watching, hints] = a;
+  return { id, name, score, gain, why, guessed: guessed === 1, here: here !== 0, watching: watching === 1, hints };
+}
+
+function cleanPlayer(raw: unknown): PlayerView | null {
+  const v = Array.isArray(raw) ? unpackPlayer(raw) : raw;
   if (!isObj(v)) return null;
   const id = text(v.id, 64);
   if (!id) return null;
@@ -119,19 +132,20 @@ function cleanPlayer(v: unknown): PlayerView | null {
     guessed: v.guessed === true,
     here: v.here !== false,
     watching: v.watching === true,
+    hints: isFiniteInt(v.hints, 0, 2) ? v.hints : 0,
   };
 }
 
 const PHASES: Phase[] = ['lobby', 'choose', 'draw', 'reveal', 'results'];
 
 export function cleanState(raw: unknown): PublicState | null {
-  if (!isObj(raw) || !PHASES.includes(raw.phase as Phase) || !Array.isArray(raw.players) || raw.players.length > MAX_PLAYERS * 2) return null;
+  if (!isObj(raw) || !PHASES.includes(raw.phase as Phase) || !Array.isArray(raw.players) || raw.players.length > MAX_PLAYERS) return null;
   const players: PlayerView[] = [];
   for (const p of raw.players) {
     const c = cleanPlayer(p);
     if (c) players.push(c);
   }
-  const queue = Array.isArray(raw.queue) ? raw.queue.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, MAX_PLAYERS * 2) : [];
+  const queue = Array.isArray(raw.queue) ? raw.queue.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, MAX_PLAYERS) : [];
   return {
     phase: raw.phase as Phase,
     round: isFiniteInt(raw.round, 0, 99) ? raw.round : 0,

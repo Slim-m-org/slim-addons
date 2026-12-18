@@ -11,6 +11,11 @@ A drawing and guessing party game for two to twelve players, as a slim-m module 
 
 The host's page runs the match and knows the word, so a modified page can cheat. It is meant for games among friends.
 
+A player who drops gets their seat and score back by rejoining under the same display name, so a newcomer with that name can take the seat too.
+The page runs sandboxed, so it cannot remember between visits that you already pressed Play.
+The table holds twelve seats; when it is full, the longest-gone absent player makes way for a newcomer.
+A new host after a handoff keeps the hint count of each player but not which letters were shown.
+
 ## Layout
 
 ```

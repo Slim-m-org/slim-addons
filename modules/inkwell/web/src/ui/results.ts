@@ -34,7 +34,7 @@ export class ResultsScreen {
       this.shots = v.gallery.length;
       this.gallery.style.display = this.shots ? '' : 'none';
       this.gallery.replaceChildren(...v.gallery.map((g) => h('figure', { class: 'shot' },
-        h('img', { attrs: { src: g.url, alt: `${g.by} drew ${g.word}` } }),
+        g.url ? h('img', { attrs: { src: g.url, alt: `${g.by} drew ${g.word}` } }) : h('div', { class: 'noshot', text: 'Drawing not saved' }),
         h('figcaption', {}, h('b', { text: g.word }), h('span', { text: g.by })))));
     }
     if (key === this.key) return;
