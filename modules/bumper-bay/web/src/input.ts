@@ -25,7 +25,7 @@ export class Input {
   private override: [number, number] | null = null;
 
   constructor(private readonly hooks: InputHooks, private readonly host: HTMLElement) {
-    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && window.innerWidth < 700)) {
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && window.innerWidth < 700) || window.innerWidth < 500) {
       this.touch = true;
       document.body.classList.add('touch');
     }

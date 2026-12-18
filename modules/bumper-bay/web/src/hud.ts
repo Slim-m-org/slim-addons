@@ -128,9 +128,10 @@ function countdown(g: CanvasRenderingContext2D, w: number, h: number, sc: HudSce
 }
 
 function hints(g: CanvasRenderingContext2D, w: number, h: number, touch: boolean): void {
-  const line = touch ? 'Drag to steer. Tap DASH to ram.' : 'Steer with W A S D or the arrows. Dash with Space. Use items with E.';
+  const narrow = w < 520;
+  const line = touch || narrow ? 'Drag to steer. Tap DASH to ram.' : 'Steer with W A S D or the arrows. Dash with Space. Use items with E.';
   drawLabel(g, line, w / 2, h - 112, Math.max(13, Math.min(18, w / 46)), '#ffffff');
-  drawLabel(g, 'Push everyone else off the edge. The pond shrinks.', w / 2, h - 88, Math.max(12, Math.min(16, w / 52)), '#bfe0ff');
+  drawLabel(g, narrow ? 'Push the others off the edge.' : 'Push everyone else off the edge. The pond shrinks.', w / 2, h - 88, Math.max(12, Math.min(16, w / 52)), '#bfe0ff');
 }
 
 function big(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, alpha: number): void {
@@ -192,7 +193,7 @@ function self(g: CanvasRenderingContext2D, w: number, h: number, sc: HudScene, f
   roundRect(g, x + 2, y + 2, Math.max(0, (bw - 4) * cd), 12, 6);
   g.fillStyle = cd >= 1 ? '#7dffb2' : '#7cc7ff';
   g.fill();
-  const key = sc.touch ? 'DASH' : 'SPACE';
+  const key = sc.touch || w < 500 ? 'DASH' : 'SPACE';
   drawLabel(g, cd >= 1 ? `${key}  ready` : 'DASH charging', w / 2, y - 12, 13, cd >= 1 ? '#bfffd6' : '#a9cdf0');
   if (me.item === C.PICK_PAD) item(g, x + bw + 38, y + 8, sc.touch ? 'USE' : 'E');
   effects(g, x - 12, y + 8, me);

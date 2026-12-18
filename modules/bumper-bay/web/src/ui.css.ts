@@ -107,11 +107,13 @@ body.touch.playing #tbtns{display:flex}
 #lobby{right:0;left:0;top:auto;bottom:0;width:auto;height:54%;border-radius:20px 20px 0 0;padding:14px 16px}
 #lobby .scroll{padding-bottom:10px}
 #lobby .foot .hint{display:none}
+ul.roster{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ul.roster li{padding:3px 8px;min-width:0}
 .topbar{bottom:auto;top:78px;right:8px}
 .chip{display:none}
 }
 @media (max-width:600px){.help-grid{grid-template-columns:1fr;gap:4px}.modal .card{padding:16px;padding-top:max(16px,env(safe-area-inset-top))}.modal{align-items:flex-start;padding-top:70px}.modal .card{max-height:calc(100% - 12px)}}
 @media (min-width:700px) and (max-height:560px){#lobby{left:auto;right:12px;top:12px;bottom:60px;width:min(340px,42vw);height:auto;border-radius:var(--r);padding:12px}.topbar{top:auto;bottom:12px;right:12px}}
-@media (max-height:560px){#lobby .sub{display:none}#lobby .scroll{gap:6px}ul.roster{gap:2px}ul.roster li{padding:2px 10px}#lobby h2{font-size:18px}.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}
+@media (max-height:560px){ul.roster{display:grid;grid-template-columns:1fr 1fr}#lobby .sub{display:none}#lobby .scroll{gap:6px}ul.roster{gap:2px}ul.roster li{padding:2px 10px}#lobby h2{font-size:18px}.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}
 @media (prefers-reduced-motion:reduce){.wait i{animation:none}}
 `;

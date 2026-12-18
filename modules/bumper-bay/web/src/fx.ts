@@ -21,6 +21,7 @@ export interface FxSink {
 const MAX_PARTICLES = 700;
 const FEED_LIFE = 4;
 const FEED_MAX = 3;
+const PAIR_WINDOW = 1;
 
 // Everything that is only for show: sparks, spray, ripples, shake and the squash of a boat that was hit.
 export class Fx {
@@ -28,7 +29,7 @@ export class Fx {
   ripples: Ripple[] = [];
   texts: FloatText[] = [];
   feed: FeedLine[] = [];
-  private lastSink: { slot: number; by: number; life: number } | null = null;
+  private recentSinks: { slot: number; by: number; life: number; text: string }[] = [];
   squash = new Float32Array(8);
   squashX = new Float32Array(8);
   squashY = new Float32Array(8);
@@ -102,13 +103,11 @@ export class Fx {
     this.shake = Math.min(1, this.shake + 0.5);
     this.flash = Math.max(this.flash, 0.18);
     const who = this.nameOf(slot);
-    const prev = this.lastSink;
-    this.lastSink = { slot, by, life: 0.6 };
-    if (by >= 0 && prev && prev.life > 0 && prev.slot === by && prev.by === slot) {
-      this.feed.pop();
-      this.note(`${this.nameOf(by)} and ${who} fell together`, '#cfe9ff');
-    } else if (by >= 0) this.note(`${this.nameOf(by)} knocked out ${who}`, COLORS[by] ?? '#fff');
-    else this.note(`${who} fell in`, '#cfe9ff');
+    const pair = by >= 0 ? this.recentSinks.find((r) => r.life > 0 && r.slot === by && r.by === slot) : undefined;
+    const text = pair ? `${this.nameOf(by)} and ${who} fell together` : by >= 0 ? `${this.nameOf(by)} knocked out ${who}` : `${who} fell in`;
+    if (pair) this.feed = this.feed.filter((f) => f.text !== pair.text);
+    this.recentSinks.push({ slot, by, life: PAIR_WINDOW, text });
+    this.note(text, pair || by < 0 ? '#cfe9ff' : COLORS[by] ?? '#fff');
     this.out.sound('splash', 1, x);
   }
 
@@ -120,7 +119,7 @@ export class Fx {
   private pick(slot: number, kind: number, x: number, y: number): void {
     this.burst(x, y, 16, 5, '#fff3a8', 'spark', 0.12, 0.6);
     this.ripple(x, y, 2, '#fff3a8', 0.7);
-    this.say(x, y - 1.6, PICK_NAMES[kind] ?? '', COLORS[slot] ?? '#fff3a8', 1.1);
+    this.say(x, y - 2.6, PICK_NAMES[kind] ?? '', COLORS[slot] ?? '#fff3a8', 1.1);
     this.out.sound('pick', 0.7, x);
   }
 
@@ -157,7 +156,8 @@ export class Fx {
     this.ripples = this.ripples.filter((r) => r.life > 0);
     for (const t of this.texts) { t.life -= dt; t.y -= dt * 0.7; }
     this.texts = this.texts.filter((t) => t.life > 0);
-    if (this.lastSink) this.lastSink.life -= dt;
+    for (const r of this.recentSinks) r.life -= dt;
+    this.recentSinks = this.recentSinks.filter((r) => r.life > 0);
     for (const f of this.feed) f.life -= dt;
     this.feed = this.feed.filter((f) => f.life > 0);
     for (let i = 0; i < 8; i++) this.squash[i] = Math.max(0, this.squash[i] - dt * 3.2);
