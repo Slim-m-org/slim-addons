@@ -42,6 +42,7 @@ export class Input {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     if (on) this.hooks.onGesture();
     if (this.hooks.modalOpen()) return;
+    if (t?.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
     if (KEYS[e.code]) {
       if (on) this.down.add(e.code);
       else this.down.delete(e.code);

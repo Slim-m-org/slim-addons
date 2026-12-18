@@ -157,8 +157,8 @@ export function drawPad(g: CanvasRenderingContext2D, cam: Cam, p: Pad, t: number
   g.save();
   g.globalAlpha = fade;
   const grad = g.createRadialGradient(x, y, 0, x, y, r);
-  grad.addColorStop(0, 'rgba(120,255,160,0.55)');
-  grad.addColorStop(1, 'rgba(60,200,120,0.2)');
+  grad.addColorStop(0, 'rgba(140,255,175,0.8)');
+  grad.addColorStop(1, 'rgba(60,200,120,0.4)');
   g.fillStyle = grad;
   g.strokeStyle = COLOR_OF(p.owner);
   g.lineWidth = Math.max(2, s * 0.16);
@@ -265,7 +265,7 @@ export function drawPickup(g: CanvasRenderingContext2D, cam: Cam, k: Pickup, t: 
   g.arc(0, 0, r, 0, Math.PI * 2);
   g.fill();
   g.stroke();
-  pickupIcon(g, k.kind, r);
+  pickupIcon(g, k.kind, r * 1.25);
   g.restore();
 }
 

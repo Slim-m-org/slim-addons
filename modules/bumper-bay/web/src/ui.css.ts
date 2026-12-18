@@ -27,15 +27,15 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 .who b{color:#fff}
 .panel,.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(10px);box-shadow:0 20px 50px rgba(0,0,0,.45)}
 #lobby{position:fixed;right:18px;top:16px;bottom:72px;width:340px;padding:16px;display:flex;flex-direction:column;gap:10px}
-#lobby .scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+#lobby .scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
 #lobby .foot{display:flex;flex-direction:column;gap:8px}
 #lobby .foot .btn.primary{width:100%;font-size:18px;padding:12px}
 h2{margin:0;font-size:22px;font-weight:900}
 h3{margin:0 0 6px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
 .sub{margin:0;color:var(--mut);font-size:13px;font-weight:600}
-ul.roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-ul.roster li{display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.06)}
-.dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),0 0 0 2px rgba(255,255,255,.25)}
+ul.roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+ul.roster li{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.06)}
+.dot{display:inline-block;vertical-align:-2px;width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),0 0 0 2px rgba(255,255,255,.25)}
 .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
 .pill{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:2px 8px;background:rgba(255,255,255,.14);color:#dbeaff}
 .pill.you{background:var(--acc);color:#03222e}
@@ -44,7 +44,7 @@ ul.roster li{display:flex;align-items:center;gap:10px;padding:5px 10px;border-ra
 .wait i{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 1.2s infinite ease-in-out}
 @keyframes pulse{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1)}}
 .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.seg button{flex:1;border:0;background:transparent;padding:8px 6px;font-weight:800;font-size:14px;color:var(--mut)}
+.seg button{flex:1;border:0;background:transparent;padding:8px 2px;font-weight:800;font-size:13px;color:var(--mut);white-space:nowrap}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--acc);color:#03222e}
 .seg button:not([aria-pressed=true]):hover{background:rgba(255,255,255,.1);color:#fff}
@@ -54,6 +54,7 @@ ul.roster li{display:flex;align-items:center;gap:10px;padding:5px 10px;border-ra
 .step button:hover:not([disabled]){background:rgba(255,255,255,.2)}
 .step button[disabled]{opacity:.35;cursor:not-allowed}
 .step b{font-size:17px}
+.step-field{flex-direction:row!important;align-items:center;justify-content:space-between}.step-field h3{margin:0}.step-field .step{flex:1;max-width:190px}
 .hint{font-size:13px;color:var(--mut);margin:0}
 .hint kbd,.keys kbd{display:inline-block;min-width:22px;padding:1px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.3);border-bottom-width:3px;background:rgba(255,255,255,.1);color:#fff;font:800 12px "Trebuchet MS",system-ui,sans-serif;text-align:center}
 .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,9,20,.62)}
@@ -97,6 +98,8 @@ body.touch.playing #tbtns{display:flex}
 #tbtns button#tuse{width:62px;height:62px;background:rgba(125,255,178,.3);font-size:12px}
 @media (min-width:901px){.screen{align-items:flex-start;text-align:left;padding-left:max(28px,6vw);width:min(640px,48vw);background:linear-gradient(90deg,rgba(5,13,26,.9) 0,rgba(5,13,26,.7) 70%,rgba(5,13,26,0))}.screen .row{justify-content:flex-start}}
 @media (max-width:900px){
+.screen{justify-content:flex-end;padding-bottom:max(18px,4vh);background:linear-gradient(0deg,rgba(5,13,26,.92) 0,rgba(5,13,26,.8) 45%,rgba(5,13,26,0) 72%)}
+.logo{font-size:clamp(40px,12vw,84px)}
 #lobby{right:0;left:0;top:auto;bottom:0;width:auto;height:46%;border-radius:20px 20px 0 0;padding:14px 16px}
 .topbar{bottom:auto;top:62px;right:8px}
 .chip{display:none}

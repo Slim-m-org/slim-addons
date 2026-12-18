@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let browser = null;
 
 export async function launchChrome({ port = 9333, size = '1280,720', extra = [] } = {}) {
+  browser = null;
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'bay-chrome-'));
   const proc = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${size}`,
@@ -33,7 +35,6 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
   };
 }
 
-let browser = null;
 async function browserCall(port, method, params) {
   if (!browser) {
     const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();

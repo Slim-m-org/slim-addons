@@ -203,6 +203,7 @@ function exposeTestHooks(): void {
     force: (v: [number, number] | null) => input.force(v),
     dash: () => session.pressDash(),
     use: () => session.pressUse(),
+    drop: () => net?.kick(),
     warp: (secs: number) => { if (session.host) session.host.sim.t += secs; },
   };
 }

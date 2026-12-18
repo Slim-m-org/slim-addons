@@ -84,6 +84,11 @@ export class Net {
     this.ws?.close();
   }
 
+  // Cuts the socket without ending the session, as a dropped connection would.
+  kick(): void {
+    this.ws?.close();
+  }
+
   private open(resuming: boolean): void {
     let ws: WsLike;
     try {

@@ -47,7 +47,7 @@ export class Renderer {
   }
 
   private layout(): void {
-    const topHud = this.h < 520 || this.w < 520 ? 56 : 66;
+    const topHud = this.w < 520 ? 112 : this.h < 520 ? 56 : 66;
     const bottomHud = 70 + this.reserve.bottom;
     const wide = this.w - this.reserve.right - this.reserve.left;
     const room = Math.min(wide - 8, this.h - topHud - bottomHud);
