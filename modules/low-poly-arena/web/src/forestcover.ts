@@ -6,7 +6,7 @@ export interface Thicket { x: number; y: number; z: number; r: number; h: number
 export const THICKET_R = 1.6;
 export const THICKET_H = 1.55;
 const BARK = 0x5d4631;
-const MOSS = 0x5c7a3c;
+const MOSS = 0x4f5f36;
 const STONE = 0x8a8b82;
 const STONE_TOP = 0x797b73;
 const TIMBER = 0x7d5f42;
