@@ -60,7 +60,7 @@ try {
   uiRoot.style.cssText = 'color:#fff;padding:40px;font:20px sans-serif';
   throw new Error('no webgl');
 }
-const hud = new Hud(uiRoot, () => session.useItem());
+const hud = new Hud(uiRoot, () => session.useItem(), () => session.cycleWatch(1));
 const touchPad = new TouchPad(hud.root);
 const touchDevice = isTouchDevice();
 touchPad.onReset = () => session.respawn();

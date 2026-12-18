@@ -122,7 +122,7 @@ export class TrackMesh {
     this.addGantry();
     this.addPads();
     const total = def.boxes.length * BOX_LANES.length;
-    this.cubes = new InstancedMesh(new BoxGeometry(1.7, 1.7, 1.7), new MeshLambertMaterial({ transparent: true, opacity: 0.55, emissive: 0x335577, emissiveIntensity: 0.6 }), total);
+    this.cubes = new InstancedMesh(new BoxGeometry(1.7, 1.7, 1.7), new MeshLambertMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.78, emissive: 0x2a6fb0, emissiveIntensity: 0.9, depthWrite: false }), total);
     this.cores = new InstancedMesh(new BoxGeometry(0.9, 0.9, 0.9), new MeshBasicMaterial({}), total);
     this.cubes.frustumCulled = false;
     this.cores.frustumCulled = false;

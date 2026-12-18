@@ -131,7 +131,8 @@ input[type=range]{width:200px;accent-color:var(--accent);height:24px;cursor:poin
 .tags{position:absolute;inset:0;overflow:hidden}
 .ntag{position:absolute;transform:translate(-50%,-100%);font-size:12px;font-weight:800;padding:2px 8px;border-radius:8px;background:rgba(8,14,28,.7);white-space:nowrap;border-bottom:3px solid #fff}
 .watch{position:absolute;left:50%;bottom:4vh;transform:translateX(-50%);padding:10px 20px;border-radius:14px;text-align:center;display:none}
-.watch.on{display:block}
+.watch.on{display:block;pointer-events:auto;cursor:pointer}
+@media (max-width:600px){.watch{left:auto;right:3vw;transform:none;max-width:58vw;bottom:2vh;font-size:13px}}
 .focus{position:absolute;left:50%;top:10vh;transform:translateX(-50%);padding:10px 18px;border-radius:12px;display:none;font-weight:700}
 .focus.on{display:block}
 .fin{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;display:none;text-shadow:0 5px 0 rgba(0,0,0,.35)}

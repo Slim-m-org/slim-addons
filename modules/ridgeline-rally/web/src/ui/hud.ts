@@ -66,7 +66,7 @@ export class Hud {
   private toastText = '';
   private hintPad: boolean | null = null;
 
-  constructor(parent: HTMLElement, onItem: () => void = () => undefined) {
+  constructor(parent: HTMLElement, onItem: () => void = () => undefined, onWatch: () => void = () => undefined) {
     this.root = el('div', '', '', parent);
     this.root.id = 'hud';
     this.tags = el('div', 'tags', '', this.root);
@@ -103,6 +103,7 @@ export class Hud {
     this.toast = el('div', 'toast', '', this.root);
     this.wrong = el('div', 'wrong', 'WRONG WAY', this.root);
     this.watch = el('div', 'watch panel', '', this.root);
+    this.watch.addEventListener('pointerdown', () => onWatch());
     this.focus = el('div', 'focus panel', 'Click the game, then use the keyboard', this.root);
     this.fin = el('div', 'fin', '', this.root);
     this.finB = el('b', 'title', '', this.fin);
@@ -174,7 +175,7 @@ export class Hud {
     this.mini.render(d.dots);
     this.root.classList.toggle('spec', d.spectating !== null);
     this.watch.classList.toggle('on', d.spectating !== null);
-    if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Left and right switch driver.  You join the next race.`;
+    if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Tap here or press left and right to switch driver.  You join the next race.`;
     this.focus.classList.toggle('on', d.needFocus);
     if (this.hintPad !== d.padHint) {
       this.hintPad = d.padHint;
