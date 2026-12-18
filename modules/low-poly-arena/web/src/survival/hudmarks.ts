@@ -20,7 +20,7 @@ export interface MarkFeed {
 const MAX = 22;
 const TAG_RANGE = 6;
 const TAGS = 4;
-const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 
 // The labels pinned in the world: what a stand costs, a friend on the floor, a broken window, the next door, the sled, a Wailer.
 export function marksOf(f: MarkFeed): Mark[] {

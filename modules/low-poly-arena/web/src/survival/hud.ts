@@ -38,7 +38,7 @@ const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 // Names come from other people, and these lines are set as HTML.
-const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 
 // What the team is trying to do right now, in one line that stays on screen.
 export function goalOf(z: SvFrame, me: SvPlayer | undefined): { text: string; hot: boolean } {
@@ -123,7 +123,7 @@ export class SurvivalHud {
     this.showTeam(f, z);
     this.showCards(me, f.pad);
     this.showPrompt(f.prompt, (me?.offer.length ?? 0) > 0);
-    this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0, me?.lives ?? 0);
+    this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0);
     this.showMarks(f, z, me, over);
     this.showOver(f, z, over);
   }
@@ -198,10 +198,10 @@ export class SurvivalHud {
     this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${p.key.startsWith('Hold') ? 'hold ' : ''}${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
   }
 
-  private showDown(st: number, rem: number, lives: number): void {
+  private showDown(st: number, rem: number): void {
     this.down.style.display = st === 0 ? 'none' : '';
     if (st === 0) return;
-    this.text('down', this.down, st === 1 ? `You are down<small>A teammate can revive you - ${rem} s left${lives > 0 ? '' : ''}</small>` : 'You are out<small>You are back when the next wave starts</small>');
+    this.text('down', this.down, st === 1 ? `You are down<small>A teammate can revive you - ${rem} s left</small>` : 'You are out<small>You are back when the next wave starts</small>');
   }
 
   private showMarks(f: HudFeed, z: SvFrame, me: SvPlayer | undefined, over: boolean): void {

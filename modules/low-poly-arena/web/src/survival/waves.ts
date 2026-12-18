@@ -42,7 +42,7 @@ export function planWave(wave: number, players: number): WavePlan {
   const boss = isBossWave(wave);
   const crowd = 0.5 + 0.5 * p;
   const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + 0.6 * (wave - 10);
-  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : sp === SPECIAL_RUSH ? 1 : 1));
+  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
   if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));
@@ -71,7 +71,7 @@ const ARRIVE: Record<number, number> = { [KIND_BRUTE]: 0.35, [KIND_BLISTER]: 0.3
 // The order they arrive in: the small kinds mixed, with the rare ones held back so a wave opens on the crowd and the boss comes a third of the way in.
 export function queueOf(plan: WavePlan, rnd: () => number): number[] {
   const small: number[] = [];
-  for (const k of [KIND_COMMON, KIND_SKITTER, KIND_CRAWLER]) small.push(...Array<number>(plan.counts[k]).fill(k));
+  for (const k of [KIND_COMMON, KIND_SKITTER, KIND_CRAWLER]) small.push(...new Array<number>(plan.counts[k]).fill(k));
   for (let i = small.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [small[i], small[j]] = [small[j], small[i]];
