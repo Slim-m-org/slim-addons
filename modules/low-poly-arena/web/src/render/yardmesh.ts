@@ -52,7 +52,9 @@ export function buildYardMesh(world: World): MapMeshes {
     if (b.color === Y.core) kiln(p, b, rnd);
     else dispatch(p, b, mulberry32(Math.floor((b.x0 * 7 + b.z0 * 13 + b.y0 * 29 + 1000) * 100)));
   }
-  rim(p, world.half, rnd);
+  // A lamp over a ledge or a roof would hang where people walk, so there is none.
+  const floorUnder = (x: number, y: number, z: number): boolean => world.query(x - 0.8, z - 0.8, x + 0.8, z + 0.8).some((b) => !b.hidden && !b.ramp && b.color !== Y.rim && b.x0 < x + 0.8 && b.x1 > x - 0.8 && b.z0 < z + 0.8 && b.z1 > z - 0.8 && b.y1 > y - 1.95 && b.y1 < y + 0.3);
+  rim(p, world.half, rnd, floorUnder);
   decals(p, world, rnd);
   for (const r of world.ramps) {
     const channel = r.yLo === 0;

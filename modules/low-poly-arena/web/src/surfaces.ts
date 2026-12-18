@@ -4,13 +4,13 @@ import { YARD_SURFACE } from './yardsurface.ts';
 // What something is made of, for the sound and the dust it makes.
 export type Surface = 'stone' | 'metal' | 'wood' | 'earth' | 'grass' | 'water';
 
-const METAL: number[] = [PALETTE.container, PALETTE.containerRed, PALETTE.rail, PALETTE.crateTeal, PALETTE.ramp, PALETTE.deck];
+const METAL: number[] = [PALETTE.container, PALETTE.containerRed, PALETTE.rail, PALETTE.crateTeal, PALETTE.ramp, PALETTE.deck, PALETTE.gantry];
 
 export const creekZ = (x: number): number => 6 * Math.sin(x * 0.05);
 
 function ofBox(w: World, b: Box): Surface {
   if (w.id === 2) return YARD_SURFACE.get(b.color) ?? 'stone';
-  if (!w.terrain) return METAL.includes(b.color) ? 'metal' : b.color === PALETTE.crate ? 'wood' : 'stone';
+  if (!w.terrain) return METAL.includes(b.color) ? 'metal' : b.color === PALETTE.crate || b.color === PALETTE.crateLite ? 'wood' : 'stone';
   if (!b.hidden) return 'wood';
   // Trunks are tall and logs are round; whatever else is unseen is rock.
   const tall = b.y1 - b.y0;

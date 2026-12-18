@@ -317,7 +317,9 @@ test('teams and score survive the host leaving', () => {
   assert.equal(next.session.mode, MODE_TDM);
   for (const m of ms.slice(1)) {
     assert.equal(m.session.teams.teamOf(m.session.mySlot), before.get(m.id), `${m.name} keeps their team`);
-    assert.deepEqual(m.session.teams.scores, score);
+    // The page's own fighters keep playing while the host changes, so a score may have grown but never fell.
+    assert.ok(m.session.teams.scores.every((v, i) => v >= score[i]), `${m.name} keeps the score`);
+    assert.deepEqual(m.session.teams.scores, next.session.teams.scores);
   }
 });
 

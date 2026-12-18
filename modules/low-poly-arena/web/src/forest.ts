@@ -1,3 +1,4 @@
+import { addCover, BASTION, COVER_PADS, HOLLOWS, STAND, THICKET_H, THICKET_R, thicketBushes, thicketSpots, trenchDrop, type Thicket } from './forestcover.ts';
 import { Terrain } from './terrain.ts';
 import { mulberry32 } from './util.ts';
 import { addCentered, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World } from './world.ts';
@@ -6,7 +7,7 @@ export interface Tree { x: number; y: number; z: number; kind: 0 | 1 | 2; h: num
 export interface Rock { x: number; y: number; z: number; w: number; d: number; h: number; seed: number }
 export interface Log { x: number; y: number; z: number; len: number; alongX: boolean }
 export interface Bush { x: number; y: number; z: number; s: number; turn: number; tone: number }
-export interface ForestProps { trees: Tree[]; rocks: Rock[]; logs: Log[]; bushes: Bush[] }
+export interface ForestProps { trees: Tree[]; rocks: Rock[]; logs: Log[]; bushes: Bush[]; thickets: Thicket[] }
 
 const HALF = 100;
 const EXTENT = 170;
@@ -19,7 +20,7 @@ interface Pad { x: number; z: number; r: number }
 const TOWER = { x: -40, z: 52 };
 const CABIN = { x: 30, z: 24 };
 // Everything is mirrored through the centre, so neither side of a duel has the better ground.
-const PADS: Pad[] = [{ ...TOWER, r: 15 }, { ...CABIN, r: 7 }];
+const PADS: Pad[] = [{ ...TOWER, r: 15 }, { ...CABIN, r: 7 }, ...COVER_PADS];
 
 const smooth = (t: number): number => {
   const k = Math.min(1, Math.max(0, t));
@@ -33,7 +34,7 @@ function hills(x: number, z: number): number {
   const ridge = 6 * Math.exp(-(((Math.abs(z) - 50) / 17) ** 2)) * (0.7 + 0.3 * Math.cos(x * side * 0.055 + 0.8));
   const creek = -3.2 * Math.exp(-(((z - 6 * Math.sin(x * 0.05)) / 9) ** 2));
   const edge = Math.max(Math.abs(x), Math.abs(z)) - (HALF - 3);
-  return rolling + ridge + creek + 20 * smooth(edge / 34);
+  return rolling + ridge + creek + trenchDrop(x, z) + trenchDrop(-x, -z) + 20 * smooth(edge / 34);
 }
 
 function shaped(x: number, z: number): number {
@@ -88,7 +89,7 @@ export function buildForest(): World {
   const ground = (x: number, z: number): number => terrain.height(x, z);
   const boxes: Box[] = [];
   const ramps: Ramp[] = [];
-  const props: ForestProps = { trees: [], rocks: [], logs: [], bushes: [] };
+  const props: ForestProps = { trees: [], rocks: [], logs: [], bushes: [], thickets: [] };
 
   for (const [x0, x1, z0, z1] of [[-HALF - 2, HALF + 2, -HALF - 2, -HALF], [-HALF - 2, HALF + 2, HALF, HALF + 2], [-HALF - 2, -HALF, -HALF, HALF], [HALF, HALF + 2, -HALF, HALF]]) {
     boxes.push({ x0, x1, z0, z1, y0: -20, y1: 60, color: 0, hidden: true });
@@ -110,6 +111,15 @@ export function buildForest(): World {
   claim(TOWER.x, TOWER.z, 5.5);
   claim(TOWER.x, TOWER.z + 8, 5.5);
   claim(CABIN.x, CABIN.z, 6);
+  addCover({ boxes, ramps, ground });
+  for (const h of HOLLOWS) {
+    claim(h.x, h.z, 3.4);
+    for (const e of [-1, 1]) claim(h.x + (h.alongX ? e * 4.4 : 0), h.z + (h.alongX ? 0 : e * 4.4), 1.8);
+  }
+  claim(STAND.x, STAND.z, 4.2);
+  claim(STAND.x, STAND.z + 5.2, 3.4);
+  claim(BASTION.x, BASTION.z, 4.4);
+  claim(BASTION.x, BASTION.z + 6, 3.8);
   const free = (x: number, z: number, r: number): boolean => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r) && Math.hypot(x, z) > r * 2;
   const place = (count: number, r: number, reach: number, keep: (x: number, z: number) => number, put: (x: number, z: number) => void): void => {
     for (let made = 0, tries = 0; made < count && tries < count * 40; tries++) {
@@ -181,6 +191,15 @@ export function buildForest(): World {
     for (const s of [1, -1]) props.bushes.push({ x: x * s, y: ground(x * s, z * s), z: z * s, s: size, turn, tone });
   });
 
+  for (const [x, z] of thicketSpots()) {
+    if (!free(x, z, THICKET_R)) continue;
+    claim(x, z, THICKET_R);
+    for (const s of [1, -1]) props.thickets.push({ x: x * s, y: ground(x * s, z * s), z: z * s, r: THICKET_R, h: THICKET_H });
+    for (const b of thicketBushes({ x, y: 0, z, r: THICKET_R, h: THICKET_H }, rnd)) {
+      for (const s of [1, -1]) props.bushes.push({ x: b.x * s, y: ground(b.x * s, b.z * s), z: b.z * s, s: b.s, turn: b.turn, tone: b.tone });
+    }
+  }
+
   const pickups: PickupDef[] = [];
   for (const s of [1, -1]) {
     pickups.push({ kind: 0, x: CABIN.x * s, y: ground(CABIN.x * s, CABIN.z * s), z: CABIN.z * s });
@@ -189,7 +208,7 @@ export function buildForest(): World {
   pickups.push({ kind: 0, x: 0, y: ground(0, 0), z: 0 });
 
   return {
-    id: 1, name: 'Pine Ridge', loadout: [2, 1], scoreLimit: 7, matchMs: 600000, duel: true, sight: 150, spawnFar: 130, navSpacing: 4,
+    id: 1, name: 'Pine Ridge', loadout: [2, 1], scoreLimit: 7, matchMs: 600000, duel: true, sight: 150, spawnFar: 130, navSpacing: 4, tall: true,
     boxes, ramps, spawns, pickups, ziplines: [], half: HALF, terrain, forest: props, ...indexBoxes(boxes, HALF),
   };
 }
