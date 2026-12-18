@@ -6,7 +6,8 @@ export interface Thicket { x: number; y: number; z: number; r: number; h: number
 export const THICKET_R = 1.6;
 export const THICKET_H = 1.55;
 const BARK = 0x5d4631;
-const MOSS = 0x6b523c;
+// Marks the solid parts of a hollow trunk, which is drawn as one log rather than box by box.
+export const HOLLOW_BARK = 0x5d4632;
 const STONE = 0x8a8b82;
 const STONE_TOP = 0x797b73;
 const TIMBER = 0x7d5f42;
@@ -36,17 +37,17 @@ interface Ctx { boxes: Box[]; ramps: Ramp[]; ground: (x: number, z: number) => n
 function hollow(c: Ctx, x: number, z: number, alongX: boolean, stone: boolean): void {
   const g = c.ground(x, z);
   const len = 6.4;
-  const side = stone ? STONE : BARK;
-  const top = stone ? STONE_TOP : MOSS;
+  const side = stone ? STONE : HOLLOW_BARK;
+  const top = stone ? STONE_TOP : HOLLOW_BARK;
   const put = (a: number, b: number, y0: number, y1: number, color: number): void => {
     const [w, d] = alongX ? [len, b - a] : [b - a, len];
     const [cx, cz] = alongX ? [x, z + (a + b) / 2] : [x + (a + b) / 2, z];
     addCentered(c.boxes, cx, cz, w, d, y1 - y0, color, y0);
     c.boxes[c.boxes.length - 1].hidden = false;
   };
-  put(0.5, 1.1, g - 0.5, g + 2.0, side);
-  put(-1.1, -0.5, g - 0.5, g + 2.0, side);
-  put(-1.1, 1.1, g + 1.25, g + 2.0, top);
+  put(0.5, 1.08, g - 0.5, g + 2.0, side);
+  put(-1.08, -0.5, g - 0.5, g + 2.0, side);
+  put(-1.08, 1.08, g + 1.25, g + 2.0, top);
 }
 
 // A platform on posts with a log parapet, reached by a ramp.

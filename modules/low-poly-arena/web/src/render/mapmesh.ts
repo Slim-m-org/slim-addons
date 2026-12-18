@@ -1,8 +1,9 @@
 import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../util.ts';
-import { PALETTE, type Box, type World } from '../world.ts';
+import { PALETTE, groundAt, type Box, type World } from '../world.ts';
 import { SURVIVAL_MAP } from '../survival/layout.ts';
-import { crateLite, concreteWall, containerShell, gantrySlab } from './arenaparts.ts';
+import { crateLite, concreteWall, containerShell, gantrySlab, hollowLog } from './arenaparts.ts';
+import { HOLLOW_BARK, HOLLOWS } from '../forestcover.ts';
 import { GeoBuilder } from './geo.ts';
 import { buildStationMeshes } from './stationmesh.ts';
 
@@ -285,8 +286,9 @@ function pads(p: Parts, world: World): void {
 }
 
 function forestBuildings(p: Parts, world: World, rnd: () => number): void {
+  for (const h of HOLLOWS) if (!h.stone) for (const s of [1, -1]) hollowLog(p, h.x * s, h.z * s, h.alongX, groundAt(world, h.x * s, h.z * s));
   for (const b of world.boxes) {
-    if (b.ramp || b.hidden) continue;
+    if (b.ramp || b.hidden || b.color === HOLLOW_BARK) continue;
     const w = b.x1 - b.x0;
     const d = b.z1 - b.z0;
     const h = b.y1 - b.y0;
@@ -315,7 +317,7 @@ function arenaBuildings(p: Parts, world: World): void {
     else if (b.color === PALETTE.container || b.color === PALETTE.containerRed) containerShell(p, b, b.color);
     else if (b.color === PALETTE.crateLite) crateLite(p, b);
     else if (b.color === PALETTE.gantry) gantrySlab(p, b);
-    else if (b.color === PALETTE.bunker || b.color === PALETTE.parapet) concreteWall(p, b, b.color);
+    else if (b.color === PALETTE.bunker || b.color === PALETTE.parapet) concreteWall(p, b, b.color === PALETTE.parapet);
     else if (b.color === PALETTE.pillar) pillar(p, b);
     else if (b.color === PALETTE.concrete) barrier(p, b);
     else if (b.color === PALETTE.rail) rail(p, b);

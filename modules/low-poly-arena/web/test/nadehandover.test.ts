@@ -14,7 +14,7 @@ function threeInARoom(): { room: FakeRoom; a: Member; b: Member; c: Member } {
     m.session.playing = true;
     m.manual = { ...IDLE };
   }
-  a.session.setOption('bots', 0);
+  room.choose({ bots: 0 });
   room.run(1.5);
   for (const e of room.host().session.host!.humans()) e.protectUntil = 0;
   return { room, a, b, c };

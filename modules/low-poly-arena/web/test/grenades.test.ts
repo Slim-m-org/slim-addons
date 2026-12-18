@@ -226,7 +226,7 @@ test('every page draws a thrown grenade in the same place, and a hit on the host
   const a = room.join('Ada', false);
   const b = room.join('Bea', false);
   for (const m of [a, b]) m.session.playing = true;
-  a.session.setOption('bots', 0);
+  room.choose({ bots: 0 });
   room.run(1.5);
   const host = room.host().session.host!;
   const ea = host.byPeer(a.id)!;

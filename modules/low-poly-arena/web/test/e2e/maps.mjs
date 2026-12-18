@@ -17,7 +17,7 @@ try {
   await p.eval('__arena.start(); __arena.setQuality(3)');
   await sleep(2500);
   for (const [name, [from, to]] of Object.entries(views)) {
-    if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
+    if (process.env.ONLY && !process.env.ONLY.split(',').some((o) => name.includes(o))) continue;
     await p.eval(`__arena.camera(${JSON.stringify(aim(from, to))})`);
     await sleep(900);
     await p.shot(`${SHOTS}/m${map}-${name}.png`);

@@ -34,7 +34,7 @@ export const VIEWS = {
     bastionRoof: [[58, 2.1, 16], [58, 0.4, 8]],
     bastionInside: [[58, -0.3, 12], [64, -0.4, 12]],
     hollowEnd: [[2, 3.5, 34], [12, 3.0, 34]],
-    hollowSide: [[6, 3.5, 28], [6, 3.0, 34]],
+    hollowSide: [[10.5, 3.4, 29], [6, 2.6, 34]],
     hollowAbove: [[0, 11, 28], [6, 2, 34]],
     trenchAbove: [[-26, 11, 36], [-17, 0, 25]],
     trenchEye: [[-29, 2.6, 32], [-8, 0, 20]],
