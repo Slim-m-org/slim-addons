@@ -13,6 +13,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import unicodedata
 
 root = pathlib.Path(__file__).resolve().parent.parent
 problems = []
@@ -141,6 +142,174 @@ def check_web_app(mid, m):
         fail(mid, "web_app artifact sha256 does not match the pinned value")
 
 
+# Manifest limits the slim server enforces at install (crates/slimm-server/src/). A manifest over any of
+# them is refused with a 502, so the listing page and the install both break; the comments name each source.
+SLUG = re.compile(r"[a-z0-9-]{1,64}")  # http/dock/manifest.rs validate_slug, MAX_SLUG
+SETTING_KEY = re.compile(r"[a-z0-9_]{1,64}")  # http/dock/manifest/settings.rs valid_key, MAX_KEY
+IDENT = re.compile(r"[a-z][a-z0-9_]{0,31}")  # module_runtime/data_schema.rs check_identifier, MAX_IDENT_BYTES
+MAX_SHORT, MAX_LONG, MAX_LIST = 200, 2000, 64  # http/dock/manifest.rs MAX_SHORT_FIELD, MAX_LONG_FIELD, MAX_LIST_ITEMS
+MAX_TABLES, MAX_COLUMNS, MAX_MB = 8, 16, 64  # module_runtime/data_schema.rs MAX_TABLES, MAX_COLUMNS, MAX_MB_LIMIT
+# http/dock/manifest/settings.rs: MAX_SETTINGS, MAX_LABEL, MAX_HELP, MAX_CHOICES, MAX_CHOICE_VALUE
+MAX_SETTINGS, MAX_LABEL, MAX_HELP, MAX_CHOICES, MAX_CHOICE_VALUE = 32, 40, 140, 16, 64
+# http/dock/manifest/platform.rs: MAX_SUBSCRIPTIONS, MAX_SLOTS, MAX_SLOT_NAME, MAX_SLOT_TITLE
+MAX_SUBSCRIPTIONS, MAX_SLOTS, MAX_SLOT_NAME, MAX_SLOT_TITLE = 8, 4, 64, 40
+MAX_INTERCEPTORS, MAX_PERMISSION_HOOKS = 4, 4  # http/dock/manifest/hooks.rs
+MAX_SCHEDULES, EVERY_MINUTES = 8, range(5, 7 * 24 * 60 + 1)  # http/dock/manifest/schedule.rs
+MAX_HOSTS, MAX_HOST_LEN = 16, 253  # http/dock/manifest/network.rs
+MAX_PANELS, MAX_KEYWORD_BYTES = 2, 64  # http/dock/manifest/panel.rs, names.rs
+CALL_AUDIO_CHARS = range(20, 241)  # http/dock/manifest/call_audio.rs MIN_CHARS, MAX_CHARS
+HIDDEN_CHARS = {0xAD, 0x34F, 0x61C, 0x180E, 0x2028, 0x2029, *range(0x115F, 0x1161), *range(0x17B4, 0x17B6), *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x2070), 0xFEFF}  # hidden_chars.rs, close enough: never more lenient
+# module_runtime/data_schema.rs KEYWORDS
+SQLITE_KEYWORDS = frozenset("""
+    abort action add after all alter always analyze and as asc attach autoincrement before begin between by cascade case
+    cast check collate column commit conflict constraint create cross current current_date current_time
+    current_timestamp database default deferrable deferred delete desc detach distinct do drop each else end escape
+    except exclude exclusive exists explain fail filter first following for foreign from full generated glob group
+    groups having if ignore immediate in index indexed initially inner insert instead intersect into is isnull join key
+    last left like limit match materialized natural no not nothing notnull null nulls of offset on or order others outer
+    over partition plan pragma preceding primary query raise range recursive references regexp reindex release rename
+    replace restrict returning right rollback row rows savepoint select set table temp temporary then ties to
+    transaction trigger unbounded union unique update using vacuum values view virtual when where window with without
+    rowid oid
+""".split())
+
+
+def hidden(text):
+    return any(unicodedata.category(c) == "Cc" or ord(c) in HIDDEN_CHARS for c in text)
+
+
+def bounded(mid, field, value, limit):
+    """The server's `bounded`: trimmed, 1 to limit characters, no control or hidden characters."""
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
+        fail(mid, f"{field} must be 1 to {limit} characters (is {len(value.strip()) if isinstance(value, str) else value!r})")
+    elif hidden(value.strip()):
+        fail(mid, f"{field} must not contain control or hidden text-direction characters")
+
+
+def at_most(mid, field, items, limit):
+    if isinstance(items, list) and len(items) > limit:
+        fail(mid, f"{field} lists {len(items)} entries; the server allows at most {limit}")
+
+
+def check_identifier(mid, what, name):
+    if not isinstance(name, str) or not IDENT.fullmatch(name):
+        fail(mid, f"data {what} name {name!r} must be 1 to 32 lowercase letters, digits or underscores, starting with a letter")
+    elif name.startswith("sqlite") or name in SQLITE_KEYWORDS:
+        fail(mid, f"data {what} name {name!r} is reserved by SQLite; pick another")
+
+
+def check_data(mid, data):
+    if not isinstance(data.get("max_mb", 8), int) or not 1 <= data.get("max_mb", 8) <= MAX_MB:
+        fail(mid, f"data.max_mb must be 1 to {MAX_MB}")
+    tables = data.get("tables", [])
+    if not 1 <= len(tables) <= MAX_TABLES:
+        fail(mid, f"data must declare 1 to {MAX_TABLES} tables")
+    for i, table in enumerate(tables):
+        check_identifier(mid, "table", table.get("name"))
+        if table.get("name") in [t.get("name") for t in tables[:i]]:
+            fail(mid, f"table {table.get('name')} is declared twice")
+        columns = table.get("columns", [])
+        if not 1 <= len(columns) <= MAX_COLUMNS:
+            fail(mid, f"table {table.get('name')} declares {len(columns)} columns; the server allows 1 to {MAX_COLUMNS}")
+        for j, column in enumerate(columns):
+            check_identifier(mid, "column", column.get("name"))
+            if column.get("member") and column.get("type") != "text":
+                fail(mid, f"column {table.get('name')}.{column.get('name')} marks a member id, so it must be text")
+            if column.get("name") in [c.get("name") for c in columns[:j]]:
+                fail(mid, f"column {column.get('name')} is declared twice in {table.get('name')}")
+
+
+def check_settings(mid, settings):
+    at_most(mid, "settings", settings, MAX_SETTINGS)
+    keys = set()
+    for s in settings:
+        key = s.get("key")
+        if not isinstance(key, str) or not SETTING_KEY.fullmatch(key):
+            fail(mid, f"setting key {key!r} must be 1 to 64 lowercase letters, digits and underscores")
+        if key in keys:
+            fail(mid, f"duplicate setting key {key}")
+        keys.add(key)
+        bounded(mid, f"setting {key} label", s.get("label"), MAX_LABEL)
+        if s.get("help") is not None:
+            bounded(mid, f"setting {key} help", s["help"], MAX_HELP)
+        choices = s.get("choices", [])
+        at_most(mid, f"setting {key} choices", choices, MAX_CHOICES)
+        for c in choices:
+            bounded(mid, f"setting {key} choice value", c.get("value"), MAX_CHOICE_VALUE)
+            bounded(mid, f"setting {key} choice label", c.get("label"), MAX_LABEL)
+        if len({c.get("value") for c in choices}) != len(choices):
+            fail(mid, f"setting {key} has a duplicate choice value")
+
+
+def check_limits(mid, m):
+    """Every size and shape limit slim-m's manifest parser enforces, so a manifest it would refuse cannot merge."""
+    if not isinstance(m.get("id"), str) or not SLUG.fullmatch(m["id"]):
+        fail(mid, "id must be 1 to 64 lowercase letters, digits and hyphens")
+    for field, limit in (("name", MAX_SHORT), ("version", 64), ("summary", MAX_LONG)):
+        bounded(mid, field, m.get(field), limit)
+    if "author" in m:
+        bounded(mid, "author", m["author"], MAX_SHORT)
+    for key in ("permissions", "capabilities", "extension_points"):
+        at_most(mid, key, m.get(key, []), MAX_LIST)
+    for p in m.get("permissions", []):
+        if not isinstance(p.get("key"), str) or not SLUG.fullmatch(p["key"]):
+            fail(mid, f"permission key {p.get('key')!r} must be 1 to 64 lowercase letters, digits and hyphens")
+        bounded(mid, f"permission {p.get('key')} name", p.get("name"), MAX_SHORT)
+        bounded(mid, f"permission {p.get('key')} description", p.get("description"), MAX_LONG)
+    if len({p.get("key") for p in m.get("permissions", [])}) != len(m.get("permissions", [])):
+        fail(mid, "duplicate permission key")
+    for c in m.get("capabilities", []):
+        bounded(mid, "capability", c, MAX_SHORT)
+    seen = set()
+    for e in m.get("extension_points", []):
+        kind, name = e.get("kind"), e.get("name")
+        bounded(mid, "extension point kind", kind, 64)
+        bounded(mid, "extension point name", name, MAX_SHORT)
+        if "description" in e:
+            bounded(mid, f"extension point {name} description", e["description"], MAX_LONG)
+        if "permission" in e:
+            bounded(mid, f"extension point {name} permission", e["permission"], 64)
+        if "command" in e:
+            bounded(mid, f"extension point {name} command", e["command"], MAX_SHORT)
+        if "language" in e and not (isinstance(e["language"], str) and SLUG.fullmatch(e["language"])):
+            fail(mid, f"extension point {name} language must be a lowercase slug")
+        if kind in ("command", "slash-command") and isinstance(name, str):
+            if len(name.encode()) > MAX_KEYWORD_BYTES or any(c.isspace() or c == "/" for c in name):
+                fail(mid, f"{kind} {name!r} must be one keyword of at most {MAX_KEYWORD_BYTES} bytes with no spaces or slashes")
+        if kind in ("command", "slash-command", "app", "panel", "canvas-tile"):
+            if (kind, str(name).lower()) in seen:
+                fail(mid, f"extension point {name} is declared twice for kind {kind}")
+            seen.add((kind, str(name).lower()))
+    if sum(e.get("kind") == "panel" for e in m.get("extension_points", [])) > MAX_PANELS:
+        fail(mid, f"a module may declare at most {MAX_PANELS} panels")
+    check_settings(mid, m.get("settings", []))
+    at_most(mid, "subscriptions", m.get("subscriptions", []), MAX_SUBSCRIPTIONS)
+    at_most(mid, "slots", m.get("slots", []), MAX_SLOTS)
+    for slot in m.get("slots", []):
+        bounded(mid, "slot name", slot.get("name"), MAX_SLOT_NAME)
+        if "title" in slot:
+            bounded(mid, "slot title", slot["title"], MAX_SLOT_TITLE)
+    at_most(mid, "interceptors", m.get("interceptors", []), MAX_INTERCEPTORS)
+    at_most(mid, "permission_hooks", m.get("permission_hooks", []), MAX_PERMISSION_HOOKS)
+    at_most(mid, "schedules", m.get("schedules", []), MAX_SCHEDULES)
+    for s in m.get("schedules", []):
+        if not isinstance(s.get("every_minutes"), int) or s["every_minutes"] not in EVERY_MINUTES:
+            fail(mid, f"schedule every_minutes must be {EVERY_MINUTES.start} to {EVERY_MINUTES.stop - 1}")
+    hosts = (m.get("network") or {}).get("hosts", [])
+    at_most(mid, "network.hosts", hosts, MAX_HOSTS)
+    for h in hosts:
+        if not isinstance(h, str) or len(h) > MAX_HOST_LEN:
+            fail(mid, f"network host {h!r} is over {MAX_HOST_LEN} characters")
+    for field in ("purpose", "keeps"):
+        if "call_audio" in m:
+            value = m["call_audio"].get(field)
+            bounded(mid, f"call_audio.{field}", value, CALL_AUDIO_CHARS.stop - 1)
+            if isinstance(value, str) and len(value.strip()) < CALL_AUDIO_CHARS.start:
+                fail(mid, f"call_audio.{field} must be {CALL_AUDIO_CHARS.start} to {CALL_AUDIO_CHARS.stop - 1} characters")
+    if "data" in m:
+        check_data(mid, m["data"])
+
+
 def without_changelog(manifest):
     return {k: v for k, v in manifest.items() if k != "changelog"}
 
@@ -199,6 +368,8 @@ for mid in sorted(on_disk & listed.keys()):
         if e["kind"] == "canvas-tile" and m.get("addon_api", 0) < 6:
             fail(mid, f"canvas tile {e['name']} needs \"addon_api\": 6, or a server refuses the install")
     check_changelog(mid, m)
+    check_limits(mid, m)
+
 
 def at_base(ref, path):
     done = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=root, capture_output=True)

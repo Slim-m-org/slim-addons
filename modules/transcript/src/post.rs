@@ -88,7 +88,7 @@ fn frame(call: &Call, kind: Kind, part: i64, cut: &Cut, truncated: bool) -> Stri
 /// Posts what is left of a call that ended, as far as this run's three posts go.
 pub fn post_pending<H: Host>(store: &Store<H>, settings: &Settings, call: &Call, now_ms: i64) -> Result<Outcome, String> {
     let mut call = call.clone();
-    if call.claimed_to > 0 && !reconcile(store, &mut call, now_ms)? {
+    if call.claimed_ms > 0 && !reconcile(store, &mut call, now_ms)? {
         return Ok(Outcome::default());
     }
     let speakers = store.speakers(&call.session_id)?;
@@ -150,12 +150,12 @@ fn reconcile<H: Host>(store: &Store<H>, call: &mut Call, now_ms: i64) -> Result<
     if now_ms <= 0 || now_ms - call.claimed_ms < CLAIM_STALE_MS {
         return Ok(false);
     }
-    if !store.release_lines(&call.session_id, (call.claimed_from, call.claimed_to - call.claimed_from))? {
+    if !store.release_lines(&call.session_id, (call.claimed_from, call.posted - call.claimed_from))? {
         return Ok(false);
     }
     call.posted = call.claimed_from;
     call.parts -= 1;
-    (call.claimed_from, call.claimed_to, call.claimed_ms) = (0, 0, 0);
+    (call.claimed_from, call.claimed_ms) = (0, 0);
     Ok(true)
 }
 
