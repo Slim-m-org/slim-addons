@@ -106,10 +106,12 @@ input{font:inherit;color:inherit}
 .paper canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .paper.drawer{cursor:crosshair}
 .over{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(180deg,rgba(22,29,66,.97),rgba(14,19,46,.98));text-align:center;padding:16px}
-.over.reveal{background:rgba(14,19,46,.18);justify-content:flex-end;padding:10px}
+.over.reveal{background:rgba(14,19,46,.05);justify-content:flex-end;padding:10px}
 .rcard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 16px;border-radius:14px;background:rgba(18,24,56,.93);box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:100%}
-.rcard .bigword{font-size:clamp(1.4rem,4vw,2.2rem)}
-.rcard .gains{max-height:96px}
+.rcard{padding:6px 12px;gap:3px;background:rgba(18,24,56,.88)}
+.rcard .bigword{font-size:clamp(1.1rem,2.6vw,1.5rem)}
+.rcard>.muted{display:none}
+.rcard .gains{max-height:72px}
 .over.on{display:flex;animation:fade .25s ease both}
 @keyframes fade{from{opacity:0}}
 .over h3{margin:0;font-size:clamp(1.1rem,2.6vw,1.6rem)}
@@ -221,6 +223,8 @@ input{font:inherit;color:inherit}
   .sc .nm{font-size:.7rem;max-width:44px}.sc .pts{font-size:.64rem}
   .sc .mark{width:12px}
   .scores .many .sc .nm{max-width:1.1em;overflow:hidden;text-overflow:clip}
+  .scores .many .sc .pts{display:none}
+  .scores .many .sc{padding:3px}
   .sc .gain{right:0;left:0;top:-8px;margin:0;text-align:center}
   .stage{flex:none}
   .chat{flex:1;min-height:110px}

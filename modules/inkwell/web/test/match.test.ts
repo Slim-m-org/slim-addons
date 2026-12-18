@@ -415,3 +415,15 @@ test('after a drawer drops, the next drawer has a short choose timer', () => {
   assert.equal(st?.phase, 'choose');
   assert.ok((st?.left ?? 99999) <= 4000);
 });
+
+test('the drawer knows the picked word the moment they pick, before the draw state arrives', () => {
+  const { room, ms } = table();
+  ms[0].session.start();
+  room.settle();
+  const d = room.drawer();
+  room.advance(200);
+  const first = d.session.choices[0];
+  assert.ok(first);
+  d.session.pick(0);
+  assert.equal(d.session.myWord, first);
+});

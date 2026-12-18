@@ -302,6 +302,8 @@ export class Session {
   }
 
   pick(i: number): void {
+    const word = this.choices[i];
+    if (word) this.myWord = word;
     if (this.isHost) {
       this.game?.pick(this.selfId, i, this.o.clock());
       this.flushState();
