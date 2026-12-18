@@ -23,11 +23,12 @@ import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
-import { Session, type SessionFx, type Transport } from './session.ts';
+import { Session, type ScoreRow, type SessionFx, type Transport } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
 import { swingTarget } from './meleehit.ts';
 import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
+import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
 import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
 import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
@@ -821,6 +822,28 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
 }
 
 const tags = new NameTags();
+const ladderHud = new LadderHud(ui.extras);
+const ladderWatch = new LadderWatch();
+
+// In a ladder mode the standings panel is always up, and big changes are announced.
+function showLadder(rows: ScoreRow[]): void {
+  const ladder = modeOf(session.mode).ladder;
+  ui.ladder = ladder ?? [];
+  if (!ladder) {
+    ladderHud.hide();
+    return;
+  }
+  ladderHud.update(rows, ladder);
+  const said = ladderWatch.notices(rows, ladder.length);
+  if (said.length > 0) ui.showNotice(said.join('  -  '));
+}
+
+// The free for all line: who leads, and where you are against them.
+function leadLine(top: ScoreRow | undefined, mine: ScoreRow | undefined): string {
+  if (!top) return 'No players yet';
+  if (top.me) return `You lead with ${top.kills}`;
+  return `Leader ${top.name} ${top.kills}  -  you ${mine?.kills ?? 0}`;
+}
 
 // Flecks of a hit are drawn bigger the further away it was, so it still shows at a hundred metres.
 function flecks(at: number[]): number {
@@ -837,6 +860,7 @@ function updateHud(weaponName: string, reload: number): void {
   ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
   ui.showMatch(!survival.active);
   if (survival.active) {
+    ladderHud.hide();
     ui.setScoreboard(rows, false);
     ui.setEnd(false, '', rows, 0);
     ui.setDeath(null, 0);
@@ -845,8 +869,9 @@ function updateHud(weaponName: string, reload: number): void {
     const top = rows[0];
     const teams = session.teams;
     const [a, b] = teams.scores;
-    const leader = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}` : top ? `${top.name} ${top.kills}` : 'No players yet';
-    ui.setMatch(session.clockLeftMs(), leader, mine?.kills ?? 0, teams.on ? TEAM_LIMIT : session.world.scoreLimit, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : undefined);
+    const lead = teams.on ? `${TEAM_DEFS[0].name} ${a}  -  ${b} ${TEAM_DEFS[1].name}  -  you ${mine?.kills ?? 0}` : leadLine(top, mine);
+    ui.setMatch(session.clockLeftMs(), lead, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : `first to ${teams.on ? TEAM_LIMIT : session.world.scoreLimit}`);
+    showLadder(rows);
     const ended = session.match.phase === 1;
     ui.setScoreboard(rows, showScore && !ended, teams.scores);
     ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on && teams.leader() < 0);
@@ -890,9 +915,6 @@ function updateStreakHud(yaw: number, nowMs: number): void {
       audio.own('streak', 0.4);
     }
   }
-  const ladder = rules.ladder;
-  const level = session.myLevel();
-  streakHud.setLadder(me.alive || level > 0 ? level : 0, ladder?.length ?? 0, ladder && level < ladder.length ? WEAPONS[ladder[level]].name : '');
   const leftMs = live && rec ? rec.radar * 100 - (session.time - session.streaksAt) : 0;
   const dots = leftMs > 0 ? radarDots() : [];
   streakHud.drawRadar(leftMs > 0, leftMs / 1000, { x: me.body.x, z: me.body.z, yaw }, dots, RADAR_RANGE, nowMs);

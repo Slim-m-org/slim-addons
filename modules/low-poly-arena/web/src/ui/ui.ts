@@ -10,6 +10,7 @@ import { StartScreen } from './start.ts';
 import { SLIM_UI_CSS } from '../slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
+import { ladderWeaponName } from './ladderhud.ts';
 import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
 
@@ -356,11 +357,12 @@ export class Ui {
     this.clock.parentElement?.classList.toggle('hidden', !on);
   }
 
-  setMatch(clockMs: number, leader: string, myKills: number, limit: number, alone: boolean, goal = `first to ${limit}`): void {
+  // `lead` says who is ahead and where you are, as one line.
+  setMatch(clockMs: number, lead: string, alone: boolean, goal: string): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
     if (alone) setText(this.lead, 'Waiting for another player');
-    else setText(this.lead, `${leader}  -  you ${myKills}  -  ${goal}`);
+    else setText(this.lead, `${lead}  -  ${goal}`);
   }
 
   addFeed(f: FeedEntry): void {
@@ -397,6 +399,8 @@ export class Ui {
   }
 
   private gap = 6;
+  // The weapons of a ladder mode, so the scoreboard can name each player's.
+  ladder: readonly number[] = [];
 
   // The screen's edge flushes red, harder and for longer the more it hurt.
   damageFlash(dmg = 20): void {
@@ -431,10 +435,10 @@ export class Ui {
     const groups = teamGroups(rows, scores);
     const ladder = rows.some((r) => r.level >= 0);
     const head = el('tr');
-    for (const h of ladder ? ['Player', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
+    for (const h of ladder ? ['Player', 'Level', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
     t.appendChild(head);
     for (const g of groups ?? [{ team: -1, score: 0, rows }]) {
-      if (g.team >= 0) t.appendChild(this.teamRow(g.team, g.score, ladder ? 4 : 3));
+      if (g.team >= 0) t.appendChild(this.teamRow(g.team, g.score, ladder ? 5 : 3));
       for (const r of g.rows) t.appendChild(this.scoreRow(r, ladder));
     }
     into.textContent = '';
@@ -456,7 +460,7 @@ export class Ui {
     if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
     if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
     if (r.queued) name.appendChild(el('span', '', 'tag', 'NEXT UP'));
-    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`));
+    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`), el('td', '', '', ladderWeaponName(this.ladder, r.level)));
     else tr.append(name);
     tr.append(el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
     return tr;
