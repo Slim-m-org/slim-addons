@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "inkwell",
+  "name": "Inkwell",
+  "version": "0.1.0",
+  "summary": "A drawing and guessing party game for 2 to 12 players: draw with a limited bar of ink, guess fast, buy a letter if you are stuck.",
+  "description": "Launch it from the apps menu and a Play button opens a drawing and guessing game inside the app. Each turn one player picks a word from three and draws it on a shared sheet while everyone else types guesses. The drawer has a limited bar of ink that drains as they draw, thicker brushes drain it faster, and undo gives back only half, so a clean quick drawing wins. A guess scores more the earlier it comes and the more ink the drawer saved, the drawer earns for every guesser, and anyone can buy a one letter hint that comes off the points they would earn. Games are two to twelve players, one to five rounds, and work with a mouse, a pen or a finger on a phone. People who join in the middle watch the turn in progress and play from the next. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings on the server, plus lifetime numbers that are shown to everyone in the space who opens the game as a leaderboard. The host player's page is trusted with the match and holds the secret word, so a modified page can cheat; it is meant for games among friends.",
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "changes": [
+        "First release: a drawing and guessing game with an ink budget, paid hints, rounds, a podium, sound and a lifetime leaderboard, as a module web app."
+      ]
+    }
+  ],
+  "author": "slim-m",
+  "homepage": "https://github.com/Slim-m-org/slim-addons",
+  "addon_api": 8,
+  "runtime": {
+    "backend": "wasm",
+    "limits": {
+      "memory_mb": 16,
+      "wall_ms": 1000,
+      "fuel": 50000000
+    }
+  },
+  "artifact": {
+    "kind": "wasm",
+    "path": "modules/inkwell/0.1.0/module.wasm",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "web_app": {
+    "title": "Inkwell",
+    "permission": "play",
+    "max_players": 12,
+    "shared_data": true
+  },
+  "permissions": [
+    {
+      "key": "play",
+      "name": "Play Inkwell",
+      "description": "Launch Inkwell in a channel and join it."
+    }
+  ],
+  "capabilities": [
+    "command.register",
+    "web.app"
+  ],
+  "extension_points": [
+    {
+      "kind": "command",
+      "name": "cover",
+      "permission": "play",
+      "description": "Draw Inkwell's cover picture."
+    },
+    {
+      "kind": "app",
+      "name": "Inkwell",
+      "permission": "play",
+      "command": "cover",
+      "description": "Start a drawing and guessing game in the channel."
+    }
+  ]
+}
