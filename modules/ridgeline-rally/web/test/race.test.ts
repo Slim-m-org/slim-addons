@@ -95,8 +95,13 @@ test('a leaving player leaves the grid but not the lobby list of others', () => 
   race.join('b', 'B');
   race.start();
   race.leave('b');
-  assert.equal(race.racers.length, 1);
+  assert.equal(race.racers.length, 2, 'the kart stays so its player can come back');
+  assert.equal(race.racerOf('b')!.present, false);
   assert.equal(race.people.size, 1);
+  race.join('b2', 'B');
+  assert.equal(race.racerOf('b2')!.present, true, 'a new connection with the same name takes the kart back');
+  assert.equal(race.racerOf('b'), undefined);
+  assert.equal(race.watchers.has('b2'), false);
 });
 
 test('someone who joins mid race watches, then is on the next grid', () => {

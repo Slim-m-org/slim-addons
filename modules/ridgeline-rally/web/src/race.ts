@@ -106,12 +106,22 @@ export class Race {
     return new Set([...this.people.values()].map((p) => p.color));
   }
 
-  join(id: string, name: string, colorPref = -1): void {
+  // A new connection takes back the kart of an absent player with the same name, since the relay hands out a fresh id each time.
+  join(id: string, rawName: string, colorPref = -1): void {
     if (this.people.has(id)) return;
+    const name = cleanName(rawName);
+    const back = this.racerOf(id) ?? (this.phase === PHASE_LOBBY ? undefined : this.racers.find((r) => !r.bot && !r.present && r.name === name));
+    if (back && !back.bot) {
+      back.id = id;
+      back.present = true;
+      back.heardAt = this.nowMs;
+      this.people.set(id, { id, name, color: back.color });
+      return;
+    }
     const taken = this.takenColors();
     let color = colorPref >= 0 && colorPref < MAX_RACERS && !taken.has(colorPref) ? colorPref : -1;
     for (let c = 0; color < 0 && c < MAX_RACERS; c++) if (!taken.has(c)) color = c;
-    this.people.set(id, { id, name: cleanName(name), color: Math.max(0, color) });
+    this.people.set(id, { id, name, color: Math.max(0, color) });
     const racing = this.phase === PHASE_COUNTDOWN || this.phase === PHASE_RACING || this.phase === PHASE_RESULTS;
     if (racing && !this.racers.some((r) => r.id === id)) this.watchers.add(id);
   }
@@ -127,7 +137,10 @@ export class Race {
     this.people.delete(id);
     this.watchers.delete(id);
     if (this.phase === PHASE_LOBBY) return;
-    this.racers = this.racers.filter((r) => r.id !== id);
+    const gone = this.racerOf(id);
+    if (!gone || gone.bot) return;
+    gone.present = false;
+    gone.heardAt = this.nowMs - GHOST_AFTER_MS * 4;
   }
 
   private fillBots(): number {
@@ -195,7 +208,7 @@ export class Race {
   // A player's page says where its kart is.
   report(id: string, r: Report): void {
     const me = this.racerOf(id);
-    if (!me || me.bot || this.phase === PHASE_LOBBY) return;
+    if (!me || me.bot || !this.people.has(id) || this.phase === PHASE_LOBBY) return;
     me.heardAt = this.nowMs;
     me.present = true;
     me.k.x = r.x;
@@ -458,7 +471,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
   for (const id of peers) if (!race.people.has(id)) race.join(id, 'Driver');
   for (const w of meta.watchers) if (peers.has(w)) race.watchers.add(w);
   const rnd = mulberry32(nowMs | 0);
-  race.racers = meta.racers.filter((m) => m.bot || peers.has(m.id)).map((m) => {
+  race.racers = meta.racers.map((m) => {
     const rec = state?.karts.find((k) => k.slot === m.slot);
     const k = newKart(rec?.x ?? 0, rec?.z ?? 0, rec?.yaw ?? 0);
     k.vx = rec?.vx ?? 0;
@@ -467,8 +480,8 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
     k.y = near.y;
     const item = ((rec?.flags ?? 0) >> ITEM_SHIFT) & 3;
     return {
-      slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: true, k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
-      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, heardAt: nowMs,
+      slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
+      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
       cfg: { skill: SKILL[meta.level] * (0.97 + rnd() * 0.05), lane: (rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
     };
   });

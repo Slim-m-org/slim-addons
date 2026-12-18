@@ -62,6 +62,24 @@ export class Driver {
     this.mem.reverseT = 0;
   }
 
+  // Picks the kart up where the race says it is, for a page that joins a race already under way.
+  resume(x: number, z: number, yaw: number, vx: number, vz: number, prog: number): void {
+    this.place(0, 0);
+    const k = this.k;
+    k.x = x;
+    k.z = z;
+    k.yaw = yaw;
+    k.vx = vx;
+    k.vz = vz;
+    this.track.nearest(x, z, 0, this.near);
+    k.y = this.near.y;
+    this.hint = this.near.i;
+    this.lastS = this.near.s;
+    this.prog = prog;
+    this.mem.hint = this.near.i;
+    this.snapPrev();
+  }
+
   private snapPrev(): void {
     this.px = this.k.x;
     this.pz = this.k.z;

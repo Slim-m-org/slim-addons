@@ -65,7 +65,7 @@ export class Hud {
   private boardKey = '';
   private toastText = '';
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, onItem: () => void = () => undefined) {
     this.root = el('div', '', '', parent);
     this.root.id = 'hud';
     this.tags = el('div', 'tags', '', this.root);
@@ -94,6 +94,7 @@ export class Hud {
     const bar = el('div', 'bar', '', sp);
     this.bar = el('i', '', '', bar);
     this.itembox = el('div', 'itembox panel', '', this.root);
+    this.itembox.addEventListener('pointerdown', () => onItem());
     this.itemName = el('small', '', 'ITEM', this.itembox);
     this.drift = el('div', 'drift', '', this.root);
     this.driftFill = el('i', '', '', this.drift);
@@ -113,6 +114,11 @@ export class Hud {
   }
 
   show(on: boolean): void {
+    if (on && !this.root.classList.contains('show')) {
+      this.hint.classList.remove('fade');
+      void this.hint.offsetWidth;
+      this.hint.classList.add('fade');
+    }
     this.root.classList.toggle('show', on);
   }
 
@@ -165,8 +171,9 @@ export class Hud {
     }
     this.renderBoard(d.standings);
     this.mini.render(d.dots);
+    this.root.classList.toggle('spec', d.spectating !== null);
     this.watch.classList.toggle('on', d.spectating !== null);
-    if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating}.  Left and right switch driver.  You join the next race.`;
+    if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Left and right switch driver.  You join the next race.`;
     this.focus.classList.toggle('on', d.needFocus);
     this.hint.textContent = d.padHint ? 'RT go   LT brake   A drift   X item   Y reset' : 'W A S D or arrows to drive    Space drift    E item    R reset    Tab standings';
   }

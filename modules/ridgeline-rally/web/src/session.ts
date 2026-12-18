@@ -1,4 +1,4 @@
-import { COUNTDOWN_MS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, REPORT_HZ, STATE_HZ, SIM_DT } from './consts.ts';
+import { COUNTDOWN_MS, MAX_RACERS, POINTS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, REPORT_HZ, STATE_HZ, SIM_DT } from './consts.ts';
 import { Driver } from './driver.ts';
 import { Track as Interp, type Pose } from './interp.ts';
 import { bump, giveBoost, SHIELD_S, SLICK_R, BOOST_ITEM_S, SPIN_S, type Controls } from './kart.ts';
@@ -57,6 +57,8 @@ export interface KartView {
   parked: boolean;
 }
 
+export interface Tally { id: string; name: string; pts: number; wins: number; races: number }
+
 export interface Standing { slot: number; id: string; name: string; color: number; bot: boolean; place: number; lap: number; finishMs: number; best: number; me: boolean; prog: number }
 
 interface Vis { hint: number; lastYaw: number; steer: number; wheel: number; spinAt: number; wasSpin: boolean; pitch: number; y: number }
@@ -92,6 +94,9 @@ export class Session {
   raceMs = 0;
   toast = '';
   toastAt = 0;
+  // Points over the races this page has watched finish, so a room can play a small championship.
+  readonly tally = new Map<string, Tally>();
+  races = 0;
   private clockAt = 0;
   private readonly interps = new Map<number, Interp>();
   private readonly recs = new Map<number, KartRec>();
@@ -306,6 +311,7 @@ export class Session {
 
   private changePhase(next: number, was: number): void {
     this.phase = next;
+    if (next === PHASE_RESULTS && was !== PHASE_RESULTS) this.scoreRace();
     this.fx.phase?.(next, was);
     if (next === PHASE_COUNTDOWN) {
       this.placed = false;
@@ -331,6 +337,26 @@ export class Session {
       }
       this.fx.go?.(perfect);
     }
+  }
+
+  private scoreRace(): void {
+    const racers = this.meta?.racers ?? [];
+    if (!racers.some((r) => !r.bot && r.finishMs >= 0)) return;
+    this.races++;
+    for (const r of racers) {
+      if (r.bot) continue;
+      const row = this.tally.get(r.name) ?? { id: r.id, name: r.name, pts: 0, wins: 0, races: 0 };
+      row.id = r.id;
+      row.races++;
+      if (r.finishMs >= 0) row.pts += POINTS[r.place - 1] ?? 0;
+      if (r.place === 1 && r.finishMs >= 0) row.wins++;
+      this.tally.set(r.name, row);
+    }
+  }
+
+  // The room's points table, best first, once a race has been scored.
+  roomTable(): Tally[] {
+    return [...this.tally.values()].filter((t) => [...this.peers.values()].includes(t.name)).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
   }
 
   private handleEvent(e: EventMsg): void {
@@ -407,6 +433,18 @@ export class Session {
     this.placed = true;
   }
 
+  // A page that comes back mid race takes its kart over from where the host kept driving it.
+  private rejoin(): void {
+    const rec = this.rec();
+    const me = this.myRacer();
+    if (!rec || !me) return;
+    this.driver.resume(rec.x, rec.z, rec.yaw, rec.vx, rec.vz, rec.prog);
+    this.placed = true;
+    this.bestMs = me.best;
+    this.lapStartMs = this.clockMs();
+    this.notice('Welcome back, you are in the race');
+  }
+
   // Advance the game by `dt` seconds of real time.
   update(dt: number): void {
     const now = this.clock();
@@ -414,6 +452,7 @@ export class Session {
     dt = Math.min(dt, 0.25);
     if (this.phase === PHASE_COUNTDOWN && !this.placed && this.mySlot >= 0 && this.meta?.phase === PHASE_COUNTDOWN) this.place();
     const countdown = this.phase === PHASE_COUNTDOWN;
+    if (this.phase === PHASE_RACING && !this.placed && this.mySlot >= 0) this.rejoin();
     if (countdown) {
       if (this.input.throttle > 0.5) {
         if (this.throttleSince < 0) this.throttleSince = now;

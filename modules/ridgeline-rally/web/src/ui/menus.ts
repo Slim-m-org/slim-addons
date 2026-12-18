@@ -1,3 +1,4 @@
+import { isTouchDevice } from './touch.ts';
 import { BOT_FILL, COLOR_NAMES, COLORS, LAP_CHOICES, PHASE_LOBBY, PHASE_RESULTS, POINTS, RESULTS_AUTO_MS } from '../consts.ts';
 import type { Career, Ranked } from '../career.ts';
 import { DEFAULTS, RANGES, type Settings } from '../prefs.ts';
@@ -95,7 +96,8 @@ export class Menus {
     el('i', '', '', status);
     el('span', '', '', status);
     const hint = el('div', 'hint', '', foot);
-    hint.append('Arrows and ', Object.assign(el('kbd', '', 'Enter'), {}), ' to choose, or use the mouse or a controller');
+    if (isTouchDevice()) hint.textContent = 'Touch: tap to choose. In a race, on screen buttons steer, drift and use items; the gas is automatic.';
+    else hint.append('Arrows and ', Object.assign(el('kbd', '', 'Enter'), {}), ' to choose, or use the mouse or a controller');
     return { status, play };
   }
 
@@ -200,7 +202,7 @@ export class Menus {
   private updateResults(): void {
     const s = this.api.session;
     const rows = s.standings();
-    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}`).join();
+    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}`).join() + s.races;
     const left = Math.max(0, Math.ceil((RESULTS_AUTO_MS - s.clockMs()) / 1000));
     if (key === this.resultsKey) {
       const note = this.results.querySelector('.auto');
@@ -227,6 +229,15 @@ export class Menus {
       el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : 'DNF', tr);
       el('td', 't', r.best >= 0 ? fmtTime(r.best) : '-', tr);
       el('td', 't', r.finishMs >= 0 ? String(POINTS[r.place - 1] ?? 0) : '0', tr);
+    }
+    const room = s.roomTable();
+    if (s.races >= 2 && room.length > 1) {
+      el('div', 'sub', `Room standings after ${s.races} races`, box);
+      const line = el('div', 'champ', '', box);
+      room.slice(0, 6).forEach((t, i) => {
+        const c = el('span', t.id === s.selfId ? 'me' : '', '', line);
+        c.textContent = `${i + 1}. ${t.name} ${t.pts}`;
+      });
     }
     const actions = el('div', 'actions', '', box);
     el('span', 'sub auto', `Back to the lobby in ${left}s`, actions);

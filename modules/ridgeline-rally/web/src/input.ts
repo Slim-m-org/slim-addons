@@ -25,7 +25,9 @@ export class Input {
   menuMode = true;
   // 0.5..1.5: how fast the keyboard steering ramps.
   steerSpeed = 1;
-  lastDevice: 'keys' | 'pad' = 'keys';
+  lastDevice: 'keys' | 'pad' | 'touch' = 'keys';
+  // Set by the on screen pad: when present it adds to the keyboard and sets the gas on.
+  touch: { left: boolean; right: boolean; brake: boolean; drift: boolean } | null = null;
 
   constructor(private readonly h: InputHandlers, target: Window) {
     target.addEventListener('keydown', (e) => this.down(e));
@@ -69,14 +71,16 @@ export class Input {
 
   // Reads the keyboard and controller into driving controls.
   controls(dt: number): Controls {
-    const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
-    const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
+    const t = this.touch;
+    const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || !!t?.left;
+    const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || !!t?.right;
     const target = (right ? 1 : 0) - (left ? 1 : 0);
     const rate = (target === 0 ? 11 : target * this.steerKey < 0 ? 18 : 7.5) * this.steerSpeed;
     this.steerKey += clamp(target - this.steerKey, -rate * dt, rate * dt);
     let steer = this.steerKey;
     let throttle = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    let drift = this.keys.has('Space') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    let drift = this.keys.has('Space') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!t?.drift;
+    if (t) throttle = t.brake ? -1 : Math.max(throttle, 1);
     const p = this.pad();
     if (p) {
       const ax = p.axes[0] ?? 0;

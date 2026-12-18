@@ -11,10 +11,11 @@ import { Session, type Fx, type KartView } from './session.ts';
 import { createStore } from './store.js';
 import { TRACKS } from './trackdefs.ts';
 import { fmtTime, ordinal } from './util.ts';
-import { FLAG_DONE } from './wire.ts';
+import { FLAG_DONE, ITEM_NAMES } from './wire.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus } from './ui/menus.ts';
 import { navigate } from './ui/nav.ts';
+import { isTouchDevice, TouchPad } from './ui/touch.ts';
 import { CSS } from './ui/styles.ts';
 import { el, hex } from './ui/dom.ts';
 
@@ -59,7 +60,9 @@ try {
   uiRoot.style.cssText = 'color:#fff;padding:40px;font:20px sans-serif';
   throw new Error('no webgl');
 }
-const hud = new Hud(uiRoot);
+const hud = new Hud(uiRoot, () => session.useItem());
+const touchPad = new TouchPad(hud.root);
+const touchDevice = isTouchDevice();
 let screen: 'start' | 'lobby' = 'start';
 let needSnap = true;
 let sceneTrack = -1;
@@ -102,7 +105,10 @@ const fx: Fx = {
     sound.go(perfect);
     scene.kick(0.5);
   },
-  pick() { sound.pick(); },
+  pick(item) {
+    sound.pick();
+    if (item > 0) session.notice(`Got ${ITEM_NAMES[item]}`);
+  },
   use(slot, item, mine) {
     if (mine) sound.use(item);
   },
@@ -211,17 +217,25 @@ function demoViews(time: number): KartView[] {
 function placeTags(views: KartView[], on: boolean): void {
   const live = new Set<number>();
   if (on) {
+    const shown: Array<{ x: number; y: number }> = [];
+    const near: Array<{ v: KartView; p: ReturnType<Scene3D['project']> }> = [];
     for (const v of views) {
       if (v.me || !v.name) continue;
       const p = scene.project(v.x, v.y + 2.6, v.z);
-      if (p.behind || p.d > 80) continue;
+      if (!p.behind && p.d <= 80) near.push({ v, p });
+    }
+    near.sort((a, b) => a.p.d - b.p.d);
+    for (const { v, p } of near) {
+      if (shown.some((o) => Math.abs(o.x - p.x) < 110 && Math.abs(o.y - p.y) < 26)) continue;
+      shown.push(p);
       live.add(v.slot);
       let t = tagPool.get(v.slot);
       if (!t) {
         t = el('div', 'ntag', '', hud.tags);
         tagPool.set(v.slot, t);
       }
-      if (t.textContent !== v.name) t.textContent = v.name;
+      const label = v.name.replace(' (bot)', '');
+      if (t.textContent !== label) t.textContent = label;
       t.style.borderBottomColor = hex(COLORS[v.color % COLORS.length]);
       t.style.opacity = String(Math.max(0.35, 1 - p.d / 90));
       t.style.transform = `translate(${p.x.toFixed(0)}px,${p.y.toFixed(0)}px) translate(-50%,-100%)`;
@@ -293,6 +307,10 @@ function frame(): void {
   const inRace = phase === PHASE_COUNTDOWN || phase === PHASE_RACING;
   const modal = menus.modalOpen;
   input.menuMode = !inRace || !!modal;
+  input.touch = touchPad.used ? touchPad.state : null;
+  const padOn = inRace && !modal && !session.spectating && (touchDevice || touchPad.used);
+  touchPad.show(padOn);
+  hud.root.classList.toggle('touch', padOn);
   controls = inRace && !modal ? input.controls(dt) : { throttle: 0, steer: 0, drift: false };
   session.input = controls;
   session.update(dt);
@@ -335,7 +353,7 @@ function frame(): void {
       }
       scene.chase(target, dt, target.boost, settings.shake);
     }
-    if (inRace) updateHud(views, standings, me, racing);
+    if (inRace) updateHud(views, standings, target, racing);
   } else if (showStart) {
     scene.fly(now / 1000 * 22, 12, 5.5);
   } else {
@@ -357,9 +375,10 @@ function frame(): void {
 
 function updateHud(views: KartView[], standings: ReturnType<Session['standings']>, me: KartView | undefined, racing: boolean): void {
   const total = session.meta?.racers.length ?? 1;
-  const mine = standings.find((s) => s.me);
+  const watching = session.spectating;
+  const mine = watching ? standings.find((s) => s.slot === me?.slot) : standings.find((s) => s.me);
   const k = session.driver.k;
-  const done = !!mine && mine.finishMs >= 0;
+  const done = !watching && !!mine && mine.finishMs >= 0;
   const tableOn = input.isDown('Tab');
   void tableHeld;
   tableHeld = tableOn;
@@ -374,11 +393,11 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
     total,
     lapMs: session.lapMs,
     bestMs: session.bestMs,
-    raceMs: racing ? Math.max(0, done ? mine.finishMs : session.clockMs()) : 0,
-    item: racing ? session.myItem() : 0,
-    driftLevel: me && me.driftLevel > 0 ? me.driftLevel : 0,
-    driftFrac: k.drift === 0 ? 0 : Math.min(1, k.driftT / DRIFT_T2),
-    wrong: racing && session.driver.wrongWay && !done,
+    raceMs: racing ? Math.max(0, done && mine ? mine.finishMs : session.clockMs()) : 0,
+    item: racing && !watching ? session.myItem() : 0,
+    driftLevel: !watching && me && me.driftLevel > 0 ? me.driftLevel : 0,
+    driftFrac: watching || k.drift === 0 ? 0 : Math.min(1, k.driftT / DRIFT_T2),
+    wrong: !watching && racing && session.driver.wrongWay && !done,
     toast: session.toast,
     standings: standings.map((s) => ({ ...s, place: s.place })),
     dots: views.map((v) => ({ x: v.x, z: v.z, color: v.color, me: v.me, bot: v.bot })),
@@ -416,7 +435,7 @@ function startNet(): void {
   }
   if (!params.ticket || !params.socket) {
     netStatus = 'closed';
-    netDetail = 'This page needs to be opened from the app. Close it and press Play again.';
+    netDetail = 'This page was opened without its invitation, which a reload removes. Close it and press Play in the app to join again.';
     return;
   }
   net = new Net(params.socket, params.ticket, {
@@ -449,5 +468,5 @@ startNet();
 requestAnimationFrame(frame);
 
 if (params.test) {
-  (window as unknown as Record<string, unknown>).__rally = { session, scene, menus, hud, settings, input, sound, stats, setScreen: (s: 'start' | 'lobby') => { screen = s; }, tracks: TRACKS };
+  (window as unknown as Record<string, unknown>).__rally = { session, scene, menus, hud, touchPad, settings, input, sound, stats, setScreen: (s: 'start' | 'lobby') => { screen = s; }, tracks: TRACKS };
 }

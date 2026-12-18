@@ -60,7 +60,7 @@ test('when the host leaves mid race the next player takes over and the race fini
   room.run(1);
   assert.equal(room.sessions.get('p1')!.isHost, true);
   assert.equal(room.sessions.get('p1')!.race?.phase, PHASE_RACING);
-  assert.equal(room.sessions.get('p1')!.race?.racers.length, 7, 'the leaver is off the grid, the bots stay');
+  assert.equal(room.sessions.get('p1')!.race?.racers.length, 8, 'the leaver keeps the kart, a bot drives it meanwhile');
   room.run(400, () => room.sessions.get('p2')!.phase === PHASE_RESULTS);
   assert.equal(room.sessions.get('p2')!.phase, PHASE_RESULTS);
   const mine = room.sessions.get('p2')!.standings().find((r) => r.me)!;
@@ -118,4 +118,47 @@ test('the host sends and receives at a rate the relay allows', () => {
   const perSecond = (room.sent - before) / 10;
   // The host sends about 20 state frames a second to all; each other player sends about 20 reports.
   assert.ok(perSecond < 20 * 4 + 12, `${perSecond} frames a second in total`);
+});
+
+test('a player who drops and comes back mid race gets their kart back', () => {
+  const room = lobby(3, 1);
+  for (const s of room.sessions.values()) s.autopilot = true;
+  room.sessions.get('p0')!.sendCmd({ c: 'go' });
+  room.run(30, () => room.sessions.get('p0')!.phase === PHASE_RACING);
+  room.run(15);
+  room.remove('p2');
+  room.run(8);
+  const host = room.sessions.get('p0')!;
+  const ghost = host.race!.racerOf('p2')!;
+  assert.equal(ghost.present, false);
+  assert.ok(ghost.prog > 50, 'the kart keeps driving while its player is away');
+  const back = room.add('p2b', 'Player 2');
+  back.autopilot = true;
+  room.run(3);
+  assert.ok(back.mySlot >= 0, 'the returning player has their slot');
+  assert.equal(back.spectating, false);
+  assert.equal(host.race!.racerOf('p2b')!.present, true);
+  assert.equal(host.race!.watchers.has('p2b'), false);
+  room.run(3);
+  const near = host.race!.racerOf('p2b')!;
+  assert.ok(Math.hypot(back.driver.k.x - near.k.x, back.driver.k.z - near.k.z) < 40, 'the page drives the same kart the host tracks');
+});
+
+test('points carry across races into a room table', () => {
+  const room = lobby(2, 0);
+  for (let race = 0; race < 2; race++) {
+    for (const s of room.sessions.values()) s.autopilot = true;
+    room.sessions.get('p0')!.sendCmd({ c: 'go' });
+    room.run(400, () => room.sessions.get('p1')!.phase === PHASE_RESULTS);
+    room.run(1);
+    room.sessions.get('p0')!.sendCmd({ c: 'again' });
+    room.run(2);
+  }
+  for (const s of room.sessions.values()) {
+    assert.equal(s.races, 2);
+    const t = s.roomTable();
+    assert.equal(t.length, 2);
+    assert.equal(t[0].pts + t[1].pts, 2 * (10 + 8));
+    assert.equal(t[0].wins + t[1].wins, 2);
+  }
 });
