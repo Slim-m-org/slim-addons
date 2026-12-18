@@ -136,12 +136,22 @@ const fx: Fx = {
     finishedShown = true;
   },
   someoneFinished(name, place) { session.notice(`${name.replace(' (bot)', '')} finished ${ordinal(place)}`); },
-  wall(speed) { scene.kick(Math.min(0.9, speed * 0.04)); sound.wall(speed); },
+  wall(speed) {
+    scene.kick(Math.min(0.9, speed * 0.04));
+    sound.wall(speed);
+    const k = session.driver.k;
+    if (speed > 6) scene.fx.burst(k.x, k.y + 0.4, k.z, 0xffd27a, Math.min(14, Math.round(speed * 0.5)));
+  },
   driftStart() { sound.driftStart(); },
   turbo(level) { sound.turbo(level); scene.kick(0.3); stats.turbo(); },
   pad() { sound.pad(); scene.kick(0.3); },
   respawned() { sound.respawn(); needSnap = true; },
-  shieldBlock() { sound.shieldBlock(); session.notice('Shield blocked it'); },
+  shieldBlock() {
+    sound.shieldBlock();
+    session.notice('Shield blocked it');
+    const k = session.driver.k;
+    scene.fx.burst(k.x, k.y + 0.8, k.z, 0x59d8ff, 36);
+  },
   bump() { sound.bump(); scene.kick(0.15); },
   phase(next, was) {
     if (next === PHASE_COUNTDOWN) {

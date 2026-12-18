@@ -48,5 +48,5 @@ export const ordinal = (n: number): string => {
 
 // A kart this close behind the chase camera would fill the lower third of the screen.
 export function nearCamera(kart: { x: number; y: number; z: number }, cam: { x: number; y: number; z: number }, portrait = false): boolean {
-  return Math.hypot(kart.x - cam.x, kart.y - cam.y, kart.z - cam.z) < (portrait ? 5.6 : 3.6);
+  return Math.hypot(kart.x - cam.x, kart.y - cam.y, kart.z - cam.z) < (portrait ? 6.8 : 4.8);
 }
