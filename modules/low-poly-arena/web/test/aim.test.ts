@@ -20,12 +20,12 @@ function settle(weapon: number, aim: number, fov = 105): { vm: ViewModel; inner:
   return { vm, inner };
 }
 
-// The guns a player holds with a sight to look along; the blade has none, and the shotgun's cannot be aimed.
+// The guns a player holds with a sight to look along; the blade has none.
 const GUNS = [0, 1, 2, 3, 4, 5, 6];
 const AIMABLE = GUNS.filter((i) => WEAPONS[i].zoom.length > 0);
 
 test('every weapon that aims has its sight point on the centre of the screen at every field of view', () => {
-  assert.equal(AIMABLE.length, 6);
+  assert.equal(AIMABLE.length, 7);
   for (const w of GUNS) {
     for (const fov of FOVS) {
       const { vm, inner } = settle(w, 1, fov);

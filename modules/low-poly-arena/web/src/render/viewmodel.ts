@@ -37,7 +37,7 @@ const SCALE = 0.6;
 const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3]];
 const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2];
 // Kick scale, and whether the action is worked after each shot.
-const HEAVY = [1, 2.6, 2.6, 1.5, 0.8, 2.1, 1.4, 3];
+const HEAVY = [1, 3.2, 2.6, 1.5, 0.8, 2.1, 1.4, 3];
 const CYCLES = [false, true, true, false, false, false, false, false];
 
 // A value that overshoots a little and settles, for recoil, landing and sway.
