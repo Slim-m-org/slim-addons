@@ -240,7 +240,7 @@ export class Sim {
     if (this.lobby || this.hold) return;
     this.pickTimer -= dt;
     if (this.pickTimer <= 0 && this.t > 2.5) {
-      this.pickTimer = C.PICKUP_EVERY;
+      this.pickTimer = C.PICKUP_EVERY * Math.max(0.6, this.ring / C.R0);
       if (this.pickups.length < C.PICKUP_MAX) this.spawnPickup();
     }
   }

@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 h2{margin:0;font-size:22px;font-weight:900}
 h3{margin:0 0 6px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
 .sub{margin:0;color:var(--mut);font-size:13px;font-weight:600}
-ul.roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+#lobby .hint{margin:8px 0 0}ul.roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 ul.roster li{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.06)}
 .dot{display:inline-block;vertical-align:-2px;width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),0 0 0 2px rgba(255,255,255,.25)}
 .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
@@ -111,6 +111,6 @@ body.touch.playing #tbtns{display:flex}
 }
 @media (max-width:600px){.help-grid{grid-template-columns:1fr;gap:4px}.modal .card{padding:16px;padding-top:max(16px,env(safe-area-inset-top))}.modal{align-items:flex-start;padding-top:70px}.modal .card{max-height:calc(100% - 12px)}}
 @media (min-width:700px) and (max-height:560px){#lobby{left:auto;right:12px;top:12px;bottom:60px;width:min(340px,42vw);height:auto;border-radius:var(--r);padding:12px}.topbar{top:auto;bottom:12px;right:12px}}
-@media (max-height:560px){.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}
+@media (max-height:560px){#lobby .sub{display:none}#lobby .scroll{gap:6px}ul.roster{gap:2px}ul.roster li{padding:2px 10px}#lobby h2{font-size:18px}.logo{font-size:clamp(34px,9vw,64px)}.screen{gap:10px}}
 @media (prefers-reduced-motion:reduce){.wait i{animation:none}}
 `;

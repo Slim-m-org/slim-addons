@@ -36,7 +36,7 @@ export function drawHud(g: CanvasRenderingContext2D, w: number, h: number, sc: H
   if (sc.phase === PH_COUNTDOWN) countdown(g, w, h, sc);
   else if (sc.phase === PH_PLAYING) playing(g, w, h, sc, frame);
   else if (sc.phase === PH_ROUND_END) roundEnd(g, w, h, sc);
-  if (sc.phase !== PH_LOBBY) killFeed(g, w, feed);
+  if (sc.phase !== PH_LOBBY) killFeed(g, w, feed, sc.phase === PH_ROUND_END);
   if (sc.phase !== PH_LOBBY && sc.phase !== PH_MATCH_END) self(g, w, h, sc, frame);
   if (sc.spectating && sc.phase !== PH_LOBBY && sc.phase !== PH_MATCH_END) {
     drawLabel(g, 'You are watching. You join the next round.', w / 2, h - 112, 15, '#ffe9a8');
@@ -45,16 +45,17 @@ export function drawHud(g: CanvasRenderingContext2D, w: number, h: number, sc: H
 
 export const bannerY = (w: number): number => (w < 640 ? 160 : 92);
 
-function killFeed(g: CanvasRenderingContext2D, w: number, feed: FeedLine[]): void {
+function killFeed(g: CanvasRenderingContext2D, w: number, feed: FeedLine[], ended: boolean): void {
   const phone = w < 640;
-  const y0 = phone ? bannerY(w) + 34 : 80;
+  const centred = phone || ended;
+  const y0 = phone ? bannerY(w) + 34 : ended ? bannerY(w) + 82 : 80;
   feed.forEach((f, i) => {
     const text = f.text;
     g.save();
     g.font = `800 ${phone ? 13 : 14}px ${FONT}`;
     const tw = g.measureText(text).width;
     g.restore();
-    const x = phone ? w / 2 : 16 + tw / 2;
+    const x = centred ? w / 2 : 16 + tw / 2;
     drawLabel(g, text, x, y0 + i * 20, phone ? 13 : 14, f.color, Math.min(1, f.life * 1.5));
   });
 }

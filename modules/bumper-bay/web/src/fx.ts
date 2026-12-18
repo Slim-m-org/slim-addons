@@ -92,7 +92,6 @@ export class Fx {
     this.burst(x, y, 12, 5, '#d9f6ff', 'foam', 0.2, 0.5);
     this.ripple(x, y, 1.8, '#d9f6ff', 0.6);
     this.out.sound('dash', 0.7, x);
-    void slot;
   }
 
   private sink(slot: number, x: number, y: number, by: number): void {
@@ -121,9 +120,8 @@ export class Fx {
   private pick(slot: number, kind: number, x: number, y: number): void {
     this.burst(x, y, 16, 5, '#fff3a8', 'spark', 0.12, 0.6);
     this.ripple(x, y, 2, '#fff3a8', 0.7);
-    this.say(x, y - 1.4, PICK_NAMES[kind] ?? '', '#fff3a8', 0.8);
+    this.say(x, y - 1.6, PICK_NAMES[kind] ?? '', COLORS[slot] ?? '#fff3a8', 1.1);
     this.out.sound('pick', 0.7, x);
-    void slot;
   }
 
   private launch(slot: number, x: number, y: number): void {

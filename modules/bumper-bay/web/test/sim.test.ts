@@ -311,3 +311,14 @@ test('garbage input values do not poison the simulation', () => {
   run(s, 1, inp);
   assert.ok(Number.isFinite(s.boats[0]!.x) && Number.isFinite(s.boats[0]!.vx));
 });
+
+test('pickups come faster once the pond has shrunk', () => {
+  const s = new Sim(7);
+  s.place([0, 1]);
+  (s as unknown as { pickTimer: number }).pickTimer = 0;
+  s.t = 60;
+  s.ring = C.R_MIN;
+  s.step(C.STEP, none());
+  const left = (s as unknown as { pickTimer: number }).pickTimer;
+  assert.ok(left < C.PICKUP_EVERY * 0.7);
+});

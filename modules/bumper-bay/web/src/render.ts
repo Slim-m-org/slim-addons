@@ -73,12 +73,12 @@ export class Renderer {
   }
 
   private layout(): void {
-    const topHud = this.w < 520 ? 132 : this.h < 520 ? 56 : 112;
+    const topHud = this.w < 520 ? 120 : this.h < 520 ? 56 : 112;
     const bottomHud = (this.w < 520 ? 52 : 70) + this.reserve.bottom;
     const wide = this.w - this.reserve.right - this.reserve.left;
-    const room = Math.min(wide - 8, this.h - topHud - bottomHud);
-    const s = room / (2 * (C.R0 + 1.9));
-    this.target = { cx: this.reserve.left + wide / 2, cy: topHud + (this.h - topHud - bottomHud) / 2 + (this.w < 520 ? 14 : 0), s };
+    const room = Math.min(wide - 4, this.h - topHud - bottomHud);
+    const s = room / (2 * (C.R0 + (this.w < 520 ? 1.55 : 1.9)));
+    this.target = { cx: this.reserve.left + wide / 2, cy: topHud + (this.h - topHud - bottomHud) / 2 + (this.w < 520 ? 6 : 0), s };
   }
 
   private ease(dt: number): void {
