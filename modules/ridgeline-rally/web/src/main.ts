@@ -111,7 +111,10 @@ const fx: Fx = {
     if (item > 0) session.notice(`Got ${ITEM_NAMES[item]}`);
   },
   use(slot, item, mine) {
-    if (mine) sound.use(item);
+    if (mine) {
+      sound.use(item);
+      if (session.toast.startsWith('Got ')) session.toast = '';
+    }
   },
   hit(slot, mine) {
     if (!mine) return;

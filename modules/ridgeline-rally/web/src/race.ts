@@ -34,6 +34,7 @@ export interface Racer {
   item: number;
   itemAge: number;
   heardAt: number;
+  moveAt: number;
   cfg: BotCfg;
   mem: BotMem;
 }
@@ -44,6 +45,8 @@ export interface RaceEvent { e: string; a: number[] }
 
 const SLICK_LIFE_S = 25;
 const BOTS_FINISH_WAIT_MS = 7000;
+const IDLE_MS = 8000;
+const IDLE_SPEED = 1.5;
 const BOX_RESPAWN_S = 6;
 const BOX_LANES = [-4.5, 0, 4.5];
 const GRID_FIRST = 7;
@@ -176,7 +179,7 @@ export class Race {
       const near = this.track.nearest(at.x, at.z, 0, {} as Near);
       return {
         slot, id: p.id, name: p.name, bot: p.bot, color: p.color, grid, present: true, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
-        lap: 0, lapMark: 0, lastLap: -1, best: -1, finishMs: -1, place: 0, item: ITEM_NONE, itemAge: 0, heardAt: 0,
+        lap: 0, lapMark: 0, lastLap: -1, best: -1, finishMs: -1, place: 0, item: ITEM_NONE, itemAge: 0, heardAt: 0, moveAt: 0,
         cfg: { skill: SKILL[this.botLevel] * (0.97 + this.rnd() * 0.05), lane: (this.rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
       };
     });
@@ -210,6 +213,7 @@ export class Race {
     const me = this.racerOf(id);
     if (!me || me.bot || !this.people.has(id) || this.phase === PHASE_LOBBY) return;
     me.heardAt = this.nowMs;
+    if (Math.hypot(r.vx, r.vz) > IDLE_SPEED) me.moveAt = this.nowMs;
     me.present = true;
     me.k.x = r.x;
     me.k.z = r.z;
@@ -291,7 +295,7 @@ export class Race {
         this.phase = PHASE_RACING;
         this.clock = 0;
         this.seq++;
-        for (const r of this.racers) r.heardAt = this.nowMs;
+        for (const r of this.racers) r.heardAt = r.moveAt = this.nowMs;
         this.events.push({ e: 'go', a: [] });
       }
       return;
@@ -412,9 +416,14 @@ export class Race {
     }
   }
 
+  // A connected human who has not moved for a while does not hold the finish.
+  idle(r: Racer): boolean {
+    return !r.bot && this.phase === PHASE_RACING && this.nowMs - r.heardAt <= GHOST_AFTER_MS && this.nowMs - r.moveAt > IDLE_MS;
+  }
+
   private checkEnd(): void {
     const humans = this.racers.filter((r) => !r.bot);
-    const done = humans.length === 0 || humans.every((r) => r.finishMs >= 0 || !r.present);
+    const done = humans.length === 0 || humans.every((r) => r.finishMs >= 0 || !r.present || this.idle(r));
     if (done && this.humansDoneAt < 0) this.humansDoneAt = this.clock;
     const everyone = this.racers.every((r) => r.finishMs >= 0);
     const settled = done && (everyone || this.clock - this.humansDoneAt > BOTS_FINISH_WAIT_MS);
@@ -481,7 +490,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
     const item = ((rec?.flags ?? 0) >> ITEM_SHIFT) & 3;
     return {
       slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
-      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
+      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, moveAt: nowMs, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
       cfg: { skill: SKILL[meta.level] * (0.97 + rnd() * 0.05), lane: (rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
     };
   });

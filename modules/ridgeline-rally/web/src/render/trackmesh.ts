@@ -149,10 +149,15 @@ export class TrackMesh {
     const mid = px(0);
     b.box(mid.x, y0 + 7.6, mid.z, (hw + 2.6) * 2 + 1.1, 0.9, 1.1, yaw, pole, 0x59616f);
     this.group.add(new Mesh(b.build(), new MeshLambertMaterial({ vertexColors: true })));
-    const banner = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ map: bannerTexture(), side: DoubleSide }));
+    const banner = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ map: bannerTexture() }));
     banner.position.set(mid.x, y0 + 6.1, mid.z);
-    banner.rotation.y = yaw;
+    banner.rotation.y = yaw + Math.PI;
     this.group.add(banner);
+    const back = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ color: 0x16202b }));
+    back.position.copy(banner.position);
+    back.rotation.y = yaw;
+    back.translateZ(0.02);
+    this.group.add(back);
     const c = new MeshBuilder();
     const cells = 10;
     const len = 1.8;

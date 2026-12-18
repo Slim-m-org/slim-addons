@@ -12,7 +12,7 @@ export const RESULTS_AUTO_MS = 40000;
 export const GHOST_AFTER_MS = 2500;
 export const BYE_TEXT: Record<string, string> = {
   replaced: 'Ridgeline Rally is open in another window.',
-  room_full: 'The race is full: eight drivers at most.',
+  room_full: 'This room is full.',
   removed: 'You no longer have access to this.',
   module_off: 'This app was turned off or updated.',
   going_away: 'The server is restarting.',

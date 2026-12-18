@@ -210,3 +210,22 @@ test('a race handed over to a new host keeps its laps, places and items', () => 
   next.step(5000);
   assert.ok(next.racers.every((r) => r.prog > 0));
 });
+
+test('a connected human who sits still does not hold the finish', () => {
+  const race = new Race(5);
+  race.setLaps(1);
+  race.setBots(2);
+  race.join('a', 'Idle');
+  race.start();
+  run(race, 6, () => race.phase === PHASE_RACING);
+  const me = race.racerOf('a')!;
+  const put = (): void => race.report('a', { x: me.k.x, z: me.k.z, yaw: me.k.yaw, vx: 0, vz: 0, flags: 0 });
+  let t = 0;
+  while (race.phase === PHASE_RACING && t < 300) {
+    put();
+    run(race, 0.25);
+    t += 0.25;
+  }
+  assert.equal(race.phase, PHASE_RESULTS);
+  assert.ok(t < 120, `race held ${t}s for an idle human`);
+});

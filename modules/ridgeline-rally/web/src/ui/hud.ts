@@ -64,6 +64,7 @@ export class Hud {
   private readonly mini: Minimap;
   private boardKey = '';
   private toastText = '';
+  private hintPad: boolean | null = null;
 
   constructor(parent: HTMLElement, onItem: () => void = () => undefined) {
     this.root = el('div', '', '', parent);
@@ -175,7 +176,15 @@ export class Hud {
     this.watch.classList.toggle('on', d.spectating !== null);
     if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Left and right switch driver.  You join the next race.`;
     this.focus.classList.toggle('on', d.needFocus);
-    this.hint.textContent = d.padHint ? 'RT go   LT brake   A drift   X item   Y reset' : 'W A S D or arrows to drive    Space drift    E item    R reset    Tab standings';
+    if (this.hintPad !== d.padHint) {
+      this.hintPad = d.padHint;
+      this.hint.textContent = '';
+      const parts = d.padHint ? [['RT', 'go'], ['LT', 'brake'], ['A', 'drift'], ['X', 'item'], ['Y', 'reset']] : [['W A S D', 'drive'], ['Space', 'drift'], ['E', 'item'], ['R', 'reset'], ['Tab', 'standings']];
+      for (const [k, t] of parts) {
+        el('kbd', 'k', k, this.hint);
+        this.hint.append(` ${t}   `);
+      }
+    }
   }
 
   private setItem(item: number): void {

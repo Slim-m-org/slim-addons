@@ -221,7 +221,8 @@ export class Menus {
     for (const r of rows) {
       const tr = el('tr', r.me ? 'me' : '', '', table);
       el('td', 'n', String(r.place), tr);
-      const name = el('td', '', '', tr);
+      const cell = el('td', 'nm', '', tr);
+      const name = el('div', 'nmw', '', cell);
       const chip = el('span', 'chip', '', name);
       chip.style.cssText = `display:inline-block;vertical-align:middle;margin-right:9px;background:${hex(COLORS[r.color % COLORS.length])}`;
       name.append(r.name.replace(' (bot)', ''));
@@ -392,6 +393,7 @@ export class Menus {
     if (this.lobby.classList.contains('show')) this.updateLobby();
     if (this.results.classList.contains('show') && s.phase === PHASE_RESULTS) this.updateResults();
     if (this.modalOpen === this.settings) this.refreshers.forEach((f) => f());
+    this.playBtn.disabled = c.kind === 'bad';
     this.banner.classList.toggle('on', c.kind === 'bad');
     setText(this.banner, c.kind === 'bad' ? c.text : '');
   }
