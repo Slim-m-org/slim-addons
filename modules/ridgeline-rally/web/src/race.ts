@@ -20,6 +20,7 @@ export interface Racer {
   color: number;
   grid: number;
   present: boolean;
+  quit: boolean;
   k: Kart;
   flags: number;
   hint: number;
@@ -143,6 +144,7 @@ export class Race {
     const gone = this.racerOf(id);
     if (!gone || gone.bot) return;
     gone.present = false;
+    if (gone.finishMs < 0) gone.quit = true;
     gone.heardAt = this.nowMs - GHOST_AFTER_MS * 4;
   }
 
@@ -178,7 +180,7 @@ export class Race {
       const k = newKart(at.x, at.z, at.yaw, at.y);
       const near = this.track.nearest(at.x, at.z, 0, {} as Near);
       return {
-        slot, id: p.id, name: p.name, bot: p.bot, color: p.color, grid, present: true, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
+        slot, id: p.id, name: p.name, bot: p.bot, color: p.color, grid, present: true, quit: false, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
         lap: 0, lapMark: 0, lastLap: -1, best: -1, finishMs: -1, place: 0, item: ITEM_NONE, itemAge: 0, heardAt: 0, moveAt: 0,
         cfg: { skill: SKILL[this.botLevel] * (0.97 + this.rnd() * 0.05), lane: (this.rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
       };
@@ -429,6 +431,7 @@ export class Race {
     const settled = done && (everyone || this.clock - this.humansDoneAt > BOTS_FINISH_WAIT_MS);
     const late = this.firstFinishAt >= 0 && this.clock - this.firstFinishAt > FINISH_GRACE_MS;
     if (!settled && !late) return;
+    for (const r of this.racers) if (r.quit && !r.present) r.finishMs = -1;
     const order = this.rank();
     order.forEach((r, i) => (r.place = i + 1));
     this.phase = PHASE_RESULTS;
@@ -489,7 +492,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
     k.y = near.y;
     const item = ((rec?.flags ?? 0) >> ITEM_SHIFT) & 3;
     return {
-      slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
+      slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), quit: !m.bot && !peers.has(m.id) && m.finishMs < 0, k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
       prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, moveAt: nowMs, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
       cfg: { skill: SKILL[meta.level] * (0.97 + rnd() * 0.05), lane: (rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
     };

@@ -1,6 +1,7 @@
 import { COUNTDOWN_MS, MAX_RACERS, POINTS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, REPORT_HZ, STATE_HZ, SIM_DT } from './consts.ts';
 import { Driver } from './driver.ts';
 import { Track as Interp, type Pose } from './interp.ts';
+import { Draft } from './draft.ts';
 import { bump, giveBoost, SHIELD_S, SLICK_R, BOOST_ITEM_S, SPIN_S, type Controls } from './kart.ts';
 import type { PeerInfo, Transport, WelcomeInfo } from './net.ts';
 import { adopt, Race } from './race.ts';
@@ -99,6 +100,7 @@ export class Session {
   races = 0;
   private clockAt = 0;
   private readonly interps = new Map<number, Interp>();
+  private readonly draft = new Draft();
   private readonly recs = new Map<number, KartRec>();
   private readonly vis = new Map<number, Vis>();
   private readonly seen = new Map<number, number>();
@@ -314,6 +316,7 @@ export class Session {
     if (next === PHASE_RESULTS && was !== PHASE_RESULTS) this.scoreRace();
     this.fx.phase?.(next, was);
     if (next === PHASE_COUNTDOWN) {
+      this.draft.reset();
       this.placed = false;
       this.interps.clear();
       this.recs.clear();
@@ -516,9 +519,11 @@ export class Session {
       else this.fx.shieldBlock?.();
       this.sendCmd({ c: 'h', id: s.id });
     }
-    for (const v of this.remotePoses(now)) {
+    const poses = this.remotePoses(now);
+    for (const v of poses) {
       if (bump(k, v.x, v.z, v.vx, v.vz, 0.5)) this.fx.bump?.();
     }
+    if (this.draft.update(k, poses, now)) this.notice('Slipstream');
   }
 
   private remotePoses(now: number): Array<Pose & { slot: number }> {

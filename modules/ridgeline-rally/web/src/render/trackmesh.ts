@@ -134,7 +134,7 @@ export class TrackMesh {
     this.group.add(this.cubes, this.cores);
   }
 
-  // The lettering alone, so a close camera can hide it while the poles stay.
+  // The whole gantry, so a close phone camera can hide the beam and lettering that sit behind the HUD.
   readonly gantrySign = new Group();
   gantryAt(): { x: number; y: number; z: number } {
     const t = this.t;
@@ -155,7 +155,7 @@ export class TrackMesh {
     }
     const mid = px(0);
     b.box(mid.x, y0 + 7.6, mid.z, (hw + 2.6) * 2 + 1.1, 0.9, 1.1, yaw, pole, 0x59616f);
-    this.group.add(new Mesh(b.build(), new MeshLambertMaterial({ vertexColors: true })));
+    this.gantrySign.add(new Mesh(b.build(), new MeshLambertMaterial({ vertexColors: true })));
     const banner = new Mesh(new PlaneGeometry((hw + 2.6) * 2, 2.6), new MeshBasicMaterial({ map: bannerTexture() }));
     banner.position.set(mid.x, y0 + 6.1, mid.z);
     banner.rotation.y = yaw + Math.PI;

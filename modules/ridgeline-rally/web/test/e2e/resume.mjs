@@ -8,7 +8,7 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 const until = async (fn, ms, step = 250) => {
   const t = Date.now();
-  while (Date.now() - t < ms) { if (await fn()) return true; await sleep(step); }
+  while (Date.now() - t < ms) { try { if (await fn()) return true; } catch { /* page still loading */ } await sleep(step); }
   return false;
 };
 try {

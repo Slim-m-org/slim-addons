@@ -229,3 +229,25 @@ test('a connected human who sits still does not hold the finish', () => {
   assert.equal(race.phase, PHASE_RESULTS);
   assert.ok(t < 120, `race held ${t}s for an idle human`);
 });
+
+test('a player who quit mid race is ranked below the present and gets no time', () => {
+  const race = new Race(4);
+  race.setLaps(1);
+  race.setBots(3);
+  race.join('a', 'Gone');
+  race.join('b', 'Stays');
+  race.start();
+  run(race, 6, () => race.phase === PHASE_RACING);
+  race.leave('a');
+  const b = race.racerOf('b')!;
+  let t = 0;
+  while (race.phase === PHASE_RACING && t < 400) {
+    race.report('b', { x: b.k.x, z: b.k.z, yaw: b.k.yaw, vx: 0, vz: 0, flags: 0 });
+    run(race, 0.25);
+    t += 0.25;
+  }
+  assert.equal(race.phase, PHASE_RESULTS);
+  const gone = race.racerOf('a')!;
+  assert.equal(gone.finishMs, -1);
+  assert.ok(gone.place > race.racers.filter((r) => r.finishMs >= 0).length);
+});
