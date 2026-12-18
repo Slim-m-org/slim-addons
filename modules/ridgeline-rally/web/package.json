@@ -1,0 +1,22 @@
+{
+  "name": "ridgeline-rally-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test-reporter=spec --test test/*.test.ts"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "@types/node": "22.15.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
