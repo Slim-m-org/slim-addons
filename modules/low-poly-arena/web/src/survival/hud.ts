@@ -117,7 +117,7 @@ export class SurvivalHud {
     this.showPoints(me, f.held);
     this.showTeam(f, z);
     this.showCards(me);
-    this.showPrompt(f.prompt);
+    this.showPrompt(me && me.offer.length > 0 ? null : f.prompt);
     this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0, me?.lives ?? 0);
     this.showMarks(f, z, me, over);
     this.showOver(f, z, over);

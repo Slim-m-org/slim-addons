@@ -121,7 +121,7 @@ const packBuff = (b: Buff): number[] => [b.type, clampInt(b.sec, 0, 99)];
 
 const packPlayer = (p: SvPlayer): number[] => [
   p.slot, p.points, p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl, (p.cards & 255) | ((p.lives & 7) << 8) | (p.ready ? 1 << 11 : 0), packOffer(p.offer),
-  p.kills, Math.round(p.dmg / 10), p.revives, p.repairs, p.downs,
+  clampInt(p.kills, 0, 999999), clampInt(Math.round(p.dmg / 10), 0, 9999999), clampInt(p.revives, 0, 99999), clampInt(p.repairs, 0, 99999), clampInt(p.downs, 0, 99999),
 ];
 
 export function frameToWire(f: SvFrame): unknown {

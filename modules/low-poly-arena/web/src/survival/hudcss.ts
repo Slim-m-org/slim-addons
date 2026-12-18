@@ -20,7 +20,7 @@ export const CSS = `
 .sv .pts .chips span{width:14px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.4)}
 .sv .pts .chips u{text-decoration:none;font-size:12px;margin-left:4px;color:#ffd36a}
 .sv .team{position:absolute;left:18px;top:70px;display:flex;flex-direction:column;gap:4px;font-size:13px}
-.sv .team div{background:rgba(8,12,24,.5);border:1px solid rgba(160,200,255,.2);border-radius:6px;padding:3px 9px;display:flex;gap:10px;min-width:170px;justify-content:space-between}
+.sv .team div{background:rgba(8,12,24,.5);border:1px solid rgba(160,200,255,.2);border-radius:6px;padding:3px 9px;display:flex;gap:10px;min-width:170px;flex:none;white-space:nowrap;justify-content:space-between}
 .sv .team div.down{border-color:rgba(255,106,90,.8);color:#ffb3a8}
 .sv .team div.out{opacity:.55}
 .sv .team div.me{border-color:rgba(88,211,255,.6)}
@@ -49,7 +49,7 @@ export const CSS = `
 .sv .boss div{position:relative;height:9px;margin-top:4px;background:rgba(255,255,255,.18);border:1px solid rgba(255,106,90,.6);border-radius:5px;overflow:hidden}
 .sv .boss div div{height:100%;margin:0;border:0;border-radius:0;background:#ff5a2a}
 .sv .boss i{position:absolute;top:0;bottom:0;width:2px;background:rgba(0,0,0,.7)}
-.sv .banner{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;white-space:nowrap}
+.sv .banner{position:absolute;left:50%;top:30%;transform:translateX(-50%);text-align:center;opacity:0;white-space:nowrap}
 .sv .banner b{display:block;font-size:30px;letter-spacing:.16em}
 .sv .banner i{font-style:normal;font-size:15px;opacity:.9}
 .sv .banner.show{animation:svbanner 3.6s ease-out}

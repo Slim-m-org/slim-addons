@@ -18,6 +18,8 @@ export interface MarkFeed {
 }
 
 const MAX = 22;
+const TAG_RANGE = 6;
+const TAGS = 4;
 const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // The labels pinned in the world: what a stand costs, a friend on the floor, a broken window, the next door, the sled, a Wailer.
@@ -30,8 +32,9 @@ export function marksOf(f: MarkFeed): Mark[] {
     const at = f.where(p.slot);
     if (at) out.push({ cls: 'down', html: `<b>+</b>${plain(f.name(p.slot))} ${p.rem} s<em><div style="width:${p.prog}%"></div></em>`, x: at.x, y: at.y + 1.2, z: at.z });
   }
-  for (const s of STATIONS) {
-    if (!near(s.x, s.z, 8) || Math.abs(s.y - f.at.y) > 2) continue;
+  const indoors = f.at.x > -7 && f.at.x < 16 && f.at.z > -5.4 && f.at.z < 13;
+  const close = STATIONS.filter((s) => indoors && near(s.x, s.z, TAG_RANGE) && Math.abs(s.y - f.at.y) < 2).sort((a, b) => Math.hypot(a.x - f.at.x, a.z - f.at.z) - Math.hypot(b.x - f.at.x, b.z - f.at.z));
+  for (const s of close.slice(0, TAGS)) {
     const t = tagOf(s.id, f.me, z, f.held);
     out.push({ cls: t.ok ? '' : 'dim', html: `<b>${plain(t.name)}</b>${t.sub}`, x: s.x, y: s.y + 1.95, z: s.z });
   }

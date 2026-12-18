@@ -515,6 +515,7 @@ export class SurvivalGame {
   }
 
   private kill(f: Foe, p: Pl | undefined, weak: boolean): void {
+    if (f.kind === KIND_BLISTER) this.burst(f, p?.slot ?? -1);
     f.state = ST_DYING;
     f.t = 0;
     const bonus = Math.round(killBonus(f.kind, weak) * (this.special !== SPECIAL_NONE ? 1.5 : 1));
@@ -528,7 +529,6 @@ export class SurvivalGame {
       if (helper && helper !== p) this.pay(helper, Math.round(bonus * ASSIST_SHARE));
     }
     runDrop(this, f);
-    if (f.kind === KIND_BLISTER) this.burst(f, p?.slot ?? -1);
   }
 
   private stepTraps(dt: number): void {

@@ -25,6 +25,8 @@ export interface PlayerInput {
   use?: boolean;
   // The quick strike, whatever is in hand.
   melee?: boolean;
+  // A reward card taken with the 1, 2 or 3 key: 1 to 3, once per press.
+  pick?: number;
 }
 
 export const IDLE_INPUT: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
