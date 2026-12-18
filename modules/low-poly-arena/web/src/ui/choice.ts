@@ -33,7 +33,7 @@ export class Choice {
     this.buttons.clear();
     this.root.textContent = '';
     for (const item of items) {
-      const b = make('button', 'opt');
+      const b = make('button', 'opt ui-choice');
       b.type = 'button';
       b.setAttribute('role', 'radio');
       b.append(make('b', '', item.title));

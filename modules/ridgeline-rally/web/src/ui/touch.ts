@@ -15,9 +15,9 @@ export class TouchPad {
     this.hold(el('button', 'tp tp-l', '<', steer), 'left', 'Steer left');
     this.hold(el('button', 'tp tp-r', '>', steer), 'right', 'Steer right');
     const acts = el('div', 'tp-acts', '', this.root);
-    this.hold(el('button', 'tp tp-b', 'BRAKE', acts), 'brake', 'Brake');
-    this.hold(el('button', 'tp tp-d', 'DRIFT', acts), 'drift', 'Drift');
-    const rst = el('button', 'tp tp-x', 'RESET', acts);
+    this.hold(el('button', 'tp tp-b', 'Brake', acts), 'brake', 'Brake');
+    this.hold(el('button', 'tp tp-d', 'Drift', acts), 'drift', 'Drift');
+    const rst = el('button', 'tp tp-x', 'Reset', acts);
     rst.type = 'button';
     rst.setAttribute('aria-label', 'Reset to the road');
     rst.addEventListener('pointerdown', (e) => {

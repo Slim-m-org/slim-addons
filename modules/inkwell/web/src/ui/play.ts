@@ -26,7 +26,7 @@ export class PlayScreen {
   private readonly overChoose = h('div', { class: 'over' });
   private readonly overReveal = h('div', { class: 'over reveal' });
   private readonly watch = h('div', { class: 'watch', text: 'Watching - you join next turn' });
-  private readonly toolbar = h('div', { class: 'card toolbar' });
+  private readonly toolbar = h('div', { class: 'ui-panel toolbar' });
   private readonly swatches = h('div', { class: 'swatches' });
   private readonly brushes = h('div', { class: 'brushes' });
   private readonly inkFill = h('i');
@@ -37,7 +37,7 @@ export class PlayScreen {
   private readonly clearBtn: HTMLButtonElement;
   private readonly feed = h('div', { class: 'feed' });
   private readonly input = h('input', { attrs: { type: 'text', maxlength: '100', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Guess or chat' } });
-  private readonly hintBtn = h('button', { class: 'btn small hintbtn' });
+  private readonly hintBtn = h('button', { class: 'ui-btn ui-btn--sm hintbtn' });
   private fed = 0;
   private overKey = '';
   private swatchEls: HTMLButtonElement[] = [];
@@ -54,8 +54,8 @@ export class PlayScreen {
         this.flashInk();
       },
     });
-    this.undoBtn = h('button', { class: 'iconbtn', title: 'Undo (Ctrl+Z), refunds half the ink', attrs: { 'aria-label': 'Undo' }, on: { click: () => a.undo() } }, svg(ICONS.undo));
-    this.clearBtn = h('button', { class: 'iconbtn', title: 'Clear the sheet (the ink stays spent)', attrs: { 'aria-label': 'Clear' }, on: { click: () => a.clear() } }, svg(ICONS.trash));
+    this.undoBtn = h('button', { class: 'ui-btn ui-btn--icon', title: 'Undo (Ctrl+Z), refunds half the ink', attrs: { 'aria-label': 'Undo' }, on: { click: () => a.undo() } }, svg(ICONS.undo));
+    this.clearBtn = h('button', { class: 'ui-btn ui-btn--icon', title: 'Clear the sheet (the ink stays spent)', attrs: { 'aria-label': 'Clear' }, on: { click: () => a.clear() } }, svg(ICONS.trash));
     COLORS.forEach((c, i) => {
       const b = h('button', { class: 'sw', title: `Colour ${i + 1}`, attrs: { 'aria-label': `Colour ${i + 1}` }, style: { background: c }, on: { click: () => this.pickColor(i) } });
       this.swatchEls.push(b);
@@ -71,12 +71,12 @@ export class PlayScreen {
       h('div', { class: 'ink' }, h('div', { class: 'lab' }, this.inkLabel, this.inkPct), this.inkBar));
     this.canvas.paper.append(this.overChoose, this.overReveal, this.watch);
     this.buildChat();
-    const gear = h('button', { class: 'iconbtn', title: 'Settings', attrs: { 'aria-label': 'Settings' }, on: { click: () => a.settings() } }, svg(ICONS.gear));
-    const top = h('div', { class: 'card top' }, this.round, h('div', { class: 'wordbox' }, this.wordLabel, this.word), this.timer, gear);
-    const scores = h('div', { class: 'card panel scores' }, h('h2', { text: 'Scores' }), this.scoreList);
+    const gear = h('button', { class: 'ui-btn ui-btn--icon', title: 'Settings', attrs: { 'aria-label': 'Settings' }, on: { click: () => a.settings() } }, svg(ICONS.gear));
+    const top = h('div', { class: 'ui-panel top' }, this.round, h('div', { class: 'wordbox' }, this.wordLabel, this.word), this.timer, gear);
+    const scores = h('div', { class: 'ui-panel panel scores' }, h('h2', { class: 'ui-label', text: 'Scores' }), this.scoreList);
     const stage = h('div', { class: 'stage' }, this.canvas.root, this.toolbar);
-    const chat = h('div', { class: 'card panel chat' }, h('h2', { text: 'Guesses' }), this.feed, this.hintBtn, h('div', { class: 'compose' }, this.input,
-      h('button', { class: 'iconbtn', title: 'Send', attrs: { 'aria-label': 'Send' }, on: { click: () => this.submit() } }, svg(ICONS.send))));
+    const chat = h('div', { class: 'ui-panel panel chat' }, h('h2', { class: 'ui-label', text: 'Guesses' }), this.feed, this.hintBtn, h('div', { class: 'compose' }, this.input,
+      h('button', { class: 'ui-btn ui-btn--icon', title: 'Send', attrs: { 'aria-label': 'Send' }, on: { click: () => this.submit() } }, svg(ICONS.send))));
     top.style.gridArea = 'top';
     this.el.append(top, scores, stage, chat);
     this.pickColor(0, false);
@@ -229,18 +229,18 @@ export class PlayScreen {
     if (choosing) {
       if (s.isDrawer) {
         this.overChoose.replaceChildren(h('h3', { text: 'Pick a word to draw' }),
-          h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w) }), w))),
-          h('div', { class: 'muted', text: 'You have a limited amount of ink, so keep it simple.' }));
+          h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'ui-choice choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w) }), w))),
+          h('div', { class: 'ui-muted', text: 'Ink is limited, so keep it simple.' }));
       } else {
-        this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 56), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }));
+        this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 48), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }));
       }
     }
     if (st.phase === 'reveal') {
       const rows = st.players.filter((p) => p.gain > 0).sort((a, b) => b.gain - a.gain);
-      this.overReveal.replaceChildren(h('div', { class: 'rcard' }, h('div', { class: 'muted', text: 'The word was' }), h('div', { class: 'bigword', text: st.pattern }),
+      this.overReveal.replaceChildren(h('div', { class: 'rcard' }, h('div', { class: 'ui-muted', text: 'The word was' }), h('div', { class: 'bigword', text: st.pattern }),
         rows.length
           ? h('div', { class: 'gains' }, ...rows.map((p) => h('div', {}, h('span', { text: p.id === st.drawer ? `${p.name} (drew it)` : p.name }), h('small', { class: 'why', text: p.why }), h('b', { text: `+${p.gain}` }))))
-          : h('div', { class: 'muted', text: 'Nobody got it this time.' })));
+          : h('div', { class: 'ui-muted', text: 'Nobody got it this time.' })));
     }
   }
 
@@ -284,7 +284,7 @@ export class PlayScreen {
       const who = s.nameOf(l.from);
       const mine = l.from === s.selfId;
       const row = h('div', { class: l.kind === 'say' ? '' : l.kind });
-      if (l.kind === 'ok') row.textContent = mine ? `You got it! +${l.text}` : `${who} guessed the word!`;
+      if (l.kind === 'ok') row.textContent = mine ? `You got it. +${l.text}` : `${who} guessed the word`;
       else if (l.kind === 'say' || l.kind === 'secret') row.append(h('b', { text: `${who} ` }), l.text);
       else row.textContent = l.text;
       this.feed.append(row);

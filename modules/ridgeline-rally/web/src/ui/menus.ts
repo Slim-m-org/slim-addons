@@ -160,7 +160,7 @@ export class Menus {
         chip.style.background = hex(COLORS[p.color % COLORS.length]);
         el('span', '', p.name + (p.id === s.selfId ? ' (you)' : ''), row);
         if (p.id === s.hostId) {
-          const t = el('span', 'tagx', 'HOST', row);
+          const t = el('span', 'tagx', 'Host', row);
           t.prepend(icon('crown', 14));
         }
       }
@@ -226,7 +226,7 @@ export class Menus {
       const chip = el('span', 'chip', '', name);
       chip.style.cssText = `display:inline-block;vertical-align:middle;margin-right:9px;background:${hex(COLORS[r.color % COLORS.length])}`;
       name.append(r.name.replace(' (bot)', ''));
-      if (r.bot) el('span', 'pill', 'BOT', name);
+      if (r.bot) el('span', 'pill', 'Bot', name);
       el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : r.present ? 'DNF' : 'Left', tr);
       el('td', 't', r.best >= 0 && (r.present || r.finishMs >= 0) ? fmtTime(r.best) : '-', tr);
       el('td', 't', r.finishMs >= 0 ? String(POINTS[r.place - 1] ?? 0) : '0', tr);
@@ -297,7 +297,7 @@ export class Menus {
     line(['R'], 'Put yourself back on the road.');
     line(['Tab'], 'Hold to see the standings.');
     line(['Pad'], 'Stick steers, RT gas, LT brake, A drifts, X item, Y reset.');
-    el('div', 'hint', 'Drift for about a second for a blue boost, about two for an orange one. Press gas just before GO for a perfect start. Grass slows you down, so stay on the road.', box);
+    el('div', 'hint', 'Drift for about a second for a blue boost, about two for an orange one. Press gas just before Go for a perfect start. Grass slows you down, so stay on the road.', box);
     const items = el('div', 'items', '', box);
     const item = (n: number, name: string, text: string, ico: string, tint: string): void => {
       const d = el('div', '', '', items);

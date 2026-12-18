@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and co-op survival waves, with or without bots.",
   "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena is a flat shaded map with two levels, a rifle and a shotgun, pickups and timed matches for up to 12 people. Brine Works is a three level salt works in the desert. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Arms Race gives you a new weapon with every kill, and Long Night is co-op survival for up to four people against waves that break in. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can change that or the map. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime stats on the server, nothing else. The stats are shown to everyone in the space who opens the game, as a leaderboard. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.6.1",
+      "changes": [
+        "The start screen, menus and HUD now share one restrained look with the rest of the slim apps: neutral surfaces, one accent, plain labels."
+      ]
+    },
     {
       "version": "0.6.0",
       "changes": [
@@ -100,8 +106,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.6.0/module.wasm",
-    "sha256": "192d2b5c36e97a0f490ab5c54ec994fd80440d831c53cb74d5cafac6065ec4a0"
+    "path": "modules/low-poly-arena/0.6.1/module.wasm",
+    "sha256": "6db4c3aff941c02930acd203c99d50f2494a5927bb2499e527d7eabc4e2024b2"
   },
   "web_app": {
     "title": "Low Poly Arena",
@@ -109,8 +115,8 @@
     "max_players": 12,
     "shared_data": true,
     "artifact": {
-      "path": "modules/low-poly-arena/0.6.0/app.html",
-      "sha256": "27078538e04bc17c490cd1f55b68a1788c46af8fda50e5958547e2feecdaefcf"
+      "path": "modules/low-poly-arena/0.6.1/app.html",
+      "sha256": "298d2a959e0632a978e99f5aa44d928ae7411f5d544db9da0ebb306331848a17"
     }
   },
   "permissions": [

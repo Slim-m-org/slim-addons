@@ -7,6 +7,7 @@ import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { TEAM_DEFS } from '../teamdefs.ts';
 import { StartScreen } from './start.ts';
+import { SLIM_UI_CSS } from '../slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
@@ -53,7 +54,7 @@ export class Ui {
   readonly board = new Board();
   private readonly start: StartScreen;
   private readonly keysPanel = el('div', 'keysPanel', 'hidden');
-  private readonly controlsBtn = el('button', 'controlsBtn', '', 'Controls');
+  private readonly controlsBtn = el('button', 'controlsBtn', 'ui-btn ui-btn--sm', 'Controls');
   private readonly cardBody = el('div', '', 'cardbody');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
@@ -77,7 +78,7 @@ export class Ui {
   private readonly end = el('div', 'end', 'panel hidden');
   private readonly overlay = el('div', 'overlay');
   private readonly sub = el('div', 'sub');
-  readonly play = el('button', 'play', '', 'Click to play');
+  readonly play = el('button', 'play', 'ui-btn ui-btn--primary ui-btn--lg ui-btn--block', 'Click to play');
   private readonly who = el('div', 'who');
   private readonly warn = el('div', 'warn');
   private readonly fatalBox = el('div', 'fatal', 'hidden');
@@ -95,7 +96,7 @@ export class Ui {
   constructor(parent: HTMLElement, readonly settings: Settings, theme: string, onSettings: () => void, onOption: (c: 'map' | 'bots' | 'mode' | 'level', v: number) => void, onKit: (kit: Kit) => void) {
     this.start = new StartScreen({ option: onOption, kit: onKit });
     const style = document.createElement('style');
-    style.textContent = CSS + START_CSS;
+    style.textContent = SLIM_UI_CSS + CSS + START_CSS;
     document.head.appendChild(style);
     if (theme === 'light') document.documentElement.classList.add('light');
     parent.appendChild(this.root);
@@ -135,7 +136,7 @@ export class Ui {
     head.append(h1, this.controlsBtn);
     const keys = el('div', '', 'keys');
     for (const [k, v] of CONTROLS) keys.append(el('kbd', '', '', k), el('span', '', '', v));
-    const back = el('button', '', 'backBtn', 'Back to the game');
+    const back = el('button', '', 'ui-btn', 'Back to the game');
     back.type = 'button';
     back.addEventListener('click', () => this.showControls(false));
     this.keysPanel.append(el('h3', '', '', 'Controls'), keys, back);
@@ -224,7 +225,7 @@ export class Ui {
 
   private select(parent: HTMLElement, label: string, options: string[], value: number, onPick: (v: number) => void): HTMLSelectElement {
     const row = el('label', '', 'set');
-    const sel = el('select');
+    const sel = el('select', '', 'ui-select');
     options.forEach((text, i) => {
       const o = el('option', '', '', text);
       o.value = String(i);
@@ -501,7 +502,7 @@ export class Ui {
       if (marked) drawMark(c, it.x - tw / 2 + 10, it.y - 11, it.team!);
       c.fillStyle = 'rgba(255,255,255,.2)';
       c.fillRect(it.x - tw / 2, it.y - 1, tw, 3);
-      c.fillStyle = it.hp > 30 ? '#3fe0c0' : '#ff5a4d';
+      c.fillStyle = it.hp > 30 ? '#58b4d8' : '#ff5a4d';
       c.fillRect(it.x - tw / 2, it.y - 1, (tw * it.hp) / 100, 3);
     }
   }

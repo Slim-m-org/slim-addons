@@ -530,7 +530,7 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, k: n
 export function drawLabel(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string, alpha = 1): void {
   g.save();
   g.globalAlpha = alpha;
-  g.font = `800 ${px}px "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
+  g.font = `800 ${px}px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';

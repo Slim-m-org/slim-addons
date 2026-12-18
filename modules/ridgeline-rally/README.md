@@ -42,6 +42,12 @@ node dev/server.mjs
 
 The e2e runs in `web/test/e2e` drive headless Chrome against the dev server.
 
+## Shared look
+
+`web/src/slim-ui.css.js` is the stylesheet every slim module app shares: tokens that match the slim app's design language, plus buttons, panels, lists, inputs, toggles, overlays and typography, all prefixed `ui-`.
+It is a byte-for-byte copy of `modules/_template/web/src/slim-ui.css.js`, because each module builds on its own; change the template copy first, then re-copy it into the other web modules.
+The app injects it as a style element ahead of its own CSS, so the app CSS only holds layout and game-specific parts.
+
 ## Limits
 
 - Each player's page reports its own kart, and the host's page runs everything else, so a modified page can cheat, including on the best lap board.
