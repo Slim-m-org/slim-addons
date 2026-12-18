@@ -33,13 +33,17 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/ridgeline-rally/0.1.0/module.wasm",
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    "sha256": "ce5fa97fc26faf3cad0893d8fdea5cedde985c2998252aea839b5cc7d524197f"
   },
   "web_app": {
     "title": "Ridgeline Rally",
     "permission": "play",
     "max_players": 8,
-    "shared_data": true
+    "shared_data": true,
+    "artifact": {
+      "path": "modules/ridgeline-rally/0.1.0/app.html",
+      "sha256": "5da40e506ae160f7ec151199823d54e59e211ed875cdcf97c35658d4cc0ea75f"
+    }
   },
   "permissions": [
     {

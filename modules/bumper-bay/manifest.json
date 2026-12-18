@@ -29,7 +29,7 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/bumper-bay/0.1.0/module.wasm",
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    "sha256": "b19cb793f52655d77f10739124e658a835abcab2feb4db3c620b09a77a901652"
   },
   "web_app": {
     "title": "Bumper Bay",
@@ -38,7 +38,7 @@
     "shared_data": false,
     "artifact": {
       "path": "modules/bumper-bay/0.1.0/app.html",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "bc4c1edf380d510d508cd1c90507d22f25180053cc8f81184a6134a049fdef34"
     }
   },
   "permissions": [

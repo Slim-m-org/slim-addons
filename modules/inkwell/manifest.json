@@ -27,13 +27,17 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/inkwell/0.1.0/module.wasm",
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    "sha256": "90a30ce03532dc0d6958cda8a23de03ade05adef8eda47c5c0b58b699961f6d6"
   },
   "web_app": {
     "title": "Inkwell",
     "permission": "play",
     "max_players": 12,
-    "shared_data": true
+    "shared_data": true,
+    "artifact": {
+      "path": "modules/inkwell/0.1.0/app.html",
+      "sha256": "5cc99bf26c1fe311a3c8e7cb328ce418170853d109ad6c9777b94069d95ba9d4"
+    }
   },
   "permissions": [
     {

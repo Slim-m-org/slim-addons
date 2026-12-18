@@ -198,6 +198,24 @@
       "name": "Low Poly Arena",
       "version": "0.6.0",
       "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and co-op survival waves, with or without bots."
+    },
+    {
+      "id": "ridgeline-rally",
+      "name": "Ridgeline Rally",
+      "version": "0.1.0",
+      "summary": "A low poly kart racing game for two to eight: two tracks, drifting with mini boosts, pickups, and bots that fill empty spots."
+    },
+    {
+      "id": "inkwell",
+      "name": "Inkwell",
+      "version": "0.1.0",
+      "summary": "A drawing and guessing party game for 2 to 12 players: draw with a limited bar of ink, guess fast, buy a letter if you are stuck."
+    },
+    {
+      "id": "bumper-bay",
+      "name": "Bumper Bay",
+      "version": "0.1.0",
+      "summary": "A top-down bumper boat brawl for 2 to 8 players on a pond that keeps shrinking: shove everyone off the edge, with or without bots."
     }
   ]
 }
