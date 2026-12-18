@@ -6,7 +6,7 @@ export interface SlickSpot { id: number; x: number; z: number }
 function patchTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   if (g) {
     const body = g.createRadialGradient(64, 64, 4, 64, 64, 62);
     body.addColorStop(0, 'rgba(4,6,12,0.97)');
