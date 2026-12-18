@@ -7,6 +7,7 @@ import { GeoBuilder } from './geo.ts';
 import { holeTexture, smokeTexture } from './sprites.ts';
 import { air, dress } from './surface.ts';
 import { mulberry32 } from '../util.ts';
+import { Tracers, type View } from './tracer.ts';
 
 const MAX_TRACERS = 40;
 const MAX_PARTICLES = 320;
@@ -15,10 +16,8 @@ const MAX_HOLES = 200;
 const MAX_CASES = 40;
 const MOTES = 420;
 
-interface Tracer { mesh: Mesh; life: number; max: number }
-
 export class Fx {
-  private readonly tracers: Tracer[] = [];
+  private readonly tracers: Tracers;
   private readonly parts: InstancedMesh;
   private readonly pos = new Float32Array(MAX_PARTICLES * 3);
   private readonly vel = new Float32Array(MAX_PARTICLES * 3);
@@ -35,16 +34,7 @@ export class Fx {
   onImpact: ((at: number[]) => boolean) | null = null;
 
   constructor(private readonly scene: Scene, private world: World) {
-    const tg = new BoxGeometry(1, 1, 1);
-    tg.translate(0, 0, -0.5);
-    const tm = new MeshBasicMaterial({ color: new Color(5, 3.6, 1.5), blending: AdditiveBlending, depthWrite: false, transparent: true });
-    for (let i = 0; i < MAX_TRACERS; i++) {
-      const mesh = new Mesh(tg, tm);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      this.tracers.push({ mesh, life: 0, max: 1 });
-    }
+    this.tracers = new Tracers(scene);
     this.parts = new InstancedMesh(new TetrahedronGeometry(0.035, 0), new MeshBasicMaterial({ color: new Color(1.3, 1.3, 1.3) }), MAX_PARTICLES);
     this.parts.instanceMatrix.setUsage(DynamicDrawUsage);
     this.parts.instanceColor = new InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 3).fill(1), 3);
@@ -221,10 +211,7 @@ export class Fx {
     for (const g of new Set(this.pickupMeshes.map((m) => m.geometry))) g.dispose();
     (this.pickupMeshes[0]?.material as Material | undefined)?.dispose();
     this.pickupMeshes = [];
-    for (const t of this.tracers) {
-      t.life = 0;
-      t.mesh.visible = false;
-    }
+    this.tracers.clear();
     this.holeAt = this.holes.count = 0;
     this.puffLife.fill(0);
     this.buildPickups(world);
@@ -257,20 +244,13 @@ export class Fx {
     }
   }
 
-  // `skip` leaves out the first metres, which would fill the screen of the one who fired.
-  tracer(muzzle: number[], to: number[], max = 0.09, skip = 0): void {
-    const whole = Math.hypot(to[0] - muzzle[0], to[1] - muzzle[1], to[2] - muzzle[2]);
-    if (whole < skip + 2) return;
-    const from = muzzle.map((v, i) => v + ((to[i] - v) * skip) / whole);
-    const t = this.tracers.find((x) => x.life <= 0);
-    if (!t) return;
-    const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-    t.mesh.position.set(from[0], from[1], from[2]);
-    t.mesh.lookAt(to[0], to[1], to[2]);
-    t.mesh.scale.set(0.02, 0.02, len);
-    t.mesh.visible = true;
-    t.life = max;
-    t.max = max;
+  // The trail runs from the muzzle to the real end of the shot and fades over `seconds`.
+  tracer(muzzle: number[], to: number[], seconds = 0.09): void {
+    this.tracers.add(muzzle, to, seconds);
+  }
+
+  setView(view: View): void {
+    this.tracers.setView(view);
   }
 
   burst(at: number[], normal: number[], hex: number, count: number, speed = 4): void {
@@ -290,15 +270,7 @@ export class Fx {
   }
 
   update(dt: number, availMask: number, timeMs: number): void {
-    for (const t of this.tracers) {
-      if (t.life <= 0) continue;
-      t.life -= dt;
-      if (t.life <= 0) t.mesh.visible = false;
-      else {
-        const k = t.life / t.max;
-        t.mesh.scale.x = t.mesh.scale.y = 0.022 * k;
-      }
-    }
+    this.tracers.update(dt);
     const q = new Quaternion();
     const one = new Vector3(1, 1, 1);
     for (let i = 0; i < MAX_PARTICLES; i++) {

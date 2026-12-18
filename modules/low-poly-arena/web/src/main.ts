@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { lineOfSight, looseness, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { lineOfSight, looseness, MARKSMAN, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { Career } from './career.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { HitFeel } from './hitfeel.ts';
@@ -309,6 +309,8 @@ function heardThroughWalls(x: number, y: number, z: number): boolean {
   return !lineOfSight(session.world, e[0], e[1], e[2], x, y, z);
 }
 
+const tracerSeconds = (wi: number): number => (wi === SNIPER ? 0.7 : wi === MARKSMAN ? 0.4 : 0.1);
+
 function onShot(rec: ShotRec, mine: boolean): void {
   const r = renderer;
   if (!r) return;
@@ -331,7 +333,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   }
   const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const traces = dirs.slice(0, rec.w === 1 ? 4 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
+  const traces = dirs.slice(0, rec.w === 1 ? 6 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r) }));
   // A swing counts once, along whichever of its rays met somebody first.
   const shown = w.melee ? [traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
   const first = shown.find((t) => t.hitEnt && !t.shielded);
@@ -339,7 +341,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   shown.forEach((t, i) => {
     const { d, best, hitEnt, wall } = t;
     const end = endOf(o, t);
-    if (!w.melee) r.fx.tracer(from, end, rec.w === SNIPER ? 0.35 : undefined, mine ? 4 : 0);
+    if (!w.melee) r.fx.tracer(from, end, tracerSeconds(rec.w));
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
