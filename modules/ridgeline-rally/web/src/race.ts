@@ -6,7 +6,8 @@ import { botWants, PodField, rollItem } from './items.ts';
 import { bump, BOX_R, KART_R, newKart, SLICK_R, spinOut, stepKart, type Controls, type Ground } from './kart.ts';
 import { Track, loopDelta, type Near } from './track.ts';
 import { trackDef, TRACKS, type TrackDef } from './trackdefs.ts';
-import { clamp, cleanName, mulberry32 } from './util.ts';
+import { cleanName } from './util.ts';
+import { clamp, mulberry32 } from '../../../../web-shared/src/util.ts';
 import { reportFlags } from './kartflags.ts';
 import { baseName, memberKey, uniqueName } from './member.ts';
 import {

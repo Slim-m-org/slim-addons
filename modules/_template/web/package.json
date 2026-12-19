@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build/build.mjs",
     "dev": "npm run build && node dev/server.mjs",
-    "typecheck": "node --check src/main.js && node --check src/store.js && node --check src/connect.js",
+    "typecheck": "node --check src/main.js && node --check ../../../web-shared/src/store.js && node --check src/connect.js",
     "pretest": "npm run build",
     "test": "node --test-reporter=spec --test-force-exit --test test/*.test.mjs"
   },

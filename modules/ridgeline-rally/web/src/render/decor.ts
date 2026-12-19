@@ -2,7 +2,7 @@ import { Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
 import { VERGE } from '../kart.ts';
 import type { Track } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { MeshBuilder, shade } from './geo.ts';
 import { CLOUD_Y, WATER_Y, type Terrain } from './terrain.ts';
 

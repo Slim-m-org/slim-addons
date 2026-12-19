@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as C from '../src/consts.ts';
 import { SHAPES, usePalette } from '../src/pieces.ts';
 import { uniqueName } from '../src/roster.ts';
-import { clip } from '../src/util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { cleanName, decodeBoard, decodeState, encodeState } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 
@@ -16,9 +16,9 @@ test('names are cut by code point, never inside an emoji', () => {
   const name = '\u{1F600}'.repeat(30);
   assert.ok(wellFormed(cleanName(name)));
   assert.equal(Array.from(cleanName(name)).length, 24);
-  assert.ok(wellFormed(clip(`${'a'.repeat(23)}\u{1F600}`, 24)));
+  assert.ok(wellFormed(cut(`${'a'.repeat(23)}\u{1F600}`, 24)));
   assert.ok(wellFormed(uniqueName('\u{1F600}'.repeat(25), [{ name: '\u{1F600}'.repeat(25) } as never])));
-  assert.ok(wellFormed(clip('ab\ud83d', 5)), 'a lone surrogate is dropped');
+  assert.ok(wellFormed(cut('ab\ud83d', 5)), 'a lone surrogate is dropped');
   const st = { ep: 1, ph: 0, rd: 0, seed: 1, mode: 0, pt: 0, rw: -1, win: -1, settings: { mode: 0, bots: 0, botLevel: 1, rounds: 3 }, team: { score: 0, lines: 0, level: 0, width: 9, rise: 0 }, members: [{ id: 'a', slot: 0, name: `${'a'.repeat(23)}\u{1F600}`, bot: false, level: 0, wins: 0, alive: false, place: 0, score: 0, lines: 0, sent: 0, late: false, away: false, fin: 0, who: '\u{1F600}'.repeat(8) }] };
   const back = decodeState(JSON.parse(encodeState(st as never)));
   assert.ok(back && wellFormed(back.members[0].name) && wellFormed(back.members[0].who));

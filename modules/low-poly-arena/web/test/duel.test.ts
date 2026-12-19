@@ -9,7 +9,7 @@ import { newBody, overlapping, stepBody } from '../src/physics.ts';
 import { IDLE_INPUT, LocalPlayer } from '../src/player.ts';
 import { QUALITY, renderScale } from '../src/render/scene3d.ts';
 import { horizontalToVertical, zoomedFov, zoomLookScale } from '../src/view.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseCmd, parseRoster, parseWorld } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 

@@ -2,7 +2,7 @@ import * as C from './consts.ts';
 import { MOD_RUSH } from './rules.ts';
 import { EV_BLAST, EV_PAD, EV_PICK } from './sim.ts';
 import type { Boat, Pickup, Sim } from './sim.ts';
-import { round1 } from './util.ts';
+import { round1 } from '../../../../web-shared/src/util.ts';
 
 const HELD = [C.PICK_PAD, C.PICK_BLAST, C.PICK_ANCHOR];
 

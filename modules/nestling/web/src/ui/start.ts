@@ -1,6 +1,6 @@
 import { drawBird, drawHabitat, LOOKS } from '../art/index.ts';
-import { h, setText } from './dom.ts';
-import { leaveButton } from './leavebutton.ts';
+import { h, setText } from '../../../../../web-shared/src/dom.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
 
 export interface StartActions { enter(): void; tutorial(): void; rules(): void; settings(): void }
 export interface StartView { online: boolean; detail: string; here: number; running: boolean }

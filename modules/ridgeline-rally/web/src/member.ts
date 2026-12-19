@@ -1,4 +1,4 @@
-import { cut } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 
 // The relay's per-person key is long, so pages share a short hash of it; empty when the relay sent none.
 export function memberKey(raw: unknown): string {

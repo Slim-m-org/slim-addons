@@ -1,5 +1,5 @@
 // Plays mixed-level bot tables and prints each level's win rate.
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { levelAct, type Level } from '../src/rules/hardbot.ts';
 import { apply, newGame, waitingOn } from '../src/rules/game.ts';
 import { breakdown } from '../src/rules/score.ts';

@@ -4,7 +4,8 @@ import { Board, MAX_RUB_POINTS } from '../src/board.ts';
 import { INK_LEVELS, MAX_STROKES } from '../src/consts.ts';
 import { Game } from '../src/game.ts';
 import { fillStillHolds } from '../src/render.ts';
-import { cleanName, clip, mulberry32 } from '../src/util.ts';
+import { cleanName, clip } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { packState, parseFromHost } from '../src/wire.ts';
 import { FakeRoom, type Member } from './room.ts';
 

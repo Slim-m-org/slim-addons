@@ -1,6 +1,6 @@
 // Balance model for the weapons a player may choose. It is a judgement aid, not the game: a steady human with some aim wobble.
 import { WEAPONS, damageAt, looseness, pelletDirs, shotGap } from '../src/combat.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const HP = 100;
 export const KIT = [0, 4, 5, 6, 1, 3, 7, 11, 12, 13, 14];

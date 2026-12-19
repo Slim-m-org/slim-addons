@@ -13,7 +13,7 @@ import { StartScreen } from './start.ts';
 import { leaveApp } from './leave.ts';
 import { VOTE_CSS, VoteHud } from './votehud.ts';
 import type { Plan } from '../ballot.ts';
-import { SLIM_UI_CSS } from '../slim-ui.css.js';
+import { SLIM_UI_CSS } from '../../../../../web-shared/src/slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
 import { ladderWeaponName } from './ladderhud.ts';

@@ -3,12 +3,13 @@ import { Stats, type CareerStore } from './career.ts';
 import { BYE_TEXT, COLORS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from './consts.ts';
 import { Input, type Action, type Nav } from './input.ts';
 import { DRIFT_T3, TOP_SPEED, type Controls } from './kart.ts';
-import { Net, type NetStatus } from './net.ts';
+import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { Prefs, DEFAULTS, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { Scene3D } from './render/scene.ts';
 import { Session, type Fx, type KartView } from './session.ts';
-import { createStore } from './store.js';
+import { createStore } from '../../../../web-shared/src/store.js';
 import { TRACKS } from './trackdefs.ts';
 import { fmtTime, ordinal } from './util.ts';
 import { blast, HIT_TEXT, launchFx } from './itemfx.ts';
@@ -20,7 +21,7 @@ import { StuckHint } from './stuck.ts';
 import { NameTags } from './ui/tags.ts';
 import { isTouchDevice, touchFirst, TouchPad } from './ui/touch.ts';
 import { readParams } from './params.ts';
-import { SLIM_UI_CSS } from './slim-ui.css.js';
+import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui/styles.ts';
 import { el, hex } from './ui/dom.ts';
 
@@ -455,7 +456,7 @@ function startNet(): void {
       netDetail = d;
       session.setLine(s === 'online');
     },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   watchVisibility(document, { flushForYield: () => { void prefs.save(); session.setHidden(true); }, resync: () => session.setHidden(false) }, net);
   const keep = (): void => {

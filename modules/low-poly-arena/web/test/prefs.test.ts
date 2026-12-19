@@ -1,15 +1,16 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanSettings, Prefs, type Settings } from '../src/prefs.ts';
+import { cleanSettings, type Settings } from '../src/prefs.ts';
+import { Prefs } from '../../../../web-shared/src/prefs.ts';
 
 function setup(t: TestContext, online = true) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const s = { now: { sens: 3 } as Partial<Settings>, sent: [] as unknown[], applied: [] as unknown[], online };
-  const prefs = new Prefs({
+  const prefs = new Prefs<Settings>({
     read: () => ({ ...s.now }),
     apply: (saved) => { s.applied.push(saved); },
     send: (v) => { if (s.online) s.sent.push(v); return s.online; },
-  });
+  }, cleanSettings);
   return { s, prefs, tick: (ms: number) => t.mock.timers.tick(ms) };
 }
 

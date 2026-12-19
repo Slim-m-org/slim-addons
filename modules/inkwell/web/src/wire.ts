@@ -1,7 +1,8 @@
 import { type Chunk, validChunk, validRub } from './board.ts';
 import type { Award } from './awards.ts';
 import { DEFAULT_SETTINGS, INK_CHOICES, MAX_CHAT, MAX_ERASE_IDS, MAX_PLAYERS, ROUND_CHOICES, TIME_CHOICES, type InkLevel } from './consts.ts';
-import { cleanName, isFiniteInt } from './util.ts';
+import { cleanName } from './util.ts';
+import { isFiniteInt } from '../../../../web-shared/src/util.ts';
 import { isCustomWord, MAX_CUSTOM_CHARS, MAX_CUSTOM_WORDS } from './custom.ts';
 import { THEMES } from './words.ts';
 

@@ -3,7 +3,7 @@ import * as C from './consts.ts';
 import { Engine } from './engine.ts';
 import type { EngineEvent, EngineOpts } from './engine.ts';
 import { snapshot } from './snapshot.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { BoardMsg } from './wire.ts';
 
 const MIN_GAP = 0.12;

@@ -1,6 +1,7 @@
 import * as C from './consts.ts';
 import { KINDS } from './pieces.ts';
-import { clip, isNum } from './util.ts';
+import { isNum } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 
 export const PH_LOBBY = 0;
 export const PH_COUNTDOWN = 1;
@@ -93,8 +94,8 @@ function decodeMember(row: unknown): Member | null {
   const nums = [slot, level, wins, place, score, lines, sent, fin];
   if (!nums.every(isNum) || !isNum(slot) || slot < 0 || slot >= C.MAX_PLAYERS) return null;
   return {
-    id: clip(id, 64), slot: Math.floor(slot), name: clip(name, 24), bot: bot === 1, level: level as number, wins: wins as number,
-    alive: alive === 1, place: place as number, score: score as number, lines: lines as number, sent: sent as number, late: late === 1, away: away === 1, fin: fin as number, who: clip(who, 12),
+    id: cut(id, 64), slot: Math.floor(slot), name: cut(name, 24), bot: bot === 1, level: level as number, wins: wins as number,
+    alive: alive === 1, place: place as number, score: score as number, lines: lines as number, sent: sent as number, late: late === 1, away: away === 1, fin: fin as number, who: cut(who, 12),
   };
 }
 
@@ -147,9 +148,9 @@ export function decodeBoard(o: unknown, kind: 'b' | 'rs' = 'b'): BoardMsg | null
   const p = decodePiece(r.p);
   if (p === undefined) return null;
   return {
-    id: typeof r.id === 'string' ? clip(r.id, 64) : undefined,
+    id: typeof r.id === 'string' ? cut(r.id, 64) : undefined,
     rd: r.rd as number, g: r.g, p, h: r.h as number, s: r.s as number, l: r.l as number, alive: r.a === 1, pn: r.pn as number, c: r.c as number,
-    tg: clip(r.tg, 64), at: r.at as number, t: (r.t as number) / 10, fin: r.f === 1,
+    tg: cut(r.tg, 64), at: r.at as number, t: (r.t as number) / 10, fin: r.f === 1,
   };
 }
 
@@ -194,7 +195,7 @@ export function decodeCmd(o: Record<string, unknown>): Cmd | null {
 
 export function cleanName(v: unknown): string {
   const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
-  return clip(s || 'Player', 24) || 'Player';
+  return cut(s || 'Player', 24) || 'Player';
 }
 
 // The settings a lobby command actually names.

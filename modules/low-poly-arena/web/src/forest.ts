@@ -1,6 +1,6 @@
 import { addCover, BASTION, COVER_PADS, HOLLOWS, STAND, THICKET_H, THICKET_R, thicketBushes, thicketSpots, trenchDrop, type Thicket } from './forestcover.ts';
 import { Terrain } from './terrain.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { addCentered, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World } from './world.ts';
 
 export interface Tree { x: number; y: number; z: number; kind: 0 | 1 | 2; h: number; r: number; turn: number; tone: number }

@@ -1,6 +1,7 @@
 import { EXTRAPOLATE_MS } from '../consts.ts';
 import type { LocalPlayer } from '../player.ts';
-import { lerp, lerpAngle } from '../util.ts';
+import { lerpAngle } from '../util.ts';
+import { lerp } from '../../../../../web-shared/src/util.ts';
 
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS } from './layout.ts';

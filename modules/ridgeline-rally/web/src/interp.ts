@@ -1,5 +1,6 @@
 import { INTERP_DELAY_MS } from './consts.ts';
-import { clamp, lerpAngle } from './util.ts';
+import { lerpAngle } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Pose { x: number; z: number; yaw: number; vx: number; vz: number }
 interface Snap extends Pose { at: number }

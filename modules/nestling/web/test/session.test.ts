@@ -7,7 +7,8 @@ import { playBots } from '../src/rules/sim.ts';
 import { listSaves, loadSave, recoverTable, sat, Saver, type SharedLike } from '../src/save.ts';
 import { Session } from '../src/session.ts';
 import { frames } from '../src/view.ts';
-import { cleanName, cut } from '../src/util.ts';
+import { cleanName } from '../src/util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { AWAY_MS, NUDGE_GAP_MS, SLOW_MS } from '../src/consts.ts';
 import { levelAct } from '../src/rules/hardbot.ts';
@@ -279,9 +280,12 @@ test('names are cut by code point so no frame carries half an emoji', () => {
 
 test('no peer text reaches innerHTML', () => {
   const dir = new URL('../src/', import.meta.url);
+  const shared = new URL('../../../../web-shared/src/', import.meta.url);
   const files = [...readdirSync(dir).map((f) => `${f}`), ...readdirSync(new URL('ui/', dir)).map((f) => `ui/${f}`)].filter((f) => f.endsWith('.ts'));
-  const users = files.filter((f) => /innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(new URL(f, dir), 'utf8')));
-  assert.deepEqual(users, ['ui/dom.ts']);
+  const writesHtml = (text: string): boolean => /innerHTML|insertAdjacentHTML|outerHTML/.test(text);
+  assert.deepEqual(files.filter((f) => writesHtml(readFileSync(new URL(f, dir), 'utf8'))), []);
+  const sharedFiles = readdirSync(shared).filter((f) => f.endsWith('.ts'));
+  assert.deepEqual(sharedFiles.filter((f) => writesHtml(readFileSync(new URL(f, shared), 'utf8'))), ['dom.ts']);
   assert.equal(cleanName('<img src=x onerror=alert(1)>').includes('<'), false);
 });
 

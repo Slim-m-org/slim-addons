@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startServer } from '../dev/server.mjs';
-import { Net, type WsLike } from '../src/net.ts';
+import { Net, type WsLike } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from '../src/netconfig.ts';
 import { Session } from '../src/session.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const APP = new URL('../dist/app.html', import.meta.url).pathname;
 
@@ -27,7 +28,7 @@ async function seat(base: string, room: string, i: number): Promise<Peer> {
     onStatus: () => {},
     onSaved: () => {},
     onStored: () => {},
-  }, (url) => new WebSocket(url) as unknown as WsLike, () => performance.now());
+  }, (url) => new WebSocket(url) as unknown as WsLike, () => performance.now(), NET_CONFIG);
   net.connect();
   return { name, net, session };
 }

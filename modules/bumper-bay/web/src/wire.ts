@@ -1,6 +1,6 @@
 import { ARENAS } from './arena.ts';
 import * as C from './consts.ts';
-import { cut } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { MODES, MODIFIERS, MOD_RANDOM, ARENA_RANDOM } from './rules.ts';
 import { newBoat } from './sim.ts';
 import type { Boat, Ev, Pad, Pickup } from './sim.ts';

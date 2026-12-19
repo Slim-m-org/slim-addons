@@ -1,5 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial, Points, ShaderMaterial } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GeoBuilder } from './geo.ts';
 import { air, dress } from './surface.ts';
 

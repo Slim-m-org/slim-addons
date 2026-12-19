@@ -1,6 +1,7 @@
 import { EXTRAPOLATE_MS } from './consts.ts';
 import { FLAG_ALIVE, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, FLAG_ZIP, type EntRec } from './wire.ts';
-import { lerp, lerpAngle } from './util.ts';
+import { lerpAngle } from './util.ts';
+import { lerp } from '../../../../web-shared/src/util.ts';
 
 interface Sample { t: number; x: number; y: number; z: number; yaw: number; pitch: number; flags: number; phase: number }
 

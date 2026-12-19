@@ -12,7 +12,7 @@ import { svOf } from '../src/survival/game.ts';
 import { MODES } from '../src/modes.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseShot, parseState, parseWorld, type ShotClaim } from '../src/wire.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { world } from './room.ts';
 import { advance as advanceSv, Hand } from './survivalbot.ts';
 

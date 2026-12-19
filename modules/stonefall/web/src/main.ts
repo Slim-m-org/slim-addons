@@ -11,14 +11,15 @@ import { Grid } from './grid.ts';
 import { ACTIONS, DEFAULT_KEYS, Input } from './input.ts';
 import type { InputHooks } from './input.ts';
 import type { Layout } from './layout.ts';
-import { Net } from './net.ts';
+import { Net } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { PrefsStore } from './prefs.ts';
 import type { StoreApi } from './prefs.ts';
 import { Renderer } from './render.ts';
 import type { MainModel, RenderModel } from './render.ts';
 import { Session } from './session.ts';
 import { cleanBest, plausible } from './prefs.ts';
-import { createStore } from './store.js';
+import { createStore } from '../../../../web-shared/src/store.js';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui-views.ts';
 import { PhaseClock, layoutFor, mainOf, minisOf, pickRivals, shifted, shownCount, watchedOf } from './view.ts';
@@ -76,7 +77,7 @@ const audio = new Audio();
 const clockOf = new PhaseClock();
 const store = createStore((frame: unknown) => {
   if (!net) throw new Error('no connection');
-  net.frame(frame);
+  net.store(frame);
 }) as unknown as StoreApi & { receive(f: unknown): boolean; closed(): void };
 
 const fx = new Fx({ sound: (n, a, b) => { if (!quiet) audio.play(n, a, b); } }, () => C.ROWS);
@@ -233,9 +234,9 @@ function startNet(): void {
     onLeave: (id) => { session.onLeave(id); uiDirty = true; },
     onHost: (id) => { session.onHost(id); uiDirty = true; },
     onMsg: (from, d) => session.onMsg(from, d),
-    onFrame: (o) => { store.receive(o); },
+    onFrame: (o) => { if (o.t === 'welcome' || o.t === 'store') store.receive(o); },
     onStatus: (s, d) => { netStatus = s; netDetail = d; if (s !== 'online') store.closed(); uiDirty = true; },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   setInterval(() => session.beat(document.hidden), C.HEARTBEAT_S * 1000);
   document.addEventListener('visibilitychange', () => {

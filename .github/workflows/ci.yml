@@ -78,7 +78,7 @@ jobs:
         run: python3 scripts/play-modules.py target/release/run-module
 
   web-apps:
-    # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests.
+    # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests, then the tests of web-shared/, which every app imports.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -98,6 +98,9 @@ jobs:
             (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test)
             echo "::endgroup::"
           done
+      # It installs nothing of its own, so the compiler comes from a game the step above installed.
+      - name: Typecheck and test the code the web apps share
+        run: modules/nestling/web/node_modules/.bin/tsc --noEmit -p web-shared && (cd web-shared && npm test)
 
   engine-version:
     # Reads slim-m's Cargo.lock from its main, so it needs the network.

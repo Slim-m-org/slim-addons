@@ -6,8 +6,9 @@ import { BIRDS } from '../data/index.ts';
 import { LEVELS, type Level } from '../rules/hardbot.ts';
 import { HAB_NAME, HABS } from '../rules/types.ts';
 import { sceneCanvas } from './art.ts';
-import { avatar, h } from './dom.ts';
-import { leaveButton } from './leavebutton.ts';
+import { avatar } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
 
 export interface LobbyActions { start(): void; resume(s: SavedTable): void; drop(s: SavedTable): void; rounds(n: number): void; bot(add: boolean): void; autopilot(on: boolean): void; level(l: Level): void; swap(on: boolean): void }
 

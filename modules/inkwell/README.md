@@ -54,8 +54,8 @@ node dev/server.mjs --app dist/app.html --max 12
 
 ## Shared look
 
-`web/src/slim-ui.css.js` is the stylesheet every slim module app shares: tokens that match the slim app's design language, plus buttons, panels, lists, inputs, toggles, overlays and typography, all prefixed `ui-`.
-It is a byte-for-byte copy of `modules/_template/web/src/slim-ui.css.js`, because each module builds on its own; change the template copy first, then re-copy it into the other web modules.
+`web-shared/src/slim-ui.css.js` is the stylesheet every slim module app shares: tokens that match the slim app's design language, plus buttons, panels, lists, inputs, toggles, overlays and typography, all prefixed `ui-`.
+Every web module imports the one copy, so a change to it shows in all of them at their next build.
 The app injects it as a style element ahead of its own CSS, so the app CSS only holds layout and game-specific parts.
 
 ## Checks

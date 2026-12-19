@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { ForestProps, Rock } from '../forest.ts';
 import type { Terrain } from '../terrain.ts';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';

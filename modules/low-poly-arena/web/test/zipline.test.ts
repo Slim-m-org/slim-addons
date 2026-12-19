@@ -7,7 +7,7 @@ import { overlapping } from '../src/physics.ts';
 import { parseState, parseWorld, FLAG_ZIP } from '../src/wire.ts';
 import { cableOf, nearestOnCable, onCable, ZipRide, ZIP_ENDS, ZIP_HANG, ZIP_SPEED } from '../src/zipline.ts';
 import { worldOf } from '../src/maps.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { FakeRoom, world } from './room.ts';
 
 const idle: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };

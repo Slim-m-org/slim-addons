@@ -3,7 +3,7 @@ import test from 'node:test';
 import { awards, emptyTally, type Tally } from '../src/awards.ts';
 import { pickChoices } from '../src/pick.ts';
 import { drawerPoints, explain, FIRST_POINTS, guessBreakdown, LAST_SHARE, orderPoints, ordinal, table } from '../src/scoring.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { BANK } from '../src/words.ts';
 
 test('the first guess earns the most and each place earns less, whatever the table size', () => {

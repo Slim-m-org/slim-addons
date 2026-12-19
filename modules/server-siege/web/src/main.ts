@@ -6,7 +6,8 @@ import { Demo } from './demo.ts';
 import { Fx } from './fx.ts';
 import { Input } from './input.ts';
 import { LEVELS, cellFree } from './levels.ts';
-import { Net } from './net.ts';
+import { Net } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { parseParams } from './params.ts';
 import type { Params } from './params.ts';
 import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
@@ -156,7 +157,7 @@ function startNet(): void {
     onMsg: (from, d) => session.onMsg(from, d),
     onSaved: (d) => prefs.onSaved(d),
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   if (document.hidden) session.command({ c: 'vis', hidden: true });
   document.addEventListener('visibilitychange', () => {

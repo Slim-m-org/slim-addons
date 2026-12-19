@@ -10,7 +10,7 @@ import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, HUSH, SPINDLE } from '../combat.ts';
 import { add, clipSeconds, idle, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
-import { clamp } from '../util.ts';
+import { clamp } from '../../../../../web-shared/src/util.ts';
 
 export interface VmState {
   speed: number;

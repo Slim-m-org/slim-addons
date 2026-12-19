@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "stonefall",
   "name": "Stonefall",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "summary": "A falling-blocks game for 1 to 8 players: send gravel at the others in Versus, clear rows together in Co-op, race to 40 rows or score against the clock, with bots at three strengths.",
   "description": "Launch it from the apps menu and a Play button opens Stonefall inside the app. Everyone stacks falling stones on their own quarry, and everyone's quarry is shown live as a small board next to yours. Versus: clearing rows sends gravel to the others, combos and back to back clears hit harder, gravel you are about to receive can be cancelled by clearing rows, and you choose who you aim at (random, whoever hits you, the weakest, the leader, or one person you pick); the last quarry standing takes the round and the first to 2, 3 or 5 round wins takes the match. Co-op: up to four people share one wide quarry and each drops stones into their own lane. Race: first to clear 40 rows. Timed: the best score in two minutes. Bots come in easy, medium and hard, and you can play alone against them. Controls: left and right with adjustable repeat speed, soft and hard drop, rotate both ways and half a turn, hold, a preview of the next five, a ghost, a short lock delay and wall kicks, with the same stones in the same order for everyone. Keys can be rebound; touch has buttons and board gestures; a controller is read too but has not been tested on real hardware. The page runs your own quarry on your device, so a laggy connection never holds back your moves; the relay only carries compact board snapshots. Only the host can change the game settings once people are in the room. Latecomers watch until the next round, and if the host leaves another page takes over. The page sees the display names of the people playing, passes messages between them, and keeps each player's own settings and totals on the server, plus a best-scores list for the space that other members of it can see. The host's page referees the match, so a modified page can cheat; it is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.1.1",
+      "changes": [
+        "Connection, saving and sound code is now shared between the slim games. Nothing changes in how it plays."
+      ]
+    },
     {
       "version": "0.1.0",
       "changes": [
@@ -27,7 +33,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/stonefall/0.1.0/module.wasm",
+    "path": "modules/stonefall/0.1.1/module.wasm",
     "sha256": "6c9411a4a7f075b6da6d34a19db5eb1d8b3f1213bc2ad4d7d3cbdd392c37948c"
   },
   "web_app": {
@@ -36,8 +42,8 @@
     "max_players": 8,
     "shared_data": true,
     "artifact": {
-      "path": "modules/stonefall/0.1.0/app.html",
-      "sha256": "8fbae4c6f1c1a4130dd29edc9986d28d76e4f095b65652da1c1042914c377662"
+      "path": "modules/stonefall/0.1.1/app.html",
+      "sha256": "4c6a2d0e4eb6350de1ad732dd0a44af94ee42f2ad2d440b7c6f8b8d5349e7f17"
     }
   },
   "permissions": [

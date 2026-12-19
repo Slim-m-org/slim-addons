@@ -11,7 +11,7 @@ import { svOf, type SurvivalGame } from '../src/survival/game.ts';
 import { SvMirror, type SvEvent } from '../src/survival/mirror.ts';
 import { PHASE_ON, PHASE_PREP, type SvFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { advance, Hand } from './survivalbot.ts';
 
 function room(): { h: Host; sv: SurvivalGame; hand: Hand } {

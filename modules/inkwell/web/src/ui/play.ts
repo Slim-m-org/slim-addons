@@ -3,7 +3,8 @@ import { CHOOSE_MS, HINT_COST, MAX_HINTS, REVEAL_MS } from '../consts.ts';
 import type { Session } from '../session.ts';
 import { levelOf } from '../words.ts';
 import { CanvasView } from './canvasview.ts';
-import { avatar, h, ICONS, setText, svg, syncList, toggle } from './dom.ts';
+import { avatar, ICONS } from './dom.ts';
+import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import { newBrush, Toolbar, type Brush } from './toolbar.ts';
 import type { Actions, View } from './types.ts';
 

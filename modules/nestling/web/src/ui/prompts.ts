@@ -6,7 +6,7 @@ import type { PendView, PrivView } from '../view.ts';
 import { foodIcon } from './art.ts';
 import { BIRDS } from '../data/index.ts';
 import { artOf, costChips } from './cards.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { stockOf } from './types.ts';
 
 export const btn = (text: string, on: () => void, primary = false, extra = ''): HTMLButtonElement =>

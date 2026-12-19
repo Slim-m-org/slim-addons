@@ -1,4 +1,4 @@
-import { mulberry32, shuffle } from './util.ts';
+import { mulberry32, shuffle } from '../../../../web-shared/src/util.ts';
 
 export type Cell = readonly [number, number];
 

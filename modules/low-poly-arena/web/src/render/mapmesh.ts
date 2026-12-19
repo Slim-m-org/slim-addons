@@ -1,5 +1,5 @@
 import { Color, type BufferGeometry } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { PALETTE, groundAt, type Box, type World } from '../world.ts';
 import { SURVIVAL_MAP } from '../survival/layout.ts';
 import { crateLite, concreteWall, containerShell, gantrySlab, hollowLog } from './arenaparts.ts';

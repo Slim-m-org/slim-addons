@@ -4,7 +4,7 @@ import { newKart } from './kart.ts';
 import { Track, type Near } from './track.ts';
 import { trackDef } from './trackdefs.ts';
 import { SKILL, newBotMem } from './bot.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { ITEM_BITS, ITEM_SHIFT, REPORT_MASK, type MetaMsg, type StateMsg } from './wire.ts';
 
 // A lap in progress at a host handoff has no known start, so it is not timed.

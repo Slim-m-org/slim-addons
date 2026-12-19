@@ -1,4 +1,5 @@
 import type { BallotMsg, Plan } from './ballot.ts';
+import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { BLADE, MELEE, SENTRY_GUN, SNIPER, STAB, WEAPONS } from './combat.ts';
 import { BOTS_FILL, INTERP_DELAY_MS, MOVE_STEPS, SIM_DT, STATE_HZ } from './consts.ts';
 import { Host } from './host.ts';
@@ -24,10 +25,6 @@ import type { World } from './world.ts';
 const MOVE_DT = SIM_DT / MOVE_STEPS;
 const KIT_RESEND_MS = 3000;
 const VERSION_NOTICE_MS = 8000;
-
-export interface Transport { send(to: string, dJson: string): boolean }
-export interface PeerInfo { id: string; name: string; member?: string }
-export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;

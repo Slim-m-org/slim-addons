@@ -3,7 +3,8 @@ import { BRUSH_WIDTHS, DEFAULT_WIDTH, PALETTE } from '../consts.ts';
 import { css } from '../render.ts';
 import { hslToRgb, rgbToHsl } from '../util.ts';
 import type { Tool } from './canvasview.ts';
-import { h, ICONS, setText, svg, toggle } from './dom.ts';
+import { ICONS } from './dom.ts';
+import { h, setText, svg, toggle } from '../../../../../web-shared/src/dom.ts';
 
 export interface Brush { tool: Tool; color: number; width: number; solid: boolean; custom: number }
 

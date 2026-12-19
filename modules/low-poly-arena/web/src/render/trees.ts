@@ -1,5 +1,5 @@
 import { Color, Vector3, type BufferGeometry } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GeoBuilder } from './geo.ts';
 
 function ring(x: number, y: number, z: number, r: number, n: number, off: number, wobble: (i: number) => number): number[][] {

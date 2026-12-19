@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BOTS_OFF, CHAIN_WINDOW, MAX_SPEED, MOVE_STEPS, SIM_DT, SLIDE_SPEED, SPRINT, WALK } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { newBody, stepBody, type Body, type MoveInput } from '../src/physics.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { World } from '../src/world.ts';
 import { buildWorld, type Box } from '../src/world.ts';
 

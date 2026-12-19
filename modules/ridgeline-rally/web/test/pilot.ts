@@ -1,7 +1,8 @@
 import { groundAt, newGround } from '../src/ground.ts';
 import { forwardSpeed, newKart, stepKart, speedOf, type Controls, type Kart } from '../src/kart.ts';
 import { loopDelta, type Near, type Track } from '../src/track.ts';
-import { clamp, wrapAngle } from '../src/util.ts';
+import { wrapAngle } from '../src/util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Lap { seconds: number; walls: number; offroadS: number; cornerS: number; driftS: number; turbos: number; starts: number; maxSlipFrac: number; finished: boolean }
 

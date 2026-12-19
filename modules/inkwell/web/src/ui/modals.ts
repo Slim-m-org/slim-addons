@@ -1,6 +1,6 @@
 import type { Settings } from '../prefs.ts';
-import { leaveButton } from './leavebutton.ts';
-import { h } from './dom.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 
 function sheet(title: string, ...kids: Array<Node | string>): { modal: HTMLElement; close: () => void; open: () => void } {
   const modal = h('div', { class: 'ui-overlay' });

@@ -2,7 +2,7 @@ import * as C from './consts.ts';
 import type { EngineEvent } from './engine.ts';
 import { Grid, decodeGrid } from './grid.ts';
 import { Host } from './host.ts';
-import type { PeerInfo, WelcomeInfo } from './net.ts';
+import type { PeerInfo, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { LocalPlay } from './play.ts';
 import type { Action, PlayLink } from './play.ts';
 import { levelAt, rerunAllowed } from './rounds.ts';

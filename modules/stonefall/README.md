@@ -40,4 +40,4 @@ Stones, colours, frame, sounds and music are all original.
 - `src/` is the wasm module that only draws the cover picture in chat.
 - `web/src/` is the page: rules in pure modules (`engine`, `pieces`, `grid`, `rubble`, `bot`, `rounds`, `wire`, `host`), then rendering, input and UI.
 - `web/test/` holds node unit tests; `web/test/e2e/` holds the browser rigs.
-- Settings and totals are kept per player with `store.js`, and the leaderboard uses the shared key (`shared_data` in the manifest).
+- Settings and totals are kept per player with `web-shared/src/store.js`, and the leaderboard uses the shared key (`shared_data` in the manifest).

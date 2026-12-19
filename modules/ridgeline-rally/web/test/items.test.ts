@@ -5,7 +5,7 @@ import { botWants, itemWeights, rollItem, selfEffect, threatFor } from '../src/i
 import { newKart } from '../src/kart.ts';
 import { adopt } from '../src/adopt.ts';
 import { Race, type Racer } from '../src/race.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import {
   FLAG_BOOST, FLAG_COMET, FLAG_SHIELD, FLAG_SPIN, ITEM_BOOST, ITEM_COMET, ITEM_FLARE, ITEM_MAX, ITEM_MINE, ITEM_QUAKE, ITEM_SEEKER, ITEM_SHIELD, ITEM_SLICK, encodeState, parseState,
 } from '../src/wire.ts';

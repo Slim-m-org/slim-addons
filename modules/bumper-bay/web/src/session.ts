@@ -4,7 +4,7 @@ import type { Frame } from './view.ts';
 import type { Ev } from './sim.ts';
 import { decodeSnap, decodeState, encodeCmd, encodeInput, encodeSnap, encodeState, PH_LOBBY } from './wire.ts';
 import type { Cmd, Member, Snap, StateMsg } from './wire.ts';
-import type { PeerInfo, WelcomeInfo } from './net.ts';
+import type { PeerInfo, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { INPUT_HZ } from './consts.ts';
 
 export interface SessionDeps {

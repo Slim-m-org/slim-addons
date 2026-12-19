@@ -1,7 +1,7 @@
 import * as C from './consts.ts';
 import type { Engine } from './engine.ts';
 import { cellsOf, distinctRotations } from './pieces.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Placement { rot: number; x: number; y: number; score: number; lines: number }
 

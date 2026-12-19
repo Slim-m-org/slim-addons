@@ -1,4 +1,4 @@
-import { svg } from './dom.ts';
+import { svg } from '../../../../../web-shared/src/dom.ts';
 
 const mk = (d: string): (() => HTMLElement) => () => svg(`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`);
 
