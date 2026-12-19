@@ -23,7 +23,7 @@ pub fn herald<H: Host>(store: &Store<H>, game: &str) -> Result<String, String> {
     };
     let Some(row) = store.claim_posting(&game)? else { return Ok("nothing new to announce".into()) };
     let text = results(&row);
-    Ok(posted_or_said(store.post(&text), text))
+    posted_or_said(store.post(&text), text)
 }
 
 fn results(row: &Value) -> String {
@@ -78,14 +78,15 @@ pub fn almanac<H: Host>(store: &Store<H>, settings: &Settings, now_ms: i64) -> R
         return Ok("today's almanac is already out".into());
     }
     let text = digest((leaves, rain, warm), latest.as_ref());
-    Ok(posted_or_said(store.post(&text), text))
+    posted_or_said(store.post(&text), text)
 }
 
-/// A refused post is an answer, not a failure: failed runs in a row switch the module off.
-fn posted_or_said(posted: Result<(), String>, text: String) -> String {
+/// A busy channel is an answer, since failed runs in a row switch the module off; anything else is for an admin to see.
+fn posted_or_said(posted: Result<(), String>, text: String) -> Result<String, String> {
     match posted {
-        Ok(()) => text,
-        Err(why) => format!("the post was refused ({why})"),
+        Ok(()) => Ok(text),
+        Err(why) if why.contains("rate limit") || why.contains("slow mode") => Ok(format!("the post was refused ({why})")),
+        Err(why) => Err(why),
     }
 }
 

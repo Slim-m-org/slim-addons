@@ -194,7 +194,7 @@ fn a_season_ends_once_records_everyone_and_asks_for_one_herald() {
 #[test]
 fn a_refused_almanac_or_herald_post_answers_ok_so_the_hosts_breaker_stays_shut() {
     let host = FakeHost::default();
-    host.refuse_post.set(true);
+    host.refuse_post.set(Some("message.post rate limit reached"));
     let day = 86_400_000;
     call(&host, "@event", "bot", &message("m2", "u1", "hi"), T0, json!({}));
     let almanac = call(&host, "almanac", "bot", "", T0 + 1000, json!({}));
@@ -531,4 +531,13 @@ fn a_huge_press_is_logged_short_so_it_cannot_fill_the_modules_quota() {
     for row in host.rows("moves") {
         assert!(row["arg"].as_str().unwrap().len() <= 100, "{} bytes", row["arg"].as_str().unwrap().len());
     }
+}
+
+#[test]
+fn a_post_the_space_does_not_allow_is_a_failure_an_admin_can_see() {
+    let host = FakeHost::default();
+    host.refuse_post.set(Some("not permitted to post in that channel"));
+    call(&host, "@event", "bot", &message("m2", "u1", "hi"), T0, json!({}));
+    let almanac = call(&host, "almanac", "bot", "", T0 + 1000, json!({}));
+    assert_eq!(almanac["ok"], false, "{almanac}");
 }

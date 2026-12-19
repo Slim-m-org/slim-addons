@@ -183,7 +183,7 @@ fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
     }
     let (fresh, mut retried): (Vec<Reminder>, Vec<Reminder>) = ready.into_iter().partition(|r| r.failures == 0);
     retried.sort_by_key(|r| r.failures);
-    let (mut posted, mut last) = (0, None);
+    let (mut posted, mut dropped, mut last) = (0, 0, None);
     let mut singles = retried;
     if !fresh.is_empty() {
         let lines: Vec<String> = fresh.iter().map(|r| format!("Reminder: {}", r.text)).collect();
@@ -196,7 +196,7 @@ fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
                 last = Some(error);
                 // A batch of one has already been tried on its own.
                 if let [only] = fresh.as_slice() {
-                    count_failure(host, only)?;
+                    dropped += usize::from(count_failure(host, only)?);
                 } else {
                     singles.splice(0..0, fresh);
                 }
@@ -211,24 +211,28 @@ fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
             }
             Err(error) => {
                 last = Some(error);
-                count_failure(host, reminder)?;
+                dropped += usize::from(count_failure(host, reminder)?);
             }
         }
     }
     match last {
         Some(PostError::Unavailable) if posted == 0 => Err(post_failure(PostError::Unavailable)),
         // Answering Ok keeps one refused text from tripping the host's breaker, which would switch every reminder off.
-        Some(error) if posted == 0 => Ok(format!("{} Trying again.", post_failure(error))),
+        Some(error) if posted == 0 => {
+            let next = if dropped > 0 { "Giving up on it." } else { "Trying again." };
+            Ok(format!("{} {next}", post_failure(error)))
+        }
         _ => Ok(format!("Posted {posted} reminder{}.", if posted == 1 { "" } else { "s" })),
     }
 }
 
 /// Counts a failed post against a reminder with no channel, and drops it once it has failed `GIVE_UP_ATTEMPTS` times.
-fn count_failure<H: Host>(host: &H, reminder: &Reminder) -> Result<(), String> {
+/// Says whether it was dropped.
+fn count_failure<H: Host>(host: &H, reminder: &Reminder) -> Result<bool, String> {
     if reminder.failures + 1 >= GIVE_UP_ATTEMPTS {
-        return store::remove(host, std::slice::from_ref(&reminder.id)).map_err(kv);
+        return store::remove(host, std::slice::from_ref(&reminder.id)).map_err(kv).map(|()| true);
     }
-    store::note_failure(host, reminder).map_err(kv)
+    store::note_failure(host, reminder).map_err(kv).map(|_| false)
 }
 
 fn post_failure(error: PostError) -> String {
@@ -485,7 +489,7 @@ mod tests {
             assert!(run_at(&host, "due", "", NOW + tick * 5 * 60_000).unwrap().contains("Trying again"));
             assert_eq!(host.map.borrow().len(), 1, "attempt {tick} keeps it");
         }
-        assert!(run_at(&host, "due", "", NOW + 12 * 5 * 60_000).unwrap().contains("Trying again"));
+        assert!(run_at(&host, "due", "", NOW + 12 * 5 * 60_000).unwrap().contains("Giving up"));
         assert!(host.map.borrow().is_empty());
     }
 
