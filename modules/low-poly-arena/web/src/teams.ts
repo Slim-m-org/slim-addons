@@ -48,6 +48,8 @@ function balance(host: Host, anyone: boolean): boolean {
   }
 }
 
+export const setTeamOfEnt = (ent: HostEnt, team: number): void => void teams.set(ent, team);
+
 export const teamOfEnt = (ent: HostEnt): number => teams.get(ent) ?? -1;
 
 export const TEAM_DEATHMATCH: GameMode = {

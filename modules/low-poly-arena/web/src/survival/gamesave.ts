@@ -1,12 +1,26 @@
+import { WEAPONS } from '../combat.ts';
 import type { HostEnt } from '../host.ts';
+import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
 import { FOES, growth, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { OPENINGS, PAD_SECS, VENTS } from './layout.ts';
-import { PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
-import { newPlayer } from './shop.ts';
+import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
+import { newPlayer, type Pl } from './shop.ts';
 import { planOf, queueOf } from './waves.ts';
+
+export function recOfPlayer(p: Pl, showOffer: boolean): SvPlayer {
+  return {
+    slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
+    cards: p.cards, offer: showOffer ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
+  };
+}
+
+// What a saved record puts back on a player.
+export function fillPlayer(p: Pl, sp: SvPlayer & { earned: number }): void {
+  Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs });
+}
 
 function recOf(f: Foe): FoeRec {
   return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
@@ -16,15 +30,23 @@ function recOf(f: Foe): FoeRec {
 export function frameOf(g: SurvivalGame): SvFrame {
   const t = g.host.t;
   g.history.record(t, g.foes);
-  const players = [...g.players.values()].map((p) => ({
-    slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
-    cards: p.cards, offer: g.phase === PHASE_PREP ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
-  }));
+  const players = [...g.players.values()].map((p) => recOfPlayer(p, g.phase === PHASE_PREP));
   return {
-    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron,
+    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(),
     wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
     kills: g.kills, earned: g.earned, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
   };
+}
+
+// A player who is down crawls with the crawl gun and one hit point, and one who is out is not in the world at all.
+export function settleDown(p: Pl, e: HostEnt): void {
+  if (p.st === 0) return;
+  e.respawnAt = Infinity;
+  e.alive = p.st === 1;
+  if (p.st !== 1) return;
+  e.hp = 1;
+  e.weapon = CRAWL_GUN;
+  e.mag[CRAWL_GUN] = WEAPONS[CRAWL_GUN].mag;
 }
 
 export function saveOf(g: SurvivalGame): SvSave {
@@ -35,7 +57,7 @@ export function saveOf(g: SurvivalGame): SvSave {
   const { foes: _foes, left: _left, ...rest } = f;
   void _foes;
   void _left;
-  return { ...rest, boards: g.boards.slice(), queue: counts, players: [...g.players.values()].map((p) => ({ ...f.players.find((q) => q.slot === p.slot)!, offer: p.offer, earned: p.earned })) };
+  return { ...rest, boards: g.boards.slice(), queue: counts, players: [...g.players.values()].map((p) => ({ ...f.players.find((q) => q.slot === p.slot)!, offer: p.offer, earned: p.earned })), keys: [...g.players.keys()].map((slot) => g.keys.get(slot) ?? ''), stash: g.stash.save() };
 }
 
 // A page that becomes the host carries on from the last roster, and brings back the foes it last saw walking.
@@ -47,6 +69,7 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   g.gifts.restore(saved.buffs, saved.drops);
   g.traps.restore(saved.traps);
   g.iron = saved.iron;
+  g.grid = saved.power;
   g.exitOpen = saved.exit === 1;
   g.padT = (saved.pad / 100) * PAD_SECS;
   g.phase = saved.phase === PHASE_OVER ? PHASE_PREP : saved.phase;
@@ -59,16 +82,23 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   const coming = saved.queue.slice();
   for (const f of seen) coming[f.kind] = Math.max(0, coming[f.kind] - 1);
   g.queue = queueOf(planOf(coming), g.rnd);
-  for (const sp of saved.players) {
-    if (!g.host.ents.has(sp.slot)) continue;
-    const p = newPlayer(sp.slot, sp.points);
-    Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs });
-    const e = g.host.ents.get(sp.slot) as HostEnt;
-    if (p.st !== 0) {
-      e.alive = false;
-      e.respawnAt = Infinity;
-    }
-    g.players.set(sp.slot, p);
+  g.stash.restore(saved.stash);
+  const free = g.seated().map((e) => ({ e, key: cutKey(g.keyOf(e)) }));
+  const claim = (sp: SvPlayer & { earned: number }, fits: (f: { e: HostEnt; key: string }) => boolean): boolean => {
+    const at = free.findIndex(fits);
+    if (at < 0) return false;
+    const [{ e }] = free.splice(at, 1);
+    const p = newPlayer(e.slot, sp.points);
+    fillPlayer(p, sp);
+    settleDown(p, e);
+    g.players.set(e.slot, p);
+    return true;
+  };
+  // Own seat first, so two people with the same name do not swap purses.
+  const records = saved.players.map((sp, i) => ({ sp, key: saved.keys?.[i] ?? '' }));
+  const moved = records.filter(({ sp, key }) => !claim(sp, (f) => f.e.slot === sp.slot && (!key || f.key === key)));
+  for (const { sp, key } of moved) {
+    if (!key || !claim(sp, (f) => f.key === key)) g.stash.putRec(key || `slot ${sp.slot}`, sp);
   }
   g.applyWorld();
   if (g.phase === PHASE_ON) for (const r of seen) bringBack(g, r);

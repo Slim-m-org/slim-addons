@@ -3,7 +3,7 @@ import { SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
 import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
-import { areaOpen, BOARDS, DOORS, insideOf, OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { areaAt, areaOpen, BOARDS, DOORS, EXIT_PAD, HALL_SPAWNS, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
 import { forgeCost, forgeLevel } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';
@@ -14,6 +14,10 @@ export const advance = (h: Host, seconds: number, each?: (t: number) => void): v
     h.step(SIM_DT);
   }
 };
+
+const HOLD: [number, number] = [-3, 15.5];
+// What a sensible player opens first: the way to the square, the boiler, then the rest by price.
+const DOOR_RANK = [1, 6, 7.2, 8, 8.5, 2, 9, 5.5, 99];
 
 // A player who plays by a script: shoots what it can see, mends the boards, helps the fallen and spends points on doors.
 export class Hand {
@@ -164,17 +168,22 @@ export class Hand {
     this.send(flags, shots);
   }
 
-  // Backs off towards the part of the hall furthest from every foe, shooting as it goes.
+  // Backs off towards whichever of eight spots round it is furthest from every foe and friend, shooting as it goes.
   private retreat(dt: number): void {
     const sv = svOf(this.h);
-    let best: [number, number] = [-1.2, -0.6];
+    const me = this.ent.body;
+    let best: [number, number] = [me.x, me.z];
     let far = -1;
-    for (const c of [[-1.2, -0.6], [4, -3.5], [-4.5, 2.5], [4, 2], [-4, -3.5], [2, -3.5], [-2, 2.5]] as Array<[number, number]>) {
-      const others = [...sv.players.values()].filter((p) => p.slot !== this.ent.slot).map((p) => this.h.ents.get(p.slot)!).map((o) => Math.hypot(o.body.x - c[0], o.body.z - c[1]) * 0.5);
-      const near = Math.min(...sv.foes.filter((f) => f.state !== ST_DYING).map((f) => Math.hypot(f.body.x - c[0], f.body.z - c[1])), ...others, 99);
+    for (let k = 0; k < 8; k++) {
+      const c: [number, number] = [me.x + Math.cos(k * 0.785) * 10, me.z + Math.sin(k * 0.785) * 10];
+      const nav = stationNav();
+      const node = nav.nodes[nodeAt(nav, c[0], c[1], me.y)];
+      if (!node || Math.hypot(node.x - c[0], node.z - c[1]) > 2 || !areaOpen(areaAt(node.x, node.z), sv.doors)) continue;
+      const others = [...sv.players.values()].filter((p) => p.slot !== this.ent.slot).map((p) => this.h.ents.get(p.slot)!).map((o) => Math.hypot(o.body.x - node.x, o.body.z - node.z) * 0.5);
+      const near = Math.min(...sv.foes.filter((f) => f.state !== ST_DYING).map((f) => Math.hypot(f.body.x - node.x, f.body.z - node.z)), ...others, 99);
       if (near > far) {
         far = near;
-        best = c;
+        best = [node.x, node.z];
       }
     }
     this.walk(dt, best[0], best[1]);
@@ -184,15 +193,17 @@ export class Hand {
   private shopping(): { x: number; z: number; ax: number; az: number; forge: boolean } | null {
     const sv = svOf(this.h);
     const p = sv.players.get(this.ent.slot)!;
-    const open = (x: number, z: number): boolean => areaOpen(x < 6.75 ? (z < 3.75 ? 0 : 2) : z < 3.75 ? 1 : 3, sv.doors);
+    const open = (x: number, z: number): boolean => areaOpen(areaAt(x, z), sv.doors);
     const wants: Array<{ x: number; z: number; ax: number; az: number; cost: number; rank: number; forge?: boolean }> = [];
-    for (const d of DOORS) if (d.auto !== true && (sv.doors & (1 << d.id)) === 0) wants.push({ x: d.x, z: d.z, ax: d.id === 1 || d.id === 2 ? d.x : d.x - 0.9, az: d.id === 1 || d.id === 2 ? d.z - 0.9 : d.z, cost: d.cost, rank: [1, 6, 7, 8][d.id] });
+    for (const d of DOORS) if (d.auto !== true && (sv.doors & (1 << d.id)) === 0) wants.push({ x: d.x, z: d.z, ax: d.alongX ? d.x : d.x - Math.sign(d.x || 1) * 0.9, az: d.alongX ? d.z - Math.sign(d.z || 1) * 0.9 : d.z, cost: d.cost, rank: DOOR_RANK[d.id] });
     for (const s of STATIONS) {
       if (!open(s.x, s.z)) continue;
       const at = { x: s.x, z: s.z, ax: s.x - Math.sin(s.yaw) * 1.1, az: s.z - Math.cos(s.yaw) * 1.1 };
-      if (s.y > 0) continue;
+      if (s.y > 0 || (needsPower(s) && sv.grid < 1)) continue;
       if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
       if (s.kind === 'bench' && (p.upg & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 3 + s.cost / 10000 });
+      if (s.kind === 'power' && sv.grid < 1) wants.push({ ...at, cost: s.cost, rank: 4.5 });
+      if (s.kind === 'lamp' && sv.grid === 1) wants.push({ ...at, cost: s.cost, rank: 6.5 });
       if (s.kind === 'forge') wants.push({ ...at, cost: forgeCost(forgeLevel(p.wl, this.pick(p.owned, 10))), rank: 5, forge: true });
     }
     const pick = wants.filter((w) => w.cost <= p.points && Number.isFinite(w.cost)).sort((a, b) => a.rank - b.rank)[0];
@@ -218,14 +229,18 @@ export class Hand {
       this.use = Math.hypot(buy.x - e.body.x, buy.z - e.body.z) < 1.8;
       return;
     }
-    const broken = OPENINGS.filter((o) => sv.boards[o.id] < BOARDS && o.area === 0).sort((a, b) => sv.boards[a.id] - sv.boards[b.id])[0];
+    if (sv.exitOpen && process.env.SV_STAY !== '1') {
+      this.walk(dt, EXIT_PAD.x, EXIT_PAD.z);
+      return;
+    }
+    const broken = OPENINGS.filter((o) => sv.boards[o.id] < BOARDS && areaOpen(o.area, sv.doors) && Math.hypot(o.x - e.body.x, o.z - e.body.z) < 40).sort((a, b) => sv.boards[a.id] - sv.boards[b.id])[0];
     if (broken) {
       const [x, z] = insideOf(broken, 1.1);
       this.walk(dt, x, z);
       this.use = Math.hypot(broken.x - e.body.x, broken.z - e.body.z) < 2.2;
       return;
     }
-    this.walk(dt, -1.2, -0.6);
+    this.walk(dt, HOLD[0], HOLD[1]);
   }
 }
 

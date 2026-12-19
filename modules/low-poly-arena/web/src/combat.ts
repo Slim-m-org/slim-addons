@@ -29,16 +29,37 @@ export interface WeaponDef {
   melee?: boolean;
   // For a blow: the half angle, in degrees, of the cone in front of the swinger that it can land in.
   arc?: number;
+  // A press fires `burst` shots `burstGap` seconds apart; `interval` is then the wait after the last of them.
+  burst?: number;
+  burstGap?: number;
+  // A held trigger starts `slow` seconds apart and speeds up to `interval` over `steps` shots.
+  spool?: { slow: number; steps: number };
+  // Seconds to load each round when they go in one at a time, so a part-empty magazine fills sooner and a shot can cut it short.
+  shell?: number;
+  // A shot nobody much hears and that leaves no flash.
+  quiet?: boolean;
+  // Handling: speed on foot while held, seconds to bring the sights up, and seconds to draw it.
+  pace?: number;
+  aimSecs?: number;
+  draw?: number;
+  // A held trigger settles: kick and sway fall by `cut` over `steps` shots.
+  steady?: { steps: number; cut: number };
+  // Kick halves when the last shot was this many seconds ago and grows by half when it was sooner.
+  calm?: number;
+  // Degrees the sight drifts when aimed, until the breath is held.
+  breath?: number;
+  // Metres where a blast is at full strength, at `FALL_MID` of it, and at `FALL_END` of it.
+  fall?: [number, number, number];
 }
 
 export const WEAPONS: WeaponDef[] = [
-  { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.35, moveDeg: 1.1 },
-  { name: 'Scatter', damage: 12, pellets: 12, spreadDeg: 2, interval: 0.7, mag: 8, reserve: 40, reload: 2.1, range: 40, headMul: 1.3, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6 },
-  { name: 'Longbow Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2 },
-  { name: 'Tern Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9 },
-  { name: 'Wasp SMG', damage: 9, pellets: 1, spreadDeg: 0.5, interval: 0.065, mag: 32, reserve: 192, reload: 1.6, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7 },
-  { name: 'Heron Marksman', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6 },
-  { name: 'Bulwark LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2 },
+  { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.3, moveDeg: 0.7 },
+  { name: 'Scatter', damage: 12, pellets: 14, spreadDeg: 2.7, interval: 0.6, mag: 6, reserve: 42, reload: 2, range: 40, headMul: 1.4, kick: 5, climb: 0, sway: 0.9, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6, shell: 0.3, fall: [6, 11, 18] },
+  { name: 'Longbow Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2, breath: 1.4, draw: 0.5 },
+  { name: 'Tern Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9, pace: 1.05, aimSecs: 0.1, draw: 0.12 },
+  { name: 'Wasp SMG', damage: 9, pellets: 1, spreadDeg: 0.7, interval: 0.065, mag: 45, reserve: 225, reload: 1.2, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7, pace: 1.12, aimSecs: 0.1, draw: 0.2 },
+  { name: 'Heron Marksman', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6, calm: 0.55 },
+  { name: 'Bulwark LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2, pace: 0.88, aimSecs: 0.3, draw: 0.75, steady: { steps: 18, cut: 0.55 } },
   { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.7, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 46 },
   // Fired by a sentry; no player can hold it.
   { name: 'Sentry', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
@@ -46,6 +67,10 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Strike', damage: 55, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 1, reserve: 0, reload: 0, range: 2.5, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 38 },
   // The blade's heavy thrust on the aim button: slower, a little longer, and it kills.
   { name: 'Blade Stab', damage: 150, pellets: 1, spreadDeg: 0, interval: 0.95, mag: 1, reserve: 0, reload: 0, range: 3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 40 },
+  { name: 'Triad', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07 },
+  { name: 'Anvil', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
+  { name: 'Hush Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
+  { name: 'Spindle', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.1], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
 ];
 
 export const SNIPER = 2;
@@ -57,6 +82,10 @@ export const BLADE = 7;
 export const SENTRY_GUN = 8;
 export const MELEE = 9;
 export const STAB = 10;
+export const TRIAD = 11;
+export const ANVIL = 12;
+export const HUSH = 13;
+export const SPINDLE = 14;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 
@@ -139,10 +168,11 @@ export function pelletDirs(yaw: number, pitch: number, seed: number, w: WeaponDe
 }
 
 // How far from the crosshair a shot may land, in degrees, before the weapon's own spread. The crosshair draws the same number.
-export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean): number {
+export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean, steady = 1): number {
+  const drift = (w.breath ?? 0) * aim * (1 - steady);
   const hip = w.hipDeg * (onGround ? 1 - aim : 1);
   const move = w.moveDeg * (Math.min(1, speed / SPRINT) * (1 - 0.7 * aim) + (onGround ? 0 : 1));
-  return hip + move;
+  return hip + move + drift;
 }
 
 // A swing lands on whatever is near the line of sight, so it is tested along a small cross of rays and counted once.
@@ -152,14 +182,54 @@ export function strikeDirs(yaw: number, pitch: number): Array<[number, number, n
   return [[0, 0], [STRIKE_SPREAD, 0], [-STRIKE_SPREAD, 0], [0, STRIKE_SPREAD], [0, -STRIKE_SPREAD]].map(([dy, dp]) => dirFrom(yaw + dy, pitch + dp));
 }
 
-// A blast keeps its full punch to `FULL_M`, then loses it quickly: two shots by 14 m, nothing worth firing past 25 m.
-const FULL_M = 6;
-const NEAR_M = 14;
-const FAR_M = 25;
+const FALL_MID = 0.45;
+const FALL_END = 0.06;
 
+// A blast keeps its full punch to the first distance, is under half by the second and is a sting by the third.
 export function damageAt(w: WeaponDef, dist: number): number {
-  if (w.pellets === 1) return w.damage;
-  if (dist <= FULL_M) return w.damage;
-  const f = dist <= NEAR_M ? 1 - (0.1 * (dist - FULL_M)) / (NEAR_M - FULL_M) : Math.max(0.05, 0.9 - (0.85 * (dist - NEAR_M)) / (FAR_M - NEAR_M));
-  return w.damage * f;
+  if (!w.fall || dist <= w.fall[0]) return w.damage;
+  const [full, mid, end] = w.fall;
+  if (dist <= mid) return w.damage * (1 - ((1 - FALL_MID) * (dist - full)) / (mid - full));
+  return w.damage * Math.max(FALL_END, FALL_MID - ((FALL_MID - FALL_END) * (dist - mid)) / (end - mid));
+}
+
+// Seconds between shots of a held trigger, on average: what the host holds a player to.
+export function cadence(w: WeaponDef): number {
+  const n = w.burst ?? 1;
+  return n > 1 ? ((n - 1) * (w.burstGap ?? 0) + w.interval) / n : w.interval;
+}
+
+// The wait after a shot, given how many have gone off in a row.
+export function shotGap(w: WeaponDef, inRow: number, leftInBurst: number): number {
+  if (w.burst && leftInBurst > 0) return w.burstGap ?? w.interval;
+  if (!w.spool) return w.interval;
+  return w.interval + (w.spool.slow - w.interval) * Math.max(0, 1 - inRow / w.spool.steps);
+}
+
+// How long a reload takes with `have` rounds still in.
+export function reloadSeconds(w: WeaponDef, have: number): number {
+  return w.shell ? Math.min(w.reload, 0.35 + (w.mag - have) * w.shell) : w.reload;
+}
+
+// Rounds already in when a shot cuts a one-at-a-time reload short.
+export function loadedBy(w: WeaponDef, have: number, elapsed: number): number {
+  return w.shell ? Math.max(0, Math.min(w.mag - have, Math.floor((elapsed - 0.35) / w.shell))) : 0;
+}
+
+// How steady a scoped weapon is: loose until the sights have been up for a moment, held for a few seconds, then it drifts again.
+export const BREATH_SETTLE = 0.6;
+export const BREATH_HOLD = 3;
+
+export function breathSteady(aimedFor: number): number {
+  if (aimedFor <= 0.2) return 0;
+  if (aimedFor < BREATH_SETTLE) return (aimedFor - 0.2) / (BREATH_SETTLE - 0.2);
+  return aimedFor < BREATH_SETTLE + BREATH_HOLD ? 1 : Math.max(0, 1 - (aimedFor - BREATH_SETTLE - BREATH_HOLD) / 1.2);
+}
+
+// Scales a shot's kick for the handling the weapon asks for: a settled trigger, or a measured pace.
+export function kickScale(w: WeaponDef, inRow: number, sinceLast: number): number {
+  let k = 1;
+  if (w.steady) k *= 1 - w.steady.cut * Math.min(1, inRow / w.steady.steps);
+  if (w.calm) k *= sinceLast >= w.calm ? 0.5 : 1.5;
+  return k;
 }

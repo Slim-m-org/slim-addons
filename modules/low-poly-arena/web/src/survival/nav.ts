@@ -3,7 +3,11 @@ import { DOORS, GAP_W, OPENINGS, WALL_T, doorGap, gateOfOpening, openingGap } fr
 import { buildStation } from './map.ts';
 
 // The walking graph of the station with every door and board gone, and for each link which gate it passes through, if any.
-export interface StationNav { nodes: NavNode[]; gateOf: number[][] }
+// `rev` lists, for each node, the links that arrive there; `len` is the length of each link; `cell` finds the nodes near a spot without a scan.
+export interface StationNav { nodes: NavNode[]; gateOf: number[][]; rev: Array<Array<[number, number]>>; len: number[][]; cell: Map<number, number[]> }
+
+export const CELL_SIZE = 1.5;
+export const cellKey = (x: number, z: number): number => (Math.round(x / CELL_SIZE) + 512) * 1024 + (Math.round(z / CELL_SIZE) + 512);
 
 let cached: StationNav | null = null;
 
@@ -27,7 +31,16 @@ export function stationNav(): StationNav {
     return -1;
   };
   const gateOf = nodes.map((n) => n.links.map((j) => through(n, nodes[j])));
-  cached = { nodes, gateOf };
+  const rev: Array<Array<[number, number]>> = nodes.map(() => []);
+  nodes.forEach((n, i) => n.links.forEach((j, k) => rev[j].push([i, k])));
+  const len = nodes.map((n) => n.links.map((j) => Math.hypot(n.x - nodes[j].x, n.z - nodes[j].z, (n.y - nodes[j].y) * 0.5)));
+  const cell = new Map<number, number[]>();
+  nodes.forEach((n, i) => {
+    if (n.links.length === 0) return;
+    const k = cellKey(n.x, n.z);
+    cell.set(k, [...(cell.get(k) ?? []), i]);
+  });
+  cached = { nodes, gateOf, rev, len, cell };
   return cached;
 }
 
@@ -80,6 +93,27 @@ export function findRoute(nav: StationNav, from: number, to: number, gates: Gate
   return [];
 }
 
-export const nodeAt = (nav: StationNav, x: number, z: number, y = 0): number => nearestNode(nav.nodes, x, y, z);
+// The nearest node that links anywhere: looked up in the cells round the spot, with a full scan only where there is nothing close.
+export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
+  const cx = Math.round(x / CELL_SIZE);
+  const cz = Math.round(z / CELL_SIZE);
+  let best = -1;
+  let bd = Infinity;
+  for (let r = 0; r <= 2 && best < 0; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (const i of nav.cell.get((cx + dx + 512) * 1024 + (cz + dz + 512)) ?? []) {
+          const n = nav.nodes[i];
+          const d = (n.x - x) ** 2 + (n.z - z) ** 2 + ((n.y - y) * 3) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        }
+      }
+    }
+  }
+  return best >= 0 ? best : nearestNode(nav.nodes, x, y, z);
+}
 
 export const GATE_WIDTH = GAP_W + WALL_T;

@@ -1,4 +1,4 @@
-import { BLADE, MELEE, SHOT_ANGLE, STAB, WEAPONS, eyeHeight, looseness, type WeaponDef } from './combat.ts';
+import { BLADE, breathSteady, kickScale, MELEE, SHOT_ANGLE, STAB, WEAPONS, eyeHeight, loadedBy, looseness, reloadSeconds, shotGap, type WeaponDef } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
 import { BLADE_PACE, lungeOf, LUNGE_CONE, LUNGE_SEEK, Melee } from './melee.ts';
@@ -38,12 +38,17 @@ export interface StepResult {
   shots: ShotClaim[]; fired: boolean; meleed: boolean; reloadStarted: boolean; jumped: boolean; slid: boolean; climbed: boolean;
   // Pulled the trigger on an empty gun.
   dry: boolean;
+  // A shot ended a one-at-a-time reload early.
+  reloadCut: boolean;
   // Downward speed when the feet met the ground this step, or 0.
   landed: number;
   threw: GrenadeThrow | null;
   pinned: boolean;
   zip: ZipNews | null;
 }
+
+// A press made this soon before the gun is ready still fires, so a quick tap on a slow weapon is not lost.
+const FIRE_BUFFER_MS = 220;
 
 export class LocalPlayer {
   body: Body = newBody(0, 0, 0);
@@ -73,8 +78,12 @@ export class LocalPlayer {
   // 0 from the hip, 1 fully aimed.
   aim = 0;
   reloadLeft = 0;
+  // How long the reload now under way was set to take.
+  reloadLen = 1;
   // A share of a weapon's reload time, for a mode that makes it quicker.
   reloadScale = 1;
+  // A share of walking pace; a downed player in the survival mode drags themselves along at a fraction of it.
+  crawl = 1;
   switchLeft = 0;
   lastFireMs = -1e9;
   alive = false;
@@ -85,6 +94,13 @@ export class LocalPlayer {
   walked = 0;
   private shotN = 0;
   private fireHeld = false;
+  // When the gun may fire again, the rest of a burst already under way, and when the trigger was last pressed.
+  private readyAtMs = 0;
+  private burstLeft = 0;
+  private aimedFor = 0;
+  private pressedMs = -1e9;
+  // How long the current reload has run.
+  private reloadedFor = 0;
   private wasGround = true;
 
   get reloading(): boolean {
@@ -123,6 +139,8 @@ export class LocalPlayer {
     this.kickP = 0;
     this.kickY = 0;
     this.burst = 0;
+    this.burstLeft = 0;
+    this.readyAtMs = 0;
     this.sight = null;
     this.rc = rc;
     this.placed = true;
@@ -154,7 +172,7 @@ export class LocalPlayer {
     this.loadout = [weapon];
     this.weapon = weapon;
     this.aim = 0;
-    this.switchLeft = 0.35;
+    this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     this.refill();
   }
 
@@ -208,10 +226,16 @@ export class LocalPlayer {
   }
 
   // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
-  private kick(w: WeaponDef, rnd: () => number): void {
+  // 1 when a scoped weapon is held still, 0 when it is drifting.
+  steadiness(): number {
+    return breathSteady(this.aimedFor);
+  }
+
+  private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
-    this.kickP += Math.min(w.kick + w.climb * this.burst, w.kick * 2) * steady * (0.9 + rnd() * 0.2);
-    this.kickY += w.sway * steady * (Math.sin(this.burst * 0.55 + 0.4) + (rnd() - 0.5) * 0.8);
+    const handling = kickScale(w, this.burst, sinceLast);
+    this.kickP += Math.min(w.kick + w.climb * this.burst, w.kick * 2) * steady * handling * (0.9 + rnd() * 0.2);
+    this.kickY += w.sway * steady * handling * (Math.sin(this.burst * 0.55 + 0.4) + (rnd() - 0.5) * 0.8);
     this.burst++;
   }
 
@@ -245,8 +269,46 @@ export class LocalPlayer {
     return input.aim && !input.melee ? STAB : input.melee || input.fire ? BLADE : 0;
   }
 
+  // A shot into a one-at-a-time reload keeps the rounds already loaded and ends the reload there.
+  private cutReloadShort(w: WeaponDef, input: PlayerInput, res: StepResult): void {
+    if (this.reloadLeft <= 0 || !w.shell || !input.fire || this.fireHeld) return;
+    const loaded = loadedBy(w, this.mag[this.weapon], this.reloadedFor / this.reloadScale);
+    const got = this.infiniteAmmo ? loaded : Math.min(loaded, this.reserve[this.weapon]);
+    if (this.mag[this.weapon] + got === 0) return;
+    this.mag[this.weapon] += got;
+    if (!this.infiniteAmmo) this.reserve[this.weapon] -= got;
+    this.reloadLeft = 0;
+    res.reloadCut = true;
+  }
+
+  private fireOne(w: WeaponDef, nowMs: number, rnd: () => number, seenAt: number, res: StepResult): void {
+    const sinceLast = (nowMs - this.lastFireMs) / 1000;
+    this.lastFireMs = nowMs;
+    this.mag[this.weapon]--;
+    const second = this.burstLeft > 0;
+    if (second) this.burstLeft--;
+    else if (w.burst) this.burstLeft = w.burst - 1;
+    this.readyAtMs = nowMs + shotGap(w, this.burst, this.burstLeft) * 1000;
+    this.pressedMs = -1e9;
+    const o = this.muzzleLine();
+    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround, this.steadiness()) * Math.PI) / 180;
+    const turn = rnd() * Math.PI * 2;
+    const miss = Math.sqrt(rnd()) * loose;
+    res.shots.push({
+      n: ++this.shotN & 0xffffff,
+      w: this.weapon,
+      o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
+      yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
+      seed: Math.floor(rnd() * 0xffffffff),
+      at: seenAt,
+    });
+    res.fired = true;
+    this.kick(w, rnd, sinceLast);
+  }
+
   step(world: World, input: PlayerInput, nowMs: number, dt: number, rnd: () => number, seenAt = 0): StepResult {
-    const res: StepResult = { shots: [], fired: false, meleed: false, reloadStarted: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
+    const res: StepResult = { shots: [], fired: false, meleed: false, reloadStarted: false, reloadCut: false, jumped: false, slid: false, climbed: false, dry: false, landed: 0, threw: null, pinned: false, zip: null };
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.recoil(nowMs, dt);
     this.stepOffset *= Math.exp(-14 * dt);
@@ -257,16 +319,17 @@ export class LocalPlayer {
       return res;
     }
     const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0 && !this.melee.busy;
-    this.aim = clamp(this.aim + (aiming ? dt : -dt) / AIM_SECONDS, 0, 1);
-    const pace = aiming ? AIM_SPEED : 1;
-    const boost = this.weapon === BLADE ? BLADE_PACE : 1;
+    this.aim = clamp(this.aim + (aiming ? dt : -dt) / (WEAPONS[this.weapon].aimSecs ?? AIM_SECONDS), 0, 1);
+    this.aimedFor = aiming && this.aim >= 1 ? this.aimedFor + dt : 0;
+    const pace = (aiming ? AIM_SPEED : 1) * this.crawl;
+    const boost = this.weapon === BLADE ? BLADE_PACE : WEAPONS[this.weapon].pace ?? 1;
 
     const yBefore = this.body.y;
     const groundBefore = this.body.onGround;
     const fall = -this.body.vy;
     const ride = this.rope.step(world, this.body, input, this.yaw, dt);
     res.zip = ride.attached || ride.left ? ride : null;
-    const news = ride.drove ? { jumped: false, slid: false, climbed: false } : stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump, sprint: input.sprint && !aiming, crouch: input.crouch, boost }, dt);
+    const news = ride.drove ? { jumped: false, slid: false, climbed: false } : stepBody(world, this.body, { fwd: input.fwd * pace, side: input.side * pace, yaw: this.yaw, jump: input.jump && this.crawl === 1, sprint: input.sprint && !aiming && this.crawl === 1, crouch: input.crouch || this.crawl < 1, boost }, dt);
     if (groundBefore && this.body.onGround && this.body.y - yBefore > 0.04) this.stepOffset -= this.body.y - yBefore;
     Object.assign(res, news);
     if (!this.wasGround && this.body.onGround && !news.climbed) res.landed = Math.max(0.1, fall);
@@ -282,11 +345,12 @@ export class LocalPlayer {
     if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
       this.reloadLeft = 0;
-      this.switchLeft = 0.35;
+      this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     }
     const w = WEAPONS[this.weapon];
     if (this.reloadLeft > 0) {
       this.reloadLeft -= dt;
+      this.reloadedFor += dt;
       if (this.reloadLeft <= 0) {
         const take = Math.min(w.mag - this.mag[this.weapon], this.reserve[this.weapon]);
         this.mag[this.weapon] += take;
@@ -294,33 +358,24 @@ export class LocalPlayer {
         this.reloadLeft = 0;
       }
     } else if (!handsFull && (input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
-      this.reloadLeft = w.reload * this.reloadScale;
+      this.reloadLen = reloadSeconds(w, this.mag[this.weapon]) * this.reloadScale;
+      this.reloadLeft = this.reloadLen;
+      this.reloadedFor = 0;
+      this.burstLeft = 0;
       res.reloadStarted = true;
     }
+    this.cutReloadShort(w, input, res);
+    const busy = handsFull || this.melee.busy;
+    if (busy) this.burstLeft = 0;
 
-    if (!input.fire) this.burst = 0;
-    const wantFire = input.fire && !handsFull && !w.melee && (w.auto || !this.fireHeld);
-    res.dry = input.fire && !this.fireHeld && this.mag[this.weapon] === 0 && this.reserve[this.weapon] === 0;
+    if (!input.fire && this.burstLeft === 0) this.burst = 0;
+    if (input.fire && !this.fireHeld) this.pressedMs = nowMs;
+    const wantFire = !busy && !w.melee && (this.burstLeft > 0 || (input.fire && (w.auto || !this.fireHeld)) || (!w.auto && nowMs - this.pressedMs < FIRE_BUFFER_MS && nowMs > this.pressedMs));
+    res.dry = input.fire && !this.fireHeld && !handsFull && !w.melee && this.mag[this.weapon] === 0;
     this.fireHeld = input.fire;
-    if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs - this.lastFireMs >= w.interval * 1000) {
-      this.lastFireMs = nowMs;
-      if (!w.melee) this.mag[this.weapon]--;
-      const o = this.muzzleLine();
-      const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
-      const turn = rnd() * Math.PI * 2;
-      const miss = Math.sqrt(rnd()) * loose;
-      res.shots.push({
-        n: ++this.shotN & 0xffffff,
-        w: this.weapon,
-        o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-        yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
-        pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
-        seed: Math.floor(rnd() * 0xffffffff),
-        at: seenAt,
-      });
-      res.fired = true;
-      this.kick(w, rnd);
-    }
+    if (wantFire && this.reloadLeft === 0 && this.switchLeft === 0 && this.mag[this.weapon] > 0 && nowMs >= this.readyAtMs) {
+      this.fireOne(w, nowMs, rnd, seenAt, res);
+    } else if (this.burstLeft > 0 && (this.mag[this.weapon] === 0 || this.reloadLeft > 0 || this.switchLeft > 0)) this.burstLeft = 0;
     return res;
   }
 }

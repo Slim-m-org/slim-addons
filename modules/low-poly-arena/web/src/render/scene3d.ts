@@ -288,6 +288,11 @@ export class Renderer3D {
     this.survival?.setNight(drops, special, traps, exit);
   }
 
+  // The generator and the lamp of the survival mode, and the angle its beam points.
+  setLamp(grid: number, beam: number): void {
+    this.survival?.setLamp(grid, beam);
+  }
+
   // 0 in good health, 1 at death's door: the picture loses colour.
   set hurt(v: number) {
     this.post.hurt = v;
@@ -357,6 +362,7 @@ export class Renderer3D {
 
   // The team a player is on, or -1; teams are drawn in their own colours.
   teamLookup: (slot: number) => number = () => -1;
+  camoLookup: (slot: number) => number = () => 0;
   private readonly sides = TEAM_DEFS.map((t) => new Color(t.color));
 
   teamColor(slot: number, bot: boolean): Color {
@@ -385,6 +391,7 @@ export class Renderer3D {
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.team = this.teamLookup;
+    this.chars.camo = this.camoLookup;
     this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
     this.nades.update(this.nadeList, dt, this.camera);
     this.dim(this.survival?.update(this.foeViews, dt) ?? 0);

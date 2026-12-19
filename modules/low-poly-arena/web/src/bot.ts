@@ -52,6 +52,7 @@ export class BotBrain {
   private burstLeft = 0;
   private pauseLeft = 0;
   private tracks = new Map<number, Track>();
+  private jumpPressed = false;
   private mySpeed = 0;
   private lastX = 0;
   private lastZ = 0;
@@ -155,7 +156,7 @@ export class BotBrain {
       if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
       const aligned = err < (sniping ? 0.3 : 2.5 + (1 - this.rank) * 3) * DEG;
-      fire = this.burst(dt, this.reactLeft <= 0 && aligned && (weapon !== 1 || dist < 16) && (weapon !== BLADE || dist < 2), weapon);
+      fire = this.burst(dt, this.reactLeft <= 0 && aligned && (weapon !== 1 || dist < 11) && (weapon !== BLADE || dist < 2), weapon);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
@@ -229,7 +230,10 @@ export class BotBrain {
       moveX += unstick.side * 0.8;
       moving = true;
     }
-    const jump = !this.walker.riding && (unstick.jump || (visible && me.weapon !== SNIPER && this.rnd() < 0.004));
+    const wantJump = !this.walker.riding && (unstick.jump || (visible && me.weapon !== SNIPER && this.rnd() < 0.004));
+    // A jump needs a fresh press, so a bot that wants to keep jumping lets go every other tick.
+    const jump = wantJump && !this.jumpPressed;
+    this.jumpPressed = jump;
 
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);

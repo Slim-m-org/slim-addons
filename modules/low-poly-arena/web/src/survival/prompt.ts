@@ -1,7 +1,7 @@
 import { ammoMul, MAX_LIVES } from './cards.ts';
 import { BOARDS, CRATE_COST, DOORS, STATIONS, TRAPS, UPGRADES } from './layout.ts';
 import { PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
-import { FORGE_COSTS, forgeCost, forgeLevel } from './shop.ts';
+import { ammoPrice, FORGE_COSTS, forgeCost, forgeLevel } from './shop.ts';
 import { LAST_STAND } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
 
@@ -38,8 +38,8 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     return make(`sharpen the ${weapon} to +${level + 1}`, { price: forgeCost(level), ...afford(me, forgeCost(level)) });
   }
   if (s.kind === 'ammo') {
-    const price = Math.round(s.cost * ammoMul(me.cards));
-    return make('refill your ammunition', { price, ...afford(me, price) });
+    const price = ammoPrice(held, me.cards);
+    return make(`refill the ${weapon}`, { price, ...afford(me, price) });
   }
   if (s.kind === 'wall') {
     const have = (me.owned & (1 << s.item)) !== 0;
@@ -68,7 +68,7 @@ export function tagOf(sid: number, me: SvPlayer, f: SvFrame, held: number): { na
     const have = (me.owned & (1 << s.item)) !== 0;
     return { name: have ? `${s.label} ammo` : s.label, ...price(have ? Math.round((s.cost / 2) * ammoMul(me.cards)) : s.cost) };
   }
-  if (s.kind === 'ammo') return { name: 'Ammo', ...price(Math.round(s.cost * ammoMul(me.cards))) };
+  if (s.kind === 'ammo') return { name: 'Ammo', ...price(ammoPrice(held, me.cards)) };
   if (s.kind === 'forge') {
     const level = forgeLevel(me.wl, held);
     return level >= FORGE_COSTS.length ? { name: 'Whetstone', sub: 'maxed', ok: false } : { name: `Whetstone +${level + 1}`, ...price(forgeCost(level)) };

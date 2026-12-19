@@ -1,3 +1,5 @@
+import { CamoLocker, type OwnStore } from './camolocker.ts';
+import { careerPoints } from './camo.ts';
 import type { Net } from './net.ts';
 import { Stats, type Ranked, type SharedStore } from './stats.ts';
 import { createStore } from './store.js';
@@ -8,15 +10,17 @@ const REFRESH_MS = 30000;
 export class Career {
   private readonly store: ReturnType<typeof createStore>;
   readonly stats: Stats;
+  readonly camos: CamoLocker;
   private readAt = -1e9;
   private reading = false;
 
-  constructor(net: () => Net | null, private readonly show: (rows: Ranked[] | null) => void) {
+  constructor(net: () => Net | null, private readonly show: (rows: Ranked[] | null) => void, private readonly changed: () => void = () => undefined) {
     this.store = createStore((frame: unknown) => {
       const n = net();
       if (!n) throw new Error('offline');
       n.store(frame);
     });
+    this.camos = new CamoLocker(() => (this.store.limits ? (this.store as unknown as OwnStore) : null), changed);
     this.stats = new Stats(() => (this.store.limits?.shared ? (this.store.shared as unknown as SharedStore) : null));
   }
 
@@ -33,7 +37,13 @@ export class Career {
   save(nowMs: number, force = false): void {
     void this.stats.flush(nowMs, force).then((saved) => {
       if (saved) this.readAt = -1e9;
+      this.changed();
     });
+  }
+
+  // Kills that count toward the weapon camos, saved and not yet.
+  points(): number {
+    return careerPoints(this.stats.lifetime());
   }
 
   // Called while the start screen is up.
@@ -41,6 +51,9 @@ export class Career {
     if (this.reading || !this.store.limits || nowMs - this.readAt < REFRESH_MS) return;
     this.reading = true;
     this.readAt = nowMs;
-    this.stats.board().then(this.show, () => undefined).finally(() => (this.reading = false));
+    this.stats.board().then((rows) => {
+      this.show(rows);
+      this.changed();
+    }, () => undefined).finally(() => (this.reading = false));
   }
 }

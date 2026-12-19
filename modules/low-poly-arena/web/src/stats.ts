@@ -41,6 +41,11 @@ export class Stats {
   private playedMs = 0;
   private sentAt = 0;
   private busy = false;
+  // What the server held at the last look, and what is on its way there.
+  private saved = emptyCareer();
+  private flying = emptyCareer();
+  // True once the server's number has been read, so a jump in it is not mistaken for kills just made.
+  synced = false;
 
   constructor(private readonly store: () => SharedStore | null) {}
 
@@ -84,22 +89,33 @@ export class Stats {
     this.sentAt = nowMs;
     const sending = this.fresh;
     this.fresh = emptyCareer();
+    this.flying = sending;
     try {
-      await store.update(KEY, (old) => addCareer(cleanCareer(old), sending));
+      const done = await store.update(KEY, (old) => addCareer(cleanCareer(old), sending));
+      this.saved = cleanCareer(done.value);
       return true;
     } catch {
       // Kept for the next try; a change that was saved but not answered can count twice.
       this.fresh = addCareer(sending, this.fresh);
       return false;
     } finally {
+      this.flying = emptyCareer();
       this.busy = false;
     }
+  }
+
+  // Everything this player has done, saved or not yet.
+  lifetime(): Career {
+    return addCareer(addCareer(this.saved, this.flying), this.fresh);
   }
 
   async board(): Promise<Ranked[] | null> {
     const store = this.store();
     if (!store) return null;
     const rows = await store.list({ key: KEY });
+    this.synced = true;
+    const mine = rows.find((r) => r.mine);
+    if (mine) this.saved = cleanCareer(mine.value);
     return rows.map((r) => ({ ...cleanCareer(r.value), name: r.name, me: r.mine })).sort((a, b) => b.kills - a.kills || b.wins - a.wins || a.deaths - b.deaths || b.bots - a.bots);
   }
 }

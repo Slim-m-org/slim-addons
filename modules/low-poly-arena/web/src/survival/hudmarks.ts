@@ -1,4 +1,4 @@
-import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING } from './foes.ts';
+import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING, ST_TEAR } from './foes.ts';
 import { DOORS, EXIT_PAD, OPENINGS, STATIONS, areaOpen } from './layout.ts';
 import type { SvFrame, SvPlayer } from './pack.ts';
 import { PHASE_ON, PHASE_PREP } from './pack.ts';
@@ -32,13 +32,17 @@ export function marksOf(f: MarkFeed): Mark[] {
     const at = f.where(p.slot);
     if (at) out.push({ cls: 'down', html: `<b>+</b>${plain(f.name(p.slot))} ${p.rem} s<em><div style="width:${p.prog}%"></div></em>`, x: at.x, y: at.y + 1.2, z: at.z });
   }
-  const indoors = f.at.x > -7 && f.at.x < 16 && f.at.z > -5.4 && f.at.z < 13;
-  const close = STATIONS.filter((s) => indoors && near(s.x, s.z, TAG_RANGE) && Math.abs(s.y - f.at.y) < 2).sort((a, b) => Math.hypot(a.x - f.at.x, a.z - f.at.z) - Math.hypot(b.x - f.at.x, b.z - f.at.z));
+  const close = STATIONS.filter((s) => near(s.x, s.z, TAG_RANGE) && Math.abs(s.y - f.at.y) < 2).sort((a, b) => Math.hypot(a.x - f.at.x, a.z - f.at.z) - Math.hypot(b.x - f.at.x, b.z - f.at.z));
   for (const s of close.slice(0, TAGS)) {
     const t = tagOf(s.id, f.me, z, f.held);
     out.push({ cls: t.ok ? '' : 'dim', html: `<b>${plain(t.name)}</b>${t.sub}`, x: s.x, y: s.y + 1.95, z: s.z });
   }
   if (z.phase === PHASE_ON) {
+    for (const o of OPENINGS) {
+      if (!areaOpen(o.area, z.doors) || z.boards[o.id] <= 0 || !near(o.x, o.z, 24)) continue;
+      const pulled = z.foes.some((w) => w.state === ST_TEAR && Math.hypot(w.x - o.x, w.z - o.z) < 3);
+      if (pulled || z.boards[o.id] === 1) out.push({ cls: 'warn', html: `<b>${pulled ? 'Boards coming off' : 'Last board'}</b>${z.boards[o.id]} left`, x: o.x, y: 2.9, z: o.z });
+    }
     for (const o of OPENINGS) if (areaOpen(o.area, z.doors) && z.boards[o.id] <= 0 && near(o.x, o.z, 16)) out.push({ cls: 'warn', html: '<b>Open window</b>repair it', x: o.x, y: 2.9, z: o.z });
     for (const w of z.foes) if (w.kind === KIND_WAILER && w.state !== ST_DYING) out.push({ cls: 'cry', html: `<b>${KIND_NAMES[w.kind]}</b>kill it first`, x: w.x, y: w.y + 3.7, z: w.z });
     const boss = z.foes.find((b) => b.kind === KIND_BOSS && b.state !== ST_DYING);

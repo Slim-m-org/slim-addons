@@ -1,4 +1,4 @@
-import { BLADE, MELEE, SNIPER } from './combat.ts';
+import { ANVIL, BLADE, HUSH, MELEE, SNIPER, SPINDLE, TRIAD, WEAPONS } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { room } from './sound/synth.ts';
@@ -23,6 +23,8 @@ interface PlayOpts {
 
 const MAX_VOICES = 56;
 const REAL_SOUND = 343;
+const SHOT_NEAR: Record<number, number> = { 1: 10, 2: 26, 5: 18, 6: 12, 11: 8, 12: 14, 13: 3.5, 14: 10 };
+const ECHO: Record<number, number> = { [SNIPER]: 0.75, [ANVIL]: 0.6 };
 const ACTION = /^(shot|boom|hit|head|kill|armor|foe|hurt|thwack|swing)/;
 
 export class Audio3 {
@@ -43,6 +45,9 @@ export class Audio3 {
   private birdLeft = 3;
   private heartLeft = 0;
   private stepAt = 0;
+  private reloading: AudioBufferSourceNode[] = [];
+  private spinRun = 0;
+  private spinLast = 0;
   private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   volume = DEFAULT_VOLUME;
   ambienceLevel = DEFAULT_AMBIENCE;
@@ -136,13 +141,13 @@ export class Audio3 {
     return Math.hypot(at[0] - this.ear[0], at[1] - this.ear[1], at[2] - this.ear[2]);
   }
 
-  play(name: string, o: PlayOpts = {}): void {
+  play(name: string, o: PlayOpts = {}): AudioBufferSourceNode | null {
     const c = this.ctx;
-    if (!c || !this.master || !this.echoes || this.voices >= MAX_VOICES) return;
+    if (!c || !this.master || !this.echoes || this.voices >= MAX_VOICES) return null;
     const { gain = 1, rate = 1, at, near = 3, muffled = false, echo = 0.25, delay = 0 } = o;
     const d = at ? this.distance(at) : 0;
     if (ACTION.test(name) && d < 45) this.duck();
-    if (at && (gain * near) / Math.max(near, d) < 0.006) return;
+    if (at && (gain * near) / Math.max(near, d) < 0.006) return null;
     const src = c.createBufferSource();
     src.buffer = this.pick(name);
     src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
@@ -178,6 +183,7 @@ export class Audio3 {
       end.disconnect();
     };
     src.start(c.currentTime + delay);
+    return src;
   }
 
   private panner(at: Spot, near: number): PannerNode {
@@ -278,26 +284,65 @@ export class Audio3 {
   shot(weapon: number, at: Spot | null, muffled: boolean): void {
     const d = at ? this.distance(at) : 0;
     const gain = SHOT_GAIN[weapon] ?? 0.6;
-    const near = weapon === SNIPER ? 26 : weapon === 1 ? 9 : weapon === 5 ? 18 : weapon === 6 ? 12 : weapon === BLADE || weapon === MELEE ? 3 : 7;
+    const near = SHOT_NEAR[weapon] ?? (weapon === BLADE || weapon === MELEE ? 3 : 7);
     // A rifle heard across the valley arrives after the bullet does.
-    this.play(shotName(weapon), { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: weapon === SNIPER ? 0.75 : 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0 });
+    const spin = weapon === SPINDLE ? this.spinUp() : 1;
+    this.play(shotName(weapon), { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: ECHO[weapon] ?? 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0, rate: spin });
     if (at || weapon === BLADE || weapon === MELEE) return;
-    if (weapon === 1) this.play('pump', { gain: 0.34, delay: 0.24, echo: 0.1 });
+    if (weapon === 1) this.play('pump', { gain: 0.4, delay: 0.2, echo: 0.1 });
     if (weapon === SNIPER) this.play('bolt', { gain: 0.36, delay: 0.36, echo: 0.1 });
-    this.play('brass', { gain: 0.1, delay: (weapon === 0 ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
+    if (weapon === HUSH) this.play('rack', { gain: 0.3, delay: 0.3, echo: 0.1 });
+    if (weapon === ANVIL || weapon === SPINDLE || weapon === HUSH || weapon === 1) return;
+    this.play('brass', { gain: 0.1, delay: (weapon === 0 || weapon === TRIAD ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
   }
 
-  reload(weapon: number, secs: number): void {
+  // The spindle climbs in pitch as it spools up and drops back when it has been quiet.
+  private spinUp(): number {
+    const now = performance.now();
+    this.spinRun = now - this.spinLast > 450 ? 0 : this.spinRun + 1;
+    this.spinLast = now;
+    return 1 + 0.28 * Math.min(1, this.spinRun / (WEAPONS[SPINDLE].spool?.steps ?? 16));
+  }
+
+  // `shells` rounds go in one at a time for a gun that loads that way; the rest of the guns swap a magazine.
+  reload(weapon: number, secs: number, shells = 0): void {
     if (weapon === BLADE) return;
-    const at = (name: string, k: number, gain: number): void => this.play(name, { gain, delay: k * secs, echo: 0.08 });
-    if (weapon === 1) {
-      for (const k of [0.2, 0.37, 0.54, 0.71]) at('shell', k, 0.34);
-      at('pump', 0.86, 0.42);
+    this.cancelReload();
+    const at = (name: string, k: number, gain: number): void => {
+      const src = this.play(name, { gain, delay: k * secs, echo: 0.08 });
+      if (src) this.reloading.push(src);
+    };
+    const shell = WEAPONS[weapon].shell;
+    if (shell) {
+      for (let i = 0; i < shells; i++) at('shell', (0.35 + i * shell) / secs, 0.34);
+      at('pump', 0.93, 0.42);
+      return;
+    }
+    if (weapon === ANVIL) {
+      at('magOut', 0.1, 0.4);
+      for (const k of [0.4, 0.5, 0.6]) at('shell', k, 0.22);
+      at('magIn', 0.8, 0.46);
+      return;
+    }
+    if (weapon === HUSH) {
+      at('rack', 0.3, 0.3);
+      at('magIn', 0.7, 0.3);
       return;
     }
     at('magOut', 0.12, 0.36);
     at('magIn', 0.62, 0.46);
     at(weapon === SNIPER ? 'bolt' : 'rack', 0.8, 0.42);
+  }
+
+  // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
+  cancelReload(): void {
+    for (const src of this.reloading.splice(0)) {
+      try {
+        src.stop();
+      } catch {
+        // Already finished.
+      }
+    }
   }
 
   impact(kind: 'stone' | 'metal' | 'wood' | 'earth' | 'body', at: Spot): void {

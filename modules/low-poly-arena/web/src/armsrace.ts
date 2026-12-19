@@ -1,8 +1,8 @@
-import { BLADE, LMG, MELEE, MARKSMAN, PISTOL, SMG, SNIPER, STAB } from './combat.ts';
+import { ANVIL, BLADE, HUSH, LMG, MELEE, MARKSMAN, PISTOL, SMG, SNIPER, SPINDLE, STAB, TRIAD } from './combat.ts';
 import type { GameMode } from './modes.ts';
 
 // The fixed order every player climbs. The weapon in hand is the whole state: the level is where it sits in this list.
-export const ARMS_ORDER = [PISTOL, SMG, 0, 1, MARKSMAN, LMG, SNIPER, BLADE];
+export const ARMS_ORDER = [PISTOL, ANVIL, SMG, TRIAD, 0, 1, SPINDLE, MARKSMAN, HUSH, LMG, SNIPER, BLADE];
 const LAST = ARMS_ORDER.length - 1;
 
 const weaponAt = (level: number): number => ARMS_ORDER[Math.min(level, LAST)];

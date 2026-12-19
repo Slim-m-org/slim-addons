@@ -1,17 +1,22 @@
 // Balance model for the weapons a player may choose. It is a judgement aid, not the game: a steady human with some aim wobble.
-import { WEAPONS, damageAt, looseness, pelletDirs } from '../src/combat.ts';
+import { WEAPONS, damageAt, looseness, pelletDirs, shotGap } from '../src/combat.ts';
 import { mulberry32 } from '../src/util.ts';
 
 const HP = 100;
-export const KIT = [0, 4, 5, 6, 1, 3, 7];
+export const KIT = [0, 4, 5, 6, 1, 3, 7, 11, 12, 13, 14];
 const perShot = (w: typeof WEAPONS[number], d: number): number => damageAt(w, d) * w.pellets;
+
+// The wait after the n-th shot (from 0) of a held trigger, burst and spool included.
+const gapAfter = (w: typeof WEAPONS[number], n: number): number => shotGap(w, n + 1, w.burst ? w.burst - 1 - (n % w.burst) : 0);
 
 // Every shot hits the chest: the weapon's own numbers, with nothing else in the way.
 export function ideal(wi: number, head: boolean, d = 10): number {
   const w = WEAPONS[wi];
   const per = head ? damageAt(w, d) * w.headMul * w.pellets : perShot(w, d);
   const shots = Math.ceil(HP / per);
-  return (shots - 1) * w.interval + w.reload * Math.floor((shots - 1) / w.mag);
+  let t = 0;
+  for (let n = 0; n < shots - 1; n++) t += gapAfter(w, n);
+  return t + w.reload * Math.floor((shots - 1) / w.mag);
 }
 
 // Where each pellet of one shot lands, in degrees off the aim, from the same pattern the host uses.
@@ -54,7 +59,7 @@ export function sim(wi: number, dist: number, moving: boolean, ads: boolean, tri
         if (Math.abs(bx + px2) < hw && Math.abs(by + py2) < hh) dmg += damageAt(w, dist);
       }
       hp -= dmg; mag--; burst++; n++;
-      if (hp > 0) t += w.interval;
+      if (hp > 0) t += gapAfter(w, n - 1);
     }
     ts.push(hp > 0 ? Infinity : t);
   }
@@ -89,7 +94,7 @@ export function chain(wi: number, dist: number, moving: boolean, kills = 4, tria
           if (Math.abs(bx + px2) < hw && Math.abs(by + py2) < hh) hp -= damageAt(w, dist);
         }
         mag--; burst++; n++;
-        if (hp > 0) t += w.interval;
+        if (hp > 0) t += gapAfter(w, burst - 1);
       }
       if (hp <= 0) done++;
     }

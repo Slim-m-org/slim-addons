@@ -55,7 +55,7 @@ export class Ballots {
     const b = this.open;
     if (!b) return;
     this.host.rosterDirty = true;
-    const here = new Set(this.host.humans().map((e) => e.slot));
+    const here = new Set(this.host.humans().filter((e) => !e.away).map((e) => e.slot));
     for (const side of [b.yes, b.no]) for (const slot of side) if (!here.has(slot)) side.delete(slot);
     const late = this.host.t >= b.until;
     if (b.yes.size * 2 > here.size || (late && b.yes.size > b.no.size)) {
@@ -72,6 +72,23 @@ export class Ballots {
     const b = this.open;
     if (!b) return undefined;
     return [[b.id, b.by, b.plan.mode, b.plan.map, b.plan.bots, b.plan.level, Math.max(0, Math.round(b.until - this.host.t))], [...b.yes], [...b.no]];
+  }
+
+  // Who must wait before suggesting again, as seats and the time left.
+  saveRetry(): number[][] | undefined {
+    const out: number[][] = [];
+    for (const [peer, at] of this.retryAt) {
+      const ent = this.host.byPeer(peer);
+      if (ent && at > this.host.t) out.push([ent.slot, Math.min(RETRY_MS, Math.round(at - this.host.t))]);
+    }
+    return out.length > 0 ? out : undefined;
+  }
+
+  restoreRetry(list: number[][]): void {
+    for (const [slot, left] of list) {
+      const ent = this.host.ents.get(slot);
+      if (ent?.kind === 0) this.retryAt.set(ent.peer, this.host.t + left);
+    }
   }
 
   // A new host carries the vote on from the last roster.

@@ -211,3 +211,44 @@ test('the host accepts every speed the movement can reach and still refuses a te
   assert.equal(h.stats.stateRejected - before, 1);
   assert.equal(e!.body.x, x);
 });
+
+test('holding jump hops once, a fresh press hops again', () => {
+  const w = flat();
+  const b = sprinter(w);
+  let hops = 0;
+  for (let i = 0; i < 3 / DT; i++) if (stepBody(w, b, { ...idle, fwd: 1, sprint: true, jump: true }, DT).jumped) hops++;
+  assert.equal(hops, 1);
+  run(w, b, { fwd: 1, sprint: true }, 0.05);
+  assert.ok(b.onGround);
+  assert.ok(stepBody(w, b, { ...idle, fwd: 1, sprint: true, jump: true }, DT).jumped);
+});
+
+test('holding crouch with sprint and jump slides once, not on every landing', () => {
+  const w = flat();
+  const b = sprinter(w);
+  let slides = 0;
+  for (let i = 0; i < 6 / DT; i++) if (stepBody(w, b, { ...idle, fwd: 1, sprint: true, jump: true, crouch: true }, DT).slid) slides++;
+  assert.equal(slides, 1);
+});
+
+test('timed taps still chain slide and jump, bounded by the cap', () => {
+  const taps = chain(0.04, 9);
+  assert.equal(taps.length, 9);
+  assert.ok(Math.max(...taps) <= MAX_SPEED + 1e-6);
+});
+
+test('a light or heavy gun pace does not bring back chained jumps or slides while held', () => {
+  const w = flat();
+  for (const boost of [0.8, 1, 1.12]) {
+    const b = sprinter(w);
+    let hops = 0;
+    let slides = 0;
+    for (let i = 0; i < 5 / DT; i++) {
+      const n = stepBody(w, b, { ...idle, fwd: 1, sprint: true, jump: true, crouch: true, boost }, DT);
+      if (n.jumped) hops++;
+      if (n.slid) slides++;
+    }
+    assert.equal(hops, 1, `hops at ${boost}`);
+    assert.equal(slides, 1, `slides at ${boost}`);
+  }
+});

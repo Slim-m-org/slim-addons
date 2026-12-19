@@ -8,6 +8,7 @@ import { holeTexture, smokeTexture } from './sprites.ts';
 import { air, dress } from './surface.ts';
 import { mulberry32 } from '../util.ts';
 import { Tracers, type View } from './tracer.ts';
+import { fleckScale } from './fleck.ts';
 
 const MAX_TRACERS = 40;
 const MAX_PARTICLES = 320;
@@ -23,6 +24,7 @@ export class Fx {
   private readonly vel = new Float32Array(MAX_PARTICLES * 3);
   private readonly life = new Float32Array(MAX_PARTICLES);
   private readonly size = new Float32Array(MAX_PARTICLES).fill(1);
+  private eye = [0, 0, 0];
   private cursor = 0;
   private pickupMeshes: Mesh[] = [];
   private stress: InstancedMesh | null = null;
@@ -251,6 +253,7 @@ export class Fx {
   }
 
   setView(view: View): void {
+    this.eye = [view.x, view.y, view.z];
     this.tracers.setView(view);
   }
 
@@ -287,7 +290,7 @@ export class Fx {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] = Math.max(groundAt(this.world, this.pos[i * 3], this.pos[i * 3 + 2]) + 0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      const s = Math.min(1, this.life[i] * 3) * this.size[i];
+      const s = fleckScale(this.size[i], Math.min(1, this.life[i] * 3), Math.hypot(this.pos[i * 3] - this.eye[0], this.pos[i * 3 + 1] - this.eye[1], this.pos[i * 3 + 2] - this.eye[2]));
       this.tmp.compose(new Vector3(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]), q, one.clone().multiplyScalar(s));
       this.parts.setMatrixAt(i, this.tmp);
     }

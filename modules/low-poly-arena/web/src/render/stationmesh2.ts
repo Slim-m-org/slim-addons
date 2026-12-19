@@ -2,6 +2,7 @@ import { Color } from 'three';
 import type { World } from '../world.ts';
 import { ROOF_Y, STATIONS, TRAPS, VENTS, type Station } from '../survival/layout.ts';
 import { KIND, RAMPS } from '../survival/map.ts';
+import { GROUND_RAMPS } from '../survival/town.ts';
 import { wedge } from './mapmesh.ts';
 import type { Parts } from './stationmesh.ts';
 
@@ -11,7 +12,7 @@ const STEEL = 0x6d7782;
 
 // What the second storey and the fourth room added: the loft and its ramps, stacked crates, the roof hatches, the levers and the chest.
 export function additions(p: Parts, world: World, rnd: () => number): void {
-  for (const r of RAMPS) wedge(p.dull, r, KIND.ramp);
+  for (const r of [...RAMPS, ...GROUND_RAMPS]) wedge(p.dull, r, KIND.ramp);
   for (const b of world.boxes) {
     if (b.hidden) continue;
     if (b.color === KIND.loft) deck(p, b);

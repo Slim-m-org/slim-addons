@@ -1,33 +1,34 @@
-import { damageAt, WEAPONS } from '../combat.ts';
-import { MAX_DMG, MAX_HP } from '../consts.ts';
-import { blastDamage, exposure, GRENADES_PER_LIFE } from '../grenades.ts';
+import { WEAPONS } from '../combat.ts';
+import { MAX_HP } from '../consts.ts';
+import { GRENADES_PER_LIFE } from '../grenades.ts';
 import type { Host, HostEnt } from '../host.ts';
 import { newBody } from '../physics.ts';
 import type { StateMsg } from '../wire.ts';
-import { damageDealt, damageTaken, dealOffer, hasCard, killMul, MAX_LIVES, OFFER_EVERY, trapPayMul } from './cards.ts';
+import { damageTaken, dealOffer, hasCard, killMul, MAX_LIVES, OFFER_EVERY } from './cards.ts';
 import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts';
-import { BUFF_EMBER, BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, BUFFS, DROP_CHANCE, EMBER_MUL, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
-import { FOES, growth, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CRAWLER, KIND_WAILER, rayFoe, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_STAGGER, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
-import { BOARDS, DOORS, EXIT_PAD, GARAGE, OPENINGS, PAD_SECS, TRAPS, VENTS, areaOpen, spawnSpots } from './layout.ts';
-import { stationNav, type GateView } from './nav.ts';
+import { BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
+import { CRAWL_GUN } from './crawl.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
+import { BOARDS, DOORS, GARAGE, LAMP_TURN, OPENINGS, VENTS, areaOpen, spawnSpots } from './layout.ts';
+import { FieldCache } from './flow.ts';
+import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
-import { PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
+import { PHASE_ON, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
 import { newPlayer, startLives, type Pl } from './shop.ts';
 import { Traps } from './traps.ts';
+import { Fire } from './gamefire.ts';
+import { Stash } from './stash.ts';
 import { useBoards, useStation } from './gameuse.ts';
-import { runStalemate, runBurst, runDrop, runExit, runFlinch, runSummon, runTraps } from './gamesteps.ts';
-import { bringBack, frameOf, restoreGame, saveOf } from './gamesave.ts';
+import { runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
+import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
-import { ASSIST_SHARE, BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, hitPoints, killBonus, maxAlive, planOf, planWave, queueOf, spawnGap, specialOf, START_POINTS } from './waves.ts';
+import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
 
 const DEAD_MS = 1500;
 const REGEN_DELAY = 4;
 export const DOWN_SECONDS = 45;
-// Foes are tougher than players, so a grenade counts for more against them.
-const BLAST_SCALE = 2.2;
 const LOST_SECONDS = 12;
 const IRON_TEAR = 1.7;
-const STUN_BONUS = 1.5;
 
 // The whole of one run, on the host: waves, foes, boards, doors, and what each player has and has done.
 export class SurvivalGame {
@@ -44,6 +45,8 @@ export class SurvivalGame {
   kills = 0;
   earned = 0;
   iron = false;
+  // 0 the town is dark, 1 the generator runs, 2 the lamp is lit.
+  grid = 0;
   exitOpen = false;
   padT = 0;
   won = false;
@@ -55,7 +58,10 @@ export class SurvivalGame {
   trapPay = 0;
   lastKills = 0;
   stale = 0;
-  private shot = new Map<number, { foe: Foe; dmg: number; weak: boolean }>();
+  private fields: FieldCache | null = null;
+  readonly fire = new Fire(this);
+  readonly stash = new Stash();
+  readonly keys = new Map<number, string>();
   rnd: () => number;
 
   constructor(readonly host: Host) {
@@ -76,6 +82,7 @@ export class SurvivalGame {
     this.kills = 0;
     this.earned = 0;
     this.iron = false;
+    this.grid = 0;
     this.exitOpen = false;
     this.padT = 0;
     this.won = false;
@@ -84,7 +91,9 @@ export class SurvivalGame {
     this.history.clear();
     this.spawnIn = 0;
     this.over = false;
-    this.shot.clear();
+    this.fire.reset();
+    this.stash.reset();
+    this.keys.clear();
     this.sync();
   }
 
@@ -100,15 +109,32 @@ export class SurvivalGame {
     this.host.world.live?.apply(this.doors, this.boards);
   }
 
-  private seated(): HostEnt[] {
+  keyOf(e: HostEnt): string {
+    return this.host.seats.keyOf(e.peer) || e.name;
+  }
+
+  seated(): HostEnt[] {
     return this.host.humans().filter((e) => !e.waiting && !e.queued);
   }
 
-  // Players enter with a little money the moment they are seated, and leave the books when they leave.
+  // Players enter with the purse they left with if they were here before, or a little money if not, and leave the books (into the stash) when they leave.
   private sync(): void {
     const seated = this.seated();
-    for (const e of seated) if (!this.players.has(e.slot)) this.players.set(e.slot, newPlayer(e.slot, START_POINTS, startLives(seated.length)));
-    for (const slot of [...this.players.keys()]) if (!seated.some((e) => e.slot === slot)) this.players.delete(slot);
+    for (const e of seated) {
+      const key = this.keyOf(e);
+      this.keys.set(e.slot, key);
+      if (this.players.has(e.slot)) continue;
+      const lives = startLives(seated.length);
+      const back = this.stash.take(key, e.slot, lives);
+      if (back) settleDown(back, e);
+      this.players.set(e.slot, back ?? newPlayer(e.slot, startPoints(seated.length), lives));
+    }
+    for (const [slot, p] of [...this.players]) {
+      if (seated.some((e) => e.slot === slot)) continue;
+      this.stash.put(this.keys.get(slot) ?? '', p);
+      this.keys.delete(slot);
+      this.players.delete(slot);
+    }
     this.applyWorld();
   }
 
@@ -152,8 +178,14 @@ export class SurvivalGame {
     this.stepWaves(dt);
     this.stepFoes(dt);
     this.stepTraps(dt);
+    runBeam(this, dt);
     this.stepExit(dt);
     if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) this.finish();
+  }
+
+  // Where the lamp's beam points, in hundredths of a radian, while it is lit.
+  beamAngle(): number {
+    return this.grid < 2 ? 0 : Math.round(((this.host.t / 1000 / LAMP_TURN) % 1) * Math.PI * 2 * 100);
   }
 
   finish(): void {
@@ -189,6 +221,7 @@ export class SurvivalGame {
         if (p.down <= 0) {
           p.st = 2;
           p.prog = 0;
+          ent.alive = false;
         }
         continue;
       }
@@ -251,7 +284,7 @@ export class SurvivalGame {
     const p = this.players.get(slot);
     const e = this.host.ents.get(slot);
     if (!p || !e || p.st !== 0 || !e.alive || this.host.t < e.protectUntil) return;
-    const dmg = Math.max(1, Math.round(amount * ((p.upg & 2) !== 0 ? 0.65 : 1) * damageTaken(p.cards) * (this.gifts.active(BUFF_HEARTH) ? HEARTH_MUL : 1)));
+    const dmg = Math.max(1, Math.round(amount * smallTeamGuard(this.players.size) * ((p.upg & 2) !== 0 ? 0.65 : 1) * damageTaken(p.cards) * (this.gifts.active(BUFF_HEARTH) ? HEARTH_MUL : 1)));
     e.hp = Math.max(0, e.hp - dmg);
     p.lastHurt = 0;
     if (e.hp <= 0 && p.lives > 0) {
@@ -261,19 +294,22 @@ export class SurvivalGame {
     }
     this.host.pushEvent({ k: 'hurt', victim: slot, attacker: slot, dmg, ox: Math.round(from.body.x * 100), oz: Math.round(from.body.z * 100) });
     if (e.hp > 0) return;
-    e.alive = false;
     e.deaths++;
     e.respawnAt = Infinity;
     p.st = 1;
     p.down = DOWN_SECONDS;
     p.prog = 0;
     p.downs++;
+    e.hp = 1;
+    e.weapon = CRAWL_GUN;
+    e.mag[CRAWL_GUN] = WEAPONS[CRAWL_GUN].mag;
+    p.tick = (p.tick + 1) & 15;
   }
 
   private stepWaves(dt: number): void {
     const n = this.players.size;
     if (this.phase === PHASE_PREP) {
-      const everyone = [...this.players.values()].every((p) => p.ready || p.st !== 0);
+      const everyone = [...this.players.values()].every((p) => p.ready || p.st !== 0 || this.host.ents.get(p.slot)?.away === true);
       if (everyone && this.breakMs > READY_SKIP_MS && this.players.size > 0 && [...this.players.values()].some((p) => p.ready)) this.breakMs = READY_SKIP_MS;
       this.breakMs -= dt * 1000;
       if (this.breakMs <= 0) this.startWave();
@@ -310,7 +346,7 @@ export class SurvivalGame {
     this.wave++;
     this.phase = PHASE_ON;
     this.special = specialOf(this.wave);
-    this.queue = queueOf(planWave(this.wave, this.players.size), this.rnd);
+    this.queue = queueOf(planWave(this.wave, this.players.size, this.grid === 2), this.rnd);
     this.spawnIn = 0.4;
     for (const p of this.players.values()) {
       p.ready = false;
@@ -380,16 +416,28 @@ export class SurvivalGame {
     return f.kind !== KIND_BOSS ? 1 : f.hp > f.max * 0.66 ? 1 : f.hp > f.max * 0.33 ? 2 : 3;
   }
 
+  private fieldCache(): FieldCache {
+    this.fields ??= new FieldCache(stationNav());
+    return this.fields;
+  }
+
   private foeCtx(): FoeCtx {
+    const nav = stationNav();
+    const cache = this.fieldCache();
+    const gateKey = `${this.doors}|${this.boards.map((b) => (b <= 0 ? 1 : 0)).join('')}`;
     const wailing = this.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
     return {
-      world: this.host.world, nav: stationNav(), gates: this.gates, boards: this.boards, targets: this.targets(), foes: this.foes, rnd: this.rnd,
+      world: this.host.world, nav, gates: this.gates,
+      fieldTo: (f, x, z, y) => {
+        const node = nodeAt(nav, x, z, y);
+        return f.state === ST_WALK || f.state === ST_TEAR ? cache.forSpot(node) : cache.forTarget(node, this.gates, gateKey);
+      }, boards: this.boards, targets: this.targets(), foes: this.foes, rnd: this.rnd,
       slow: this.gifts.active(BUFF_THAW) ? THAW_SLOW : 1, cry: wailing ? 1.25 : 1, tearMul: this.iron ? IRON_TEAR : 1, wave: this.wave,
       stage: (f) => this.stage(f),
       strike: (f, t, mul = 1) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       hurtAt: (f, t, mul) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       summon: (f, kind, n) => runSummon(this, f, kind, n),
-      burst: (f) => this.burst(f, -1),
+      burst: (f) => this.fire.burst(f, -1),
       room: () => Math.min(maxAlive(this.wave, this.players.size), 31) - this.foes.filter((o) => o.state !== ST_DYING).length,
       boardOff: (op) => {
         this.boards[op] = Math.max(0, this.boards[op] - 1);
@@ -399,6 +447,7 @@ export class SurvivalGame {
   }
 
   private stepFoes(dt: number): void {
+    this.fieldCache().tick(dt);
     const ctx = this.foeCtx();
     const waiting = this.foes.filter((f) => f.kind !== KIND_CRAWLER && (f.state === ST_WALK || f.state === ST_TEAR));
     for (const op of OPENINGS) {
@@ -422,7 +471,6 @@ export class SurvivalGame {
       if (load(best) + 1 < load(f.op)) {
         f.op = best;
         f.rank = load(best);
-        f.path = [];
       }
     }
   }
@@ -434,104 +482,7 @@ export class SurvivalGame {
     Object.assign(f.body, newBody(x, 0, z));
     f.state = ST_WALK;
     f.t = 0;
-    f.path = [];
     f.lost = 0;
-  }
-
-  // The gain from what a shooter has bought and what the team is holding.
-  private power(p: Pl, weapon: number, weak: boolean): number {
-    return ((p.upg & 1) !== 0 ? 1.35 : 1) * (1 + 0.2 * ((p.wl >> (3 * weapon)) & 7)) * (this.gifts.active(BUFF_EMBER) ? EMBER_MUL : 1) * damageDealt(p.cards, weak);
-  }
-
-  pellet(shooter: HostEnt, o: number[], d: number[], limit: number, seen: number, wi: number): number | undefined {
-    const p = this.players.get(shooter.slot);
-    if (!p) return undefined;
-    let best = limit;
-    let hit: { foe: Foe; weak: boolean; mul: number } | null = null;
-    for (const f of this.foes) {
-      if (f.state === ST_DYING) continue;
-      const r = rayFoe(o[0], o[1], o[2], d[0], d[1], d[2], f.kind, this.history.poseAt(f, seen, this.host.t));
-      if (r && r.t < best) {
-        best = r.t;
-        hit = { foe: f, weak: r.head, mul: r.mul };
-      }
-    }
-    if (!hit) return undefined;
-    const dmg = damageAt(WEAPONS[wi], best) * hit.mul * this.power(p, wi, hit.weak) * (hit.foe.state === ST_STUN ? STUN_BONUS : 1);
-    const cur = this.shot.get(hit.foe.id) ?? { foe: hit.foe, dmg: 0, weak: false };
-    // The rays of one swing are one blow.
-    cur.dmg = WEAPONS[wi].melee ? Math.max(cur.dmg, dmg) : cur.dmg + dmg;
-    cur.weak = cur.weak || hit.weak;
-    this.shot.set(hit.foe.id, cur);
-    return best;
-  }
-
-  blast(by: HostEnt, [x, y, z]: [number, number, number]): void {
-    for (const f of this.foes) {
-      if (f.state === ST_DYING) continue;
-      const near = Math.max(f.body.y + 0.25, Math.min(f.body.y + 1.5, y));
-      const base = blastDamage(Math.hypot(x - f.body.x, y - near, z - f.body.z));
-      const seen = base > 0 ? exposure(this.host.world, x, y + 0.2, z, f.body.x, f.body.y, f.body.z, false) : 0;
-      const boost = this.gifts.active(BUFF_EMBER) ? EMBER_MUL : 1;
-      if (seen > 0) this.shot.set(f.id, { foe: f, dmg: base * BLAST_SCALE * (0.4 + 0.6 * seen) * boost, weak: false });
-    }
-    this.shotEnd(by);
-  }
-
-  shotEnd(shooter: HostEnt): void {
-    const p = this.players.get(shooter.slot);
-    const hits = [...this.shot.values()];
-    this.shot.clear();
-    if (!p) return;
-    for (const h of hits) {
-      if (h.foe.state === ST_DYING) continue;
-      const dead = this.damage(h.foe, h.dmg, p.slot, h.weak);
-      this.host.pushEvent({ k: 'hit', shooter: shooter.slot, victim: shooter.slot, dmg: Math.min(MAX_DMG, Math.round(h.dmg)), head: h.weak, kill: dead });
-      if (dead) shooter.kills++;
-    }
-  }
-
-  // Hurts a foe for somebody (slot -1 for nobody) and pays them; returns whether it died.
-  damage(f: Foe, dmg: number, slot: number, weak: boolean): boolean {
-    if (f.state === ST_DYING) return false;
-    const p = this.players.get(slot);
-    f.hp -= dmg;
-    if (p) {
-      p.dmg += dmg;
-      this.pay(p, hitPoints(dmg));
-      if (!f.by.includes(slot)) f.by.push(slot);
-    }
-    if (f.hp > 0) {
-      this.flinch(f, dmg);
-      return false;
-    }
-    this.kill(f, p, weak);
-    return true;
-  }
-
-  burst(f: Foe, credit: number): void {
-    runBurst(this, f, credit);
-  }
-
-  private flinch(f: Foe, dmg: number): void {
-    runFlinch(f, dmg);
-  }
-
-  private kill(f: Foe, p: Pl | undefined, weak: boolean): void {
-    if (f.kind === KIND_BLISTER) this.burst(f, p?.slot ?? -1);
-    f.state = ST_DYING;
-    f.t = 0;
-    const bonus = Math.round(killBonus(f.kind, weak) * (this.special !== SPECIAL_NONE ? 1.5 : 1));
-    if (p) {
-      this.pay(p, bonus, true);
-      p.kills++;
-    }
-    this.kills++;
-    for (const slot of f.by) {
-      const helper = this.players.get(slot);
-      if (helper && helper !== p) this.pay(helper, Math.round(bonus * ASSIST_SHARE));
-    }
-    runDrop(this, f);
   }
 
   private stepTraps(dt: number): void {

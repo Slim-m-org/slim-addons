@@ -4,9 +4,10 @@ import {
 } from 'three';
 import { GeoBuilder } from './geo.ts';
 import { NadeView, type NadeVm } from './nadeview.ts';
+import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE } from '../combat.ts';
+import { BLADE, HUSH, SPINDLE } from '../combat.ts';
 import { add, clipSeconds, idle, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../util.ts';
@@ -16,6 +17,8 @@ export interface VmState {
   onGround: boolean;
   weapon: number;
   reloadFrac: number;
+  // Rounds going in one at a time during a reload, for a gun that loads like that.
+  shells?: number;
   dyaw: number;
   dpitch: number;
   alive: boolean;
@@ -34,11 +37,15 @@ export interface VmState {
 }
 
 const SCALE = 0.6;
-const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3]];
-const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2];
+const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.35], [0.095, -0.09, -0.33], [0.1, -0.1, -0.34], [0.105, -0.125, -0.38]];
+const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2, -0.2, -0.2, -0.2, -0.15, -0.24, -0.15, -0.16];
 // Kick scale, and whether the action is worked after each shot.
-const HEAVY = [1, 3.2, 2.6, 1.5, 0.8, 2.1, 1.4, 3];
-const CYCLES = [false, true, true, false, false, false, false, false];
+const HEAVY = [1, 4.4, 2.6, 1.5, 0.8, 2.1, 1.4, 3, 1, 1, 1, 1.1, 3.8, 1.3, 0.7];
+const CYCLES = [false, true, true, false, false, false, false, false, false, false, false, false, false, true, false];
+// Seconds the action takes to come back, where it is not the default.
+const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
+// How big the muzzle flash is drawn, 0 for a weapon that does not flash.
+const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0 };
 
 // A value that overshoots a little and settles, for recoil, landing and sway.
 class Spring {
@@ -100,16 +107,22 @@ export class ViewModel {
   // A blow that lands holds the swing still for a moment, which is what makes it feel solid.
   private hold = 0;
   private swings = 0;
+  // How fast the spindle's barrels are turning, 0 to 1.
+  private spinV = 0;
 
   constructor() {
     const std = (roughness: number, metalness: number): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness, metalness });
     const dull = std(0.62, 0.05);
     const metal = std(0.4, 0.6);
     const cloth = std(0.95, 0);
-    this.materials = [dull, metal, cloth];
+    const body = std(0.62, 0.05);
+    const accent = std(0.5, 0.2);
+    body.name = 'gun-body';
+    accent.name = 'gun-accent';
+    this.materials = [dull, metal, cloth, body, accent];
     const glow = new MeshBasicMaterial({ vertexColors: true });
     this.scene.add(this.probe, this.sun, this.sun.target, this.rig);
-    this.guns = GUN_MAKERS.map((make) => make({ dull, metal, glow }));
+    this.guns = GUN_MAKERS.map((make) => make({ dull, metal, glow, body, accent }));
     this.holder.add(...this.guns.map((g) => g.group));
     this.left = this.hand(cloth, [-0.2, -0.2, 0.3], false);
     this.right = this.hand(cloth, [0.12, -0.22, 0.28], true);
@@ -166,6 +179,11 @@ export class ViewModel {
     this.probe.intensity = 0.25;
   }
 
+  // Paints every weapon in the hand; 0 takes it off.
+  setCamo(id: number): void {
+    for (const g of this.guns) applyCamo(g.group, id);
+  }
+
   private select(w: number): void {
     this.weapon = w;
     this.guns.forEach((g, i) => (g.group.visible = i === w));
@@ -178,13 +196,15 @@ export class ViewModel {
       this.swing(this.swings++ % 2 === 0 ? 'slashA' : 'slashB');
       return;
     }
+    if (weapon === SPINDLE) this.spinV = Math.min(1, this.spinV + 0.14);
     this.kickZ.push(0.62 * heavy);
     this.kickP.push((heavy > 1 ? 1.5 : 0.5) * heavy * 0.55);
     this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
     if (weapon === BLADE) return;
-    this.flashLeft = 0.05;
+    const size = FLASH[weapon] ?? (heavy > 1.4 ? 1.35 : 0.8);
+    this.flashLeft = size > 0 ? 0.05 : 0;
     this.flash.rotation.z = Math.random() * 6.28;
-    this.flash.scale.setScalar((heavy > 1.4 ? 1.35 : 0.8) * (0.8 + Math.random() * 0.5));
+    this.flash.scale.setScalar(size * (0.8 + Math.random() * 0.5));
     if (CYCLES[weapon]) this.pump = 0;
   }
 
@@ -230,7 +250,10 @@ export class ViewModel {
     }
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
-    this.pump = Math.min(1, this.pump + dt / (this.weapon === 2 ? 1.05 : 0.7));
+    this.pump = Math.min(1, this.pump + dt / (CYCLE_SECS[this.weapon] ?? 0.7));
+    this.spinV *= Math.exp(-dt * 1.7);
+    const spinner = this.guns[SPINDLE].spin;
+    if (spinner) spinner.rotation.z += this.spinV * dt * 38;
     this.flashLeft -= dt;
     this.flash.visible = this.flashLeft > 0 && s.alive;
     this.flashMat.opacity = clamp(this.flashLeft / 0.05, 0, 1);
@@ -271,7 +294,7 @@ export class ViewModel {
       m.ry + 0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
       m.rz + kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
     );
-    this.animateParts(gun, r);
+    this.animateParts(gun, r, s.shells ?? 4);
   }
 
   private meleePose(dt: number, blade: boolean): Pose {
@@ -291,7 +314,7 @@ export class ViewModel {
     return pose;
   }
 
-  private animateParts(gun: Gun, r: number): void {
+  private animateParts(gun: Gun, r: number, shells: number): void {
     const l = gun.leftHand;
     this.right.position.set(...gun.rightHand);
     this.left.position.set(...l);
@@ -306,7 +329,7 @@ export class ViewModel {
       pull = Math.max(pull, hump(r, 0.8, 0.87, 0.89, 0.95));
     } else if (r > 0) {
       // Shells go in one by one from below.
-      const load = Math.abs(Math.sin(clamp((r - 0.12) / 0.68, 0, 1) * Math.PI * 4));
+      const load = Math.abs(Math.sin(clamp((r - 0.12) / 0.68, 0, 1) * Math.PI * Math.max(1, shells)));
       const reach = hump(r, 0.02, 0.12, 0.8, 0.88);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
       pull = Math.max(pull, hump(r, 0.86, 0.91, 0.92, 0.98));

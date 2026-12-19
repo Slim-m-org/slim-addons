@@ -29,7 +29,7 @@ try {
   check(await ada.eval(titles('Map')) === 'Arena,Brine Works', 'team deathmatch does not offer the duel map');
   await sleep(1000);
   await ada.eval(`${radio('Mode', 'Free for all')}.click()`);
-  await sleep(2000);
+  for (let i = 0; i < 60 && !(await ada.eval(`!!${radio('Map', 'Pine Ridge')}`)); i++) await sleep(500);
   await ada.eval(`${radio('Map', 'Pine Ridge')}.click()`);
   await sleep(2000);
   check(await ada.eval('__arena.session().world.id') === 1, 'the duel map is chosen');

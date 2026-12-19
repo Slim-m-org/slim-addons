@@ -34,6 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #ammonum{font:500 32px/1.2 var(--mono)}
 #ammonum small{font-size:16px;color:var(--muted);font-weight:500}
 #wname{font-size:var(--fs-caption);color:var(--muted)}
+@media(max-width:520px){#vitals{left:12px;min-width:0;width:calc(50% - 18px)}#ammo{right:12px;min-width:0;width:calc(50% - 18px)}#hpnum,#ammonum{font-size:26px}}
 #rl{height:4px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
 #rl>div{height:100%;width:0;background:var(--warm)}
 #match{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:6px 18px;text-align:center;min-width:220px}
@@ -54,7 +55,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #medal.on{animation:medal 1.9s forwards}
 @keyframes medal{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
 @media(prefers-reduced-motion:reduce){#medal.on{animation:none;opacity:1}}
-#ammo.low #ammonum{color:var(--warm)}
 #banner{position:absolute;top:92px;left:50%;transform:translateX(-50%);padding:var(--s2) var(--s5);font-size:var(--fs-ui);font-weight:500;color:var(--text);background:var(--hud);border:1px solid var(--warn);border-radius:var(--r)}
 #score,#end{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,92vw);padding:16px 20px}
 #end{background:var(--panel)}

@@ -71,10 +71,10 @@ test('a hit pays by what it did, so a fast gun does not out-earn a slow one', as
 test('a Sleetcaster lane hurts whoever is on it when it lands and misses whoever stepped off', () => {
   const { h, hands, sv } = room(2);
   const [a, b] = hands;
-  place(a, 0, -3);
-  place(b, 3, -3);
-  const f = sv.spawnFoe(KIND_CASTER, 1, [0, 2.5])!;
-  Object.assign(f.body, { x: 0, y: 0, z: 2.5 });
+  place(a, 7, -3);
+  place(b, 10, -3);
+  const f = sv.spawnFoe(KIND_CASTER, 1, [7, 2.5])!;
+  Object.assign(f.body, { x: 7, y: 0, z: 2.5 });
   f.state = ST_CAST;
   f.cast = CAST_LANE;
   f.t = 0;
@@ -91,13 +91,13 @@ test('a Sleetcaster lane hurts whoever is on it when it lands and misses whoever
 test('stepping off the lane after the aim is fixed saves you, and a wall stops it', () => {
   const { h, hands, sv } = room(2);
   const [a, b] = hands;
-  place(a, 0, -3);
-  place(b, 0, -7.5);
-  const f = sv.spawnFoe(KIND_CASTER, 1, [0, 2.5])!;
-  Object.assign(f.body, { x: 0, y: 0, z: 2.5 });
+  place(a, 7, -3);
+  place(b, 7, -7);
+  const f = sv.spawnFoe(KIND_CASTER, 1, [7, 2.5])!;
+  Object.assign(f.body, { x: 7, y: 0, z: 2.5 });
   Object.assign(f, { state: ST_CAST, cast: CAST_LANE, t: 0, target: a.ent.slot, yaw: 0 });
   advance(h, 1.0);
-  place(a, 2.5, -3);
+  place(a, 9.5, -3);
   advance(h, 0.4);
   assert.equal(a.ent.hp, MAX_HP, 'it fired where you were');
   assert.equal(b.ent.hp, MAX_HP, 'the wall in the way took it');
@@ -151,8 +151,8 @@ test('Ember Tin, Gold Lantern and Hearth Smoke change damage dealt, points earne
   const shoot = (): { dmg: number; pts: number } => {
     f.hp = f.max = 1e6;
     const before = p.points;
-    sv.pellet(a.ent, [-3, 1.2, 0], [1, 0, 0], 40, h.t, 0);
-    sv.shotEnd(a.ent);
+    sv.fire.pellet(a.ent, [-3, 1.2, 0], [1, 0, 0], 40, h.t, 0);
+    sv.fire.shotEnd(a.ent);
     return { dmg: 1e6 - f.hp, pts: p.points - before };
   };
   const base = shoot();
@@ -213,12 +213,12 @@ test('the weapons of 0.5.0 can be bought at the walls, and the host lets you fir
   const p = sv.players.get(a.ent.slot)!;
   p.points = 100000;
   const walls = STATIONS.filter((s) => s.kind === 'wall');
-  assert.deepEqual(walls.map((s) => s.item).sort(), [1, 2, 4, 5, 6, 7]);
+  assert.deepEqual(walls.map((s) => s.item).sort((x, y) => x - y), [1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
   for (const s of walls) assert.ok(buyStation(p, a.ent, s.id));
-  assert.deepEqual(ownedList(p.owned), [0, 1, 2, 4, 5, 6, 7]);
-  assert.deepEqual(h.loadoutOf(a.ent), [0, 1, 2, 4, 5, 6, 7]);
+  assert.deepEqual(ownedList(p.owned), [0, 1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
+  assert.deepEqual(h.loadoutOf(a.ent), [0, 1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
   const z = parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h))));
-  assert.equal(z.players[0].owned, p.owned, 'all eight bits reach the other pages');
+  assert.equal(z.players[0].owned, p.owned, 'every weapon bit reaches the other pages');
 });
 
 test('a spare life brings you back up on your feet and is spent, then the next fall is a real one', () => {
@@ -242,13 +242,14 @@ test('a spare life brings you back up on your feet and is spent, then the next f
 
 test('a foe that cannot get anywhere is put back outside so a wave can always end', () => {
   const { h, sv } = room(1);
-  const f = sv.spawnFoe(KIND_SKITTER, 7, [-1.2, 9.4])!;
-  Object.assign(f.body, { x: -1.2, y: 0, z: 9.4 });
+  const op = OPENINGS[7];
+  const f = sv.spawnFoe(KIND_SKITTER, 7, [op.x + op.dx * 6, op.z + op.dz * 6])!;
+  Object.assign(f.body, { x: op.x + op.dx * 6, y: 0, z: op.z + op.dz * 6 });
   f.lost = 12;
   advance(h, 0.1);
-  assert.ok(f.body.z > 13, `put back at ${f.body.z}`);
+  const side = (f.body.x - op.x) * op.dx + (f.body.z - op.z) * op.dz;
+  assert.ok(side < -2 && Math.hypot(f.body.x - op.x, f.body.z - op.z) < 10, `put back at ${f.body.x}, ${f.body.z}`);
   assert.equal(f.lost, 0);
-  void OPENINGS;
 });
 
 test('every kind, every state, the roof height and the extra bits survive the wire', () => {

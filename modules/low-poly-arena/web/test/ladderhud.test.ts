@@ -25,7 +25,7 @@ test('when you lead alone you are told so, and a shared top is a tie', () => {
 });
 
 test('somebody who is only watching, or queued, does not count', () => {
-  const s = standings([row(0, 'Me', 1, { me: true }), row(1, 'Ada', 7, { watching: true }), row(2, 'Bea', -1, { queued: true })], N)!;
+  const s = standings([row(0, 'Me', 1, { me: true }), row(1, 'Ada', N - 1, { watching: true }), row(2, 'Bea', -1, { queued: true })], N)!;
   assert.equal(s.players, 1);
   assert.equal(s.place, 1);
   assert.equal(standings([row(1, 'Ada', 3)], N), null, 'nothing to show before you are in');
@@ -43,8 +43,8 @@ test('reaching the last weapon is announced once, and so is a change of lead', (
   assert.deepEqual(w.notices([row(0, 'Me', 2, { me: true }), row(1, 'Ada', 3)], N), [], 'nothing on the first look');
   assert.deepEqual(w.notices([row(0, 'Me', 2, { me: true }), row(1, 'Ada', 4)], N), []);
   assert.deepEqual(w.notices([row(0, 'Me', 5, { me: true }), row(1, 'Ada', 4)], N), ['You take the lead']);
-  assert.deepEqual(w.notices([row(0, 'Me', 5, { me: true }), row(1, 'Ada', 7)], N), ['Ada is on the blade', 'Ada takes the lead']);
-  assert.deepEqual(w.notices([row(0, 'Me', 5, { me: true }), row(1, 'Ada', 7)], N), [], 'not again while nothing changes');
+  assert.deepEqual(w.notices([row(0, 'Me', 5, { me: true }), row(1, 'Ada', N - 1)], N), ['Ada is on the blade', 'Ada takes the lead']);
+  assert.deepEqual(w.notices([row(0, 'Me', 5, { me: true }), row(1, 'Ada', N - 1)], N), [], 'not again while nothing changes');
 });
 
 test('a tie for the top does not announce a new leader, and a new round starts quietly', () => {

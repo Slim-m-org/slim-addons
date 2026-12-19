@@ -1,5 +1,6 @@
 import { readBallot, readPlan, type BallotMsg, type Plan } from './ballot.ts';
 import { SHOT_ANGLE, WEAPONS } from './combat.ts';
+import { CAMO_MAX } from './camo.ts';
 import { MAX_DMG, MAX_SLOTS } from './consts.ts';
 import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
 import { MODES } from './modes.ts';
@@ -26,7 +27,7 @@ export interface StateMsg {
 }
 
 // Raised when pages of two versions could no longer follow each other.
-export const PROTO = 7;
+export const PROTO = 9;
 
 export const sameVersion = (roster: unknown): boolean => (roster as { pv?: unknown } | null)?.pv === PROTO;
 
@@ -35,7 +36,7 @@ const pair = (v: unknown): [number, number] => {
   return [int(a[0], 0, MAX_WEAPON), int(a[1], 0, MAX_WEAPON)];
 };
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] } | { c: 'camo'; v: number } | { c: 'vis'; v: 0 | 1 }
   | { c: 'suggest'; plan: Plan } | { c: 'vote'; id: number; yes: boolean }
 
 export interface EntRec {
@@ -102,6 +103,15 @@ export interface RosterMsg {
   ts?: number[];
   // The vote on what to play next, while there is one.
   bl?: BallotMsg;
+  // Each roster entry's weapon camo, in the roster's order; left out when nobody has one.
+  cm?: number[];
+  // Each roster entry's member key, in the roster's order, and the seats of people who are away.
+  mb?: string[];
+  // Which host's game this is: each host takes over at one above the newest it found.
+  ep?: number;
+  // Slots that must wait before suggesting again, and for how long.
+  rt?: number[][];
+  aw?: Array<[string, string, number, number, number, number]>;
 }
 
 export const FLAG_ALIVE = 1;
@@ -206,6 +216,8 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (d.c === 'map') return { c: 'map', v: int(d.v, 0, MAX_MAP) };
     if (d.c === 'mode') return { c: 'mode', v: int(d.v, 0, MAX_MODE) };
     if (d.c === 'kit') return { c: 'kit', p: int(d.p, 0, MAX_WEAPON), s: int(d.s, 0, MAX_WEAPON), ...(d.h === undefined ? {} : { h: pair(d.h) }) };
+    if (d.c === 'vis') return { c: 'vis', v: int(d.v, 0, 1) as 0 | 1 };
+    if (d.c === 'camo') return { c: 'camo', v: int(d.v, 0, CAMO_MAX) };
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c === 'level') return { c: 'level', v: int(d.v, 0, 2) };
@@ -214,6 +226,29 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (d.c !== 'stress') throw new Error('cmd');
     return { c: 'stress', v: int(d.v, 0, 1) as 0 | 1 };
   });
+}
+
+export function parseRecs(v: unknown): EntRec[] {
+  return arr(v, MAX_SLOTS).map(parseEnt);
+}
+
+function text(v: unknown): string {
+  if (typeof v !== 'string' || Array.from(v).length > 16) throw new Error('str');
+  return v;
+}
+
+// One bad away seat is dropped; the roster that carries it is still good.
+function keepAway(v: unknown): Array<[string, string, number, number, number, number]> {
+  try {
+    return [parseAway(v)];
+  } catch {
+    return [];
+  }
+}
+
+function parseAway(v: unknown): [string, string, number, number, number, number] {
+  const a = tuple(v, 6);
+  return [text(a[0]), text(a[1]), int(a[2], 0, 9999), int(a[3], 0, 9999), int(a[4], 0, 99), int(a[5], -1, 1)];
 }
 
 function parseEnt(v: unknown): EntRec {
@@ -303,16 +338,21 @@ export function parseRoster(d: unknown): RosterMsg | null {
     const o = tuple(d.o, 3);
     return {
       k: int(d.k, 0, 0x7fffffff),
+      ...(d.ep === undefined ? {} : { ep: int(d.ep, 0, 0xffffff) }),
       s,
       m: [int(m[0], 0, 1), int(m[1], 0, 3600000), int(m[2], 0, 100000)],
       pt: arr(d.pt, 64).map((x) => int(x, 0, 600000)),
       x: int(d.x, 0, 1) as 0 | 1,
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
+      ...(d.rt === undefined ? {} : { rt: arr(d.rt, MAX_SLOTS).map((v) => { const a = tuple(v, 2); return [int(a[0], 0, MAX_SLOTS - 1), int(a[1], 0, 60000)]; }) }),
       ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
       ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
       ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),
+      ...(d.cm === undefined ? {} : { cm: arr(d.cm, MAX_SLOTS).map((x) => int(x, 0, CAMO_MAX)) }),
+      ...(d.mb === undefined ? {} : { mb: arr(d.mb, MAX_SLOTS).map(text) }),
+      ...(d.aw === undefined ? {} : { aw: arr(d.aw, 8).flatMap(keepAway) }),
     };
   });
 }

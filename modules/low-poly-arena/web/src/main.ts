@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
-import { BLADE, lineOfSight, looseness, MARKSMAN, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { CamoControl } from './camocontrol.ts';
 import { Career } from './career.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { HitFeel } from './hitfeel.ts';
@@ -19,6 +20,8 @@ import { creekZ, surfaceAt, type Surface } from './surfaces.ts';
 import { air } from './render/surface.ts';
 import { aimFriction } from './gamepad.ts';
 import { Input } from './input.ts';
+import type { TouchPad } from './touch/pad.ts';
+import { attachTouch } from './touch/wire.ts';
 import { Net, type NetStatus } from './net.ts';
 import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
@@ -26,7 +29,8 @@ import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type ScoreRow, type SessionFx, type Transport } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
-import { swingTarget } from './meleehit.ts';
+import { swingTrace, traceRay, type Trace, type TraceScene } from './shottrace.ts';
+import { Feedback } from './ui/feedback.ts';
 import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
 import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
 import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
@@ -76,7 +80,7 @@ function hasWebGl(): boolean {
 }
 
 const params = readParams();
-const settings: Settings = { sens: 3, zoomSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1], damageNumbers: false };
+const settings: Settings = { sens: 3, zoomSens: 1, touchSens: 1, fov: 105, volume: 0.7, ambience: 0.5, motion: 1, quality: 2, adaptive: true, primary: DEFAULT_KIT[0], secondary: DEFAULT_KIT[1], damageNumbers: false };
 
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
@@ -84,6 +88,9 @@ let props: Props | null = null;
 let readyBefore = 0;
 let input: Input;
 let started = false;
+let touchPad: TouchPad | null = null;
+// True while a match was started by finger, so the mouse has never been locked.
+let touchStart = false;
 let session: Session;
 let survival: SurvivalClient;
 let net: Net | null = null;
@@ -134,10 +141,12 @@ function chooseKit(kit: Kit): void {
 }
 
 const career = new Career(() => net, (rows) => ui.board.show(rows));
+const camos = new CamoControl(ui, career, () => session, () => renderer, (text) => ui.showNotice(text), Math.random);
 const streakHud = new StreakHud(ui.extras, ui.leftCol);
 const numbers = new DamageNumbers(ui.extras);
 const killLine = new KillLine(ui.extras);
 const arcs = new DamageArcs(ui.extras);
+const feedback = new Feedback(ui.extras, ui.ammo);
 
 const prefs = new Prefs({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
@@ -175,7 +184,7 @@ const fx: SessionFx = {
   shot: (rec, mine) => onShot(rec, mine),
   hitMarker: (head, kill, info) => hitFeel?.confirmed(head, kill, info),
   hurt: (bearing, dmg) => {
-    ui.damageFlash(dmg);
+    ui.damageFlash(dmg, bearing);
     arcs.add(bearing + session.me.yaw, dmg, performance.now());
     audio.own('hurt', HIT_GAIN.hurt);
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
@@ -208,6 +217,7 @@ const fx: SessionFx = {
   },
   pickup: (kind) => {
     audio.own(kind === 0 ? 'health' : 'ammo', 0.4);
+    feedback.pickup(kind === 0 ? 'health' : 'ammo');
     ui.showNotice(kind === 0 ? 'Health +50' : 'Ammo refilled');
   },
   round: (phase, _winner, mine) => {
@@ -234,7 +244,8 @@ const fx: SessionFx = {
   },
   fired: () => onFired(),
   meleed: () => onSwung(),
-  reloadStarted: () => audio.reload(session.me.weapon, WEAPONS[session.me.weapon].reload),
+  reloadStarted: () => audio.reload(session.me.weapon, reloadSeconds(WEAPONS[session.me.weapon], session.me.mag[session.me.weapon]), WEAPONS[session.me.weapon].mag - session.me.mag[session.me.weapon]),
+  reloadCut: () => audio.cancelReload(),
   landed: (force) => {
     audio.land(force, underfoot());
     head.land(force);
@@ -320,7 +331,7 @@ function heardThroughWalls(x: number, y: number, z: number): boolean {
   return !lineOfSight(session.world, e[0], e[1], e[2], x, y, z);
 }
 
-const tracerSeconds = (wi: number): number => (wi === SNIPER ? 0.7 : wi === MARKSMAN ? 0.4 : 0.1);
+const tracerSeconds = (wi: number): number => (wi === SNIPER ? 0.7 : wi === HUSH ? 0.55 : wi === MARKSMAN ? 0.4 : 0.1);
 
 function onShot(rec: ShotRec, mine: boolean): void {
   const r = renderer;
@@ -344,9 +355,10 @@ function onShot(rec: ShotRec, mine: boolean): void {
   }
   const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
-  const traces = dirs.slice(0, rec.w === 1 ? 6 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(o, d, w.range, rec.slot, r, w.melee) }));
+  const scene: TraceScene = { world, views, allied: (a, b) => session.teams.allied(a, b), stance: (n) => r.chars.stance(n), foe: (o2, d, lim) => survival.hit(o2, d, lim) };
+  const traces = dirs.slice(0, rec.w === 1 ? 9 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(scene, o, d, w.range, rec.slot, w.melee) }));
   // A swing counts once, along whichever of its rays met somebody first.
-  const struck: (Trace & { d: number[] }) | null = w.melee ? swingTrace(o, yaw, w, rec.slot, r) : null;
+  const struck: (Trace & { d: number[] }) | null = w.melee ? swingTrace(scene, o, yaw, w, rec.slot) : null;
   const shown = w.melee ? [struck ?? traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
   const first = shown.find((t) => t.hitEnt && !t.shielded);
   if (mine && first && (first.victim < 0 || !modeOf(session.mode).noPvp)) hitFeel?.predicted(endOf(o, first), first.victim, first.victim < 0);
@@ -369,43 +381,6 @@ function onShot(rec: ShotRec, mine: boolean): void {
     }
     if (i === 0 && !mine) passBy(o, d, best);
   });
-}
-
-interface Trace { d?: number[]; best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
-
-// Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
-function traceRay(o: number[], d: number[], range: number, shooter: number, r: Renderer3D, skipPlayers = false): Trace {
-  let best = range;
-  const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(session.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
-  if (out.wall) best = out.wall.t;
-  for (const v of views) {
-    if (skipPlayers || !v.alive || v.slot === shooter || session.teams.allied(shooter, v.slot)) continue;
-    const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...r.chars.stance(v.slot) });
-    if (h && h.t < best) {
-      best = h.t;
-      out.hitEnt = true;
-      out.victim = v.slot;
-      out.shielded = v.protect;
-    }
-  }
-  const foe = survival.hit(o, d, best);
-  if (foe !== null) {
-    best = foe;
-    out.hitEnt = true;
-    out.victim = -1;
-  }
-  out.best = best;
-  return out;
-}
-
-// A blow lands on the nearest body in its cone, the same pick the host makes.
-function swingTrace(o: number[], yaw: number, w: WeaponDef, shooter: number, r: Renderer3D): (Trace & { d: number[] }) | null {
-  const cands = views.filter((v) => v.alive && v.slot !== shooter && !session.teams.allied(shooter, v.slot)).map((v) => ({ who: v, pose: { ...v, ...r.chars.stance(v.slot) } }));
-  const hit = swingTarget(session.world, o, yaw, w, cands);
-  if (!hit) return null;
-  const at = hit.contact.at;
-  const len = Math.hypot(at[0] - o[0], at[1] - o[1], at[2] - o[2]) || 1;
-  return { d: [(at[0] - o[0]) / len, (at[1] - o[1]) / len, (at[2] - o[2]) / len], best: len, hitEnt: true, victim: hit.who.slot, shielded: hit.who.protect, wall: null };
 }
 
 // The closest living enemy this page can see, which a swing leans towards.
@@ -488,7 +463,10 @@ function startNet(): void {
     prefs.flush();
     career.save(performance.now(), true);
   };
-  document.addEventListener('visibilitychange', () => document.hidden && keep());
+  document.addEventListener('visibilitychange', () => {
+    session.setVisible(!document.hidden);
+    if (document.hidden) keep();
+  });
   window.addEventListener('pagehide', keep);
 }
 
@@ -507,6 +485,7 @@ function boot(): void {
     return;
   }
   renderer.teamLookup = (slot) => session.teams.teamOf(slot);
+  renderer.camoLookup = (slot) => session.camoOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   hitFeel = new HitFeel({
@@ -534,6 +513,7 @@ function boot(): void {
     picking: () => survival.active && (session.sv.players.get(session.mySlot)?.offer.length ?? 0) > 0,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
+  touchPad = attachTouch({ ui, input, lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens), touchSens: () => settings.touchSens, menu: onPadStart, mouse: onMouse });
   ui.onOverlayClick(() => beginPlay());
   input.pad.onStart = onPadStart;
   input.pad.friction = () => {
@@ -564,8 +544,20 @@ function beginPlay(): void {
   audio.own('click', 0.4);
   started = true;
   session.playing = true;
+  touchStart = touchPad?.mode.on ?? false;
+  if (touchStart) {
+    ui.hideOverlay();
+    return;
+  }
   input.requestLock();
   if (!input.locked) window.setTimeout(() => settlePlayState(), 250);
+}
+
+// The mouse cannot look or fire until it is locked, and only a click may lock it, so picking it up after a finger start pauses.
+function onMouse(): void {
+  if (!touchStart || input.locked || input.lockFailed) return;
+  touchStart = false;
+  if (!ui.overlayVisible()) refreshOverlay();
 }
 
 // The controller's menu button plays from the start screen, and pauses and resumes in a match.
@@ -601,15 +593,16 @@ function refreshOverlay(): void {
   if (ui.fatalVisible()) return;
   const connected = session.ready() || netStatus === 'online';
   const text = started ? 'Paused. The match keeps running.' : 'Pick a map, then play with friends or bots.';
-  ui.showOverlay(text, started ? 'Click to resume' : connected ? 'Click to play' : 'Connecting...', connected);
+  const tap = touchPad?.mode.on ? 'Tap' : 'Click';
+  ui.showOverlay(text, started ? `${tap} to resume` : connected ? `${tap} to play` : 'Connecting...', connected);
 }
 
-function whoRows(): Array<{ name: string; bot: boolean; color: string; team: number }> {
+function whoRows(): Array<{ name: string; bot: boolean; color: string; team: number; me: boolean }> {
   const r = renderer;
   const rows = session.scoreboard();
   return rows.map((row) => {
     const c = r ? r.teamColor(row.slot, row.bot) : null;
-    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888', team: row.team };
+    return { name: row.name, bot: row.bot, color: c ? `#${c.getHexString()}` : '#888', team: row.team, me: row.slot === session.mySlot };
   });
 }
 
@@ -728,6 +721,7 @@ function frame(nowMs: number): void {
   }
 
   input.active = started && !ui.overlayVisible();
+  touchPad?.setPlaying(input.active, session.me.alive);
   const pin = playerInput(dt);
   if (pin.fire && !watchHeld && session.queued) watchIdx++;
   watchHeld = pin.fire;
@@ -742,13 +736,14 @@ function frame(nowMs: number): void {
   tickClock();
 
   if (me.alive && me.placed) career.stats.played(dtMs);
+  camos.update(nowMs, !started || ui.overlayVisible(), session.kit[0]);
   if (!started || ui.overlayVisible()) {
     career.refresh(nowMs);
     ui.setWho(whoRows());
     if (!started || !input.locked) refreshOverlay();
   }
   if (netStatus === 'reconnecting') ui.setBanner('Reconnecting...');
-  else if (session.queued && started) ui.setBanner('Waiting for your turn. Click to switch player');
+  else if (session.queued && started) ui.setBanner(`Waiting for your turn. ${touchPad?.mode.on ? 'Tap' : 'Click'} to switch player`);
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
 
@@ -785,11 +780,11 @@ function frame(nowMs: number): void {
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / w.reload : 0, dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: w.mag - me.mag[me.weapon], dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
-  updateHud(w.name, w.reload);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.steadiness()), fovNow);
+  updateHud(w.name);
   updateStreakHud(cam.yaw, nowMs);
   if (nowMs - perfAt > 250) {
     perfAt = nowMs;
@@ -858,13 +853,15 @@ function flecks(at: number[]): number {
   return clamp(1 + Math.hypot(at[0] - e[0], at[1] - e[1], at[2] - e[2]) / 7, 1, 7);
 }
 
-function updateHud(weaponName: string, reload: number): void {
+function updateHud(weaponName: string): void {
   const me = session.me;
   const rows = session.scoreboard();
   ui.setPlaced(me.placed);
   arcs.update(me.yaw, performance.now());
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
-  ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / reload : 0);
+  feedback.health(me.alive ? session.hp : 0, me.alive);
+  feedback.ammo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], WEAPONS[me.weapon].mag, me.reserve[me.weapon], me.reloading);
+  ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0);
   ui.showMatch(!survival.active);
   if (survival.active) {
     ladderHud.hide();
@@ -967,6 +964,7 @@ function exposeTestHooks(): void {
     net: () => net,
     renderer: () => renderer,
     audio: () => audio,
+    career: () => career,
     setInput: (i: Partial<PlayerInput> | null) => (testInput = i),
     look: (dyaw: number, dpitch: number) => session.me.look(dyaw, dpitch),
     start: () => {

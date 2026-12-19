@@ -58,6 +58,7 @@ test('a grenade in the air when the host leaves still goes off, and hurts whoeve
   assert.ok(flying, 'the other page has it in the air');
   const [bx, by, bz] = blastAt(flying.flight);
   room.leave(a);
+  room.run(1);
   assert.equal(room.host(), b);
   const victim = b.session.host!.byPeer(b.id)!;
   Object.assign(victim.body, { x: bx, y: by - 0.2, z: bz });

@@ -56,6 +56,8 @@ export interface MapRules {
   navSpacing: number;
   // The steepest step between two neighbouring nodes, where a map's ramps need more than the usual.
   navRise?: number;
+  // Keep a climbing link only when it also works from a body offset to either side, so a foe that comes in slightly off still gets up.
+  navRobust?: boolean;
   // Where the nav grid stops short of the centre line, for a map whose features sit on a grid.
   navHalf?: number;
   // Walkable levels more than 4 m up, which the nav graph must look for and bots must be able to step down from.

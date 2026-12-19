@@ -93,8 +93,8 @@ export const tiltOf = (state: number): number => TILT.get(state) ?? 0;
 export interface FoePose { x: number; y: number; z: number; yaw: number; state: number }
 export interface FoeHit { t: number; head: boolean; mul: number }
 
-// The distance along a ray to the first part of a foe it touches. Nothing is added around the parts.
-export function rayFoe(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, kind: number, p: FoePose): FoeHit | null {
+// A ray taken into a foe's own frame, where it faces -z with its feet at y 0 and leans as its state does; null when it passes too far off to touch.
+export function foeFrame(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, kind: number, p: FoePose): { o: number[]; d: number[] } | null {
   const spec = FOES[kind];
   const rx = ox - p.x;
   const ry = oy - p.y;
@@ -111,12 +111,18 @@ export function rayFoe(ox: number, oy: number, oz: number, dx: number, dy: numbe
   const ly = ry - spec.pivot;
   const o = [c * rx - s * rz, ca * ly - sa * (s * rx + c * rz) + spec.pivot, sa * ly + ca * (s * rx + c * rz)];
   const dl = [c * dx - s * dz, dy, s * dx + c * dz];
-  const d = [dl[0], ca * dl[1] - sa * dl[2], sa * dl[1] + ca * dl[2]];
+  return { o, d: [dl[0], ca * dl[1] - sa * dl[2], sa * dl[1] + ca * dl[2]] };
+}
+
+// The distance along a ray to the first part of a foe it touches. Nothing is added around the parts: this is the drawn body, and what a shot really uses is in foehit.ts.
+export function rayFoe(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, kind: number, p: FoePose): FoeHit | null {
+  const f = foeFrame(ox, oy, oz, dx, dy, dz, kind, p);
+  if (!f) return null;
   let best: FoePart | null = null;
   let bt = Infinity;
-  for (const part of spec.parts) {
+  for (const part of FOES[kind].parts) {
     const b = part.box;
-    const t = rayBox(o[0], o[1], o[2], d[0], d[1], d[2], b[0], b[1], b[2], b[3], b[4], b[5]);
+    const t = rayBox(f.o[0], f.o[1], f.o[2], f.d[0], f.d[1], f.d[2], b[0], b[1], b[2], b[3], b[4], b[5]);
     if (t < bt) {
       bt = t;
       best = part;
@@ -125,13 +131,16 @@ export function rayFoe(ox: number, oy: number, oz: number, dx: number, dy: numbe
   return best ? { t: bt, head: best.head === true || best.weak === true, mul: best.mul } : null;
 }
 
+// One player does all the damage to a boss, so it carries less health for them than the head count rule gives.
+const SOLO_BOSS = 0.7;
+
 export interface Growth { hp: number; speed: number }
 
 // What a foe is worth at a given wave and head count: more health with the wave and a little with each extra player, and quicker as it goes on.
 export function growth(kind: number, wave: number, players: number): Growth {
   const spec = FOES[kind];
   const w = wave - 1;
-  const crowd = 1 + (kind === KIND_BOSS ? 0.25 : 0.08) * (players - 1);
+  const crowd = players === 1 && kind === KIND_BOSS ? SOLO_BOSS : 1 + (kind === KIND_BOSS ? 0.25 : 0.08) * (players - 1);
   const rise = kind === KIND_BOSS ? 0.75 + 0.1 * wave : w <= 8 ? 1 + 0.1 * w + 0.01 * w * w : 2.44 + 0.07 * (w - 8);
   const speed = Math.min(1.15, spec.speed * (1 + Math.min(0.45, 0.05 * w)) * (1 + 0.03 * (players - 1)));
   return { hp: Math.round(spec.hp * rise * crowd), speed };

@@ -22,6 +22,11 @@ function candidateHeights(w: World, x: number, z: number): Array<{ h: number; lo
   return out;
 }
 
+// A link that climbs is only kept when the walk also works from a body that starts a little to either side, so an approach that is slightly off does not fail.
+const ROBUST_RISE = 0.25;
+const ROBUST_SIDE = 0.3;
+const walkable3 = (walk: (a: NavNode, b: NavNode, side?: number) => boolean, a: NavNode, b: NavNode): boolean => walk(a, b, ROBUST_SIDE) && walk(a, b, -ROBUST_SIDE);
+
 // Nodes sit on every standable spot of a coarse grid; a link exists only when the real movement code can walk it.
 export function buildNav(w: World): NavNode[] {
   const nodes: NavNode[] = [];
@@ -38,10 +43,10 @@ export function buildNav(w: World): NavNode[] {
       }
     }
   }
-  const walk = (a: NavNode, b: NavNode): boolean => {
+  const walk = (a: NavNode, b: NavNode, side = 0): boolean => {
     if (Math.abs(a.y - b.y) > rise) return false;
-    const body = newBody(a.x, a.y, a.z);
     const yaw = Math.atan2(a.x - b.x, a.z - b.z);
+    const body = newBody(a.x + Math.cos(yaw) * side, a.y, a.z - Math.sin(yaw) * side);
     const move = { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: a.low === true || b.low === true };
     for (let i = 0; i < 120; i++) {
       stepBody(w, body, move, SIM_DT);
@@ -56,7 +61,7 @@ export function buildNav(w: World): NavNode[] {
       for (const dz of [-SPACING, 0, SPACING]) {
         if (dx === 0 && dz === 0) continue;
         for (const j of byXZ.get(`${a.x + dx},${a.z + dz}`) ?? []) {
-          if (Math.abs(nodes[j].y - a.y) <= rise && walk(a, nodes[j])) a.links.push(j);
+          if (Math.abs(nodes[j].y - a.y) <= rise && walk(a, nodes[j]) && (!w.navRobust || Math.abs(nodes[j].y - a.y) < ROBUST_RISE || walkable3(walk, a, nodes[j]))) a.links.push(j);
         }
       }
     }

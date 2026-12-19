@@ -139,8 +139,8 @@ test('one swing is one blow to a foe of the night', () => {
   f.body.y = a.body.y;
   f.hp = f.max = 10000;
   const o = [a.body.x, a.body.y + eyeHeight(false), a.body.z];
-  for (let i = 0; i < 5; i++) sv.pellet(a, o, [0, -0.25, -0.97], 3, h.t, MELEE);
-  sv.shotEnd(a);
+  for (let i = 0; i < 5; i++) sv.fire.pellet(a, o, [0, -0.25, -0.97], 3, h.t, MELEE);
+  sv.fire.shotEnd(a);
   assert.ok(f.hp < 10000 && f.hp > 10000 - 130, `took ${10000 - f.hp}`);
 });
 

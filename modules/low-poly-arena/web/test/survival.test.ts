@@ -152,8 +152,9 @@ test('a wall sells its weapon and a bench its upgrade, once, and teammates never
   const wall = STATIONS.find((s) => s.kind === 'wall')!;
   const bench = STATIONS.find((s) => s.kind === 'bench')!;
   p.points = 10000;
-  const press = (s: { x: number; z: number }): void => {
+  const press = (s: { x: number; y: number; z: number }): void => {
     a.ent.body.x = s.x + 0.6;
+    a.ent.body.y = s.y;
     a.ent.body.z = s.z + 0.6;
     for (const on of [true, false]) {
       a.use = on;
@@ -186,7 +187,7 @@ test('a foe hit up close cuts health, down at zero, and a teammate who holds use
   a.ent.hp = 3;
   sv.hurt(a.ent.slot, 20, f);
   assert.equal(victim.st, 1, 'down');
-  assert.ok(!a.ent.alive);
+  assert.ok(a.ent.alive, 'on the floor but able to crawl and shoot');
   assert.ok(victim.down > DOWN_SECONDS - 1 && victim.down <= DOWN_SECONDS, 'a generous while to be helped');
   b.ent.body.x = a.ent.body.x + 1;
   b.ent.body.z = a.ent.body.z;

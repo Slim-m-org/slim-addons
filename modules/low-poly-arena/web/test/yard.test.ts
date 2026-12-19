@@ -110,7 +110,7 @@ test('the middle gallery is reachable by three different walks', () => {
   assert.ok(only(west), 'the west gantry');
 });
 
-// Walks to each point in turn with the jump key held, the way a player climbs crates.
+// Walks to each point in turn, tapping the jump key, the way a player climbs crates.
 function climb(from: [number, number, number], steps: Array<[number, number]>, until: number): number {
   const b = newBody(from[0], from[1], from[2]);
   let k = 0;
@@ -119,7 +119,7 @@ function climb(from: [number, number, number], steps: Array<[number, number]>, u
     if (Math.hypot(b.x - x, b.z - z) < 0.3 && b.onGround && (k < steps.length - 1 || b.y >= until - 0.05)) k++;
     if (k >= steps.length) break;
     const [tx, tz] = steps[k];
-    stepBody(yard, b, { fwd: 1, side: 0, yaw: Math.atan2(b.x - tx, b.z - tz), jump: true, sprint: false, crouch: false }, SIM_DT);
+    stepBody(yard, b, { fwd: 1, side: 0, yaw: Math.atan2(b.x - tx, b.z - tz), jump: i % 2 === 0, sprint: false, crouch: false }, SIM_DT);
   }
   return b.y;
 }

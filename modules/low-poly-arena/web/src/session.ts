@@ -14,8 +14,9 @@ import type { NavNode } from './nav.ts';
 import { SvMirror, type FoeView } from './survival/mirror.ts';
 import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
+import { Limiter, newer, recToWire, Succession, type Offer } from './succession.ts';
 import {
-  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion,
+  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -25,7 +26,7 @@ const KIT_RESEND_MS = 3000;
 const VERSION_NOTICE_MS = 8000;
 
 export interface Transport { send(to: string, dJson: string): boolean }
-export interface PeerInfo { id: string; name: string }
+export interface PeerInfo { id: string; name: string; member?: string }
 export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export interface SessionFx extends NadeHooks {
@@ -43,6 +44,7 @@ export interface SessionFx extends NadeHooks {
   // The quick strike left, whatever the weapon in hand.
   meleed?(): void;
   reloadStarted?(): void;
+  reloadCut?(): void;
   landed?(force: number): void;
   jumped?(): void;
   slid?(): void;
@@ -72,6 +74,7 @@ export interface SessionOptions {
 export class Session {
   readonly me = new LocalPlayer();
   readonly peers = new Map<string, string>();
+  private readonly members = new Map<string, string | undefined>();
   readonly feed: FeedEntry[] = [];
   time = 0;
   selfId = '';
@@ -94,6 +97,15 @@ export class Session {
   readonly teams = new TeamView();
   // The weapons this player wants; they are held from the next spawn.
   kit: Kit = [...DEFAULT_KIT];
+  camo = 0;
+  private camoSentAt = -1e9;
+  visible = true;
+  private claim: Succession | null = null;
+  private claims = 0;
+  private previousHost = '';
+  private reportPending = false;
+  private rosterRaw: unknown = null;
+  private readonly askLimit = new Limiter(3, 1);
   private kitSentAt = -1e9;
   queued = false;
   playing = false;
@@ -138,17 +150,66 @@ export class Session {
   onWelcome(w: WelcomeInfo): void {
     this.selfId = w.you;
     this.peers.clear();
-    for (const p of w.peers) this.peers.set(p.id, cleanName(p.name));
-    this.setHost(w.host);
+    this.members.clear();
+    for (const p of w.peers) this.remember(p);
+    if (w.host === this.selfId && this.host && w.peers.some((p) => p.id !== this.selfId)) this.askAgain(this.host);
+    else this.setHost(w.host);
+    this.reconcile(w.peers);
+    this.reportVisible();
+  }
+
+  // A host whose line dropped and came back may have been replaced and replaced again: it asks like a newcomer, keeping what it has.
+  private askAgain(host: Host): void {
+    this.retire(host, true);
+    this.host = null;
+    this.hostPeer = this.selfId;
+    this.hostGeneration++;
+    this.becomeHost();
+  }
+
+  // Whoever joined or left while this page's own line was down is settled from the relay's list.
+  private reconcile(peers: PeerInfo[]): void {
+    const here = new Set(peers.map((p) => p.id));
+    for (const id of [...this.peers.keys()]) if (!here.has(id)) this.peers.delete(id);
+    this.claim?.dropMissing(here);
+    const host = this.host;
+    if (!host) return;
+    for (const e of host.humans()) if (!here.has(e.peer)) host.removeHuman(e.peer);
+    for (const p of peers) {
+      if (host.byPeer(p.id)) continue;
+      host.seats.note(p.id, p.member);
+      host.addHuman(p.id, cleanName(p.name));
+    }
+  }
+
+  // Every page tells the host whether anybody is looking: a hidden page counts as away.
+  setVisible(v: boolean): void {
+    this.visible = v;
+    this.reportVisible();
+  }
+
+  private reportVisible(): void {
+    if (!this.selfId) return;
+    const cmd = { c: 'vis' as const, v: this.visible ? 1 as const : 0 as const };
+    if (this.host) this.host.handleCmd(this.selfId, cmd);
+    else if (this.claim === null) this.opts.transport.send('host', encode({ t: 'c', ...cmd }));
   }
 
   onJoin(p: PeerInfo): void {
-    this.peers.set(p.id, cleanName(p.name));
+    this.remember(p);
+    this.host?.seats.note(p.id, p.member);
     this.host?.addHuman(p.id, cleanName(p.name));
+  }
+
+  private remember(p: PeerInfo): void {
+    this.peers.set(p.id, cleanName(p.name));
+    this.members.set(p.id, p.member);
   }
 
   onLeave(id: string): void {
     this.peers.delete(id);
+    this.members.delete(id);
+    this.claim?.leave(id);
     this.host?.removeHuman(id);
   }
 
@@ -158,34 +219,108 @@ export class Session {
 
   private setHost(id: string): void {
     const changed = id !== this.hostPeer;
+    if (changed) this.previousHost = this.hostPeer;
     this.hostPeer = id;
-    if (!changed && (this.host !== null) === (id === this.selfId)) return;
+    if (!changed && (this.host !== null || this.claim !== null) === (id === this.selfId)) return;
     this.hostGeneration++;
     this.offset = null;
     for (const t of this.tracks.values()) t.samples = [];
     this.sv.rebase();
     this.kitSentAt = -1e9;
+    this.camoSentAt = -1e9;
+    this.claim = null;
+    this.reportPending = true;
     if (id === this.selfId) {
       this.becomeHost();
     } else if (this.host) {
+      this.retire(this.host);
       this.host = null;
+    }
+    this.reportVisible();
+  }
+
+  // A host that hands over keeps its last game, so it can answer the next host's question.
+  private retire(host: Host, force = false): void {
+    const raw: unknown = JSON.parse(host.buildRoster());
+    const r = parseRoster(raw);
+    if (!r || (!force && !newer(r, this.roster ?? undefined))) return;
+    this.roster = r;
+    this.rosterRaw = raw;
+    this.rosterAt = this.time;
+    for (const rec of host.records()) this.lastRecs.set(rec.slot, rec);
+  }
+
+  // Somebody who becomes host asks the others for their game first and takes the newest; nothing is published or accepted until then.
+  private becomeHost(): void {
+    const others = [...this.peers.keys()].filter((id) => id !== this.selfId);
+    // The frames are newer than the roster, which only goes out once a second.
+    const last = this.roster?.ts ? { ...this.roster, ts: [...this.teams.scores] } : this.roster;
+    const own: Offer | null = last ? { roster: last, recs: [...this.lastRecs.values()] } : null;
+    const claim = new Succession((Date.now() + ++this.claims) & 0xffffff, others, own, this.time, this.previousHost);
+    this.claim = claim;
+    if (others.length === 0) {
+      this.finishClaim(claim);
+      return;
+    }
+    this.opts.transport.send('all', encode({ t: 'q', n: claim.nonce }));
+  }
+
+  private stepClaim(): void {
+    const claim = this.claim;
+    if (claim?.done(this.time)) this.finishClaim(claim);
+  }
+
+  private finishClaim(claim: Succession): void {
+    this.claim = null;
+    claim.resolve();
+    const host = new Host(this.world, { rnd: this.rnd, bots: this.bots, level: this.level });
+    host.epoch = claim.epoch();
+    this.host = host;
+    for (const [id, member] of this.members) host.seats.note(id, member);
+    const best = claim.best;
+    if (best) {
+      const recs = claim.fromSelf ? this.lastRecs : new Map<number, EntRec>(best.recs.map((r) => [r.slot, r]));
+      const age = claim.fromSelf ? this.time - this.rosterAt : this.time - claim.startedAt;
+      host.adopt(best.roster, recs, this.peers, age, this.streaks, this.sv.lastFoes());
+    } else for (const [id, name] of this.peers) host.addHuman(id, name);
+    host.adoptNades(this.nades.inFlight(this.time));
+    this.fx.notice?.(best ? 'You are the host now' : '');
+    this.reportVisible();
+  }
+
+  private answerQuery(to: string, n: number): void {
+    const send = (d: object): void => void this.opts.transport.send(to, encode({ t: 'a', n, ...d }));
+    const raw: unknown = this.host ? JSON.parse(this.host.buildRoster()) : this.rosterRaw;
+    if (!raw) return send({});
+    const recs = this.host ? this.host.records() : [...this.lastRecs.values()];
+    send({ e: recs.map(recToWire) });
+    send({ r: raw });
+  }
+
+  private onAnswer(from: string, d: Record<string, unknown>): void {
+    const claim = this.claim;
+    if (!claim || d.n !== claim.nonce || !claim.expects(from)) return;
+    const recs = d.e === undefined ? null : parseRecs(d.e);
+    if (recs) claim.holdRecs(from, recs);
+    if (recs && d.r === undefined) return;
+    claim.answer(from, d.r === undefined ? undefined : parseRoster(d.r) ?? undefined);
+    this.stepClaim();
+  }
+
+  // One bad frame from a peer must never stop the loop that reads the rest.
+  onMsg(from: string, d: unknown): void {
+    try {
+      this.handleMsg(from, d);
+    } catch {
+      // dropped: the next frame repairs the state
     }
   }
 
-  private becomeHost(): void {
-    const host = new Host(this.world, { rnd: this.rnd, bots: this.bots, level: this.level });
-    this.host = host;
-    // The frames are newer than the roster, which only goes out once a second.
-    const last = this.roster?.ts ? { ...this.roster, ts: [...this.teams.scores] } : this.roster;
-    if (last) host.adopt(last, this.lastRecs, this.peers, this.time - this.rosterAt, this.streaks, this.sv.lastFoes());
-    else for (const [id, name] of this.peers) host.addHuman(id, name);
-    host.adoptNades(this.nades.inFlight(this.time));
-    this.fx.notice?.(this.roster ? 'You are the host now' : '');
-  }
-
-  onMsg(from: string, d: unknown): void {
+  private handleMsg(from: string, d: unknown): void {
     if (typeof d !== 'object' || d === null) return;
     const t = (d as { t?: unknown }).t;
+    if (from !== this.selfId && t === 'q' && typeof (d as { n?: unknown }).n === 'number' && this.askLimit.take(from, performance.now())) this.answerQuery(from, (d as { n: number }).n);
+    else if (from !== this.selfId && t === 'a') this.onAnswer(from, d as Record<string, unknown>);
     if (from === this.hostPeer && from !== this.selfId) {
       if (t === 'w') {
         const w = parseWorld(d);
@@ -193,15 +328,15 @@ export class Session {
       } else if (t === 'r') {
         if (!sameVersion(d)) this.wrongVersion();
         const r = parseRoster(d);
-        if (r) this.applyRoster(r);
+        if (r) this.applyRoster(r, d);
       }
     }
     if (this.host && from !== this.selfId) {
       if (t === 's') {
-        const s = parseState(d);
+        const s = this.host.admit(from, 'state') ? parseState(d) : null;
         if (s) this.host.handleState(from, s);
       } else if (t === 'c') {
-        const c = parseCmd(d);
+        const c = this.host.admit(from, 'cmd') ? parseCmd(d) : null;
         if (c) this.host.handleCmd(from, c);
       }
     }
@@ -252,6 +387,26 @@ export class Session {
     if (kit[0] === this.kit[0] && kit[1] === this.kit[1]) return;
     this.kit = [kit[0], kit[1]];
     this.sendKit();
+  }
+
+  setCamo(id: number): void {
+    if (id === this.camo) return;
+    this.camo = id;
+    this.sendCamo();
+  }
+
+  // The camo of whoever holds a slot, from the roster the host sent.
+  camoOf(slot: number): number {
+    if (slot === this.mySlot) return this.camo;
+    const at = this.roster?.s.findIndex((e) => e.slot === slot) ?? -1;
+    return at < 0 ? 0 : this.roster?.cm?.[at] ?? 0;
+  }
+
+  private sendCamo(): void {
+    this.camoSentAt = this.time;
+    const cmd = { c: 'camo' as const, v: this.camo };
+    if (this.host) this.host.handleCmd(this.selfId, cmd);
+    else this.opts.transport.send('host', encode({ t: 'c', ...cmd }));
   }
 
   private versionToldAt = -1e9;
@@ -324,6 +479,7 @@ export class Session {
     if (res.fired) this.fx.fired?.();
     if (res.meleed) this.fx.meleed?.();
     if (res.reloadStarted) this.fx.reloadStarted?.();
+    if (res.reloadCut) this.fx.reloadCut?.();
     if (res.landed > 0) this.fx.landed?.(res.landed);
     if (res.jumped) this.fx.jumped?.();
     if (res.slid) this.fx.slid?.();
@@ -342,8 +498,10 @@ export class Session {
   }
 
   private fixedStep(): void {
+    this.stepClaim();
     this.host?.step(SIM_DT);
     if (this.usesKits && this.time - this.kitSentAt > KIT_RESEND_MS && this.selfId) this.sendKit();
+    if (this.camo > 0 && this.time - this.camoSentAt > KIT_RESEND_MS && this.selfId) this.sendCamo();
     this.stateAcc += SIM_DT;
     if (this.stateAcc >= 1 / STATE_HZ - 1e-9) {
       this.stateAcc = 0;
@@ -395,7 +553,7 @@ export class Session {
       if (w) this.applyWorld(w);
     } else if (t === 'r') {
       const r = parseRoster(d);
-      if (r) this.applyRoster(r);
+      if (r) this.applyRoster(r, d);
     }
   }
 
@@ -421,7 +579,12 @@ export class Session {
     }
   }
 
-  private applyRoster(r: RosterMsg): void {
+  private applyRoster(r: RosterMsg, raw: unknown): void {
+    this.rosterRaw = raw;
+    if (this.reportPending && this.hostPeer !== this.selfId) {
+      this.reportPending = false;
+      this.reportVisible();
+    }
     if (r.o[0] !== this.world.id) this.useMap(r.o[0]);
     this.bots = r.o[1];
     this.level = r.dl ?? 1;
@@ -442,7 +605,11 @@ export class Session {
   nameOf(slot: number): string {
     const role = this.roles.get(slot);
     if (!role) return '?';
-    return role.kind === 0 ? this.peers.get(role.ref) ?? 'Player' : cleanName(role.ref, 16);
+    if (role.kind !== 0) return cleanName(role.ref, 16);
+    const name = this.peers.get(role.ref) ?? 'Player';
+    // Two people with one name are told apart by the order of their seats.
+    const same = [...this.roles].filter(([, r]) => r.kind === 0 && (this.peers.get(r.ref) ?? 'Player') === name).map(([s]) => s).sort((a, b) => a - b);
+    return same.length > 1 && same.indexOf(slot) > 0 ? `${name} (${same.indexOf(slot) + 1})` : name;
   }
 
   private applyWorld(w: WorldMsg): void {

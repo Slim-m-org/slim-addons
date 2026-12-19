@@ -4,13 +4,14 @@ import { cleanKit } from './loadout.ts';
 export const RANGES = {
   sens: [0.1, 8],
   zoomSens: [0.2, 2],
+  touchSens: [0.2, 3],
   fov: [70, 125],
   volume: [0, 1],
   ambience: [0, 1],
   motion: [0, 1],
 } as const;
 
-export interface Settings { sens: number; zoomSens: number; fov: number; volume: number; ambience: number; motion: number; quality: number; adaptive: boolean; primary: number; secondary: number; damageNumbers: boolean }
+export interface Settings { sens: number; zoomSens: number; touchSens: number; fov: number; volume: number; ambience: number; motion: number; quality: number; adaptive: boolean; primary: number; secondary: number; damageNumbers: boolean }
 
 const QUALITIES = 5;
 const SAVE_AFTER_MS = 1000;
