@@ -1,7 +1,7 @@
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
 import { Career } from './career.ts';
-import { gameOutcome } from './stats.ts';
+import { gameOutcome, tookPart } from './stats.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
@@ -166,7 +166,7 @@ let lastHold = 0;
 let lastScreen = '';
 let lastPhase = '';
 let lastTurn = -1;
-// Set once this page sat at the table during a turn, so joining at the results screen counts nothing.
+// Set once this page took part in a turn, so joining at the results screen or only watching the last turn counts nothing.
 let playedThisGame = false;
 let wasGuessed = false;
 let tickSecond = -1;
@@ -187,7 +187,7 @@ function track(): void {
   const st = session.state;
   if (!st) return;
   const me = session.me;
-  if (me && (st.phase === 'choose' || st.phase === 'draw' || st.phase === 'reveal')) playedThisGame = true;
+  if (tookPart(st.phase, me)) playedThisGame = true;
   if (st.turn !== lastTurn) {
     wasGuessed = false;
     lastTurn = st.turn;
