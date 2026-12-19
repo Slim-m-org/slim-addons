@@ -4,6 +4,7 @@ import { INK, blob, jit, pen, plushie, poly, stroke } from './draw-kit.ts';
 import { MAP_UNIT, background } from './draw-map.ts';
 import { drawEnemy } from './draw-enemies.ts';
 import { drawTower } from './draw-towers.ts';
+import { drawSpotHint } from './hint.ts';
 import type { Fx } from './fx.ts';
 import type { Frame } from './view.ts';
 
@@ -17,6 +18,7 @@ export interface Scene {
   selected: number;
   placing: Placing | null;
   hover: [number, number] | null;
+  hint: [number, number] | null;
   cursor: [number, number] | null;
   lives: number;
   maxLives: number;
@@ -294,6 +296,7 @@ export class Renderer {
     if (p) list.push({ y: 99, draw: () => this.sprite(p.cx + 0.5, p.cy + 0.5, () => { this.c.globalAlpha = 0.7; drawTower(this.c, p.kind, { a: 0, b: 0, t: sc.t, act: 0, color: '#fff' }); this.c.globalAlpha = 1; }) });
     list.sort((a, b) => a.y - b.y);
     for (const l of list) l.draw();
+    if (sc.hint && !p) this.sprite(sc.hint[0] + 0.5, sc.hint[1] + 0.5, () => drawSpotHint(this.c, sc.t));
     if (sc.hover && !p) this.cellMark(sc.hover[0], sc.hover[1]);
     if (sc.cursor) this.cursorMark(sc.cursor[0], sc.cursor[1]);
     if (f) this.stacks(f.enemies);

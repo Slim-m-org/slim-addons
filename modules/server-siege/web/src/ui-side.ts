@@ -1,6 +1,7 @@
 import * as C from './consts.ts';
 import { ENEMIES, TOWERS, canUpgrade, priceOf, spentOn } from './content.ts';
 import { ICON, enemyIcon, towerIcon } from './icons.ts';
+import { needsFirstTower } from './hint.ts';
 import { LEVELS, laneOf } from './levels.ts';
 import { SHORT, esc, groundOnly, statRows, upgradeDiff } from './ui-text.ts';
 import { TGT_NAMES } from './sim-types.ts';
@@ -37,7 +38,8 @@ export function waveHtml(m: SideModel): string {
 function shopHtml(m: SideModel): string {
   const own = (k: number): number => (m.frame?.towers ?? []).filter((r) => r[1] === m.slot && r[2] === k).length;
   const tiles = TOWERS.map((t) => `<button class="tile${m.shop === t.id ? ' on' : ''}${groundOnly(t.id) ? ' ground' : ''}" data-act="shop" data-v="${t.id}" data-cost="${priceOf(t.id, own(t.id))}" aria-pressed="${m.shop === t.id}"><img alt="" src="${towerIcon(t.id)}"><b>${esc(t.name.replace('The ', ''))}</b><span class="ui-num">$${priceOf(t.id, own(t.id))}</span></button>`).join('');
-  let info = `<p class="blurb">Pick a tower, then tap a free square. A tower hits what is inside its range circle.</p>`;
+  const first = needsFirstTower(m.frame, m.slot);
+  let info = `<p class="blurb">${first ? 'Build your first tower on the glowing square. The gamer works anywhere, so start there.' : 'Pick a tower, then tap a free square. A tower hits what is inside its range circle.'}</p>`;
   if (m.shop >= 0) {
     const d = TOWERS[m.shop];
     const place = m.cell

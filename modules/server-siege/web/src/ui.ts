@@ -9,7 +9,7 @@ import { CSS } from './ui.css.ts';
 import { dot, mainHtml, playersHtml, sideSig, waveHtml, waveSig } from './ui-side.ts';
 import { leftOut } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
-import { enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
+import { bestLine, enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
 import type { SideModel } from './ui-side.ts';
 import type { Prefs, Stats } from './prefs.ts';
 import type { Frame } from './view.ts';
@@ -28,6 +28,7 @@ export interface UiModel {
   hostId: string;
   prefs: Prefs;
   stats: Stats;
+  bestBefore: number;
   muted: boolean;
   shop: number;
   cell: [number, number] | null;
@@ -307,8 +308,9 @@ export class Ui {
     const won = f?.phase === 'won';
     const host = m.you === m.hostId;
     const rows = st.members.filter((x) => x.slot >= 0).sort((a, b) => b.dealt - a.dealt).map((x: Member) => `<tr class="${x.slot === m.slot ? 'me' : ''}"><td>${dot(x.slot)} ${esc(x.name)}</td><td>${x.kills}</td><td>${Math.round(x.dealt)}</td></tr>`).join('');
+    const best = m.slot >= 0 && f ? bestLine(f.wave, m.bestBefore) : '';
     const where = st.settings.endless ? `Held out to wave ${f?.wave ?? 0}` : won ? `All ${C.WAVES} waves held` : `Fell on wave ${f?.wave ?? 0} of ${C.WAVES}`;
-    this.put('results', `<div class="ui-sheet"><h2>${won ? 'The server held' : 'The server went down'}</h2><p>${esc(where)}. Uptime left: ${f?.lives ?? 0}.</p>${won ? '' : `<p class="ui-notice">${esc(leakAdvice(st.leaks) || 'Nothing got through to explain this.')}</p>`}
+    this.put('results', `<div class="ui-sheet"><h2>${won ? 'The server held' : 'The server went down'}</h2><p>${esc(where)}. Uptime left: ${f?.lives ?? 0}.${best ? ` ${esc(best)}` : ''}</p>${won ? '' : `<p class="ui-notice">${esc(leakAdvice(st.leaks) || 'Nothing got through to explain this.')}</p>`}
       <table class="ui-table res-table"><thead><tr><th>Player</th><th>Sent home</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="row" style="margin-top:12px">${host ? `<button class="ui-btn ui-btn--primary" data-act="again">Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button>` : '<span class="ui-muted">Waiting for the host.</span>'}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div></div>`);
   }

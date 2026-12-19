@@ -4,6 +4,7 @@ import { bestCell } from './bots.ts';
 import { DIFFICULTIES, TOWERS, canUpgrade, priceOf } from './content.ts';
 import { Demo } from './demo.ts';
 import { Fx } from './fx.ts';
+import { firstSpot, needsFirstTower } from './hint.ts';
 import { Input } from './input.ts';
 import { LEVELS, cellFree } from './levels.ts';
 import { Net } from '../../../../web-shared/src/net.ts';
@@ -51,6 +52,7 @@ let hover: [number, number] | null = null;
 let cursor: Cell | null = null;
 let towerAt = new Map<number, { x: number; y: number }>();
 let prevPh = -1;
+let bestBefore = 0;
 let played = false;
 let crewSeen: CrewSeen | null = null;
 
@@ -192,13 +194,14 @@ function reactToPhase(f: Frame | null): void {
   const ph = session.phase();
   if (ph === PH_RESULTS && prevPh === PH_PLAY && f) {
     const me = session.me();
-    if (tookSeat(me)) prefs.addGame(f.phase === 'won', f.wave, me.kills);
+    bestBefore = 0;
+    if (tookSeat(me)) { bestBefore = prefs.stats.best; prefs.addGame(f.phase === 'won', f.wave, me.kills); }
   }
   const st = session.state();
   const joined = st && joinNotice(crewSeen, st, session.you);
   if (joined) { fx.notice = { text: joined, t: 0, good: true }; uiDirty = true; }
   crewSeen = st && ph === PH_PLAY ? { seed: st.seed, crew: st.crew } : null;
-  if (ph !== prevPh) { reset(); uiDirty = true; }
+  if (ph !== prevPh) { bestBefore = ph === PH_RESULTS ? bestBefore : 0; reset(); uiDirty = true; }
   prevPh = ph;
 }
 
@@ -213,6 +216,7 @@ function model(frame: Frame | null): UiModel {
     hostId: session.hostId,
     prefs: prefs.prefs,
     stats: prefs.stats,
+    bestBefore,
     muted,
     shop,
     cell,
@@ -252,6 +256,7 @@ function tick(now: number): void {
     level: playing ? st?.settings.level ?? 0 : 0,
     t, fx, colors: COLORS, selected, cursor: playing ? cursor : null,
     placing: ghost ? { kind: shop, cx: ghost[0], cy: ghost[1], ok: freeCell(frame, ghost[0], ghost[1]) && slotMoney(frame) >= cost } : null,
+    hint: playing && session.phase() === PH_PLAY && needsFirstTower(frame, slot) ? firstSpot(LEVELS[st?.settings.level ?? 0], frame?.towers ?? []) : null,
     hover: playing && !input.touch && shop < 0 && session.phase() === PH_PLAY ? hover : null,
     lives: playing && frame ? frame.lives : 99,
     maxLives: DIFFICULTIES[st?.settings.diff ?? 1].lives,

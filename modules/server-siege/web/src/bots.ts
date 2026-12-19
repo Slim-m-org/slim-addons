@@ -29,7 +29,7 @@ export const ALLIES: Plan[] = [MIXED, EXPERT, { ...MIXED, name: 'mixed b', kinds
 const cache = new Map<string, number[]>();
 
 // How many points of the road a tower on each cell could reach.
-function coverage(lv: Level, range: number, air: boolean, airOnly: boolean): number[] {
+export function coverage(lv: Level, range: number, air: boolean, airOnly: boolean): number[] {
   const key = `${lv.id}:${range.toFixed(2)}:${air}:${airOnly}`;
   const hit = cache.get(key);
   if (hit) return hit;
