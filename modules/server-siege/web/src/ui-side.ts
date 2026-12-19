@@ -90,7 +90,7 @@ export function playersHtml(m: SideModel): string {
     return `<div class="prow">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
   const watching = m.slot < 0 ? `<div class="ui-notice">${watchText(m.st, m.frame?.wave ?? 0)}</div>` : '';
-  return `${watching}<div class="players"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
+  return `${watching}<div class="players${list.length < 2 ? ' solo' : ''}"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
 }
 
 export function mainHtml(m: SideModel): string {

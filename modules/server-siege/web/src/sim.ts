@@ -5,7 +5,7 @@ import type { Level, Route } from './levels.ts';
 import { putMine, stepTowers } from './sim-towers.ts';
 import { waveGroups, spawnList, hpScale, lateSpeed, bossFactor } from './waves.ts';
 import type { Spawn } from './waves.ts';
-import { EV_BOSS, EV_DIE, EV_END, EV_LEAK, EV_SOLD, EV_SPLIT, EV_UPGRADED, EV_WAVE, EV_BUILT, F_BOOST, F_BURN, F_HEAL, F_RAGE, F_SHRED, F_SLOW, F_STUN } from './sim-types.ts';
+import { EV_BOSS, EV_COMBO, EV_DIE, EV_END, EV_LEAK, EV_SOLD, EV_SPLIT, EV_UPGRADED, EV_WAVE, EV_BUILT, F_BOOST, F_BURN, F_HEAL, F_RAGE, F_SHRED, F_SLOW, F_STUN } from './sim-types.ts';
 import type { Cfg, Checkpoint, Enemy, Ev, Lob, Mine, Phase, Player, Tower, Zone } from './sim-types.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
@@ -164,7 +164,7 @@ export class Sim {
     const hp = def.hp * hpMul;
     const e: Enemy = {
       id: this.nextId++, type, route, s, hp, maxhp: hp, slowF: 1, slowT: 0, stunT: 0, stunCool: 0, knockCool: 0, shredF: 0, shredT: 0, burnDps: 0, burnT: 0, boost: 0, rage: false,
-      credit: -1, x: 0, y: 0, v: 0, abil: 3, healT: 0.5, dead: false,
+      credit: -1, x: 0, y: 0, v: 0, abil: 3, healT: 0.5, hitK: -1, hitT: -9, comboT: -9, dead: false,
     };
     const p = posAt(this.routeOf(e), s);
     e.x = p.x;
@@ -197,7 +197,7 @@ export class Sim {
     for (const t of this.towers) { t.rateMul = Math.min(t.rateMul, 1.9); t.dmgMul = Math.min(t.dmgMul, 1.8); }
   }
 
-  hurt(e: Enemy, dmg: number, slot: number, pierce: boolean, kind = -1): void {
+  hurt(e: Enemy, dmg: number, slot: number, pierce: boolean, kind = -1, by = -1): void {
     if (e.dead) return;
     const def = ENEMIES[e.type];
     let d = dmg * (1 + e.shredF) * (1 - (def.res[kind] ?? 0));
@@ -206,7 +206,23 @@ export class Sim {
     e.credit = slot;
     const p = this.players[slot];
     if (p) p.dealt += Math.min(d, Math.max(0, e.hp + d));
+    if (by >= 0 && !e.dead && e.hp > 0) this.combo(e, slot, by);
     if (e.hp <= 0) this.kill(e);
+  }
+
+  // Two different tower kinds landing on one enemy close together set off a bonus hit, so a mixed crew beats a stack of one kind.
+  private combo(e: Enemy, slot: number, by: number): void {
+    const fresh = this.t - e.hitT < C.COMBO.window && e.hitK !== by && this.t - e.comboT >= C.COMBO.cooldown;
+    e.hitK = by;
+    e.hitT = this.t;
+    if (!fresh) return;
+    e.comboT = this.t;
+    if (C.COMBO.share <= 0) return;
+    const bonus = e.maxhp * (ENEMIES[e.type].boss ? C.COMBO.boss : C.COMBO.share);
+    e.hp -= bonus;
+    const p = this.players[slot];
+    if (p) p.dealt += Math.min(bonus, Math.max(0, e.hp + bonus));
+    this.emit([EV_COMBO, Math.round(e.x * 10), Math.round(e.y * 10)]);
   }
 
   kill(e: Enemy, silent = false): void {

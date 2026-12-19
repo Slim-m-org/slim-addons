@@ -1,5 +1,5 @@
 import { ENEMIES } from './content.ts';
-import { EV_BAN, EV_BOOM, EV_BOSS, EV_BUILT, EV_DIE, EV_END, EV_FAIL, EV_GRILL, EV_GROAN, EV_HAMMER, EV_LAND, EV_LEAK, EV_LOB, EV_MINE, EV_PULSE, EV_SOLD, EV_SPLIT, EV_THROW, EV_UPGRADED, EV_WAVE, EV_ZAP } from './sim-types.ts';
+import { EV_BAN, EV_BOOM, EV_BOSS, EV_BUILT, EV_COMBO, EV_DIE, EV_END, EV_FAIL, EV_GRILL, EV_GROAN, EV_HAMMER, EV_LAND, EV_LEAK, EV_LOB, EV_MINE, EV_PULSE, EV_SOLD, EV_SPLIT, EV_THROW, EV_UPGRADED, EV_WAVE, EV_ZAP } from './sim-types.ts';
 import type { Ev } from './sim-types.ts';
 import { whyText } from './host.ts';
 
@@ -211,6 +211,11 @@ export class Fx {
     switch (e[0]) {
       case EV_BAN:
         this.text(q(e[1]), q(e[2]) - 0.3, 'BANNED', '#8ec7e8');
+        break;
+      case EV_COMBO:
+        this.burst(q(e[1]), q(e[2]), 7, '#ffb347', 1.3);
+        this.text(q(e[1]), q(e[2]) - 0.4, 'COMBO', '#ffb347');
+        h.sound('click', q(e[1]));
         break;
       case EV_SPLIT:
         this.burst(q(e[1]), q(e[2]), 5, '#9bb7e0', 0.8);

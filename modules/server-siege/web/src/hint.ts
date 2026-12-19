@@ -23,17 +23,21 @@ export function firstSpot(lv: Level, towers: Frame['towers']): [number, number] 
   return best;
 }
 
-// A soft pulsing frame in the square's own units, drawn at the square's centre.
+const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// A dark-edged gold frame in the square's own units, drawn at its centre; dark so it reads on pale grass as well as on slate.
 export function drawSpotHint(c: CanvasRenderingContext2D, t: number): void {
-  const k = 0.5 + 0.5 * Math.sin(t * 4);
+  const k = still() ? 1 : 0.5 + 0.5 * Math.sin(t * 4);
   c.lineJoin = 'round';
-  c.setLineDash([0.16, 0.12]);
-  c.strokeStyle = `rgba(255, 212, 94, ${0.55 + 0.45 * k})`;
-  c.fillStyle = `rgba(255, 212, 94, ${0.1 + 0.14 * k})`;
-  c.lineWidth = 0.07;
+  c.fillStyle = `rgba(255, 196, 40, ${0.3 + 0.2 * k})`;
   c.beginPath();
   c.roundRect(-0.46, -0.46, 0.92, 0.92, 0.12);
   c.fill();
-  c.stroke();
+  for (const [color, width, dash] of [['#2b2a33', 0.2, []], ['#ffd45e', 0.1, [0.2, 0.12]]] as const) {
+    c.setLineDash([...dash]);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+  }
   c.setLineDash([]);
 }
