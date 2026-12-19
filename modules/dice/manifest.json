@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "dice",
   "name": "Dice",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "summary": "Roll dice notation like 2d20+3.",
   "description": "Adds a Roll permission and a roll command. A member who holds the permission can roll dice notation (NdM, optionally +/-K) and see each individual roll plus the total.",
   "changelog": [
+    {
+      "version": "0.3.4",
+      "changes": [
+        "A roll with a huge number of dice is shortened to fit in one message instead of never appearing."
+      ]
+    },
     {
       "version": "0.3.3",
       "changes": [
@@ -43,8 +49,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/dice/0.3.3/module.wasm",
-    "sha256": "983fbe39d1992e01aeb69807809c34e4fcea2aa0372f2d8c632aa099380b5edf"
+    "path": "modules/dice/0.3.4/module.wasm",
+    "sha256": "0858d4f3979d1e404af5a7935f91a2e9a9fdedcc498b66f01726bacd4693e513"
   },
   "permissions": [
     {

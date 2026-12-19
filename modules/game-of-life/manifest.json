@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "game-of-life",
   "name": "Game of Life",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "summary": "Conway's Game of Life: launch it from the apps menu, or play a life code block inline.",
   "description": "Adds a Play permission and a life command. A member who holds the permission can launch a live board from the composer's apps menu, or seed one from a life code block - a preset (glider, gun, pulsar, ...), an ASCII drawing, or a random soup - then play, step, draw and clear it. Drawing takes a whole drag in one run rather than a call per cell. Each generation is one sandboxed run, so the world is a pure function of its own state.",
   "changelog": [
+    {
+      "version": "0.3.3",
+      "changes": [
+        "A made-up generation number can no longer overflow the counter."
+      ]
+    },
     {
       "version": "0.3.2",
       "changes": [
@@ -49,8 +55,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/game-of-life/0.3.2/module.wasm",
-    "sha256": "2a7ee528d305bc776a5431ac142c83a57e98f050f895b0db82964af3581e805c"
+    "path": "modules/game-of-life/0.3.3/module.wasm",
+    "sha256": "73287876d239327fd91c89e810e30bc40d0a99ca31e4a97ebae0fde67b827cba"
   },
   "permissions": [
     {

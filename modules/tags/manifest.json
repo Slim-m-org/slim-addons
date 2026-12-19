@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "tags",
   "name": "Tags",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "summary": "Keep short named snippets like rules and FAQs, and post one into a channel with /tag name.",
   "description": "A space keeps short named snippets - rules, FAQs, links - and anyone allowed can drop one into the channel. /tag name posts a tag as you, /tag alone posts the list of names, and the Tags app shows the same list as a board where you tap a name to read it. People with the manage permission add, change and remove tags with /tagadd name text, /tagedit name text and /tagremove name. A space holds up to 40 tags; a name is lowercase letters, digits and hyphens up to 32 characters, and the text is up to 1000 characters. Tags are stored with the kv.store capability and posted with message.post, and an admin approves each when installing. Without message.post, /tag still works but the text goes out as a plain message from you, without the via Tags footer. The board only shows a tag; posting from it is not possible yet.",
   "changelog": [
+    {
+      "version": "0.1.2",
+      "changes": [
+        "Tags with hidden characters are refused when you save them, instead of failing every time they are used."
+      ]
+    },
     {
       "version": "0.1.1",
       "changes": [
@@ -31,8 +37,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/tags/0.1.1/module.wasm",
-    "sha256": "b73c003e975c697905e5c13015138d7e09f34af103b407d61399b8afc174b942"
+    "path": "modules/tags/0.1.2/module.wasm",
+    "sha256": "98505109d7feb434a6ff2a49b33d953e193a129a9c10280e98e757df3ec95b86"
   },
   "permissions": [
     {
