@@ -60,8 +60,9 @@ export const CSS = `
 .sv .pops{position:absolute;left:calc(50% + 70px);top:50%;width:0;height:0}
 .sv .pop{position:absolute;white-space:nowrap;font-size:20px;letter-spacing:.06em;animation:svpop ${POP_MS}ms ease-out forwards}
 @keyframes svpop{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-44px}}
-.sv .banner{text-align:center;opacity:0;white-space:nowrap}
+.sv .banner{text-align:center;opacity:0;max-width:94vw;box-sizing:border-box;overflow-wrap:break-word}
 .sv .banner b{display:block;font-size:30px;letter-spacing:.16em}
+@media (max-width:600px){.sv .banner b{font-size:22px;letter-spacing:.08em}.sv .banner i{font-size:13px}}
 .sv .banner i{font-style:normal;font-size:15px;opacity:.9}
 .sv .banner.show{animation:svbanner ${BANNER_MS}ms ease-out}
 @keyframes svbanner{0%{opacity:0;transform:scale(1.15)}8%{opacity:1;transform:scale(1)}78%{opacity:1}100%{opacity:0}}
@@ -89,6 +90,6 @@ export const CSS = `
 body:has(#overlay:not(.hidden)) .sv{display:none}
 @media (min-width:900px) and (min-height:500px){.sv .team .recap{display:inline}}
 @media (max-width:520px){.sv .col{padding-top:44px}.sv .wave b{font-size:24px}.sv .goal{font-size:13px;max-width:92vw}.sv .team{position:static;flex-direction:row;flex-wrap:wrap;justify-content:center}.sv .team div{min-width:0}.sv .cards{left:12px;right:12px;bottom:190px;transform:none;gap:6px}.sv .cards div{width:auto;flex:1;min-width:0;padding:6px 8px;font-size:12px}.sv .cards b{font-size:13px}.sv .cards .gain,.sv .cards .cost{font-size:11px}}
-@media (max-height:460px){.sv .dnote{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);max-width:calc(100vw - 440px)}.sv .wave b{font-size:24px}.sv .goal{font-size:13px}.sv .col{padding-top:8px;gap:3px}.sv .count{font-size:12px}.sv .count b{font-size:20px}.sv .count .bar{margin-top:2px}.sv .dnote{font-size:15px}.sv .dnote small{display:inline;margin-left:8px}.sv .cards div{font-size:12px;padding:6px 8px}.sv .cards b{font-size:13px;margin:2px 0}.sv .cards .gain,.sv .cards .cost{font-size:11px}}
+@media (max-height:460px){.sv .banner{max-width:calc(100vw - 440px)}.sv .dnote{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);max-width:calc(100vw - 440px)}.sv .wave b{font-size:24px}.sv .goal{font-size:13px}.sv .col{padding-top:8px;gap:3px}.sv .count{font-size:12px}.sv .count b{font-size:20px}.sv .count .bar{margin-top:2px}.sv .dnote{font-size:15px}.sv .dnote small{display:inline;margin-left:8px}.sv .cards div{font-size:12px;padding:6px 8px}.sv .cards b{font-size:13px;margin:2px 0}.sv .cards .gain,.sv .cards .cost{font-size:11px}}
 @media (prefers-reduced-motion:reduce){.sv .banner.show{opacity:1}.sv .pop{position:static}}
 `;

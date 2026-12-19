@@ -232,6 +232,9 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   // Far off they head for a spot on their own side of the target, so a crowd arrives from every direction instead of in a line.
   const ring = orbit ? 2.5 : first.d > 4.5 ? 2.2 : 0;
   const a = f.flank + (orbit ? 0.6 : 0);
-  const spot = standable(c, first.t.x + Math.cos(a) * ring, first.t.z + Math.sin(a) * ring, first.t.y) ? ring : 0;
+  // A flank spot behind a wall from the target would send the foe round it and back again, so it must be seen from the target.
+  const spotX = first.t.x + Math.cos(a) * ring;
+  const spotZ = first.t.z + Math.sin(a) * ring;
+  const spot = standable(c, spotX, spotZ, first.t.y) && lineOfSight(c.world, spotX, first.t.y + 1, spotZ, first.t.x, first.t.y + 1, first.t.z) ? ring : 0;
   const left = walkTo(f, c, first.t.x + Math.cos(a) * spot, first.t.z + Math.sin(a) * spot, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
 }

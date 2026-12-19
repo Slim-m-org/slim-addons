@@ -4,11 +4,11 @@ import type { Renderer3D } from '../render/scene3d.ts';
 import type { Session } from '../session.ts';
 import { BUFFS } from './buffs.ts';
 import { hitFoe } from './foehit.ts';
-import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, KIND_NAMES, ST_DYING, type FoePose } from './foes.ts';
+import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, ST_DYING, type FoePose } from './foes.ts';
 import { SurvivalHud } from './hud.ts';
-import { DOORS, SURVIVAL_MAP } from './layout.ts';
+import { DOORS, GARAGE, STEAM, STRIKE_NONE, bossName, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
-import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RULES, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_NAMES, specialRule, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
 // What the survival mode needs from the page each frame, kept out of main.ts: foes to the renderer, sounds for what happened, the HUD.
 export class SurvivalClient {
@@ -17,8 +17,27 @@ export class SurvivalClient {
 
   constructor(private readonly session: Session, private readonly audio: Audio3) {}
 
+  // A vent hisses a moment before it vents, and roars as it does; both are heard from where it is.
+  private steamChanged(index: number, now: 'on' | 'warn' | 'off'): void {
+    const s = STEAM[index];
+    if (!s || now === 'off') return;
+    this.audio.play('sv-steam', { at: [s.x, 0.6, s.z], gain: now === 'on' ? 1 : 0.35, near: 9, echo: 0.3, rate: now === 'on' ? 1 : 1.35 });
+  }
+
+  private struck: 'on' | 'warn' | 'off' = 'off';
+
+  // The bell: a toll and a warning as the clock is about to strike, and a second toll as the whole square vents.
+  private watchStrike(tenths: number): void {
+    const now = tenths >= STRIKE_NONE ? 'off' : strikeState(tenths * 100);
+    if (now === this.struck) return;
+    this.struck = now;
+    if (now === 'off') return;
+    this.audio.play('sv-horn', { at: [0, 12, 0], gain: now === 'on' ? 1.6 : 1.2, near: 40, echo: 0.8, rate: now === 'on' ? 0.55 : 0.7 });
+    if (now === 'warn') this.hud.banner('THE CLOCK STRIKES', 'the whole square vents in three seconds: get off the grates, or lead them on', 0xffb25c);
+  }
+
   get active(): boolean {
-    return this.session.world.id === SURVIVAL_MAP;
+    return isSurvivalMap(this.session.world.id);
   }
 
   // The foe a shot would touch first within `limit`, so the page can draw the tracer ending on it.
@@ -48,6 +67,8 @@ export class SurvivalClient {
     this.foes = s.foes();
     r.setFoes(this.foes, s.sv.frame?.drops ?? [], s.sv.frame?.special ?? 0, s.sv.frame?.traps ?? [], s.sv.frame?.exit ?? 0);
     r.setLamp(s.sv.frame?.power ?? 0, (s.sv.frame?.beam ?? 0) / 100);
+    r.setSteam(s.sv.frame?.steam ?? 0, s.sv.frame?.strike ?? STRIKE_NONE, (i, now) => this.steamChanged(i, now));
+    this.watchStrike(s.sv.frame?.strike ?? STRIKE_NONE);
     for (const e of s.sv.drain()) this.sound(e);
     const me = s.me;
     const where = (slot: number): { x: number; y: number; z: number } | null => {
@@ -73,16 +94,16 @@ export class SurvivalClient {
     const a = this.audio;
     if (boss) {
       a.own('sv-boss', 0.8);
-      this.hud.banner(`WAVE ${wave}`, `${KIND_NAMES[KIND_BOSS]} comes. Watch the floor.`, 0xff5a2a);
+      this.hud.banner(`WAVE ${wave}`, `${bossName()} comes. Watch the floor.`, 0xff5a2a);
     } else if (special === SPECIAL_WHITEOUT) {
       a.own('sv-whiteout', 0.6);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, SPECIAL_RULES[special], 0xcfe6ff);
+      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0xcfe6ff);
     } else if (special === SPECIAL_BLACKOUT) {
       a.own('sv-blackout', 0.7);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, SPECIAL_RULES[special], 0x8a9bb5);
+      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0x8a9bb5);
     } else if (special === SPECIAL_RUSH) {
       a.own('sv-rush', 0.7);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, SPECIAL_RULES[special], 0xff7a5a);
+      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0xff7a5a);
     } else a.own('sv-horn', 0.55);
   }
 
@@ -91,6 +112,7 @@ export class SurvivalClient {
     if (e.k === 'board') a.own(e.up ? 'sv-set' : 'sv-rip', e.up ? 0.4 : 0.55);
     else if (e.k === 'door') {
       a.own('sv-door', 0.6);
+      if (DOORS[e.id].auto === true && DOORS[e.id].cost === 0 && e.id !== GARAGE) return;
       this.hud.banner(`${DOORS[e.id].label} opened`, 'more of the town is yours, and more ways in for them', 0xffd36a);
     } else if (e.k === 'clear') {
       a.own('sv-up', 0.4);
@@ -110,7 +132,7 @@ export class SurvivalClient {
     else if (e.k === 'trap') a.own('sv-steam', 0.55);
     else if (e.k === 'exit') {
       a.own('sv-horn', 0.6);
-      this.hud.banner('THE SLED IS HERE', 'Everyone to the pad past the garage gate, or stay for the endless night', 0x9dffb0);
+      this.hud.banner(`THE ${exitName().toUpperCase()} IS HERE`, `Everyone to the pad past the ${exitGateName()}, or stay for the endless night`, 0x9dffb0);
     }
     else if (e.k === 'forge') a.own('sv-forge', 0.6);
     else if (e.k === 'bought') a.own('sv-buy', 0.5);

@@ -1,5 +1,6 @@
 // Measures how foes get about: time stuck, path length against the ideal, and time blocked by one another.
 // node --experimental-transform-types test/footrace.ts   prints the table the pathfinding notes quote.
+import { NIGHT_MAP } from './nightmap.ts';
 import { OPENINGS } from '../src/survival/layout.ts';
 import { BOTS_OFF, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
@@ -33,10 +34,10 @@ function nearestOpening(x: number, z: number): number {
 }
 
 // A lone player stands still at the target, cannot be hurt, and every foe starts chasing from its own spot.
-export function race(s: Scenario, seed = 7, maxSecs = 90, open = true): RaceReport {
+export function race(s: Scenario, seed = 7, maxSecs = 90, open = true, map = NIGHT_MAP): RaceReport {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hand = new Hand(h, 'p0', 'P0');
-  h.setMode(MODES.indexOf(SURVIVAL));
+  h.setMode(MODES.indexOf(SURVIVAL), map);
   hand.send(64);
   for (let i = 0; i < 20; i++) h.step(SIM_DT);
   const sv = svOf(h);

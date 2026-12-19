@@ -95,3 +95,11 @@ test('on a short screen the standing down message leaves the column, so it stays
   const short = CSS.slice(CSS.indexOf('@media (max-height:460px)'));
   assert.ok(/\.sv \.dnote\{position:fixed;[^}]*bottom:100px/.test(short));
 });
+
+test('on a short landscape screen the banner stays clear of the team list on the left and the panels on the right', () => {
+  const short = CSS.match(/@media \(max-height:460px\)\{(.*?)\}\.sv \.count/s)?.[1] ?? '';
+  const m = /\.sv \.banner\{max-width:calc\(100vw - (\d+)px\)\}/.exec(short);
+  assert.ok(m, 'the banner is narrowed on a short screen');
+  const team = 18 + 170;
+  assert.ok(Number(m![1]) / 2 >= team + 20, `${m![1]} px kept free leaves ${Number(m![1]) / 2} px each side against the ${team} px team list`);
+});

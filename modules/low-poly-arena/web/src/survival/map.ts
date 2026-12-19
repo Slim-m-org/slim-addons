@@ -1,5 +1,7 @@
 import { addRamp, indexBoxes, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
-import { BOARDS, DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, HALL_SPAWNS, MAP_NAME, OPENINGS, SLAT_H, SURVIVAL_MAP, WALL_H, WALL_T, doorGap, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { activateLayout, layoutId, FROSTLINE_MAP, BOARDS, DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, HALL_SPAWNS, MAP_NAME, OPENINGS, SLAT_H, WALL_H, WALL_T, doorGap, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { buildSquare } from './squaremap.ts';
+import { SQUARE_ID } from './square.ts';
 import { GROUND_RAMPS, KIND, RAMPS, buildTown, roofBoxes } from './town.ts';
 
 export { KIND, RAMPS };
@@ -66,7 +68,9 @@ function field(boxes: Box[]): void {
 }
 
 // A fresh copy each time, because the gates are state: the host and every page keep their own.
-export function buildStation(opts: { open?: boolean } = {}): World {
+export function buildStation(opts: { open?: boolean; id?: number } = {}): World {
+  activateLayout(opts.id ?? layoutId());
+  if (layoutId() === SQUARE_ID) return buildSquare(opts);
   const boxes: Box[] = [];
   walls(boxes);
   gates(boxes);
@@ -87,7 +91,7 @@ export function buildStation(opts: { open?: boolean } = {}): World {
   const base = indexBoxes(boxes, FIELD_HALF);
   const spawns: Spawn[] = HALL_SPAWNS.map(([x, z]) => ({ x, y: 0, z, yaw: spawnYaw(x, z) }));
   return {
-    id: SURVIVAL_MAP, name: MAP_NAME, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
+    id: FROSTLINE_MAP, name: MAP_NAME, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
     boxes, ramps, spawns, pickups: [], ziplines: [], half: FIELD_HALF, terrain: null, forest: null, live,
     query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
     queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),

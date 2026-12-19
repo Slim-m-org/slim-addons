@@ -465,3 +465,38 @@ test('answering a new host\'s question leaves the roster due for broadcast', asy
   (a.session as unknown as { answerQuery(to: string, n: number): void }).answerQuery('p9', 1);
   assert.ok(host.rosterDue());
 });
+
+test('a page that joins while the end screen is up learns who won, or that it was a draw', async () => {
+  const { FakeRoom } = await import('./room.ts');
+  const room = new FakeRoom();
+  const a = room.join('Ada', false);
+  const b = room.join('Bea', false);
+  a.session.playing = b.session.playing = true;
+  room.run(2);
+  const host = room.host().session.host!;
+  host.byPeer(b.id)!.kills = 3;
+  host.endRound();
+  room.run(3);
+  const c = room.join('Cy', false);
+  c.session.playing = true;
+  room.run(1);
+  assert.equal(c.session.match.phase, 1);
+  assert.equal(c.session.roundWinner, 'Bea');
+  assert.equal(c.session.roundDraw, false);
+});
+
+test('a page that joins during a draw is told it was a draw', async () => {
+  const { FakeRoom } = await import('./room.ts');
+  const room = new FakeRoom();
+  const a = room.join('Ada', false);
+  const b = room.join('Bea', false);
+  a.session.playing = b.session.playing = true;
+  room.run(2);
+  room.host().session.host!.endRound();
+  room.run(3);
+  const c = room.join('Cy', false);
+  c.session.playing = true;
+  room.run(1);
+  assert.equal(c.session.match.phase, 1);
+  assert.equal(c.session.roundDraw, true);
+});

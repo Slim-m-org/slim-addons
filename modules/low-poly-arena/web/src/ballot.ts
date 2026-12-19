@@ -1,7 +1,7 @@
 import type { Host, HostEnt } from './host.ts';
 import { MAX_HUMANS, MAX_SLOTS } from './consts.ts';
-import { MAP_COUNT, worldOf } from './maps.ts';
-import { MODES } from './modes.ts';
+import { DUEL_MAP_IDS, MAP_COUNT } from './maps.ts';
+import { MODES, acceptsMap } from './modes.ts';
 
 // What the room plays next, as one choice: the parts only make sense together.
 export interface Plan { mode: number; map: number; bots: number; level: number }
@@ -18,8 +18,8 @@ export const samePlan = (a: Plan, b: Plan): boolean => a.mode === b.mode && a.ma
 export function playable(p: Plan): boolean {
   const rules = MODES[p.mode];
   if (!rules || p.map < 0 || p.map >= MAP_COUNT) return false;
-  if (rules.map !== undefined) return rules.map === p.map;
-  return !MODES.some((m) => m.map === p.map) && !(rules.noDuel && worldOf(p.map).duel);
+  if (rules.map !== undefined) return acceptsMap(rules, p.map);
+  return !MODES.some((m) => m.map !== undefined && acceptsMap(m, p.map)) && !(rules.noDuel && DUEL_MAP_IDS.includes(p.map));
 }
 
 // One vote at a time on what to play next. Silence never blocks: only a spoken no counts against it.

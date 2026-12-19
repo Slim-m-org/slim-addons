@@ -74,7 +74,7 @@ function hatch(p: Parts, x: number, z: number): void {
   for (let i = -2; i <= 2; i++) p.glow.box(x - 0.6, ROOF_Y + 0.365, z + i * 0.24 - 0.03, x + 0.6, ROOF_Y + 0.38, z + i * 0.24 + 0.03, 0xd96aff, 1.2);
 }
 
-function chest(p: Parts, s: Station): void {
+export function chest(p: Parts, s: Station): void {
   const c = Math.cos(s.yaw);
   const n = Math.sin(s.yaw);
   const box = (u0: number, y0: number, v0: number, u1: number, y1: number, v1: number, hex: number, g: typeof p.dull): void => {
@@ -89,7 +89,7 @@ function chest(p: Parts, s: Station): void {
   p.glow.box(s.x - 0.3, 0.8, s.z - 0.2, s.x + 0.3, 0.84, s.z + 0.2, 0xffd36a, 1.8);
 }
 
-function lever(p: Parts, s: Station): void {
+export function lever(p: Parts, s: Station): void {
   const hue = [0xe8f4ff, 0x9fd0ff, 0x9fdcff][s.item];
   p.metal.block(s.x - 0.28, 0, s.z - 0.2, s.x + 0.28, 0.9, s.z + 0.2, 0x3a4047, 0.03);
   p.metal.bar([s.x, 0.9, s.z], [s.x + 0.28, 1.5, s.z - 0.12], 0.035, 0.035, 6, STEEL);
@@ -99,7 +99,7 @@ function lever(p: Parts, s: Station): void {
   p.glow.box(s.x - 0.38, 1.9, s.z - 0.08, s.x - 0.22, 2.0, s.z + 0.08, hue, 2.4);
 }
 
-function straps(p: Parts, s: Station): void {
+export function straps(p: Parts, s: Station): void {
   p.dull.block(s.x - 0.55, 0.78, s.z - 0.35, s.x + 0.55, 0.88, s.z + 0.35, 0x8a6c48, 0.02);
   for (const dx of [-0.48, 0.48]) for (const dz of [-0.28, 0.28]) p.dull.block(s.x + dx - 0.05, 0, s.z + dz - 0.05, s.x + dx + 0.05, 0.78, s.z + dz + 0.05, FRAME, 0.01);
   for (let i = 0; i < 4; i++) p.metal.block(s.x - 0.5 + i * 0.28, 0.88, s.z - 0.32, s.x - 0.4 + i * 0.28, 0.98, s.z + 0.32, STEEL, 0.02);
@@ -107,13 +107,13 @@ function straps(p: Parts, s: Station): void {
 }
 
 // The edge of what a trap reaches, marked on the floor so nobody has to guess where to stand.
-function zone(p: Parts, t: (typeof TRAPS)[number]): void {
+export function zone(p: Parts, t: (typeof TRAPS)[number], glow = 1.1): void {
   const hue = t.slow > 0 ? 0x7fd0ff : t.dps > 100 ? 0xa8c8ff : 0xffd36a;
   const w = 0.09;
-  p.glow.box(t.x0, 0.02, t.z0, t.x1, 0.03, t.z0 + w, hue, 1.1);
-  p.glow.box(t.x0, 0.02, t.z1 - w, t.x1, 0.03, t.z1, hue, 1.1);
-  p.glow.box(t.x0, 0.02, t.z0, t.x0 + w, 0.03, t.z1, hue, 1.1);
-  p.glow.box(t.x1 - w, 0.02, t.z0, t.x1, 0.03, t.z1, hue, 1.1);
+  p.glow.box(t.x0, 0.02, t.z0, t.x1, 0.03, t.z0 + w, hue, glow);
+  p.glow.box(t.x0, 0.02, t.z1 - w, t.x1, 0.03, t.z1, hue, glow);
+  p.glow.box(t.x0, 0.02, t.z0, t.x0 + w, 0.03, t.z1, hue, glow);
+  p.glow.box(t.x1 - w, 0.02, t.z0, t.x1, 0.03, t.z1, hue, glow);
   for (let x = t.x0 + 0.8; x < t.x1 - 0.5; x += 1.6) p.metal.block(x - 0.1, 0.01, (t.z0 + t.z1) / 2 - 0.1, x + 0.1, 0.05, (t.z0 + t.z1) / 2 + 0.1, 0x20262c, 0.01);
 }
 

@@ -9,6 +9,7 @@ import { Track, type ViewEnt } from './interp.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
 import { levelOf, modeOf } from './modes.ts';
+import { SQUARE_MAP } from './survival/layout.ts';
 import { TeamView } from './teamview.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
@@ -25,6 +26,8 @@ import type { World } from './world.ts';
 const MOVE_DT = SIM_DT / MOVE_STEPS;
 const KIT_RESEND_MS = 3000;
 const VERSION_NOTICE_MS = 8000;
+// After this long with an old page as host, people have moved on and the run stays lost.
+const KEEP_MS = 180000;
 
 export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;
@@ -102,6 +105,9 @@ export class Session {
   private previousHost = '';
   private reportPending = false;
   private rosterRaw: unknown = null;
+  // The last co-op run a host that knows the Square reported, kept in case a page that does not become host and wipes it.
+  private keep: { roster: RosterMsg; at: number } | null = null;
+  private oldToldAt = -1e9;
   private readonly askLimit = new Limiter(3, 1);
   private kitSentAt = -1e9;
   queued = false;
@@ -276,10 +282,13 @@ export class Session {
     host.epoch = claim.epoch();
     this.host = host;
     for (const [id, member] of this.members) host.seats.note(id, member);
-    const best = claim.best;
+    const fresh = this.keep !== null && this.time - this.keep.at < KEEP_MS;
+    const kept = fresh && claim.best?.roster.nh !== 1 ? this.keep : null;
+    const best = kept ? { roster: { ...kept.roster, ep: claim.best?.roster.ep ?? kept.roster.ep }, recs: [] as EntRec[] } : claim.best;
     if (best) {
-      const recs = claim.fromSelf ? this.lastRecs : new Map<number, EntRec>(best.recs.map((r) => [r.slot, r]));
-      const age = claim.fromSelf ? this.time - this.rosterAt : this.time - claim.startedAt;
+      if (kept) host.epoch = Math.min((best.roster.ep ?? 0) + 1, 0xffffff);
+      const recs = kept ? new Map<number, EntRec>() : claim.fromSelf ? this.lastRecs : new Map<number, EntRec>(best.recs.map((r) => [r.slot, r]));
+      const age = kept ? this.time - kept.at : claim.fromSelf ? this.time - this.rosterAt : this.time - claim.startedAt;
       host.adopt(best.roster, recs, this.peers, age, this.streaks, this.sv.lastFoes());
     } else for (const [id, name] of this.peers) host.addHuman(id, name);
     host.adoptNades(this.nades.inFlight(this.time));
@@ -566,6 +575,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
+      sq: 1,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
@@ -590,6 +600,7 @@ export class Session {
     if (r.o[2] !== this.mode) this.useMode(r.o[2]);
     this.roster = r;
     this.rosterAt = this.time;
+    this.rememberRun(r);
     this.roles.clear();
     for (const e of r.s) this.roles.set(e.slot, { kind: e.kind, ref: e.ref });
     this.teams.onRoster(r);
@@ -599,6 +610,21 @@ export class Session {
     for (const slot of [...this.tracks.keys()]) if (!this.roles.has(slot)) this.tracks.delete(slot);
     this.stress = r.x === 1;
     this.match.phase = r.m[0];
+    if (r.m[0] === 1 && r.rw !== undefined) this.showRoundWinner(r.rw, true);
+  }
+
+  private rememberRun(r: RosterMsg): void {
+    // An old page can host any other map itself, so only a run on the Square is worth keeping for it.
+    if (r.nh === 1) this.keep = r.sv !== undefined && r.o[0] === SQUARE_MAP && modeOf(r.o[2]).coop ? { roster: r, at: this.time } : null;
+    if (r.ol === 1 && r.o[0] !== SQUARE_MAP && modeOf(r.o[2]).coop && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
+      this.oldToldAt = this.time;
+      this.fx.notice?.('Long Night is on Frostline Station because someone here has an older copy of the game. They need to reload the page to play Tramway Square.');
+    }
+  }
+
+  private showRoundWinner(slot: number, ended: boolean): void {
+    this.roundWinner = slot >= 0 ? this.nameOf(slot) : '';
+    this.roundDraw = ended && slot < 0 && !modeOf(this.mode).coop;
   }
 
   nameOf(slot: number): string {
@@ -729,8 +755,7 @@ export class Session {
         if (e.phase === 2 && e.slot === this.mySlot) this.me.refill();
         this.fx.streak?.(e.kind, e.phase, this.nameOf(e.slot), e.slot === this.mySlot);
       } else if (e.k === 'round') {
-        this.roundWinner = e.winner >= 0 ? this.nameOf(e.winner) : '';
-        this.roundDraw = e.phase === 1 && e.winner < 0 && !modeOf(this.mode).coop;
+        this.showRoundWinner(e.winner, e.phase === 1);
         this.fx.round?.(e.phase, this.roundWinner, this.teams.won(this.mySlot) ?? e.winner === this.mySlot);
       }
     }

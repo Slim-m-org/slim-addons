@@ -10,9 +10,18 @@ The host's page can run bots, so there is something to play alone.
 - Pine Ridge: a 200 by 200 metre forest with hills, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
 - Brine Works: a three level salt works in the desert, with three ziplines, a crawl pipe, a sump house and a ledge along the east wall.
-- Frostline Station: a night map for Long Night, co-op survival for up to four. Foes pull boards off the openings and climb in; hits, kills and repairs earn points for doors, weapons and upgrades.
-  There are eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
-  Clear wave 10 and the garage opens: get everyone standing onto the sled pad to win, or stay on for an endless night.
+- Tramway Square: the main Long Night map, a ruined hillside market town at night under open sky, for up to four.
+  The foes are the town's own dead.
+  A stopped tram and a clock tower stand in the middle of a wide cobbled avenue, so there is a loop to run foes round and a shorter, riskier cut between the tower and the tram.
+  A cracked steam main under the square vents on a visible and audible cycle (an amber ring and a hiss a second before) and scalds players and foes alike, so luring a crowd over a grate is a tactic.
+  On every third wave the clock strikes: every vent erupts at once in a wider circle, with a warning ring that already shows the wider reach.
+  Only the avenue is yours at the start; four street-wide gates (nine metres each) buy the north terrace, the west market and the depot yard, and the exit at the tram depot opens after wave 10.
+  The buildings are roofless and each has two ways out.
+  High ground: the north terrace, the inn's gallery and balcony upstairs, the landslip shelf in the east, a cart and the fire bowls; every one of them can be reached and hit by a foe.
+- Frostline Station: the second Long Night map, a night harbour for the same co-op survival. Foes pull boards off the openings and climb in; hits, kills and repairs earn points for doors, weapons and upgrades.
+  Pick either map in the map choice when Long Night is the mode; Tramway Square is the default.
+- Long Night on either map: eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
+  Clear wave 10 and the exit opens: get everyone standing onto its pad to win, or stay on for an endless night.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.

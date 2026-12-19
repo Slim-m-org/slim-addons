@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { NIGHT_MAP } from './nightmap.ts';
 import { test } from 'node:test';
 import { BOTS_OFF } from '../src/consts.ts';
 import { overlapping } from '../src/physics.ts';
@@ -12,7 +13,7 @@ import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SK
 import { KIND } from '../src/survival/town.ts';
 import { REACH_UP } from '../src/survival/foeai.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
-import { CRATE_COST, EXIT_PAD, GARAGE, LOFT_Y, OPENINGS, PAD_SECS, STATIONS, TRAPS, VENTS, insideOf, spawnSpots } from '../src/survival/layout.ts';
+import { CRATE_COST, EXIT_PAD, FROSTLINE_MAP, GARAGE, LOFT_Y, OPENINGS, PAD_SECS, STATIONS, TRAPS, VENTS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { reloadShare } from '../src/survival/shop.ts';
@@ -21,10 +22,10 @@ import { advance, Hand } from './survivalbot.ts';
 
 const MODE = MODES.indexOf(SURVIVAL);
 
-function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: SurvivalGame } {
+function room(players: number, seed = 5, map = NIGHT_MAP): { h: Host; hands: Hand[]; sv: SurvivalGame } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `Player ${i}`));
-  h.setMode(MODE);
+  h.setMode(MODE, map);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
   // Past the moment after a spawn in which nothing hurts.
@@ -139,6 +140,7 @@ test('a trap costs points, runs for a while, hurts what stands in it, pays its o
   const { h, hands, sv } = room(1);
   powered(sv);
   const p = [...sv.players.values()][0];
+  sv.doors = (1 << GARAGE) - 1;
   const s = station('trap', 0);
   const t = TRAPS[0];
   p.points = 2000;
@@ -178,6 +180,7 @@ test('the mystery crate sells a weapon you do not have for its price and never t
   const { h, hands, sv } = room(1);
   powered(sv);
   const p = [...sv.players.values()][0];
+  sv.doors = (1 << GARAGE) - 1;
   const crate = station('crate');
   stand(hands[0], ...near(crate));
   p.points = CRATE_COST * 3;
@@ -344,7 +347,7 @@ test('a Rimecrawler goes up the outside wall, crosses the roof and drops in thro
 });
 
 test('every roof hatch drops onto open floor with a clear way to the nearest node', () => {
-  const { h } = room(1);
+  const { h } = room(1, 5, FROSTLINE_MAP);
   for (const v of VENTS) {
     assert.equal(overlapping(h.world, v.hatch[0], 0.01, v.hatch[1], 1.8), false, `vent ${v.id} lands inside something`);
     assert.equal(overlapping(h.world, v.base[0], 0.01, v.base[1], 1.8), false, `vent ${v.id} starts inside something`);
@@ -470,7 +473,7 @@ test('the wire version moved with the message shapes', () => {
 });
 
 test('nowhere in the station is out of reach: a foe climbs to the loft and hits whoever stands there', () => {
-  const { h, hands, sv } = room(1);
+  const { h, hands, sv } = room(1, 5, FROSTLINE_MAP);
   const before = hands[0].ent.hp;
   sv.spawnFoe(KIND_COMMON, 0, [-4, 14], true);
   for (let i = 0; i < 400 && hands[0].ent.hp === before; i++) {

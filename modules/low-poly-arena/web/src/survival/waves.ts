@@ -1,3 +1,4 @@
+import { windLine } from './layout.ts';
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER } from './foes.ts';
 
 // How a night is shaped. Pure numbers, so the pacing can be read and tested without a host.
@@ -19,7 +20,9 @@ export const SPECIAL_WHITEOUT = 1;
 export const SPECIAL_BLACKOUT = 2;
 export const SPECIAL_RUSH = 3;
 export const SPECIAL_NAMES = ['', 'WHITEOUT', 'BLACKOUT', 'RUSH'];
-export const SPECIAL_RULES = ['', 'The storm drives them over the roof. Storm pay: 1.5x', 'The lamps are failing. Listen for the cry. Storm pay: 1.5x', 'No time between them. Storm pay: 1.5x'];
+const SPECIAL_RULES = ['', '', 'The lamps are failing. Listen for the cry. Storm pay: 1.5x', 'No time between them. Storm pay: 1.5x'];
+
+export const specialRule = (special: number): string => (special === SPECIAL_WHITEOUT ? windLine() : SPECIAL_RULES[special]);
 
 // The wave each kind first turns up in.
 export const INTRO = [1, 2, 4, 8, BOSS_EVERY, 7, 6, 3];

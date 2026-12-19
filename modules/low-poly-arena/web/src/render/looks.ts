@@ -44,6 +44,11 @@ export const LOOKS: Look[] = [
     sunAt: [-30, 38, 20], sun: [0.9, 1.2, 2.1], zenith: [0.006, 0.014, 0.05], horizon: [0.05, 0.085, 0.17], glow: [0.1, 0.16, 0.3], bounce: [0.5, 0.62, 0.9],
     cover: 0.7, haze: 0.012, hazeFall: 0.05, exposure: 1.05, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1, shafts: 0, snow: true,
   },
+  {
+    // Deep dusk over a ruined hillside town: a big bluish moon, a lighter horizon and fog at the edges, with the warm lamps doing the rest.
+    sunAt: [-30, 46, 28], sun: [1.15, 1.5, 2.8], zenith: [0.008, 0.02, 0.09], horizon: [0.1, 0.13, 0.26], glow: [0.5, 0.58, 0.95], bounce: [0.45, 0.52, 0.75],
+    cover: 0.5, haze: 0.012, hazeFall: 0.05, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0.2,
+  },
 ];
 
 const unit = (v: Rgb): Rgb => {

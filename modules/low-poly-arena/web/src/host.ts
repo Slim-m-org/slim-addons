@@ -15,7 +15,8 @@ import { Seats } from './seats.ts';
 import { Limiter } from './succession.ts';
 import { setTeamOfEnt, teamOfEnt } from './teams.ts';
 import { chooseKit } from './loadout.ts';
-import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
+import { acceptsMap, levelOf, mapOwner, modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
@@ -24,7 +25,7 @@ import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -64,6 +65,9 @@ export interface HostEnt {
   stance: Stance;
   phase: number;
   lastStateT: number;
+  // Whether the page has sent a state yet, and whether it said it can play the Square.
+  stated?: boolean;
+  sq?: boolean;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -105,6 +109,7 @@ export class Host {
   readonly ents = new Map<number, HostEnt>();
   phase: 0 | 1 = 0;
   round = 1;
+  roundWinner = -1;
   clockMs: number;
   stress = false;
   bots: number;
@@ -147,6 +152,7 @@ export class Host {
   readonly stats = { shotsAccepted: 0, shotsRejected: 0, stateRejected: 0 };
 
   constructor(public world: World, opts: HostOptions = {}) {
+    activateLayout(world.id);
     this.rnd = opts.rnd ?? Math.random;
     this.bots = opts.bots ?? BOTS_FILL;
     this.level = opts.level ?? LEVEL_NORMAL;
@@ -165,6 +171,15 @@ export class Host {
 
   pushEvent(e: GameEvent): void {
     this.events.push(e);
+  }
+
+  // A seated or watching page that has spoken and does not know the Square, so Long Night has to stay on Frostline for it.
+  oldPageHere(): boolean {
+    return this.humans().some((e) => e.stated === true && e.sq !== true);
+  }
+
+  private playable(id: number): number {
+    return id === SQUARE_MAP && this.oldPageHere() ? FROSTLINE_MAP : id;
   }
 
   humans(): HostEnt[] {
@@ -323,23 +338,26 @@ export class Host {
     this.modeChangedAt = this.mapChangedAt = -1e9;
     this.setMode(p.mode);
     this.mapChangedAt = -1e9;
-    if (this.rules.map === undefined) this.setMap(p.map);
+    if (this.rules.map === undefined || (acceptsMap(this.rules, p.map) && p.map !== this.world.id)) this.setMap(p.map);
   }
 
-  setMode(mode: number): void {
+  // `onMap` is the map the change is for, when it is a mode's map other than its first.
+  setMode(mode: number, onMap?: number): void {
     this.later = null;
     if (this.mode === mode) return;
     const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
     if (this.t < ready) {
-      this.later = { at: ready, go: () => this.setMode(mode) };
+      this.later = { at: ready, go: () => this.setMode(mode, onMap) };
       return;
     }
     this.modeChangedAt = this.t;
-    const left = this.rules.map;
+    const left = this.rules;
     this.mode = mode;
     this.phase = 0;
-    const misfit = left === this.world.id || (this.world.duel && this.rules.noDuel);
-    const map = this.rules.map ?? (misfit ? 0 : undefined);
+    const misfit = acceptsMap(left, this.world.id) || (this.world.duel && this.rules.noDuel);
+    const asked = onMap !== undefined && acceptsMap(this.rules, onMap) ? onMap : this.rules.map;
+    const wanted = asked === undefined ? undefined : this.playable(asked);
+    const map = wanted ?? (misfit ? 0 : undefined);
     if (map !== undefined && map !== this.world.id) this.setMap(map, true);
     else {
       this.newRound();
@@ -348,7 +366,8 @@ export class Host {
     this.rosterDirty = true;
   }
 
-  setMap(id: number, force = false): void {
+  setMap(want: number, force = false): void {
+    const id = this.playable(want);
     if (!force) this.later = null;
     if (id === this.world.id) return;
     const ready = this.mapChangedAt + MAP_COOLDOWN_MS;
@@ -356,14 +375,14 @@ export class Host {
       this.later = { at: ready, go: () => this.setMap(id) };
       return;
     }
-    const owner = MODES.findIndex((m) => m.map === id);
+    const owner = mapOwner(id);
     if (owner >= 0 && owner !== this.mode) {
-      this.setMode(owner);
+      this.setMode(owner, id);
       return;
     }
     this.mapChangedAt = this.t;
     this.phase = 0;
-    if (this.rules.map !== undefined && this.rules.map !== id) this.mode = MODE_FFA;
+    if (this.rules.map !== undefined && !acceptsMap(this.rules, id)) this.mode = MODE_FFA;
     this.world = instanceOf(id);
     if (this.world.duel && this.rules.noDuel) this.mode = MODE_FFA;
     this.stockPickups();
@@ -521,6 +540,8 @@ export class Host {
     const ent = this.byPeer(peer);
     if (!ent) return;
     ent.away = false;
+    ent.stated = true;
+    ent.sq = msg.sq === 1;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
@@ -713,7 +734,8 @@ export class Host {
     let top = winner ?? (tied ? undefined : sorted[0]);
     if (this.rules.coop) top = undefined;
     else if (this.rules.winnerOf) top = this.rules.winnerOf(this, winner);
-    this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
+    this.roundWinner = top ? top.slot : -1;
+    this.events.push({ k: 'round', phase: 1, winner: this.roundWinner });
   }
 
   // Lets the killstreak sentries use the same shot rules as a player.
@@ -728,6 +750,11 @@ export class Host {
   }
 
   private newRound(): void {
+    // A run on the Square is not cut short for an old page that joined, but the next one is played where it can join in.
+    if (this.world.id === SQUARE_MAP && this.oldPageHere()) {
+      this.setMap(FROSTLINE_MAP, true);
+      return;
+    }
     if (this.phase === 1) this.rotateDuel();
     this.phase = 0;
     this.bombs.clear();
@@ -743,6 +770,7 @@ export class Host {
       e.deaths = 0;
       if (!e.waiting && !e.queued) this.spawn(e);
     }
+    this.roundWinner = -1;
     this.events.push({ k: 'round', phase: 0, winner: -1 });
   }
 
@@ -919,7 +947,7 @@ export class Host {
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: PROTO, k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -934,6 +962,7 @@ export class Host {
     this.phase = roster.m[0] as 0 | 1;
     this.clockMs = Math.min(this.phase === 0 ? this.world.matchMs : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
     this.round = Math.min(Math.max(1, roster.m[2]), ROUND_MAX);
+    this.roundWinner = this.phase === 1 ? (roster.rw ?? -1) : -1;
     this.stress = roster.x === 1;
     roster.pt.forEach((remaining, i) => {
       if (i < this.pkAvail.length) {

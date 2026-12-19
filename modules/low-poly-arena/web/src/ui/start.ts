@@ -1,7 +1,7 @@
 import { LEVEL_LABELS } from '../botlevel.ts';
 import { WEAPONS } from '../combat.ts';
 import { DEFAULT_KIT, PRIMARIES, SECONDARIES, type Kit } from '../loadout.ts';
-import { MODES } from '../modes.ts';
+import { MODES, acceptsMap, mapOwner } from '../modes.ts';
 import { RETRY_MS, samePlan, type Plan } from '../ballot.ts';
 import { Choice, type ChoiceItem } from './choice.ts';
 
@@ -20,7 +20,8 @@ export const MAP_INFO: MapInfo[] = [
   { id: 0, title: 'Arena', line: 'Corner towers above, crawl tunnels below.' },
   { id: 1, title: 'Pine Ridge', line: '1v1 sniper duels. Logs, trenches, lookouts.' },
   { id: 2, title: 'Brine Works', line: 'Three levels, ziplines and a crawl pipe.' },
-  { id: 3, title: 'Gannet Hollow', line: 'A frozen harbour town, co-op only.' },
+  { id: 4, title: 'Tramway Square', line: 'A hillside market under open sky, co-op only.' },
+  { id: 3, title: 'Frostline Station', line: 'A frozen harbour town, co-op only.' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.
@@ -52,8 +53,7 @@ export function works(mode: number, map: number): boolean {
   const rules = MODES[mode];
   if (!rules) return false;
   if (DUEL_MAPS.includes(map) && rules.noDuel) return false;
-  const owner = MODES.findIndex((m) => m.map === map);
-  return rules.map !== undefined ? rules.map === map : owner < 0;
+  return rules.map !== undefined ? acceptsMap(rules, map) : mapOwner(map) < 0;
 }
 
 export function mapsFor(mode: number): MapInfo[] {

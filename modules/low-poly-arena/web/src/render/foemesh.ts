@@ -3,8 +3,13 @@ import { FOES, KIND_BLISTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, S
 import type { FoeView } from '../survival/mirror.ts';
 import { foePose, REST, type FoePoseAnim } from './foepose.ts';
 import { GeoBuilder } from './geo.ts';
+import { SQUARE_MAP, layoutId } from '../survival/layout.ts';
 import { dress } from './surface.ts';
+import { townsfolk } from './townsfolk.ts';
 
+// On the night map a foe is a shade brighter than its day colour, with a cool light along its edge, so it stands out against lit walls and dark ground alike.
+const NIGHT_BODY = new Color(1.3, 1.2, 0.95);
+const RIM_COLOR = 'vec3(0.8, 1.1, 0.3)';
 const PLAIN = new Color(1, 1, 1);
 const HIT = new Color(2.6, 2.6, 2.6);
 const ALERT = new Color(3.4, 2.2, 2.2);
@@ -20,12 +25,17 @@ interface KindSet {
   limbs: LimbSet[];
 }
 
-// The bodies are the same boxes a shot is tested against, with nothing added; only the thin wire limbs are for looks.
+// The bodies are the same boxes a shot is tested against; the night map adds dressing that carries no hit, and only the thin wire limbs are otherwise for looks.
+function drawnParts(kind: number): Array<{ box: number[]; color: number; glow: boolean; joint?: Joint }> {
+  if (layoutId() === SQUARE_MAP) return townsfolk(kind) as Array<{ box: number[]; color: number; glow: boolean; joint?: Joint }>;
+  return FOES[kind].parts.map((p) => ({ box: p.box, color: p.color, glow: p.glow === true, joint: p.joint }));
+}
+
 function bodyGeometry(kind: number, glow: boolean, joint?: Joint): BufferGeometry {
   const g = new GeoBuilder();
   const at = FOES[kind].pivots;
-  for (const part of FOES[kind].parts) {
-    if ((part.glow === true) !== glow || part.joint !== joint) continue;
+  for (const part of drawnParts(kind)) {
+    if (part.glow !== glow || part.joint !== joint) continue;
     const pv = joint ? at[joint] : [0, 0, 0];
     const b = part.box;
     g.box(b[0] - pv[0], b[1] - pv[1], b[2] - pv[2], b[3] - pv[0], b[4] - pv[1], b[5] - pv[2], part.color, 0);
@@ -33,7 +43,7 @@ function bodyGeometry(kind: number, glow: boolean, joint?: Joint): BufferGeometr
   return g.build();
 }
 
-const hasParts = (kind: number, glow: boolean, joint?: Joint): boolean => FOES[kind].parts.some((p) => (p.glow === true) === glow && p.joint === joint);
+const hasParts = (kind: number, glow: boolean, joint?: Joint): boolean => drawnParts(kind).some((p) => p.glow === glow && p.joint === joint);
 
 function limbGeometry(l: FoeLimb): BufferGeometry {
   const g = new GeoBuilder();
@@ -52,11 +62,22 @@ export class FoeRenderer {
   private readonly spin = new Matrix4();
   private readonly tmp = new Matrix4();
   private clock = 0;
+  private readonly plain: Color;
 
   // `still` holds every joint at rest, so that a test can compare the drawn body with the boxes a shot is tested against.
   constructor(private readonly still = false) {
     const lit = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.3 });
-    const glowing = new MeshBasicMaterial({ vertexColors: true, color: new Color(2.6, 2.6, 2.6) });
+    this.plain = layoutId() === SQUARE_MAP ? NIGHT_BODY : PLAIN;
+    if (layoutId() === SQUARE_MAP) {
+      const before = lit.onBeforeCompile.bind(lit);
+      lit.onBeforeCompile = (shader, renderer): void => {
+        before(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += ${RIM_COLOR} * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.5) * 2.1;`);
+      };
+      lit.customProgramCacheKey = (): string => 'foe-rim';
+    }
+    const eyes = layoutId() === SQUARE_MAP ? 3 : 2.6;
+    const glowing = new MeshBasicMaterial({ vertexColors: true, color: new Color(eyes, eyes, eyes) });
     const make = (geo: BufferGeometry, mat: MeshLambertMaterial | MeshBasicMaterial, role: string, shadow: boolean): InstancedMesh => {
       const m = new InstancedMesh(geo, mat, CAP);
       m.frustumCulled = false;
@@ -132,7 +153,7 @@ export class FoeRenderer {
     const alert = v.state === ST_CAST || v.state === ST_WINDUP || v.state === ST_CHARGE || (v.kind === KIND_BLISTER && v.state === ST_WINDUP);
     set.body.setMatrixAt(n, this.base);
     set.glow.setMatrixAt(n, this.base);
-    set.body.setColorAt(n, flash ? HIT : PLAIN);
+    set.body.setColorAt(n, flash ? HIT : this.plain);
     set.glow.setColorAt(n, alert || v.state === ST_STUN ? ALERT : PLAIN);
     for (const j of set.joints) {
       const pv = spec.pivots[j.joint];
@@ -142,7 +163,7 @@ export class FoeRenderer {
       this.part.multiply(this.spin.makeRotationX(rot));
       this.tmp.copy(this.base).multiply(this.part);
       j.solid.setMatrixAt(n, this.tmp);
-      j.solid.setColorAt(n, flash ? HIT : PLAIN);
+      j.solid.setColorAt(n, flash ? HIT : this.plain);
       j.glow?.setMatrixAt(n, this.tmp);
       j.glow?.setColorAt(n, alert ? ALERT : PLAIN);
     }

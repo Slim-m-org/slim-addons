@@ -20,16 +20,21 @@ const SEPARATE = 1.0;
 // A step up bigger than this, close by, is jumped rather than walked at.
 const HOP_RISE = 0.3;
 const HOP_NEAR = 1.8;
+// How far below the feet a floor still counts as under them, so a gap in a floor is not walked at.
+const FLOOR_DEPTH = 0.5;
 
 export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
 
-// Whether a body could walk the straight line between two spots on the same floor or up a ramp: a body's width is tested, not a thin ray.
+// Whether a body could walk the straight line between two spots on the same floor or up a ramp: a body's width is tested, not a thin ray, and so is the floor under it.
 export function clear(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
   const d = Math.hypot(x1 - x0, z1 - z0);
   const steps = Math.max(1, Math.ceil(d / 0.4));
   for (let i = 1; i <= steps; i++) {
     const k = i / steps;
-    if (overlapping(w, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k + STEP_H, z0 + (z1 - z0) * k, 1.1)) return false;
+    const x = x0 + (x1 - x0) * k;
+    const y = y0 + (y1 - y0) * k;
+    const z = z0 + (z1 - z0) * k;
+    if (overlapping(w, x, y + STEP_H, z, 1.1) || !overlapping(w, x, y - FLOOR_DEPTH, z, FLOOR_DEPTH)) return false;
   }
   return true;
 }

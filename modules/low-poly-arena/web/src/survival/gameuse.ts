@@ -12,7 +12,7 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
   if (target.kind === 'door') {
     const door = DOORS[target.id];
     if (!buyDoor(p, door.cost)) return;
-    game.doors |= 1 << door.id;
+    for (const id of [door.id, ...(door.with ?? [])]) game.doors |= 1 << id;
     game.applyWorld();
     return;
   }

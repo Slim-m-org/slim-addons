@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { NIGHT_MAP } from './nightmap.ts';
 import { test } from 'node:test';
 import { BOTS_OFF } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
@@ -17,7 +18,7 @@ import { advance, Hand } from './survivalbot.ts';
 function room(): { h: Host; sv: SurvivalGame; hand: Hand } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(5), bots: BOTS_OFF });
   const hand = new Hand(h, 'p0', 'P0');
-  h.setMode(MODES.indexOf(SURVIVAL));
+  h.setMode(MODES.indexOf(SURVIVAL), NIGHT_MAP);
   hand.send(64);
   advance(h, 0.5);
   return { h, sv: svOf(h), hand };

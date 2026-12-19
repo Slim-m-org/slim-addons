@@ -1,5 +1,5 @@
 import { buildNav, nearestNode, type NavNode } from '../nav.ts';
-import { DOORS, OPENINGS, doorGap, gateOfOpening, openingGap } from './layout.ts';
+import { DOORS, OPENINGS, layoutId, doorGap, gateOfOpening, openingGap } from './layout.ts';
 import { buildStation } from './map.ts';
 
 // The walking graph of the station with every door and board gone, and for each link which gate it passes through, if any.
@@ -9,7 +9,7 @@ export interface StationNav { nodes: NavNode[]; gateOf: number[][]; rev: Array<A
 export const CELL_SIZE = 1.5;
 export const cellKey = (x: number, z: number): number => (Math.round(x / CELL_SIZE) + 512) * 1024 + (Math.round(z / CELL_SIZE) + 512);
 
-let cached: StationNav | null = null;
+const cached = new Map<number, StationNav>();
 
 function gateRects(): Array<{ x0: number; x1: number; z0: number; z1: number; gate: number }> {
   const pad = 0.1;
@@ -19,7 +19,8 @@ function gateRects(): Array<{ x0: number; x1: number; z0: number; z1: number; ga
 }
 
 export function stationNav(): StationNav {
-  if (cached) return cached;
+  const known = cached.get(layoutId());
+  if (known) return known;
   const nodes = buildNav(buildStation({ open: true }));
   const rects = gateRects();
   const through = (a: NavNode, b: NavNode): number => {
@@ -40,8 +41,9 @@ export function stationNav(): StationNav {
     const k = cellKey(n.x, n.z);
     cell.set(k, [...(cell.get(k) ?? []), i]);
   });
-  cached = { nodes, gateOf, rev, len, cell };
-  return cached;
+  const made = { nodes, gateOf, rev, len, cell };
+  cached.set(layoutId(), made);
+  return made;
 }
 
 export interface GateView { open(gate: number): boolean }
@@ -99,7 +101,9 @@ export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
   const cz = Math.round(z / CELL_SIZE);
   let best = -1;
   let bd = Infinity;
-  for (let r = 0; r <= 2 && best < 0; r++) {
+  // The ring after the first hit is searched too, so a node on another floor in the next cell is not missed.
+  let hitAt = -1;
+  for (let r = 0; r <= 2 && (hitAt < 0 || r <= hitAt + 1); r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
         for (const i of nav.cell.get((cx + dx + 512) * 1024 + (cz + dz + 512)) ?? []) {
@@ -112,6 +116,7 @@ export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
         }
       }
     }
+    if (best >= 0 && hitAt < 0) hitAt = r;
   }
   return best >= 0 ? best : nearestNode(nav.nodes, x, y, z);
 }

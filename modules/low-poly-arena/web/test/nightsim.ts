@@ -1,4 +1,5 @@
 // Plays many scripted runs of Long Night and prints how far each got: node --experimental-transform-types test/nightsim.ts [players] [runs] [maxMinutes]
+import { NIGHT_MAP } from './nightmap.ts';
 import { BOTS_OFF, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
@@ -9,14 +10,14 @@ import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand } from './survivalbot.ts';
 
-export interface SimResult { wave: number; secs: number; won: boolean; kills: number; hurt: number[]; doors: number; grid: number; owned: number }
+export interface SimResult { longest: number; longestWave: number; wave: number; secs: number; won: boolean; kills: number; hurt: number[]; doors: number; grid: number; owned: number }
 
 const bits = (n: number): number => n.toString(2).split('1').length - 1;
 
 export function playRun(players: number, seed: number, maxSecs: number): SimResult {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `P${i}`));
-  h.setMode(MODES.indexOf(SURVIVAL));
+  h.setMode(MODES.indexOf(SURVIVAL), NIGHT_MAP);
   for (const hand of hands) hand.send(64);
   const sv = svOf(h);
   const hurt = FOES.map(() => 0);
@@ -27,6 +28,11 @@ export function playRun(players: number, seed: number, maxSecs: number): SimResu
   };
   let acc = 0;
   let over = false;
+  let waveAt = 0;
+  let seenWave = -1;
+  let longest = 0;
+  let longestWave = 0;
+  const stopAt = Number(process.env.STOP_WAVE ?? 0);
   for (let i = 0; i < maxSecs / SIM_DT; i++) {
     acc += SIM_DT;
     if (acc >= 0.05) {
@@ -34,11 +40,13 @@ export function playRun(players: number, seed: number, maxSecs: number): SimResu
       acc = 0;
     }
     h.step(SIM_DT);
-    if (sv.runOver()) { over = true; break; }
+    if (sv.wave !== seenWave) { seenWave = sv.wave; waveAt = h.t; }
+    if (h.t - waveAt > longest) { longest = h.t - waveAt; longestWave = sv.wave; }
+    if (sv.runOver() || (stopAt > 0 && sv.wave >= stopAt)) { over = true; break; }
   }
   if (!over) console.log(`stuck: wave ${sv.wave} phase ${sv.phase} queue ${sv.queue.length} breakMs ${Math.round(sv.breakMs)} foes ${sv.foes.map((f) => `${f.kind}:s${f.state}@${f.body.x.toFixed(1)},${f.body.y.toFixed(1)},${f.body.z.toFixed(1)} op${f.op} lost${f.lost.toFixed(0)}`).join(' | ')} players ${[...sv.players.values()].map((p) => `st${p.st} lives${p.lives}`).join(',')}`);
   const first = [...sv.players.values()][0];
-  return { wave: sv.wave, secs: Math.round(h.t / 1000), won: sv.won, kills: sv.kills, hurt, doors: bits(sv.doors), grid: sv.grid, owned: bits(first?.owned ?? 0) };
+  return { longest: Math.round(longest / 1000), longestWave, wave: sv.wave, secs: Math.round(h.t / 1000), won: sv.won, kills: sv.kills, hurt, doors: bits(sv.doors), grid: sv.grid, owned: bits(first?.owned ?? 0) };
 }
 
 if (process.argv[1]?.endsWith('nightsim.ts')) {

@@ -1,12 +1,13 @@
 import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, LAMPS, OPENINGS, STATIONS, WALL_H, openingGap, type Station } from '../survival/layout.ts';
+import { DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, LAMPS, OPENINGS, STATIONS, WALL_H, openingGap, doorSpan, type Station } from '../survival/layout.ts';
 import { additions } from './stationmesh2.ts';
 import { FENCE_H, KIND } from '../survival/map.ts';
 import { dress, townExtras } from './townmesh.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
+import { buildSquareMeshes, isSquare } from './squaremesh.ts';
 
 const SNOW = 0xe8eef8;
 const SNOW_SHADE = 0xb9c6dc;
@@ -58,7 +59,7 @@ function floors(p: Parts): void {
   }
 }
 
-function courses(p: Parts, b: Slab, color: number, rnd: () => number, rowH: number, cut: number): void {
+export function courses(p: Parts, b: Slab, color: number, rnd: () => number, rowH: number, cut: number): void {
   const h = b.y1 - b.y0;
   const n = Math.max(1, Math.round(h / rowH));
   for (let i = 0; i < n; i++) {
@@ -121,7 +122,7 @@ function roof(p: Parts, b: Slab): void {
   }
 }
 
-function frames(p: Parts): void {
+export function frames(p: Parts): void {
   for (const o of OPENINGS) {
     const g = openingGap(o);
     const t = 0.1;
@@ -134,13 +135,14 @@ function frames(p: Parts): void {
     const t = 0.1;
     const yard = Math.abs(d.x) > 33 || Math.abs(d.x) === 12.75;
     const h = yard && !d.alongX ? Math.max(GAP_H, FENCE_H - 0.6) : GAP_H;
-    if (d.alongX) for (const s of [d.x - GAP_W / 2 - t, d.x + GAP_W / 2]) p.metal.block(s, 0, d.z - 0.2, s + t, h, d.z + 0.2, 0x2a3138, 0.015);
-    else for (const s of [d.z - GAP_W / 2 - t, d.z + GAP_W / 2]) p.metal.block(d.x - 0.2, 0, s, d.x + 0.2, h, s + t, 0x2a3138, 0.015);
+    const w = doorSpan(d);
+    if (d.alongX) for (const s of [d.x - w / 2 - t, d.x + w / 2]) p.metal.block(s, 0, d.z - 0.2, s + t, h, d.z + 0.2, 0x2a3138, 0.015);
+    else for (const s of [d.z - w / 2 - t, d.z + w / 2]) p.metal.block(d.x - 0.2, 0, s, d.x + 0.2, h, s + t, 0x2a3138, 0.015);
   }
 }
 
 // Each station is a small thing of its own: a rack of weapon shapes, a crate, or a bench with a coloured heart.
-function stations(p: Parts): void {
+export function stations(p: Parts): void {
   const heart = [0xff5a2a, 0x58d3ff, 0xffd36a, 0x7dff9a, 0xff6a8a];
   for (const s of STATIONS) {
     if (s.kind === 'crate' || s.kind === 'trap' || s.kind === 'plate') continue;
@@ -197,10 +199,14 @@ function rack(p: Parts, s: Station): void {
 }
 
 // A lantern on a pole, or hung from a beam, wherever the lights of the night are.
-function lampsMesh(p: Parts): void {
+export function lampsMesh(p: Parts): void {
   for (const l of LAMPS) {
-    if (l.y > 10) continue;
-    if (l.warm) {
+    if (l.y > 10 || l.fire) continue;
+    if (l.pole) {
+      p.metal.bar([l.x, 0, l.z], [l.x, l.y, l.z], 0.05, 0.035, 6, 0x2a2f35);
+      p.metal.block(l.x - 0.22, l.y, l.z - 0.22, l.x + 0.22, l.y + 0.1, l.z + 0.22, IRON, 0.02);
+      p.glow.box(l.x - 0.14, l.y - 0.32, l.z - 0.14, l.x + 0.14, l.y, l.z + 0.14, LAMP, 2.6);
+    } else if (l.warm) {
       p.metal.bar([l.x, WALL_H, l.z], [l.x, l.y + 0.3, l.z], 0.012, 0.012, 4, IRON, false);
       p.metal.block(l.x - 0.18, l.y + 0.2, l.z - 0.18, l.x + 0.18, l.y + 0.32, l.z + 0.18, IRON, 0.02);
       p.glow.box(l.x - 0.11, l.y, l.z - 0.11, l.x + 0.11, l.y + 0.2, l.z + 0.11, LAMP, 2.4);
@@ -213,6 +219,7 @@ function lampsMesh(p: Parts): void {
 }
 
 export function buildStationMeshes(world: World): MapMeshes {
+  if (isSquare()) return buildSquareMeshes(world);
   const rnd = mulberry32(2026);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   ground(p, rnd);

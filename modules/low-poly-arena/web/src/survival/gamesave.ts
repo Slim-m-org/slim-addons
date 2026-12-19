@@ -5,7 +5,7 @@ import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
 import { FOES, growth, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
-import { OPENINGS, PAD_SECS, VENTS } from './layout.ts';
+import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
 import { newPlayer, type Pl } from './shop.ts';
 import { planOf, queueOf } from './waves.ts';
@@ -32,7 +32,7 @@ export function frameOf(g: SurvivalGame): SvFrame {
   g.history.record(t, g.foes);
   const players = [...g.players.values()].map((p) => recOfPlayer(p, g.phase === PHASE_PREP));
   return {
-    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(),
+    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(), steam: Math.floor(g.ventClock() / 100) % 3600, strike: g.strikeAt === NO_STRIKE ? STRIKE_NONE : Math.max(-200, Math.min(STRIKE_NONE - 1, Math.round((g.strikeAt - g.ventClock()) / 100))),
     wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
     kills: g.kills, earned: g.earned, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
   };
@@ -74,6 +74,8 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   g.padT = (saved.pad / 100) * PAD_SECS;
   g.phase = saved.phase === PHASE_OVER ? PHASE_PREP : saved.phase;
   g.breakMs = saved.phase === PHASE_PREP || saved.phase === PHASE_OVER ? Math.max(4000, saved.breakMs) : 0;
+  g.ventShift = saved.steam * 100 - g.host.t;
+  g.strikeAt = saved.strike >= STRIKE_NONE ? NO_STRIKE : g.ventClock() + saved.strike * 100;
   g.boards = saved.boards.slice();
   g.doors = saved.doors;
   g.kills = saved.kills;

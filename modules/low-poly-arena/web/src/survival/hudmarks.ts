@@ -1,5 +1,5 @@
 import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING, ST_TEAR } from './foes.ts';
-import { DOORS, EXIT_PAD, OPENINGS, STATIONS, areaOpen } from './layout.ts';
+import { DOORS, EXIT_PAD, OPENINGS, STATIONS, areaOpen, bossName, exitName } from './layout.ts';
 import type { SvFrame, SvPlayer } from './pack.ts';
 import { PHASE_ON, PHASE_PREP } from './pack.ts';
 import { tagOf } from './prompt.ts';
@@ -46,11 +46,11 @@ export function marksOf(f: MarkFeed): Mark[] {
     for (const o of OPENINGS) if (areaOpen(o.area, z.doors) && z.boards[o.id] <= 0 && near(o.x, o.z, 16)) out.push({ cls: 'warn', html: '<b>Open window</b>repair it', x: o.x, y: 2.9, z: o.z });
     for (const w of z.foes) if (w.kind === KIND_WAILER && w.state !== ST_DYING) out.push({ cls: 'cry', html: `<b>${KIND_NAMES[w.kind]}</b>kill it first`, x: w.x, y: w.y + 3.7, z: w.z });
     const boss = z.foes.find((b) => b.kind === KIND_BOSS && b.state !== ST_DYING);
-    if (boss) out.push({ cls: 'warn', html: `<b>${KIND_NAMES[KIND_BOSS]}</b>`, x: boss.x, y: boss.y + 3.4, z: boss.z });
+    if (boss) out.push({ cls: 'warn', html: `<b>${bossName()}</b>`, x: boss.x, y: boss.y + 3.4, z: boss.z });
   }
   const door = z.phase === PHASE_PREP ? DOORS.filter((d) => d.auto !== true && (z.doors & (1 << d.id)) === 0).sort((a, b) => a.cost - b.cost)[0] : undefined;
   if (door) out.push({ cls: '', html: `<b>Next door</b>${door.cost}`, x: door.x, y: 2.8, z: door.z });
-  if (z.exit === 1) out.push({ cls: 'pad', html: `<b>Sled pad</b>${z.pad > 0 ? `${z.pad}%` : 'everyone here'}`, x: EXIT_PAD.x, y: 2.6, z: EXIT_PAD.z });
+  if (z.exit === 1) out.push({ cls: 'pad', html: `<b>${exitName()[0].toUpperCase()}${exitName().slice(1)} pad</b>${z.pad > 0 ? `${z.pad}%` : 'everyone here'}`, x: EXIT_PAD.x, y: 2.6, z: EXIT_PAD.z });
   return out.slice(0, MAX);
 }
 

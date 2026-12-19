@@ -50,7 +50,7 @@ export class Hand {
     const e = this.ent;
     const msg: StateMsg = {
       n: ++this.n, p: [Math.round(e.body.x * 100), Math.round(e.body.y * 100), Math.round(e.body.z * 100), Math.round(this.yaw * 1000), Math.round(this.pitch * 1000)],
-      f: flags, w: this.weapon, rc: e.rc, sh: shots, ...(this.use || this.cardKey ? { v: (this.use ? 1 : 0) | (this.cardKey << 1) } : {}),
+      f: flags, w: this.weapon, rc: e.rc, sh: shots, sq: 1, ...(this.use || this.cardKey ? { v: (this.use ? 1 : 0) | (this.cardKey << 1) } : {}),
     };
     this.h.handleState(this.peer, msg);
   }

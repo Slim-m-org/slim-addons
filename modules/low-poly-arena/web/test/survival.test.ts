@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { NIGHT_MAP } from './nightmap.ts';
 import { test } from 'node:test';
 import { BOTS_OFF, MAX_HP } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
@@ -21,7 +22,7 @@ const SURVIVAL_MODE = MODES.indexOf(SURVIVAL);
 function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: SurvivalGame } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `Player ${i}`));
-  h.setMode(SURVIVAL_MODE);
+  h.setMode(SURVIVAL_MODE, NIGHT_MAP);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
   // Past the moment after a spawn in which nothing hurts.
@@ -33,7 +34,7 @@ const toWave = (h: Host, hands: Hand[], sv: SurvivalGame, wave: number): void =>
 
 test('choosing the mode moves the room to the station and choosing a map leaves it', () => {
   const { h } = room(1);
-  assert.equal(h.world.id, SURVIVAL_MAP);
+  assert.equal(h.world.id, NIGHT_MAP);
   assert.equal(h.mode, SURVIVAL_MODE);
   advance(h, 4);
   h.setMap(1);
@@ -313,7 +314,7 @@ test('a new host carries on with the wave, the points, the boards, the doors and
   const next = new Host(instanceOf(0), { rnd: mulberry32(77), bots: BOTS_OFF });
   next.adopt(roster, recs, new Map([['p0', 'Player 0'], ['p1', 'Player 1']]), 100, undefined, snap.z!.foes);
   const nsv = svOf(next);
-  assert.equal(next.world.id, SURVIVAL_MAP);
+  assert.equal(next.world.id, NIGHT_MAP);
   assert.equal(next.mode, SURVIVAL_MODE);
   assert.equal(nsv.wave, sv.wave, 'the wave');
   assert.equal(nsv.doors, 1, 'the doors');

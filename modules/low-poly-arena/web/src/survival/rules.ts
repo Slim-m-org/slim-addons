@@ -1,5 +1,5 @@
 import type { GameMode } from '../modes.ts';
-import { SURVIVAL_MAP } from './layout.ts';
+import { SURVIVAL_MAP, SURVIVAL_MAPS } from './layout.ts';
 import { frameToWire, saveToWire, type FoeRec, type SvSave } from './pack.ts';
 import { svOf } from './game.ts';
 import { CRAWL_GUN } from './crawl.ts';
@@ -11,6 +11,7 @@ const loadoutOf = (p: { owned: number; st: number } | undefined): number[] => (p
 export const SURVIVAL: GameMode = {
   label: 'Long Night (co-op waves)',
   map: SURVIVAL_MAP,
+  maps: SURVIVAL_MAPS,
   noBots: true,
   noPvp: true,
   coop: true,

@@ -131,16 +131,16 @@ test('the start screen only offers what the host accepts', () => {
   assert.deepEqual(mapsFor(0).map((m) => m.id), [0, 1, 2]);
   assert.deepEqual(mapsFor(MODE_TDM).map((m) => m.id), [0, 2]);
   assert.deepEqual(mapsFor(1).map((m) => m.id), [0, 2]);
-  assert.deepEqual(mapsFor(2).map((m) => m.id), [3]);
+  assert.deepEqual(mapsFor(2).map((m) => m.id), [4, 3]);
   assert.deepEqual(MODE_INFO.map((m) => m.id).sort(), MODES.map((_, i) => i));
 });
 
 test('every offered pair is one the host really runs, and the duel list matches the maps', () => {
   for (let id = 0; id < MAP_INFO.length; id++) assert.equal(worldOf(id).duel, DUEL_MAPS.includes(id), `map ${id}`);
   for (const m of MODE_INFO) for (const map of mapsFor(m.id)) {
-    const h = mk(worldOf(map.id === 3 ? 0 : map.id));
+    const h = mk(worldOf(map.id >= 3 ? 0 : map.id));
     h.addHuman('a', 'a');
-    h.setMode(m.id);
+    h.setMode(m.id, map.id);
     assert.equal(h.mode, m.id, `${m.title} is accepted`);
     assert.equal(h.world.id, map.id, `${m.title} is played on ${map.title}`);
   }
