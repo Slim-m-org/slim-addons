@@ -27,6 +27,10 @@ export interface UiModel {
   knocked: boolean;
   // Race and timed: a knocked out player may start their own run over while the clock allows.
   canRerun: boolean;
+  // Someone out of a round that goes on, or late for it: who they are watching, and whether they may practice.
+  watch: { name: string; line: string; many: boolean } | null;
+  practicing: boolean;
+  canPractice: boolean;
   targetName: string;
   canStart: boolean;
   hideResults: boolean;
@@ -135,6 +139,13 @@ const RESULT_COLS: Record<number, string> = {
   [C.MODE_COOP]: '<th>Rows</th><th>Score</th>',
 };
 
+export function watchView(w: NonNullable<UiModel['watch']>): string {
+  const off = w.many ? '' : ' disabled';
+  return `<button class="ui-btn" data-act="wprev" aria-label="Watch the previous player"${off}>${ICON.left}</button>
+    <div class="who"><b>Watching ${esc(w.name)}</b><span>${esc(w.line)}</span></div>
+    <button class="ui-btn" data-act="wnext" aria-label="Watch the next player"${off}>${ICON.right}</button>`;
+}
+
 export function resultsView(m: UiModel): string {
   const st = m.st;
   if (!st) return '';
@@ -217,7 +228,7 @@ export function helpView(m: UiModel): string {
       <p>Stones fall into a nine wide quarry. Turn and slide them so a row fills edge to edge, and it clears. Let the stack reach the top and you are out. A red frame and a Nearly full tag mean your stack is close to the top.</p>
       ${controlsHelp(m, k)}
       <section><h3>Modes</h3>
-        <p><b>Versus.</b> Clear rows to send gravel to the others. Gravel lands when a stone locks without clearing. Clears cancel gravel waiting for you first. The bar beside your quarry and the Gravel note show how much is coming, who sent it and when it lands. After three minutes gravel rises under everyone. Tap a small quarry, or change target, to pick who gets it. Attackers sends it to whoever is aiming at you. Last one standing wins the round.</p>
+        <p><b>Versus.</b> Clear rows to send gravel to the others. Gravel lands when a stone locks without clearing. Clears cancel gravel waiting for you first. The bar beside your quarry and the Gravel note show how much is coming, who sent it and when it lands. After three minutes gravel rises under everyone. Tap a small quarry, or change target, to pick who gets it. Attackers sends it to whoever is aiming at you. Last one standing wins the round. Once you are out, the arrows beside the name follow another player, and Practice gives you a private quarry until the round ends. Nothing in it reaches the others.</p>
         <p><b>Co-op.</b> One wide quarry for the team, a lane each, shown by colour and name above the board. A gravel row rises on a clock, faster at higher levels, however fast you play.</p>
         <p><b>Race.</b> First to ${C.RACE_LINES} rows. Every board shows how many rows its player has left.</p>
         <p><b>Timed.</b> The best score in two minutes.</p></section>
@@ -270,6 +281,7 @@ export function bannerText(m: UiModel): { text: string; bad: boolean } {
     const w = st.members.find((p) => p.slot === st.rw);
     return { text: w ? `${w.name} takes the round` : 'Nobody takes the round', bad: false };
   }
+  if (m.watch || m.practicing) return { text: '', bad: false };
   if (m.me?.late) return { text: 'You join from the next round. Tap a small quarry to follow it.', bad: false };
   if (m.knocked) return { text: m.touch ? 'You are out. Tap a small quarry to follow it.' : 'You are out. Left and right follow a player.', bad: false };
   if (st.mode === C.MODE_VERSUS && st.ph === 2 && st.pt >= C.SUDDEN_AT) return { text: 'Sudden death. Gravel keeps rising.', bad: true };

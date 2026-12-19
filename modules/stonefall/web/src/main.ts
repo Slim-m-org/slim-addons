@@ -23,7 +23,7 @@ import { createStore } from '../../../../web-shared/src/store.js';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui-views.ts';
 import { playedMatch } from './rounds.ts';
-import { PhaseClock, layoutFor, mainOf, minisOf, pickRivals, shifted, shownCount, watchedOf } from './view.ts';
+import { PhaseClock, layoutFor, mainOf, minisOf, pickRivals, practiceOf, shifted, shownCount, watchedOf } from './view.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 
 interface Params { ticket: string; socket: string; test: boolean; solo: boolean; theme: string }
@@ -100,7 +100,7 @@ const input = new Input({
   blocked: () => ui.modalOpen() || screen !== 'play',
   menu: () => { if (ui.modalOpen() && !hasModal()) return; if (hasModal()) ui.openModal(null); else if (screen === 'play') ui.openModal('settings'); },
   tap: (x, y) => tapMini(x, y),
-  board: () => (screen === 'play' && session.local && session.local.engine.alive && !session.local.frozen ? gestureBox(lastLayout) : null),
+  board: () => { const run = session.practice ?? session.local; return screen === 'play' && run && run.engine.alive && !run.frozen && !run.finished ? gestureBox(lastLayout) : null; },
 }, document.body);
 
 function hasModal(): boolean { return !!document.querySelector('.ui-overlay:not(.hidden):not(#results):not(#closed)'); }
@@ -118,6 +118,8 @@ const ui = new Ui({
   openBoard: (tab) => { boardTab = tab; void loadBoard(); },
   cycleTarget: () => cycleTarget(),
   rerun: () => { session.rerun(); audio.play('go'); uiDirty = true; },
+  practice: (on) => { if (on) session.startPractice(); else session.stopPractice(); uiDirty = true; },
+  cycleWatch: (dir) => { session.follow(dir); uiDirty = true; },
   hideResults: (on) => { hideResults = on; uiDirty = true; },
 });
 
@@ -213,7 +215,10 @@ function tapMini(x: number, y: number): boolean {
   if (session.local && st.mode === C.MODE_VERSUS && m.alive && !session.out) {
     session.setTarget(m.id);
     audio.play('aim');
-  } else session.focus = m.id;
+  } else {
+    session.focus = m.id;
+    session.stopPractice();
+  }
   uiDirty = true;
   return true;
 }
@@ -309,6 +314,17 @@ function demoMain(): MainModel {
 }
 
 const watchCache = { grid: new Grid() };
+// Height kept under the board for the bar a watching player gets.
+const WATCH_BAR = 60;
+
+function watchOf(st: ReturnType<Session['state']>): UiModel['watch'] {
+  if (!st || !session.watching) return null;
+  const name = st.members.find((m) => m.id === session.focus)?.name ?? '';
+  const living = st.members.filter((m) => m.alive && !m.late && !m.away).length;
+  const me = session.me();
+  const lead = me?.late ? 'You join next round' : me && me.place > 0 ? `You placed #${me.place}` : 'You are out';
+  return { name, line: `${lead}. ${living} still in.`, many: living > 1 };
+}
 
 function buildModel(dt: number): { render: RenderModel; ui: UiModel } {
   const w = renderer.width;
@@ -325,16 +341,18 @@ function buildModel(dt: number): { render: RenderModel; ui: UiModel } {
   if (playing && st) {
     const shared = st.mode === C.MODE_COOP;
     const following = !!local && session.out && !shared && hasLiving(st);
-    main = local && !following ? mainOf(session, me) : null;
+    if (session.practice) main = practiceOf(session, me);
+    else if (local && !following) main = mainOf(session, me);
     if (!main) main = spectated(st);
-    const every = shared ? [] : minisOf(session, st, local && !following ? session.you : session.focus, aimed);
-    minis = pickRivals(every, shownCount(w, h, every.length, local?.engine.grid.w ?? C.COLS, input.touch));
+    const every = shared ? [] : minisOf(session, st, session.practice ? '' : local && !following ? session.you : session.focus, aimed);
+    const room = session.watching ? h - WATCH_BAR : h;
+    minis = pickRivals(every, shownCount(w, room, every.length, local?.engine.grid.w ?? C.COLS, input.touch, input.touch && !session.watching));
     more = every.length - minis.length;
   }
   shownMinis = minis;
   let layout;
   let main2: MainModel | null = main;
-  if (playing && st) layout = layoutFor(w, h, minis.length, local?.engine.grid.w ?? C.COLS, input.touch);
+  if (playing && st) layout = layoutFor(w, session.watching ? h - WATCH_BAR : h, minis.length, local?.engine.grid.w ?? C.COLS, input.touch && !session.watching);
   else {
     const wide = w >= 760;
     const area = wide ? { x: Math.min(560, Math.round(w * 0.42)), y: 0, w: w - Math.min(560, Math.round(w * 0.42)), h } : { x: 0, y: Math.round(h * 0.5), w, h: Math.round(h * 0.5) };
@@ -371,6 +389,7 @@ function uiModel(st: ReturnType<Session['state']>, me: ReturnType<Session['me']>
   return {
     screen, net: { status: netStatus, detail: netDetail }, st, you: session.you, hostId: session.hostId, isHost: session.isHost, prefs: prefs.prefs, stats: prefs.stats, best: prefs.best, muted,
     idleLeft: Math.max(0, Math.ceil(C.MATCH_END_IDLE - (st?.pt ?? 0))), rtt: net ? Math.round(net.rttMs) : 0, me, playing: hasLocal,
+    watch: watchOf(st), practicing: !!session.practice, canPractice: session.canPractice,
     knocked: !!me && !me.late && hasLocal && !!local && !local.engine.alive && st?.ph === PH_PLAYING, canRerun: session.canRerun, targetName: versus ? targetName : '',
     canStart: session.host ? session.host.canStart() : false, hideResults, board: { tab: boardTab, rows: boardRows, err: boardErr }, rebind, rebindNote, keys: prefs.prefs.keys, touch: input.touch, keyboard: input.keyboardUsed || !input.touch,
   };
@@ -388,7 +407,7 @@ function tick(now: number): void {
   const mine = session.local;
   if (autoBot && mine && !mine.frozen && !mine.finished) autoBot.update(mine.engine, dt);
   session.update(dt);
-  const inRound = screen === 'play' && !!session.local;
+  const inRound = screen === 'play' && (!!session.local || !!session.practice);
   quiet = !inRound;
   if (!inRound) demo.update(dt);
   fx.update(dt);
@@ -401,7 +420,8 @@ function tick(now: number): void {
   const local = session.local;
   const st = session.state();
   const live = !!local && local.engine.alive && (st?.ph === PH_PLAYING || st?.ph === PH_COUNTDOWN);
-  ui.setPad(m.render.layout.pad, screen === 'play' && live && input.touch, st?.mode === C.MODE_VERSUS);
+  const practising = !!session.practice;
+  ui.setPad(m.render.layout.pad, screen === 'play' && (live || practising) && input.touch, st?.mode === C.MODE_VERSUS && !practising);
   if (uiDirty || now - uiAt > 100) {
     uiAt = now;
     uiDirty = false;
