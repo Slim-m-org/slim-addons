@@ -5,7 +5,7 @@ try {
   const a = await r.open('fg', 'u1', 'Ada'), b = await r.open('fg', 'u2', 'Bo'), c = await r.open('fg', 'u3', 'Cy');
   const all = [a, b, c];
   for (const p of all) await until(() => p.eval('!!window.__inkwell && window.__inkwell.net().status==="online"'));
-  await a.eval('document.querySelector(".start .btn").click()');
+  await a.eval('document.querySelector(".start .ui-btn--primary").click()');
   for (const p of [b, c]) await p.eval('window.__inkwell.enter()');
   await sleep(600);
   await a.eval('window.__inkwell.session.setSettings({rounds:2,drawSec:60})');

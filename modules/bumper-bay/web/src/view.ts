@@ -10,6 +10,9 @@ export interface Frame {
   ph: number;
   pt: number;
   simT: number;
+  hill: [number, number] | null;
+  hillScore: number[];
+  hillGoal: number;
 }
 
 const KEEP = 30;
@@ -31,6 +34,18 @@ export class View {
     this.buf = [];
     this.arrived = [];
     this.offset = Number.NaN;
+  }
+
+  // A new host may start at any epoch; forget the old one so its numbers cannot make this page ignore it.
+  rebase(): void {
+    this.ep = 0;
+  }
+
+  // An old host that steps down keeps what it knew, so it can tell a new host with no state.
+  seed(st: StateMsg, snap: Snap): void {
+    this.reset();
+    this.st = st;
+    this.last = snap;
   }
 
   private adopt(ep: number): void {
@@ -79,18 +94,18 @@ export class View {
     const boats = b.boats.map((nb) => {
       const pb = prior.get(nb.slot);
       if (!pb) return nb;
-      return { ...nb, x: lerp(pb.x, nb.x, k), y: lerp(pb.y, nb.y, k), vx: lerp(pb.vx, nb.vx, k), vy: lerp(pb.vy, nb.vy, k), ang: lerpAngle(pb.ang, nb.ang, k) };
+      return { ...nb, x: lerp(pb.x, nb.x, k), y: lerp(pb.y, nb.y, k), vx: lerp(pb.vx, nb.vx, k), vy: lerp(pb.vy, nb.vy, k), z: lerp(pb.z, nb.z, k), ang: lerpAngle(pb.ang, nb.ang, k) };
     });
     return toFrame(b, boats, lerp(a.ring, b.ring, k));
   }
 }
 
 function toFrame(s: Snap, boats: Boat[], ring: number): Frame {
-  return { boats, ring, pickups: s.pickups, pads: s.pads, ph: s.ph, pt: s.pt, simT: s.simT };
+  return { boats, ring, pickups: s.pickups, pads: s.pads, ph: s.ph, pt: s.pt, simT: s.simT, hill: s.hill, hillScore: s.hillScore, hillGoal: s.hillGoal };
 }
 
 function extrapolated(s: Snap, ahead: number): Frame {
   const dt = clamp(ahead, 0, EXTRAPOLATE_MAX);
-  const boats = s.boats.map((b) => (b.alive || b.sink > 0 ? { ...b, x: b.x + b.vx * dt, y: b.y + b.vy * dt } : b));
+  const boats = s.boats.map((b) => (b.alive || b.sink > 0 ? { ...b, x: b.x + b.vx * dt, y: b.y + b.vy * dt, z: Math.max(0, b.z + b.vz * dt) } : b));
   return toFrame(s, boats, s.ring);
 }

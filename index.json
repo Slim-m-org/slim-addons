@@ -208,14 +208,20 @@
     {
       "id": "inkwell",
       "name": "Inkwell",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "summary": "A drawing and guessing party game for 2 to 12 players: draw with a limited bar of ink, guess fast, buy a letter if you are stuck."
     },
     {
       "id": "bumper-bay",
       "name": "Bumper Bay",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "summary": "A top-down bumper boat brawl for 2 to 8 players on a pond that keeps shrinking: shove everyone off the edge, with or without bots."
+    },
+    {
+      "id": "stonefall",
+      "name": "Stonefall",
+      "version": "0.1.0",
+      "summary": "A falling-blocks game for 1 to 8 players: send gravel at the others in Versus, clear rows together in Co-op, race to 40 rows or score against the clock, with bots at three strengths."
     }
   ]
 }

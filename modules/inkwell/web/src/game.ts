@@ -1,11 +1,14 @@
+import { packCarry, unpackTally } from './carry.ts';
+import { seatKey, shownNames } from './seat.ts';
 import { Board, type Chunk } from './board.ts';
-import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, CHOOSE_QUICK_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, RESULTS_MS, REVEAL_MS } from './consts.ts';
+import { awards, emptyTally, type Tally } from './awards.ts';
+import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, CHOOSE_QUICK_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, HOLD_MS, RESULTS_MS, REVEAL_MS } from './consts.ts';
 import { isClose, isMatch, nextHint, pattern } from './guess.ts';
-import { drawerPoints, guessBreakdown } from './scoring.ts';
-import { cleanName } from './util.ts';
-import { choices } from './words.ts';
-import type { FromHost, Phase, PlayerView, PublicState, Settings } from './wire.ts';
-import { cleanSettings } from './wire.ts';
+import { pickChoices } from './pick.ts';
+import { drawerPoints, explain, explainDrawer, guessBreakdown } from './scoring.ts';
+import { cleanName, clip } from './util.ts';
+import type { Carry, FromHost, Phase, PlayerView, PublicState, Settings } from './wire.ts';
+import { batchChunks, cleanSettings, emptyCarry, emptyResults } from './wire.ts';
 
 export interface Out {
   all(m: FromHost): void;
@@ -23,6 +26,10 @@ const WORD_WAIT_MS = 4000;
 const GUESS_GAP_MS = 400;
 const REPEAT_GAP_MS = 5000;
 
+// One page may ask for the whole picture this often; anything sooner is the same ask again.
+const SYNC_GAP_MS = 300;
+
+
 // The match rules, run by whichever page is the host. It never touches the screen or the clock itself.
 export class Game {
   phase: Phase = 'lobby';
@@ -39,8 +46,15 @@ export class Game {
   startedAt = 0;
   waitingForWord = false;
   dirty = true;
+  // Words played in this room, kept across games so a long evening does not repeat.
   private used = new Set<string>();
+  private tally = new Map<string, Tally>();
+  private turnPoints: number[] = [];
+  private results = emptyResults();
   private lastSay = new Map<string, { at: number; text: string }>();
+  private syncAt = new Map<string, number>();
+  // The sheet the drawer was last handed back, whose erases and cuts it no longer remembers.
+  private drawerEpoch = -1;
   private closing = false;
   private quickChoose = false;
   private pending: { from: string; s: string }[] = [];
@@ -52,9 +66,12 @@ export class Game {
     public hostId: string,
   ) {}
 
-  static adopt(s: PublicState, out: Out, board: Board, rnd: () => number, hostId: string, now: number): Game {
+  static adopt(s: PublicState, out: Out, board: Board, rnd: () => number, hostId: string, now: number, carry: Carry = emptyCarry()): Game {
     const g = new Game(out, board, rnd, hostId);
+    g.restore(carry, s.turn);
+    g.results = s.results;
     g.settings = s.settings;
+    board.setInk(s.settings.ink);
     g.phase = s.phase;
     g.round = s.round;
     g.turn = s.turn;
@@ -95,22 +112,45 @@ export class Game {
     for (const h of held) this.guess(h.from, h.s, now);
   }
 
-  join(id: string, name: string): void {
+  join(id: string, name: string, member?: string): void {
     const clean = cleanName(name);
+    const key = seatKey(member);
     let known = this.find(id);
-    if (!known) known = this.reclaim(id, clean);
+    if (!known) known = key ? this.reclaimByKey(id, key) : this.reclaimByName(id, clean);
     if (known) {
       known.here = true;
       known.name = clean;
+      if (key) known.key = key;
     } else if (this.makeRoom()) {
       const mid = this.phase === 'choose' || this.phase === 'draw';
-      this.players.push({ id, name: clean, score: 0, gain: 0, why: '', guessed: false, here: true, watching: mid, hints: [] });
+      this.players.push({ id, name: clean, score: 0, gain: 0, why: '', guessed: false, here: true, watching: mid, hints: [], key });
     }
     this.dirty = true;
-    if (this.phase === 'draw' || this.phase === 'reveal') {
-      this.out.to(id, { t: 'rs' });
-      this.catchUp(id);
-    }
+    if (this.phase === 'draw' || this.phase === 'reveal') this.refresh(id);
+    if (this.phase !== 'lobby') this.out.to(id, { t: 'cy', ...this.carry() });
+  }
+
+  // What a new host needs to carry on: sent to everybody whenever it changes.
+  carry(): Carry {
+    return packCarry(this.turn, this.turnPoints, this.used, this.tally, (id) => !!this.find(id));
+  }
+
+  private restore(c: Carry, turn: number): void {
+    this.used = new Set(c.used);
+    this.tally = unpackTally(c.tally);
+    if (c.turn === turn) this.turnPoints = c.points.slice();
+  }
+
+  private shareCarry(): void {
+    this.out.all({ t: 'cy', ...this.carry() });
+  }
+
+  // The picture goes to a page from scratch; the host's own page is the picture, so it is never reset.
+  private refresh(id: string): void {
+    if (id === this.drawer) this.drawerEpoch = this.board.epoch;
+    if (id === this.hostId) return;
+    this.out.to(id, { t: 'rs' });
+    this.catchUp(id);
   }
 
   // The roster never outgrows one state frame: the longest-gone absent seat makes way for a newcomer.
@@ -123,20 +163,36 @@ export class Game {
     return true;
   }
 
-  // A player who reloads comes back under a new peer id, so the absent seat with the same name is theirs.
-  private reclaim(id: string, name: string): P | undefined {
-    if (this.here.some((p) => p.name === name)) return undefined;
-    const old = this.players.find((p) => !p.here && p.name === name);
-    if (!old) return undefined;
+  // The same member always gets the same seat back, whatever the name, and never anybody else's.
+  private reclaimByKey(id: string, key: string): P | undefined {
+    const old = this.players.find((p) => p.key === key && p.id !== id);
+    if (old) this.moveSeat(old, id);
+    return old;
+  }
+
+  // An older relay sends no member: a seat is handed back by name only when exactly one away seat has it and nobody present does.
+  private reclaimByName(id: string, name: string): P | undefined {
+    const same = this.players.filter((p) => p.name === name);
+    const old = same.length === 1 ? same[0] : undefined;
+    if (!old || old.here || old.key) return undefined;
+    this.moveSeat(old, id);
+    return old;
+  }
+
+  private moveSeat(old: P, id: string): void {
     const was = old.id;
     old.id = id;
     this.queue = this.queue.map((q) => (q === was ? id : q));
     if (this.drawer === was) this.drawer = id;
-    return old;
+    const t = this.tally.get(was);
+    if (t) {
+      this.tally.delete(was);
+      this.tally.set(id, t);
+    }
   }
 
   private catchUp(id: string): void {
-    for (const c of this.board.replay()) this.out.to(id, { t: 's', r: 1, ...c });
+    for (const c of batchChunks(this.board.replay())) this.out.to(id, { t: 'sb', c });
     const knows = this.drawer === id || this.find(id)?.guessed;
     if (this.phase === 'draw' && this.word && knows) this.out.to(id, { t: 'mine', w: this.word });
   }
@@ -181,6 +237,7 @@ export class Game {
   setSettings(raw: Partial<Settings>): void {
     if (this.phase !== 'lobby') return;
     this.settings = cleanSettings({ ...this.settings, ...raw });
+    this.board.setInk(this.settings.ink);
     this.dirty = true;
   }
 
@@ -191,7 +248,8 @@ export class Game {
     this.round = 1;
     this.turn = 0;
     this.note = '';
-    this.used.clear();
+    this.tally.clear();
+    this.results = emptyResults();
     this.queue = this.players.map((p) => p.id);
     this.nextTurn(now);
     return true;
@@ -213,6 +271,12 @@ export class Game {
 
   abort(note: string): void {
     this.toLobby(note);
+  }
+
+  hold(now: number): void {
+    if (this.phase !== 'results') return;
+    this.endsAt = Math.max(this.endsAt, now + HOLD_MS);
+    this.dirty = true;
   }
 
   backToLobby(): void {
@@ -252,14 +316,17 @@ export class Game {
     this.pending = [];
     this.closing = false;
     this.board.reset();
+    this.board.setInk(this.settings.ink);
+    this.turnPoints = [];
     for (const p of this.players) Object.assign(p, { guessed: false, gain: 0, why: '', watching: false, hints: [] });
     this.phase = 'choose';
+    this.shareCarry();
     this.rechoose(now);
     this.dirty = true;
   }
 
   private rechoose(now: number): void {
-    this.options = choices(this.settings.words, this.used, this.rnd);
+    this.options = pickChoices(this.settings, this.used, this.rnd);
     this.endsAt = now + (this.quickChoose ? CHOOSE_QUICK_MS : CHOOSE_MS);
     this.quickChoose = false;
     if (this.drawer) this.out.to(this.drawer, { t: 'wd', words: this.options });
@@ -277,6 +344,7 @@ export class Game {
     this.endsAt = now + this.settings.drawSec * 1000;
     this.used.add(this.word);
     this.out.to(this.drawer, { t: 'mine', w: this.word });
+    this.shareCarry();
     this.dirty = true;
   }
 
@@ -290,7 +358,7 @@ export class Game {
 
   guess(from: string, raw: string, now: number): void {
     const p = this.find(from);
-    const s = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_CHAT);
+    const s = clip(raw.trim().replace(/\s+/g, ' '), MAX_CHAT);
     if (!p || !p.here || !s) return;
     if (this.phase === 'draw' && this.waitingForWord) {
       if (this.pending.length < 30) this.pending.push({ from, s });
@@ -303,22 +371,28 @@ export class Game {
     const guessing = live && from !== this.drawer && !p.guessed && !p.watching;
     if (guessing && isMatch(s, this.word)) {
       const left = (this.endsAt - now) / this.total();
-      const b = guessBreakdown(left, this.board.inkFraction, p.hints.length);
+      const rank = this.turnPoints.length + 1;
+      const b = guessBreakdown(rank, this.guessers().length, left, p.hints.length);
       const pts = b.total;
+      this.turnPoints.push(pts);
       p.score += pts;
       p.gain = pts;
-      p.why = `speed ${b.speed}, ink +${b.ink}${b.hints > 0 ? `, hints -${b.hints}` : ''}`;
+      p.why = explain(b);
       p.guessed = true;
+      this.note1(from, pts, rank, this.total() * (1 - left));
       this.lastSay.delete(from);
       this.out.all({ t: 'ok', f: from, pts });
+      this.shareCarry();
       this.out.to(from, { t: 'mine', w: this.word });
       this.dirty = true;
       this.checkAllGuessed(now);
       return;
     }
-    const secret = this.phase === 'draw' && (from === this.drawer || p.guessed);
+    const leaks = live && p.watching && isMatch(s, this.word);
+    const secret = this.phase === 'draw' && (from === this.drawer || p.guessed || leaks);
     if (secret) {
       for (const q of this.players) if (q.here && (q.guessed || q.id === this.drawer)) this.out.to(q.id, { t: 'c', f: from, s, h: 1 });
+      if (leaks) this.out.to(from, { t: 'c', f: from, s, h: 1 });
       return;
     }
     if (guessing && isClose(s, this.word)) {
@@ -327,6 +401,24 @@ export class Game {
       return;
     }
     this.out.all({ t: 'c', f: from, s });
+  }
+
+  private tallyOf(id: string): Tally {
+    let t = this.tally.get(id);
+    if (!t) {
+      t = emptyTally();
+      this.tally.set(id, t);
+    }
+    return t;
+  }
+
+  private note1(id: string, pts: number, rank: number, ms: number): void {
+    const t = this.tallyOf(id);
+    t.solves++;
+    t.guessPts += pts;
+    if (rank === 1) t.firsts++;
+    const took = Math.max(1, Math.round(ms));
+    if (!t.bestMs || took < t.bestMs) t.bestMs = took;
   }
 
   hint(from: string): void {
@@ -340,9 +432,13 @@ export class Game {
   }
 
   // A page that missed something asks for the picture again, and for its word if it is the drawer.
-  resync(id: string): void {
-    this.out.to(id, { t: 'rs' });
-    if (this.phase === 'draw' || this.phase === 'reveal') this.catchUp(id);
+  resync(id: string, now: number): void {
+    const last = this.syncAt.get(id);
+    if (last !== undefined && now - last < SYNC_GAP_MS) return;
+    this.syncAt.set(id, now);
+    if (this.phase === 'draw' || this.phase === 'reveal') this.refresh(id);
+    else if (id !== this.hostId) this.out.to(id, { t: 'rs' });
+    if (this.phase !== 'lobby') this.out.to(id, { t: 'cy', ...this.carry() });
     if (this.phase === 'choose' && id === this.drawer) this.out.to(id, { t: 'wd', words: this.options });
     this.dirty = true;
   }
@@ -353,14 +449,33 @@ export class Game {
   }
 
   undo(from: string): void {
-    if (this.phase === 'draw' && from === this.drawer && this.board.undo()) this.out.all({ t: 'u' });
+    if (this.phase === 'draw' && from === this.drawer && this.board.undo()) this.afterStep({ t: 'u' });
+  }
+
+  redo(from: string): void {
+    if (this.phase === 'draw' && from === this.drawer && this.board.redo()) this.afterStep({ t: 'y' });
+  }
+
+  // A page that joined late holds no history of an erase or a cut, so it gets the picture again instead of the step.
+  private afterStep(m: FromHost): void {
+    if (this.board.lastUndone === 'add') {
+      this.out.all(m);
+      return;
+    }
+    const drawerForgot = this.drawerEpoch === this.board.epoch;
+    for (const p of this.here) if (p.id !== this.drawer || drawerForgot) this.refresh(p.id);
+  }
+
+  erase(from: string, ids: number[]): void {
+    if (this.phase === 'draw' && from === this.drawer && this.board.erase(ids)) this.out.all({ t: 'e', ids });
+  }
+
+  rub(from: string, g: number, r: number, p: number[]): void {
+    if (this.phase === 'draw' && from === this.drawer && this.board.rub(g, r, p)) this.out.all({ t: 'rb', g, r, p });
   }
 
   clear(from: string): void {
-    if (this.phase === 'draw' && from === this.drawer) {
-      this.board.clear();
-      this.out.all({ t: 'x' });
-    }
+    if (this.phase === 'draw' && from === this.drawer && this.board.clear()) this.out.all({ t: 'x' });
   }
 
   private checkAllGuessed(now: number): void {
@@ -377,20 +492,29 @@ export class Game {
     const g = this.guessers();
     const d = this.find(this.drawer);
     if (d) {
-      d.gain = drawerPoints(g.filter((p) => p.guessed).length, g.length, this.board.inkFraction);
+      d.gain = drawerPoints(this.turnPoints, g.length);
       d.score += d.gain;
-      d.why = d.gain > 0 ? `${Math.round(this.board.inkFraction * 100)}% ink saved` : '';
+      d.why = explainDrawer(this.turnPoints.length, g.length);
+      const t = this.tallyOf(d.id);
+      t.drawPts += d.gain;
+      if (this.turnPoints.length) t.drawn++;
     }
     this.phase = 'reveal';
     this.endsAt = now + REVEAL_MS;
+    this.shareCarry();
     this.dirty = true;
   }
 
   private finish(now: number): void {
     this.phase = 'results';
+    this.results = {
+      awards: awards(this.tally),
+      split: this.players.map((p): [string, number, number] => [p.id, this.tally.get(p.id)?.guessPts ?? 0, this.tally.get(p.id)?.drawPts ?? 0]),
+    };
     this.quickChoose = false;
     this.drawer = '';
     this.word = '';
+    this.shareCarry();
     this.endsAt = now + RESULTS_MS;
     this.dirty = true;
   }
@@ -410,6 +534,7 @@ export class Game {
 
   state(now: number): PublicState {
     this.dirty = false;
+    const names = shownNames(this.players);
     const secret = this.phase === 'draw' || this.phase === 'choose';
     const shown = this.phase === 'reveal' ? this.word : this.word && secret ? pattern(this.word, []) : '';
     return {
@@ -417,13 +542,14 @@ export class Game {
       round: this.round,
       turn: this.turn,
       drawer: this.drawer,
-      players: this.players.map(({ hints, ...v }) => ({ ...v, hints: hints.length })),
+      players: this.players.map(({ hints, ...v }) => ({ ...v, name: names.get(v.id) ?? v.name, hints: hints.length, ...(this.phase === 'results' ? { why: '', gain: 0 } : {}) })),
       queue: this.queue.slice(),
       settings: this.settings,
       left: this.phase === 'lobby' ? 0 : Math.max(0, Math.round(this.endsAt - now)),
       pattern: shown,
       note: this.note,
       host: this.hostId,
+      results: this.phase === 'results' ? this.results : emptyResults(),
     };
   }
 }

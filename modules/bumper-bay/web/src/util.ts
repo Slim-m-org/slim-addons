@@ -21,3 +21,15 @@ export function mulberry32(seed: number): () => number {
 
 export const round2 = (v: number): number => Math.round(v * 100) / 100;
 export const round1 = (v: number): number => Math.round(v * 10) / 10;
+
+// The first `max` code points, never splitting an emoji, with lone surrogates dropped so the text always travels as valid JSON.
+export function cut(text: string, max: number): string {
+  const out: string[] = [];
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0xd800 && code <= 0xdfff) continue;
+    if (out.length >= max) break;
+    out.push(ch);
+  }
+  return out.join('');
+}

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { headline, placeOf } from '../src/standing.ts';
+
+const p = (id: string, score: number): { id: string; name: string; score: number } => ({ id, name: id.toUpperCase(), score });
+
+test('equal scores share a place and the next place is skipped', () => {
+  assert.deepEqual(placeOf([p('a', 9), p('b', 9), p('c', 4), p('d', 4), p('e', 1)]), [1, 1, 3, 3, 5]);
+});
+
+test('a level game is a tie, not a win', () => {
+  assert.equal(headline([p('a', 597), p('b', 597)], 'a').text, 'A tie: you and B');
+  assert.equal(headline([p('a', 600), p('b', 597)], 'a').text, 'You won');
+  assert.equal(headline([p('a', 600), p('b', 597)], 'b').text, 'A won');
+  assert.equal(headline([p('a', 5), p('b', 5), p('c', 5), p('d', 5)], 'z').text, 'A tie: A, B and 2 others');
+});

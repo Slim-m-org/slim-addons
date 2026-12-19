@@ -39,7 +39,7 @@ try {
     await say(pages[(drawerIdx + 1) % 3], 'nonsense');
     await sleep(300);
     if (t === 0) { await d.shot(`${SHOTS}/04-draw-drawer.png`); await pages[(drawerIdx + 1) % 3].shot(`${SHOTS}/04-draw-guesser.png`); }
-    const strokes = await pages[(drawerIdx + 1) % 3].eval('window.__inkwell.session.board.strokes.length');
+    const strokes = await pages[(drawerIdx + 1) % 3].eval('window.__inkwell.session.board.items.length');
     if (strokes < 1) fail(`guesser saw ${strokes} strokes`);
     for (let k = 1; k <= 2; k++) await say(pages[(drawerIdx + k) % 3], word);
     await until(async () => (await state(host))?.phase === 'reveal', 8000);
@@ -55,9 +55,9 @@ try {
   if (shots < 3) fail(`gallery has ${shots} drawings, wanted 3`);
   await pages[1].shot(`${SHOTS}/07-results-guest.png`);
   const at = (p, sel) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  const [gx, gy] = await at(pages[1], '.results .btn');
-  await pages[1].click(gx, gy);
-  await until(async () => (await state(host))?.phase === 'lobby', 4000).catch(() => fail('guest Back to lobby did nothing'));
+  const [gx, gy] = await at(pages[0], '.results .ui-btn--primary');
+  await pages[0].click(gx, gy);
+  await until(async () => (await state(host))?.phase === 'lobby', 4000).catch(() => fail('host Play again did nothing'));
   for (const p of pages) for (const e of errorsOf(p)) fail(`${p.name}: ${e.text}`);
 } catch (e) {
   fail(e.stack ?? String(e));

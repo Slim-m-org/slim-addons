@@ -13,9 +13,9 @@ export async function rig({ port = Number(process.env.PORT ?? 9341), size = '128
   const line = netem ? await startNetem(sport, netem) : null;
   const base = `http://127.0.0.1:${line ? line.port : sport}`;
   const pages = [];
-  const open = async (room, user, name, { width = 1280, height = 720, extra: more = '' } = {}) => {
+  const open = async (room, user, name, { width = 1280, height = 720, extra: more = '', theme = 'dark' } = {}) => {
     const s = await (await fetch(`${base}/sessions?room=${room}&user=${user}&name=${encodeURIComponent(name)}`)).json();
-    const page = await openPage(chrome.port, `${s.url}&test=1${more}`, { width, height });
+    const page = await openPage(chrome.port, `${s.url.replace('theme=dark', `theme=${theme}`)}&test=1${more}`, { width, height });
     page.user = user;
     page.name = name;
     pages.push(page);

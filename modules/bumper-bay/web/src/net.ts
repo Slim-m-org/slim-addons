@@ -1,6 +1,7 @@
 import { MAX_FRAME, SEND_BUDGET_PER_SEC } from './consts.ts';
+import { cut } from './util.ts';
 
-export interface PeerInfo { id: string; name: string }
+export interface PeerInfo { id: string; name: string; member?: string }
 export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export type NetStatus = 'connecting' | 'online' | 'reconnecting' | 'closed';
@@ -32,12 +33,13 @@ function str(v: unknown, max = 64): string | null {
   return typeof v === 'string' && v.length > 0 && v.length <= max ? v : null;
 }
 
-function parsePeer(v: unknown): PeerInfo | null {
+export function parsePeer(v: unknown): PeerInfo | null {
   if (typeof v !== 'object' || v === null) return null;
   const o = v as Record<string, unknown>;
   const id = str(o.id);
   if (!id) return null;
-  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
+  const member = str(o.member, 128) ?? undefined;
+  return { id, name: typeof o.name === 'string' ? cut(o.name, 80) : 'Player', ...(member ? { member } : {}) };
 }
 
 const MAX_IN_FRAME = 64 * 1024;
@@ -182,7 +184,7 @@ export class Net {
       case 'saved': this.h.onSaved(o.d); break;
       case 'bye': {
         this.closedForGood = true;
-        this.set('closed', typeof o.reason === 'string' ? o.reason.slice(0, 32) : 'going_away');
+        this.set('closed', typeof o.reason === 'string' ? cut(o.reason, 32) : 'going_away');
         this.ws?.close();
         break;
       }

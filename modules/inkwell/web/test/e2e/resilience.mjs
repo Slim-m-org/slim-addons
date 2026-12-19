@@ -10,7 +10,7 @@ try {
   await until(() => alone.eval('!!window.__inkwell && window.__inkwell.net().status === "online"'));
   await alone.eval('window.__inkwell.enter()');
   await sleep(400);
-  check(await alone.eval('document.querySelector(".lobby .btn.primary").disabled === true'), 'start is disabled for one player');
+  check(await alone.eval('document.querySelector(".lobby .ui-btn--primary").disabled === true'), 'start is disabled for one player');
   check((await alone.eval('document.querySelector(".lobby .wait").textContent')).includes('Waiting'), 'one player alone sees a waiting message');
 
   const bo = await r.open('res', 'u2', 'Bo');

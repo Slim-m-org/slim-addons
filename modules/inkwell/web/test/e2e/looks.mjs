@@ -37,7 +37,7 @@ try {
   for (let i = 0; i <= 30; i++) wave.push([bx + (bw * i) / 30, by + bh * (0.5 + 0.25 * Math.sin(i / 3))]);
   await touch(wave);
   await sleep(400);
-  const seen = await guesser.eval('window.__inkwell.session.board.strokes.length');
+  const seen = await guesser.eval('window.__inkwell.session.board.items.length');
   if (seen < 1) { failed = true; console.log('FAIL touch stroke not seen', seen); }
   await say(guesser, 'a wrong guess');
   await sleep(300);

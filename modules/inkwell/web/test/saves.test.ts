@@ -4,8 +4,9 @@ import { cleanSettings, DEFAULTS, Prefs, type Settings } from '../src/prefs.ts';
 import { addCareer, cleanCareer, emptyCareer, rank, Stats, type SharedStore } from '../src/stats.ts';
 
 test('saved settings are clamped and unknown fields ignored', () => {
-  assert.deepEqual(cleanSettings({ sfx: 9, music: -1, motion: false, color: 4, width: 2, evil: 1 }), { sfx: 1, music: 0, motion: false, color: 4, width: 2 });
-  assert.deepEqual(cleanSettings({ color: 99, width: 1.5, sfx: 'loud' }), {});
+  assert.deepEqual(cleanSettings({ sfx: 9, music: -1, motion: false, color: 4, width: 2, evil: 1 }), { sfx: 1, music: 0, motion: false, color: 0xe5484d, width: 2 });
+  assert.deepEqual(cleanSettings({ color: -1, width: 1.5, sfx: 'loud', custom: 'red' }), {});
+  assert.deepEqual(cleanSettings({ color: 0x336699, width: 9, custom: 0x112233 }), { color: 0x336699, custom: 0x112233 });
   assert.deepEqual(cleanSettings(null), {});
 });
 

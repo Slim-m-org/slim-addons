@@ -3,6 +3,7 @@ import { clamp } from './util.ts';
 export interface InputHooks {
   onDash(): void;
   onUse(): void;
+  onHop(): void;
   // Any first touch or key, to wake the audio.
   onGesture(): void;
   modalOpen(): boolean;
@@ -22,20 +23,21 @@ export class Input {
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private padDash = false;
   private padUse = false;
+  private padHop = false;
   private override: [number, number] | null = null;
 
   constructor(private readonly hooks: InputHooks, private readonly host: HTMLElement) {
-    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && window.innerWidth < 700) || window.innerWidth < 500) {
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && globalThis.innerWidth < 700) || globalThis.innerWidth < 500) {
       this.touch = true;
       document.body.classList.add('touch');
     }
-    window.addEventListener('keydown', (e) => this.key(e, true));
-    window.addEventListener('keyup', (e) => this.key(e, false));
-    window.addEventListener('blur', () => { this.down.clear(); this.stick = null; });
+    globalThis.addEventListener('keydown', (e) => this.key(e, true));
+    globalThis.addEventListener('keyup', (e) => this.key(e, false));
+    globalThis.addEventListener('blur', () => { this.down.clear(); this.stick = null; });
     host.addEventListener('pointerdown', (e) => this.pointerDown(e));
-    window.addEventListener('pointermove', (e) => this.pointerMove(e));
-    window.addEventListener('pointerup', (e) => this.pointerUp(e));
-    window.addEventListener('pointercancel', (e) => this.pointerUp(e));
+    globalThis.addEventListener('pointermove', (e) => this.pointerMove(e));
+    globalThis.addEventListener('pointerup', (e) => this.pointerUp(e));
+    globalThis.addEventListener('pointercancel', (e) => this.pointerUp(e));
   }
 
   // Tests and bots drive the boat through this instead of the keys.
@@ -57,7 +59,8 @@ export class Input {
     if (e.code === 'Space') {
       e.preventDefault();
       this.hooks.onDash();
-    } else if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.hooks.onUse();
+    } else if (e.code === 'KeyE' || e.code === 'KeyF') this.hooks.onUse();
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.hooks.onHop();
   }
 
   private pointerDown(e: PointerEvent): void {
@@ -66,7 +69,7 @@ export class Input {
     this.touch = true;
     document.body.classList.add('touch');
     if ((e.target as HTMLElement).closest('button, .panel')) return;
-    if (this.stick || e.clientX > window.innerWidth * 0.62) return;
+    if (this.stick || e.clientX > globalThis.innerWidth * 0.62) return;
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
     this.paintStick();
   }
@@ -128,12 +131,15 @@ export class Input {
       if (p.buttons[12]?.pressed) y -= 1;
       if (p.buttons[13]?.pressed) y += 1;
       const dash = !!(p.buttons[0]?.pressed || p.buttons[7]?.pressed || p.buttons[5]?.pressed);
-      const use = !!(p.buttons[2]?.pressed || p.buttons[1]?.pressed || p.buttons[4]?.pressed);
+      const use = !!(p.buttons[2]?.pressed || p.buttons[4]?.pressed);
+      const hop = !!(p.buttons[1]?.pressed || p.buttons[6]?.pressed || p.buttons[3]?.pressed);
       if (dash && !this.padDash && !this.hooks.modalOpen()) this.hooks.onDash();
       if (use && !this.padUse && !this.hooks.modalOpen()) this.hooks.onUse();
+      if (hop && !this.padHop && !this.hooks.modalOpen()) this.hooks.onHop();
       this.padDash = dash;
       this.padUse = use;
-      if (x !== 0 || y !== 0 || dash || use) this.hooks.onGesture();
+      this.padHop = hop;
+      if (x !== 0 || y !== 0 || dash || use || hop) this.hooks.onGesture();
       return [x, y];
     }
     return [0, 0];

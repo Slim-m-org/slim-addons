@@ -1,7 +1,8 @@
 import type { Session } from '../session.ts';
+import type { Parsed } from '../custom.ts';
 import type { Settings as Wire } from '../wire.ts';
+import type { Shot } from './gallery.ts';
 
-export interface Shot { turn: number; word: string; by: string; url: string }
 
 export interface View {
   s: Session;
@@ -21,6 +22,8 @@ export interface Actions {
   pick(i: number): void;
   hint(): void;
   undo(): void;
+  redo(): void;
+  customWords(text: string): Parsed;
   clear(): void;
   how(): void;
   settings(): void;

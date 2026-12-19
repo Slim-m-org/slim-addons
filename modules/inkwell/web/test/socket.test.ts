@@ -59,7 +59,7 @@ test('twelve peers over real sockets play turns inside the relay limits', async 
         if (st.phase === 'draw' && p.session.isDrawer) {
           const n = seen.get(p.name) ?? 0;
           seen.set(p.name, n + 1);
-          if (n < 25) p.session.draw({ id: 1 + (n % 30), color: n % 12, width: 0, at: 0, pts: [10 + n * 5, 10, 60 + n * 5, 90, 20 + n * 5, 150] });
+          if (n < 25) p.session.draw({ id: 1 + (n % 30), kind: 0, color: n % 12, width: 0, at: 0, pts: [10 + n * 5, 10, 60 + n * 5, 90, 20 + n * 5, 150] });
         }
         if (st.phase === 'draw' && !p.session.isDrawer && !p.session.me?.guessed && !p.session.me?.watching && Math.random() < 0.15) {
           p.session.guess(Math.random() < 0.3 ? 'a wrong guess' : host.session.game?.word ?? '');

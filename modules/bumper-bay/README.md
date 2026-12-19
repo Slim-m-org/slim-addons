@@ -6,27 +6,59 @@ The host's page can run bots, so there is always someone to bump.
 
 ## How a match goes
 
-- Everyone steers a round boat on a pond that shrinks as the round goes on.
-- Push the others over the edge. The last boat afloat wins the round.
+- Everyone steers a round boat on an arena that drains as the round goes on.
+- Push the others into the water outside. The last boat afloat wins the round.
 - The first to 5 round wins takes the match. The lobby can change that to 3 or 7.
 - The results screen has Play again, and returns to the lobby on its own after 60 seconds.
-- A short countdown starts every round, then the pond holds for a few seconds and starts to close in.
-  A dashed ring shows where the edge will be in about five seconds.
+- A short countdown starts every round, then the arena holds for a few seconds and starts to shrink.
+  A dashed line shows where the edge will be in about five seconds.
 
 ## What is in the box
 
-- Dash with a cooldown. A dash weighs more in a collision, so it shoves harder.
-- Three pickups:
-  - Heavy hull: much heavier for 7 seconds.
-  - Magnet: pulls boats near you closer for 6 seconds.
-  - Bounce pad: held until you drop it; whoever rolls over it is flung outward.
-- Bots in three modes: off, only when you are alone, or filling empty seats up to a chosen table size.
-  Anyone in the lobby can change the bot mode, the table size and the rounds to win.
+- Quick boats: strong acceleration, low drag, and a dash that weighs more in a collision.
+- Hop: a short jump with its own cooldown.
+  It lifts the boat over a ram, over rocks and over bounce pads, and the landing shoves nearby boats a little.
+  The dash and the hop have separate cooldowns, so the choice between them matters.
+  A hop pressed from about 400 to 50 ms before a dash ram lands passes under it and shows "Dodged"; the test in `test/dodge.test.ts` prints the window.
+  A rammer stops on contact and its engine is weak for a moment, so one hit never carries you out after your victim.
+- Bumps scale with how fast and how directly a boat drives into another.
+  Hard ones freeze the game for a few frames, throw water, shove the camera along the hit and sound heavier.
+  Screen shake off in settings turns the camera and flash effects off.
+- Eight pickups, every one good for the boat that takes it:
+  - Heavy hull: much heavier for 6 seconds.
+  - Turbo: faster, with a flame behind you.
+  - Bubble: for 5 seconds takes about half of every hit and hands a little more back.
+  - Pogo springs: your hop is higher and your landing shoves much harder.
+  - Lifebuoy: floats you back in once after you slip over the edge.
+  - Bounce pad (item): dropped where you are, flings any rival who rolls over it (never you or your team).
+  - Shockwave (item): pushes every nearby boat away, including from under a hop.
+  - Anchor (item): holds you still and heavy for a moment, so nothing moves you and a rammer is thrown back.
+- Five arenas, each with its own shape and hazard: Pond, Whirlpool (a drain and a current), Crossroads (four arms and rocks), Rapids (a current that swings and rocks) and Twin isles (two islands and a plank that gives way).
+- Three modes: Last boat, Teams (Gold and Navy, the last team afloat wins) and King of the raft (hold the moving raft alone; the seconds needed fall from 20 with two boats to 6 with eight, so a round takes about half a minute to a minute; boats come back after a short wait).
+- Every round has a hard limit (90 seconds, 75 for the raft). Twin isles' islands shrink to nothing as the water collapses, and at the limit the boat or team further from the edge wins.
+- Teams colour the hulls (Gold, Navy) and keep your personal colour on the pilot; the countdown says "You are Gold" and the results show each team.
+- The raft is drawn as planks, named in the first round, and an arrow points to it when it is off screen.
+- Six twists: Calm, Slick, Gale, Big boats, Pickup rush and Quick tide, or Random.
+- The host picks the mode, arena, twist, bots, table size and rounds to win, and only the host starts, replays or goes back to the lobby; everyone else sees them greyed out.
+  Start says why when it is off (a lone player with bots off).
+- Someone who reloads gets their own boat, team and score back: the relay's per-module `member` id is matched first (kept in the host snapshot as a short hash, so a new host can do it too).
+  Without it (an older server) a name is matched only when exactly one away seat has it and nobody present does.
+  Two people with one name show as Sam and Sam (2) on every screen.
+- The first round of a match opens with five calm seconds: bots float and keep off the edge, so someone new is not out before they find the stick.
+- A page that sends nothing for 3 seconds (20 when its tab is hidden, which sends a once-a-second heartbeat) is marked away. With one human left and no bots the match pauses with "Waiting for Sam" and the host can go back to the lobby.
+- No round is decided in its first seconds: the edge holds boats in for 2.5 s (5 s on Slick), and Slick glides a little less.
+- Pickups are balanced by seeded duels between bots (`test/balance.test.ts`): each wins a duel 55 to 68 percent of the time, and bots use shockwave, pad, anchor and pogo on purpose.
+- Bots dodge with the hop, use their items, chase the raft and keep clear of the edge.
 - Late joiners watch the round in progress and play from the next one.
 - If the host leaves or its page is hidden, another page takes the match over from the last state it saw.
 - A dropped connection takes the same seat back, as the relay allows.
 - Keyboard and touch; a controller is read too but is untested on real hardware.
-- Sound is made in the page (WebAudio): bumps, dashes, splashes, pickups, a countdown and a small looping tune, with separate effects and music volume.
+- The arena is fitted to the free part of the screen.
+  On a wide screen the score list, the round text and the cooldowns sit in side columns; on a tall one they sit in bands above and below, and a long arena stands upright.
+  Land around the pool is drawn, in the app's light or dark theme (`#theme=light` in the page address).
+- Your boat has a ring under it that is strongest at the start of a round; pickups are larger on a phone and carry a short name for their first seconds or while you are close.
+- The ITEM button on touch shows the icon of what it will use.
+- Sound is made in the page (WebAudio): bumps, hops, landings, dashes, splashes, pickups, a countdown and a small looping tune, with separate effects and music volume.
 - Settings (effects volume, music volume, screen shake) and lifetime totals are kept on the server, up to 2 KB per player (`load` and `save` in decision 0149).
 
 ## Controls
@@ -35,9 +67,10 @@ The host's page can run bots, so there is always someone to bump.
 | --- | --- |
 | W A S D or arrows | Steer |
 | Space | Dash |
-| E, F or Shift | Drop the bounce pad you are holding |
-| Controller | Left stick steers, A or a trigger dashes, X uses an item |
-| Touch | Drag on the left half to steer, Dash and Item buttons on the right |
+| Shift | Hop |
+| E or F | Use the item you are holding |
+| Controller | Left stick steers, A or a trigger dashes, B or a bumper hops, X uses an item |
+| Touch | Drag on the left half to steer; Hop, Dash and Item buttons on the right |
 | Esc | Close a panel |
 
 ## Layout
@@ -54,9 +87,14 @@ web/dev/          the stand-in relay used for trying the page without a Space
 
 The rules of the game live in plain modules with no DOM in them, so they are tested directly:
 
-- `sim.ts` is the pond: steering, dash, collisions, pickups, pads, the shrinking edge.
+- `sim.ts` is the boats: steering, dash, hop, collisions, knockback and the shrinking edge.
+- `arena.ts` is the five arenas as signed distance functions, with their currents, rocks and raft spots.
+- `items.ts` is the pickups and held items, `modes.ts` is teams and the raft, `rules.ts` is the mode and twist tables.
 - `bots.ts` is the bot driver.
-- `host.ts` is the match: roster, rounds, scoring, bots, and taking a match over.
+- `draw_*.ts`, `fx.ts` and `audio.ts` are the canvas drawing, the effects and the sound; `ui_*.ts` is the lobby and help panels.
+- `layout.ts` is where the camera, the side columns or bands and the touch buttons go, checked against every arena and screen in `test/layout.test.ts`.
+- `theme.ts`, `draw_ground.ts`, `hud_*.ts` are the palette, the land around the pool and the HUD text and score blocks.
+- `host.ts` is the match: roster, rounds, scoring, bots, and taking a match over; `pads.ts` is what each page last said and when, and `members.ts` is seats, away seats and same-name display.
 - `wire.ts` is the encode and decode of every frame, and `view.ts` plays the host's snapshots back smoothly.
 - `session.ts` joins those to the relay: host or guest, and the swap between them.
 
@@ -91,6 +129,10 @@ The app injects it as a style element ahead of its own CSS, so the app CSS only 
 ```bash
 cd web && npm run typecheck && npm test          # unit tests, after a build
 node test/e2e/match.mjs                          # three players and bots play a whole match
+node test/e2e/arenas.mjs                         # every arena and mode in play, at desktop, phone and landscape sizes
+node test/e2e/mobile.mjs                         # real touch events: lobby pickers, hop, dash and steering
+node test/e2e/away.mjs                           # a quiet page is marked away and the match waits
+node test/e2e/reload.mjs                         # a reload gets its seat back, same names told apart
 node test/e2e/resilience.mjs                     # late join, host handoff, drop and resume, full room, alone
 cargo test                                       # the cover command
 python3 ../../scripts/check-module-tests.py

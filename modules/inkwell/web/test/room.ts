@@ -1,7 +1,7 @@
 import { Session, type Transport } from '../src/session.ts';
 import { mulberry32 } from '../src/util.ts';
 
-export interface Member { id: string; name: string; session: Session; sent: number; maxFrame: number }
+export interface Member { id: string; name: string; member?: string; session: Session; sent: number; maxFrame: number; dropSends?: boolean }
 
 // An in-process stand-in for the relay: the same routing and host rules, with a clock the test steps by hand.
 export class FakeRoom {
@@ -11,11 +11,12 @@ export class FakeRoom {
   private seq = 0;
   private queue: Array<{ to: Member; from: string; d: unknown }> = [];
 
-  join(name: string): Member {
+  join(name: string, member?: string): Member {
     const id = `p${++this.seq}`;
-    const m: Member = { id, name, session: null as unknown as Session, sent: 0, maxFrame: 0 };
+    const m: Member = { id, name, member, session: null as unknown as Session, sent: 0, maxFrame: 0 };
     const transport: Transport = {
       send: (to, dJson) => {
+        if (m.dropSends) return false;
         m.sent++;
         m.maxFrame = Math.max(m.maxFrame, new TextEncoder().encode(dJson).length + 40);
         const d: unknown = JSON.parse(dJson);
@@ -28,8 +29,8 @@ export class FakeRoom {
     const first = this.members.length === 0;
     this.members.push(m);
     if (first) this.hostId = id;
-    m.session.onWelcome({ you: id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name })) });
-    for (const o of this.members) if (o !== m) o.session.onJoin({ id, name });
+    m.session.onWelcome({ you: id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name, member: x.member })) });
+    for (const o of this.members) if (o !== m) o.session.onJoin({ id, name, member });
     this.settle();
     return m;
   }
