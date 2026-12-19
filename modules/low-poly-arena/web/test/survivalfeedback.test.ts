@@ -6,7 +6,7 @@ import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
 import { marksOf } from '../src/survival/hudmarks.ts';
 import { OPENINGS } from '../src/survival/layout.ts';
-import { ST_TEAR, KIND_BRUTE } from '../src/survival/foes.ts';
+import { ST_CHASE, ST_DYING, ST_TEAR, KIND_BRUTE } from '../src/survival/foes.ts';
 import { svOf, type SurvivalGame } from '../src/survival/game.ts';
 import { SvMirror, type SvEvent } from '../src/survival/mirror.ts';
 import { PHASE_ON, PHASE_PREP, type SvFrame } from '../src/survival/pack.ts';
@@ -103,4 +103,27 @@ test('events that wait for a draw are bounded when the page is hidden', () => {
     m.apply(1000 + i * 100, z);
   }
   assert.ok(m.drain().length <= 96);
+});
+
+test('a foe that takes the id of one that just died is drawn as alive, and falls when it dies', () => {
+  const { sv } = room();
+  const m = new SvMirror();
+  const walker = sv.spawnFoe(KIND_BRUTE, 0, [-6, 14], true)!;
+  const frame = (patch: (z: SvFrame) => void): SvFrame => {
+    const z = structuredClone(sv.frame());
+    patch(z);
+    return z;
+  };
+  const foe = (state: number) => (z: SvFrame): void => {
+    z.foes = [{ ...z.foes[0], id: walker.id, state }];
+  };
+  m.apply(1000, frame(foe(ST_DYING)));
+  m.apply(2500, frame(foe(ST_DYING)));
+  m.apply(2600, frame((z) => { z.foes = []; }));
+  m.apply(3000, frame(foe(ST_CHASE)));
+  m.apply(3100, frame(foe(ST_CHASE)));
+  m.apply(3200, frame(foe(ST_DYING)));
+  const view = m.views(3200).find((v) => v.id === walker.id);
+  assert.ok(view !== undefined, 'a foe that has just died is still shown');
+  assert.ok(view.dying < 0.5, `it has been dying for ${view.dying} s`);
 });
