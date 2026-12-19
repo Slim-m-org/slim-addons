@@ -289,7 +289,7 @@ export class Session {
 
   private answerQuery(to: string, n: number): void {
     const send = (d: object): void => void this.opts.transport.send(to, encode({ t: 'a', n, ...d }));
-    const raw: unknown = this.host ? JSON.parse(this.host.buildRoster()) : this.rosterRaw;
+    const raw: unknown = this.host ? JSON.parse(this.host.buildRoster(false)) : this.rosterRaw;
     if (!raw) return send({});
     const recs = this.host ? this.host.records() : [...this.lastRecs.values()];
     send({ e: recs.map(recToWire) });

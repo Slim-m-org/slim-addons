@@ -26,15 +26,23 @@ export function playable(p: Plan): boolean {
 export class Ballots {
   open: { id: number; by: number; plan: Plan; until: number; yes: Set<number>; no: Set<number> } | null = null;
   private readonly retryAt = new Map<string, number>();
-  private nextId = 1;
+  // Each host numbers its votes from a place of its own, so a late answer to an old host's vote matches nothing.
+  private nextId = 0;
+  private seeded = false;
 
   constructor(private readonly host: Host) {}
 
   suggest(ent: HostEnt, plan: Plan): void {
     const h = this.host;
     if (this.open || !playable(plan) || samePlan(plan, h.plan()) || h.t < (this.retryAt.get(ent.peer) ?? 0)) return;
+    if (!this.seeded) this.seed();
     this.open = { id: this.nextId++ & 0xffff, by: ent.slot, plan, until: h.t + BALLOT_MS, yes: new Set([ent.slot]), no: new Set() };
     this.settle();
+  }
+
+  private seed(): void {
+    this.seeded = true;
+    this.nextId = ((this.host.epoch * 977) % 0xfff0) + 1;
   }
 
   vote(ent: HostEnt, id: number, yes: boolean): void {
@@ -94,6 +102,7 @@ export class Ballots {
   // A new host carries the vote on from the last roster.
   restore(m: BallotMsg): void {
     this.open = { id: m.id, by: m.by, plan: m.plan, until: this.host.t + m.left, yes: new Set(m.yes), no: new Set(m.no) };
+    this.seeded = true;
     this.nextId = m.id + 1;
   }
 }

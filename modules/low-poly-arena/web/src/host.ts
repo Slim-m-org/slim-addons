@@ -900,9 +900,12 @@ export class Host {
     return chunks.map((c, i) => `{"t":"w","k":${this.tick},"T":${Math.round(this.t)},"part":${i},"parts":${chunks.length},"e":[${c.join(',')}],"ev":${i === 0 ? encode(ev) : '[]'},"sh":${i === 0 ? encode(sh) : '[]'}${i === 0 && gr.length ? `,"gr":${encode(gr)}` : ''}${i === 0 ? zText : ''},${i === 0 && sk ? `${sk},` : ''}"pk":${this.pickupMask()},"m":${m}}`);
   }
 
-  buildRoster(): string {
-    this.rosterDirty = false;
-    this.rosterTimer = 0;
+  // `publish` false reads the roster for somebody who asked, leaving the next broadcast due.
+  buildRoster(publish = true): string {
+    if (publish) {
+      this.rosterDirty = false;
+      this.rosterTimer = 0;
+    }
     const list = [...this.ents.values()];
     const s = list.map((e) => [e.slot, e.kind, e.kind === 0 ? e.peer : e.name]);
     const tm = this.rules.teamRoster?.(this, list);

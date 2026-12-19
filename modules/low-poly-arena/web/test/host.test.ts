@@ -453,3 +453,15 @@ test('a page shows a round that ended level as a draw', async () => {
   room.run(0.5);
   assert.ok(a.session.roundDraw && b.session.roundDraw);
 });
+
+test('answering a new host\'s question leaves the roster due for broadcast', async () => {
+  const { FakeRoom } = await import('./room.ts');
+  const room = new FakeRoom();
+  const a = room.join('Ada', false);
+  room.run(2);
+  const host = a.session.host!;
+  host.buildRoster();
+  host.dirtyRoster();
+  (a.session as unknown as { answerQuery(to: string, n: number): void }).answerQuery('p9', 1);
+  assert.ok(host.rosterDue());
+});
