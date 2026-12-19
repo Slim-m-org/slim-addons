@@ -6,13 +6,20 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
+/// The most characters slim lets one message hold; a longer reply is refused whole.
+const MAX_MESSAGE_CHARS: usize = 4000;
+
 pub fn apply(command: &str, input: &str) -> Result<String, String> {
-    match command {
-        "sha256" => Ok(sha256_hex(input)),
-        "base64" => Ok(STANDARD.encode(input.as_bytes())),
-        "hex" => Ok(to_hex(input.as_bytes())),
-        other => Err(format!("unknown command: {other}")),
+    let out = match command {
+        "sha256" => sha256_hex(input),
+        "base64" => STANDARD.encode(input.as_bytes()),
+        "hex" => to_hex(input.as_bytes()),
+        other => return Err(format!("unknown command: {other}")),
+    };
+    if out.len() > MAX_MESSAGE_CHARS {
+        return Err(format!("the {command} of that is {} characters, and a message holds {MAX_MESSAGE_CHARS}; use shorter input", out.len()));
     }
+    Ok(out)
 }
 
 fn sha256_hex(input: &str) -> String {
@@ -38,6 +45,16 @@ mod tests {
             apply("sha256", "abc").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn an_encoding_too_long_for_one_message_is_refused_with_the_reason() {
+        let long = "a".repeat(2100);
+        let hex = apply("hex", &long).unwrap_err();
+        assert!(hex.contains("4200 characters") && hex.contains("4000"), "{hex}");
+        assert!(apply("base64", &"a".repeat(3100)).is_err());
+        assert_eq!(apply("hex", &"a".repeat(2000)).unwrap().len(), 4000);
+        assert_eq!(apply("sha256", &long).unwrap().len(), 64);
     }
 
     #[test]
