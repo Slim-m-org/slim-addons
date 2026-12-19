@@ -199,6 +199,12 @@ export class Session {
   // Out of the round: left and right follow another player's board.
   get out(): boolean { return !!this.local && !this.local.engine.alive && this.phase() === PH_PLAYING; }
 
+  // New handling applies to the real run and any practice run at once.
+  setHandling(h: Handling): void {
+    this.local?.setHandling(h);
+    this.practice?.setHandling(h);
+  }
+
   // Watching the others: knocked out of a round that goes on, or seated late for it.
   get spectating(): boolean {
     const st = this.state();

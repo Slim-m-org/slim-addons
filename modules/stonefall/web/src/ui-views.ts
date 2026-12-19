@@ -146,6 +146,23 @@ export function watchView(w: NonNullable<UiModel['watch']>): string {
     <button class="ui-btn" data-act="wnext" aria-label="Watch the next player"${off}>${ICON.right}</button>`;
 }
 
+export interface WatchBox {
+  innerHTML: string;
+  querySelector(sel: string): unknown;
+  querySelectorAll(sel: string): ArrayLike<{ disabled?: boolean; textContent: string | null }>;
+}
+
+// Builds the bar once and afterwards only changes text, so a focused arrow keeps its focus.
+export function syncWatch(box: WatchBox, w: NonNullable<UiModel['watch']>): void {
+  if (!box.querySelector('.who')) box.innerHTML = watchView(w);
+  const arrows = Array.from(box.querySelectorAll('button'));
+  for (const b of arrows) b.disabled = !w.many;
+  const [name, line] = Array.from(box.querySelectorAll('.who b, .who span'));
+  const title = `Watching ${w.name}`;
+  if (name.textContent !== title) name.textContent = title;
+  if (line.textContent !== w.line) line.textContent = w.line;
+}
+
 export function resultsView(m: UiModel): string {
   const st = m.st;
   if (!st) return '';

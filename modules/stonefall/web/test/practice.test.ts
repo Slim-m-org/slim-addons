@@ -99,3 +99,12 @@ test('co-op has no spectating', () => {
   const { guest } = knockedOut(C.MODE_COOP);
   assert.equal(guest.session.spectating, false);
 });
+
+test('new handling settings reach a running practice run at once', () => {
+  const { guest } = knockedOut();
+  guest.session.startPractice();
+  const run = guest.session.practice!;
+  guest.session.setHandling({ das: 0.04, arr: 0, sdf: 40, tdas: 0.1 });
+  assert.equal(run.engine.softRate, 40);
+  assert.equal(guest.session.local!.engine.softRate, 40);
+});

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as C from '../src/consts.ts';
 import { DEFAULT_KEYS } from '../src/input.ts';
 import { DEFAULT_PREFS, EMPTY_BEST, EMPTY_STATS } from '../src/prefs.ts';
-import { bannerText, boardView, confirmView, helpView, lobbyView, resultsView, settingsView, standing, startView, watchView } from '../src/ui-views.ts';
+import { bannerText, boardView, confirmView, helpView, lobbyView, resultsView, settingsView, standing, startView, syncWatch, watchView } from '../src/ui-views.ts';
 import type { UiModel } from '../src/ui-views.ts';
 import { DEFAULT_SETTINGS, PH_LOBBY, PH_MATCH_END } from '../src/wire.ts';
 import type { Member, StateMsg } from '../src/wire.ts';
@@ -98,4 +98,25 @@ test('between rounds the banner says who leads the match, and stays quiet before
   const many = [ada, bo, { ...bo, id: 'c', slot: 2, name: 'Cy' }, { ...bo, id: 'd', slot: 3, name: 'Di' }, { ...bo, id: 'e', slot: 4, name: 'Ed' }];
   assert.equal(standing(round(3, many)), '. Ada 1, Bo 0, Cy 0 and 2 more.');
   assert.equal(standing({ ...round(3, [ada, bo]), mode: C.MODE_RACE }), '');
+});
+
+test('updating the watching bar keeps its buttons, so a focused arrow stays focused', () => {
+  const node = (): { disabled?: boolean; textContent: string | null } => ({ textContent: '' });
+  const nodes = { prev: node(), next: node(), name: node(), line: node() };
+  let builds = 0;
+  const box = {
+    built: false,
+    set innerHTML(_v: string) { this.built = true; builds++; },
+    get innerHTML() { return ''; },
+    querySelector() { return this.built ? {} : null; },
+    querySelectorAll(sel: string) { return sel === 'button' ? [nodes.prev, nodes.next] : [nodes.name, nodes.line]; },
+  };
+  syncWatch(box, { name: 'Flint', line: 'a', many: true });
+  const [prev] = [nodes.prev];
+  syncWatch(box, { name: 'Slate', line: 'b', many: false });
+  assert.equal(builds, 1);
+  assert.equal(nodes.prev, prev);
+  assert.equal(nodes.prev.disabled, true);
+  assert.equal(nodes.name.textContent, 'Watching Slate');
+  assert.equal(nodes.line.textContent, 'b');
 });

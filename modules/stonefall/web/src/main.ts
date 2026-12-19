@@ -98,6 +98,7 @@ const input = new Input({
   press: (a, down) => { if (screen === 'play') session.press(a, down); if (a === 'target' && down && screen === 'play') cycleTarget(); },
   gesture: () => audio.unlock(),
   blocked: () => ui.modalOpen() || screen !== 'play',
+  tabFree: () => screen === 'play' && (session.spectating || !!session.practice),
   menu: () => { if (ui.modalOpen() && !hasModal()) return; if (hasModal()) ui.openModal(null); else if (screen === 'play') ui.openModal('settings'); },
   tap: (x, y) => tapMini(x, y),
   board: () => { const run = session.practice ?? session.local; return screen === 'play' && run && run.engine.alive && !run.frozen && !run.finished ? gestureBox(lastLayout) : null; },
@@ -148,7 +149,7 @@ function applyPrefs(): void {
   audio.setVolumes(p.sfx, p.music);
   fx.shakeScale = reduced ? 0 : p.shake;
   input.keys = p.keys;
-  session.local?.setHandling(handling());
+  session.setHandling(handling());
   const light = isLight(p.theme, params.theme);
   document.documentElement.classList.toggle('light', light);
   renderer.retheme();
@@ -184,7 +185,7 @@ async function loadBoard(): Promise<void> {
 
 function cycleTarget(): void {
   const local = session.local;
-  if (!local || session.state()?.mode !== C.MODE_VERSUS) return;
+  if (!local || session.state()?.mode !== C.MODE_VERSUS || session.spectating || session.practice) return;
   const next = (local.targetMode + 1) % C.TARGET_NAMES.length;
   local.targetMode = next;
   if (next === C.TARGET_MANUAL) {

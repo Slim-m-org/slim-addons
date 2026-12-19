@@ -2,7 +2,7 @@ import { ICON } from './icons.ts';
 import { STUCK_TEXT, leaveApp } from '../../../../web-shared/src/leave.js';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
-import { bannerText, boardView, closedView, confirmView, helpView, lobbyView, resultsView, settingsView, startView, watchView } from './ui-views.ts';
+import { bannerText, boardView, closedView, confirmView, helpView, lobbyView, resultsView, settingsView, startView, syncWatch } from './ui-views.ts';
 import type { UiModel } from './ui-views.ts';
 import type { Prefs } from './prefs.ts';
 import type { Action } from './play.ts';
@@ -254,10 +254,7 @@ export class Ui {
   }
 
   private fillWatch(w: NonNullable<UiModel['watch']>): void {
-    const html = watchView(w);
-    if (this.sig.get('watch') === html) return;
-    this.sig.set('watch', html);
-    this.el.watch.innerHTML = html;
+    syncWatch(this.el.watch, w);
   }
 
   private show(id: string, on: boolean): void {
