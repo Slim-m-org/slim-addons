@@ -1,4 +1,4 @@
-import { FOODS, HABS, SLOTS, type BirdDef, type BirdOn, type Cost, type Food, type Hab, type Mods, type Stock } from './types.ts';
+import { FOODS, HABS, type BirdDef, type BirdOn, type Cost, type Hab, type Mods, type Stock } from './types.ts';
 
 export type ActionKind = 'forage' | 'nest' | 'study' | 'welcome';
 export const ACTION_HAB: Record<ActionKind, Hab> = { forage: 'reeds', nest: 'heath', study: 'canopy', welcome: 'crag' };
@@ -43,8 +43,6 @@ export function welcomeCost(def: BirdDef, board: BirdOn[][], mods: Mods, disc: n
   return cost;
 }
 
-export const stockArray = (s: Stock): number[] => FOODS.map((f) => s[f]);
-
 export function validPay(cost: Cost, pay: number[], food: Stock): boolean {
   if (pay.length !== FOODS.length || pay.some((n) => !Number.isInteger(n) || n < 0)) return false;
   let spare = 0;
@@ -76,6 +74,3 @@ export function defaultPay(cost: Cost, food: Stock): number[] | null {
   return pay;
 }
 
-export const canAfford = (cost: Cost, food: Stock): boolean => defaultPay(cost, food) !== null;
-export const slotsLeft = (board: BirdOn[][], hab: Hab): number => SLOTS - board[HABS.indexOf(hab)].length;
-export const foodOf = (i: number): Food => FOODS[i];
