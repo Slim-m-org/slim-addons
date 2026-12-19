@@ -1,6 +1,7 @@
 import type { Plan } from '../src/ballot.ts';
 import { AiDriver } from '../src/aidriver.ts';
-import { Session, type SessionFx, type Transport } from '../src/session.ts';
+import type { Transport } from '../../../../web-shared/src/net.ts';
+import { Session, type SessionFx } from '../src/session.ts';
 import { worldOf } from '../src/maps.ts';
 import type { PlayerInput } from '../src/player.ts';
 import { mulberry32 } from '../src/util.ts';

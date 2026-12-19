@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { startServer } from '../dev/server.mjs';
+import { startServer } from '../../modules/_template/web/dev/server.mjs';
 import { createStore } from '../src/store.js';
 
+// The dev relay serves a page it hashes into the ticket; any file will do for a store test.
+const PAGE = fileURLToPath(import.meta.url);
+
 async function rig(opts = {}) {
-  const server = startServer(opts);
+  const server = startServer({ app: PAGE, ...opts });
   const port = await server.listen(0);
   const sockets = [];
   async function join(user) {

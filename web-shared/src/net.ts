@@ -1,7 +1,9 @@
-import { MAX_FRAME, SEND_BUDGET_PER_SEC } from './consts.ts';
-import type { PeerInfo, Transport, WelcomeInfo } from './session.ts';
-
 export type NetStatus = 'connecting' | 'online' | 'reconnecting' | 'closed';
+
+// `member` is the same for one person on every visit, and absent from an older server.
+export interface PeerInfo { id: string; name: string; member?: string }
+export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
+export interface Transport { send(to: string, dJson: string): boolean }
 
 export interface NetHandlers {
   onWelcome(w: WelcomeInfo & { maxPlayers: number }): void;
@@ -10,8 +12,8 @@ export interface NetHandlers {
   onHost(id: string): void;
   onMsg(from: string, d: unknown): void;
   onStatus(status: NetStatus, detail: string): void;
-  onSaved(d: unknown): void;
-  onStored(ok: boolean): void;
+  onSaved?(d: unknown): void;
+  onStored?(ok: boolean): void;
   // Every frame from the server, and the moment the socket goes, for the store helper.
   onFrame?(o: Record<string, unknown>): void;
   onDown?(): void;
@@ -28,20 +30,10 @@ export interface WsLike {
 
 export type WsFactory = (url: string) => WsLike;
 
-const RESUME_WINDOW_MS = 28000;
+export type Measure = (frame: string) => number;
 
-function str(v: unknown, max = 64): string | null {
-  return typeof v === 'string' && v.length > 0 && v.length <= max ? v : null;
-}
-
-function parsePeer(v: unknown): PeerInfo | null {
-  if (typeof v !== 'object' || v === null) return null;
-  const o = v as Record<string, unknown>;
-  const id = str(o.id);
-  if (!id) return null;
-  const member = typeof o.member === 'string' && o.member.length > 0 && o.member.length <= 128 ? o.member : undefined;
-  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player', member };
-}
+export const utf8Length: Measure = (frame) => new TextEncoder().encode(frame).length;
+export const utf16Length: Measure = (frame) => frame.length;
 
 const BYE_TEXT: Record<string, string> = {
   room_full: 'This room is full. Try again when someone leaves.',
@@ -52,8 +44,53 @@ export function byeText(reason: string): string {
   return BYE_TEXT[reason] ?? `Disconnected (${reason}).`;
 }
 
-// A page of everybody's saved stats is far longer than anything another player can send.
-const MAX_STORE_FRAME = 256 * 1024;
+// What a bye frame's reason becomes before a game words it.
+export function rawBye(reason: unknown): string {
+  return typeof reason === 'string' ? reason.slice(0, 32) : 'going_away';
+}
+
+export function friendlyBye(reason: unknown): string {
+  return byeText(rawBye(reason));
+}
+
+export interface NetConfig {
+  maxFrame: number;
+  sendBudgetPerSec: number;
+  clipName(name: string, max: number): string;
+  // The largest frame taken from the server; the stored-stats pages need the larger one.
+  maxInFrame?: number;
+  defaultMaxPlayers?: number;
+  // A member id over 128 characters is dropped, or cut to 128 when this is set.
+  cutLongMember?: boolean;
+  byeText?(reason: unknown): string;
+  // What counts against the outgoing frame cap, and what the byte meters add up.
+  capMeasure?: Measure;
+  statMeasure?: Measure;
+}
+
+const RESUME_WINDOW_MS = 28000;
+const MEMBER_MAX = 128;
+const DEFAULT_MAX_IN_FRAME = 256 * 1024;
+const DEFAULT_MAX_PLAYERS = 12;
+
+function str(v: unknown, max = 64): string | null {
+  return typeof v === 'string' && v.length > 0 && v.length <= max ? v : null;
+}
+
+function memberOf(v: unknown, cut: boolean): string | undefined {
+  if (typeof v !== 'string' || v.length === 0) return undefined;
+  if (v.length <= MEMBER_MAX) return v;
+  return cut ? v.slice(0, MEMBER_MAX) : undefined;
+}
+
+export function parsePeer(v: unknown, cfg: Pick<NetConfig, 'clipName' | 'cutLongMember'>): PeerInfo | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const id = str(o.id);
+  if (!id) return null;
+  const member = memberOf(o.member, cfg.cutLongMember === true);
+  return { id, name: typeof o.name === 'string' ? cfg.clipName(o.name, 80) : 'Player', ...(member ? { member } : {}) };
+}
 
 export class Net implements Transport {
   status: NetStatus = 'connecting';
@@ -68,7 +105,7 @@ export class Net implements Transport {
   private wantYield = false;
   private everYielded = false;
   private resume = '';
-  private tokens = SEND_BUDGET_PER_SEC;
+  private tokens: number;
   private lastRefill = 0;
   private pingN = 0;
   private readonly pings = new Map<number, number>();
@@ -76,6 +113,9 @@ export class Net implements Transport {
   private closedForGood = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly maxIn: number;
+  private readonly capMeasure: Measure;
+  private readonly statMeasure: Measure;
 
   constructor(
     private readonly url: string,
@@ -83,7 +123,13 @@ export class Net implements Transport {
     private readonly h: NetHandlers,
     private readonly make: WsFactory,
     private readonly clock: () => number,
-  ) {}
+    private readonly cfg: NetConfig,
+  ) {
+    this.tokens = cfg.sendBudgetPerSec;
+    this.maxIn = cfg.maxInFrame ?? DEFAULT_MAX_IN_FRAME;
+    this.capMeasure = cfg.capMeasure ?? utf8Length;
+    this.statMeasure = cfg.statMeasure ?? utf16Length;
+  }
 
   connect(): void {
     this.open(false);
@@ -94,6 +140,11 @@ export class Net implements Transport {
     this.closedForGood = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.ws?.close();
+  }
+
+  // Cuts the socket without ending the session, as a dropped connection would.
+  kick(): void {
     this.ws?.close();
   }
 
@@ -146,7 +197,7 @@ export class Net implements Transport {
   }
 
   private onData(data: unknown): void {
-    if (typeof data !== 'string' || data.length > MAX_STORE_FRAME) return;
+    if (typeof data !== 'string' || data.length > this.maxIn) return;
     this.msgsIn++;
     this.bytesIn += data.length;
     let m: unknown;
@@ -157,12 +208,12 @@ export class Net implements Transport {
     }
     if (typeof m !== 'object' || m === null) return;
     const o = m as Record<string, unknown>;
-    if (o.t === 'msg' && data.length > MAX_FRAME * 2) return;
+    if (o.t === 'msg' && data.length > this.cfg.maxFrame * 2) return;
     this.h.onFrame?.(o);
     switch (o.t) {
       case 'welcome': this.onWelcome(o); break;
       case 'join': {
-        const p = parsePeer(o.peer);
+        const p = parsePeer(o.peer, this.cfg);
         if (p) this.h.onJoin(p);
         break;
       }
@@ -189,11 +240,11 @@ export class Net implements Transport {
         }
         break;
       }
-      case 'saved': this.h.onSaved(o.d); break;
-      case 'stored': this.h.onStored(o.ok === true); break;
+      case 'saved': this.h.onSaved?.(o.d); break;
+      case 'stored': this.h.onStored?.(o.ok === true); break;
       case 'bye': {
         this.closedForGood = true;
-        this.set('closed', byeText(typeof o.reason === 'string' ? o.reason.slice(0, 32) : 'going_away'));
+        this.set('closed', (this.cfg.byeText ?? rawBye)(o.reason));
         this.ws?.close();
         break;
       }
@@ -207,12 +258,13 @@ export class Net implements Transport {
     if (!you || !host || !Array.isArray(o.peers) || o.peers.length > 64) return;
     const peers: PeerInfo[] = [];
     for (const p of o.peers) {
-      const peer = parsePeer(p);
+      const peer = parsePeer(p, this.cfg);
       if (peer) peers.push(peer);
     }
     const resume = str(o.resume, 256);
     if (resume) this.resume = resume;
-    const max = typeof o.max_players === 'number' && o.max_players >= 1 && o.max_players <= 64 ? Math.floor(o.max_players) : 12;
+    const fallback = this.cfg.defaultMaxPlayers ?? DEFAULT_MAX_PLAYERS;
+    const max = typeof o.max_players === 'number' && o.max_players >= 1 && o.max_players <= 64 ? Math.floor(o.max_players) : fallback;
     this.set('online', '');
     this.h.onWelcome({ you, host, peers, maxPlayers: max });
     if (this.wantYield || this.everYielded) this.sendYield();
@@ -240,12 +292,13 @@ export class Net implements Transport {
 
   private raw(frame: string): boolean {
     if (this.status !== 'online' || !this.ws) return false;
-    if (new TextEncoder().encode(frame).length > MAX_FRAME - 64) {
+    if (this.capMeasure(frame) > this.cfg.maxFrame - 64) {
       this.dropped++;
       return false;
     }
+    const budget = this.cfg.sendBudgetPerSec;
     const now = this.clock();
-    this.tokens = Math.min(SEND_BUDGET_PER_SEC * 1.2, this.tokens + ((now - this.lastRefill) / 1000) * SEND_BUDGET_PER_SEC);
+    this.tokens = Math.min(budget * 1.2, this.tokens + ((now - this.lastRefill) / 1000) * budget);
     this.lastRefill = now;
     if (this.tokens < 1) {
       this.dropped++;
@@ -254,7 +307,7 @@ export class Net implements Transport {
     this.tokens -= 1;
     this.ws.send(frame);
     this.msgsOut++;
-    const bytes = new TextEncoder().encode(frame).length;
+    const bytes = this.statMeasure(frame);
     this.bytesOut += bytes;
     if (bytes > this.maxFrameOut) this.maxFrameOut = bytes;
     return true;

@@ -1,4 +1,5 @@
 import { ASK_MS, BEAT_MS, HOST_QUIET_MS, LOST_SHOW_MS, SYNC_GAP_MS } from './consts.ts';
+import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import type { Entry } from './rules/codec.ts';
 import type { Act, Config } from './rules/game.ts';
 import type { Loaded } from './save.ts';
@@ -10,10 +11,6 @@ import { Table } from './table.ts';
 import { cleanName, cut, tableId } from './util.ts';
 import { Assembler, frames, privateView, type Frame, type PrivView, type PubView } from './view.ts';
 import { parseFromHost, parseToHost, type FromHost, type Lobby, type ToHost } from './wire.ts';
-
-export interface Transport { send(to: string, dJson: string): boolean }
-export interface PeerInfo { id: string; name: string; member?: string }
-export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export interface Events {
   changed(): void;

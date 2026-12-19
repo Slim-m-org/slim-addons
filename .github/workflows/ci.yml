@@ -78,7 +78,7 @@ jobs:
         run: python3 scripts/play-modules.py target/release/run-module
 
   web-apps:
-    # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests.
+    # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests, then the tests of web-shared/, which every app imports.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -98,6 +98,8 @@ jobs:
             (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm test)
             echo "::endgroup::"
           done
+      - name: Test the code the web apps share
+        run: (cd web-shared && npm test)
 
   engine-version:
     # Reads slim-m's Cargo.lock from its main, so it needs the network.

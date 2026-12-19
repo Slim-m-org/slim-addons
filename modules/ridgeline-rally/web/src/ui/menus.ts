@@ -7,7 +7,7 @@ import { Track } from '../track.ts';
 import { TRACKS } from '../trackdefs.ts';
 import { fmtTime, ordinal, plural } from '../util.ts';
 import { ITEM_NAMES } from '../wire.ts';
-import { STUCK_TEXT, leaveApp } from '../leave.js';
+import { STUCK_TEXT, leaveApp } from '../../../../../web-shared/src/leave.js';
 import { button, el, hex, icon, segmented, setText } from './dom.ts';
 import { Minimap } from './minimap.ts';
 

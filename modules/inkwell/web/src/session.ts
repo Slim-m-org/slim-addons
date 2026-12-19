@@ -1,12 +1,9 @@
 import { Board, type Chunk } from './board.ts';
+import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { CHAT_KEEP } from './consts.ts';
 import { Game, type Out } from './game.ts';
 import { cleanName, clip } from './util.ts';
 import { type Carry, emptyCarry, encodeBatch, encodeChunk, type FromHost, packState, parseFromHost, parseToHost, type PublicState, type Settings, type ToHost } from './wire.ts';
-
-export interface Transport { send(to: string, dJson: string): boolean }
-export interface PeerInfo { id: string; name: string; member?: string }
-export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 
 export type ChatKind = 'say' | 'secret' | 'ok' | 'near' | 'sys';
 export interface ChatLine { kind: ChatKind; from: string; text: string; at: number }

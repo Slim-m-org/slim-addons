@@ -1,6 +1,6 @@
 import { ICON } from './icons.ts';
-import { STUCK_TEXT, leaveApp } from './leave.js';
-import { SLIM_UI_CSS } from './slim-ui.css.js';
+import { STUCK_TEXT, leaveApp } from '../../../../web-shared/src/leave.js';
+import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
 import { bannerText, boardView, closedView, confirmView, helpView, lobbyView, resultsView, settingsView, startView } from './ui-views.ts';
 import type { UiModel } from './ui-views.ts';

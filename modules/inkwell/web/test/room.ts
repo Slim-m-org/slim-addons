@@ -1,4 +1,5 @@
-import { Session, type Transport } from '../src/session.ts';
+import type { Transport } from '../../../../web-shared/src/net.ts';
+import { Session } from '../src/session.ts';
 import { mulberry32 } from '../src/util.ts';
 
 export interface Member { id: string; name: string; member?: string; session: Session; sent: number; maxFrame: number; dropSends?: boolean }

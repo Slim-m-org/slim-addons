@@ -1,4 +1,4 @@
-import { STUCK_TEXT, leaveApp } from '../leave.js';
+import { STUCK_TEXT, leaveApp } from '../../../../../web-shared/src/leave.js';
 import { h } from './dom.ts';
 
 export function leaveButton(): HTMLButtonElement {

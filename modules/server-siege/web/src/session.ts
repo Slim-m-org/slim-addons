@@ -1,7 +1,7 @@
 import { Host } from './host.ts';
 import type { Frame } from './view.ts';
 import { View, frameOfSim } from './view.ts';
-import type { PeerInfo, WelcomeInfo } from './net.ts';
+import type { PeerInfo, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import type { Ev } from './sim-types.ts';
 import { EV_FAIL } from './sim-types.ts';
 import { decodeMines, decodeSnap, decodeState, encodeCmd, encodeMines, encodeSnap, encodeState, PH_LOBBY } from './wire.ts';

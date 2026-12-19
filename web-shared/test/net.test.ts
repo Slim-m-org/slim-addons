@@ -1,7 +1,8 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { BYE_TEXT } from '../src/consts.ts';
-import { Net, type NetStatus, type WsLike } from '../src/net.ts';
+import { Net, type NetConfig, type NetStatus, type WsLike } from '../src/net.ts';
+
+const CONFIG: NetConfig = { maxFrame: 4096, sendBudgetPerSec: 45, clipName: (name, max) => name.slice(0, max) };
 
 class FakeWs implements WsLike {
   sent: string[] = [];
@@ -34,7 +35,7 @@ function setup(t: TestContext) {
     onStatus: (s, d) => statuses.push([s, d]),
     onSaved: (d) => events.push(`saved:${JSON.stringify(d)}`),
     onStored: (ok) => events.push(`stored:${ok}`),
-  }, (url) => { const w = new FakeWs(url); sockets.push(w); return w; }, () => now);
+  }, (url) => { const w = new FakeWs(url); sockets.push(w); return w; }, () => now, CONFIG);
   return { net, sockets, events, statuses, tick: (ms: number) => { now += ms; t.mock.timers.tick(ms); }, setNow: (n: number) => { now = n; } };
 }
 
@@ -85,7 +86,6 @@ test('load and save go out as frames, and their answers are passed on', (t) => {
 
 test('every bye reason has a plain message', (t) => {
   for (const r of ['bad_ticket', 'room_full', 'too_fast', 'too_slow', 'removed', 'module_off', 'replaced', 'going_away']) {
-    assert.ok(BYE_TEXT[r] && BYE_TEXT[r].length > 20, r);
     const s = setup(t);
     s.net.connect();
     s.sockets[0].open();

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeRoom } from './room.ts';
 import { watchVisibility } from '../src/presence.ts';
-import { Net, type WsLike } from '../src/net.ts';
+import { Net, type WsLike } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from '../src/netconfig.ts';
 import { parseWorld } from '../src/wire.ts';
 
 const clock = (room: FakeRoom, name: string) => room.members.find((m) => m.name === name)!.session.clockLeftMs();
@@ -36,7 +37,7 @@ class Ws implements WsLike {
 
 test('the net sends yield when asked, again after a welcome (also a resume), and off when it is over', () => {
   const sockets: Ws[] = [];
-  const net = new Net('ws://x', 't', { onWelcome: () => undefined, onJoin: () => undefined, onLeave: () => undefined, onHost: () => undefined, onMsg: () => undefined, onStatus: () => undefined, onSaved: () => undefined, onStored: () => undefined }, () => { const w = new Ws(); sockets.push(w); return w; }, () => 0);
+  const net = new Net('ws://x', 't', { onWelcome: () => undefined, onJoin: () => undefined, onLeave: () => undefined, onHost: () => undefined, onMsg: () => undefined, onStatus: () => undefined, onSaved: () => undefined, onStored: () => undefined }, () => { const w = new Ws(); sockets.push(w); return w; }, () => 0, NET_CONFIG);
   net.setYield(true);
   net.connect();
   const welcome = { t: 'welcome', v: 1, you: 'a', host: 'a', peers: [{ id: 'a', name: 'A' }], resume: 'r' };

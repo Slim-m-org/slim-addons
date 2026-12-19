@@ -1,11 +1,12 @@
 import { Sound } from './audio.ts';
 import { botAct } from './rules/bot.ts';
-import { Net, type NetStatus } from './net.ts';
+import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { DEFAULTS, Prefs, type Settings } from './prefs.ts';
 import { listSaves, loadSave, recoverTable, sat, Saver, type SharedLike } from './save.ts';
 import { Session } from './session.ts';
-import { SLIM_UI_CSS } from './slim-ui.css.js';
-import { createStore } from './store.js';
+import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
+import { createStore } from '../../../../web-shared/src/store.js';
 import { BIRD_INDEX } from './data/index.ts';
 import { themeOf } from './theme.ts';
 import { Tutorial, STEPS } from './tutorial.ts';
@@ -311,7 +312,7 @@ function startNet(): void {
       netStatus = s;
       netDetail = d;
     },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);

@@ -174,7 +174,8 @@ test('a reload in a running room gives the score back through the real session p
 
 test('names are cut by code point and lone surrogates are dropped, so the relay never sees half an emoji', async () => {
   const { cleanName } = await import('../src/util.ts');
-  const { parsePeer } = await import('../src/net.ts');
+  const { parsePeer } = await import('../../../../web-shared/src/net.ts');
+  const { NET_CONFIG } = await import('../src/netconfig.ts');
   const face = '\u{1F600}';
   for (const n of [15, 16, 17, 19, 20, 21]) {
     const out = cleanName('a'.repeat(n - 1) + face + 'zzzz');
@@ -182,7 +183,7 @@ test('names are cut by code point and lone surrogates are dropped, so the relay 
     assert.equal(JSON.parse(JSON.stringify(out)), out);
   }
   assert.doesNotThrow(() => encodeURIComponent(cleanName('ab\ud83dcd\ude00')));
-  const peer = parsePeer({ id: 'p', name: 'x'.repeat(79) + face + 'y' })!;
+  const peer = parsePeer({ id: 'p', name: 'x'.repeat(79) + face + 'y' }, NET_CONFIG)!;
   assert.doesNotThrow(() => encodeURIComponent(peer.name));
   const h = mk();
   const e = join(h, 'p1', 'x'.repeat(15) + face, 'm1');

@@ -15,7 +15,7 @@ import { ItemUse } from './itemuse.ts';
 import { threatFor, type Threat } from './items.ts';
 import { bump, giveBoost, type Controls } from './kart.ts';
 import { SlickHits } from './slickhits.ts';
-import type { PeerInfo, Transport, WelcomeInfo } from './net.ts';
+import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { Race } from './race.ts';
 import { Track } from './track.ts';
 import { trackDef, type TrackDef } from './trackdefs.ts';

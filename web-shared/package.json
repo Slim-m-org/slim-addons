@@ -1,0 +1,9 @@
+{
+  "name": "web-shared",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test-reporter=spec --test-force-exit --test test/*.test.ts test/*.test.mjs"
+  }
+}

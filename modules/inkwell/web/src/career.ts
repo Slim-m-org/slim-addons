@@ -1,6 +1,6 @@
-import type { Net } from './net.ts';
+import type { Net } from '../../../../web-shared/src/net.ts';
 import { Stats, type Ranked, type SharedStore } from './stats.ts';
-import { createStore } from './store.js';
+import { createStore } from '../../../../web-shared/src/store.js';
 
 const REFRESH_MS = 30000;
 

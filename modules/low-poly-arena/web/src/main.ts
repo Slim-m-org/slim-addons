@@ -22,11 +22,12 @@ import { aimFriction } from './gamepad.ts';
 import { Input } from './input.ts';
 import type { TouchPad } from './touch/pad.ts';
 import { attachTouch } from './touch/wire.ts';
-import { Net, type NetStatus } from './net.ts';
+import { Net, type NetStatus, type Transport } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { Perf } from './perf.ts';
 import type { PlayerInput } from './player.ts';
 import { QUALITY, Renderer3D } from './render/scene3d.ts';
-import { Session, type ScoreRow, type SessionFx, type Transport } from './session.ts';
+import { Session, type ScoreRow, type SessionFx } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
 import { swingTrace, traceRay, type Trace, type TraceScene } from './shottrace.ts';
@@ -456,7 +457,7 @@ function startNet(): void {
       netDetail = d;
       setStatusUi();
     },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   watchVisibility(document, session, net);
   const keep = (): void => {

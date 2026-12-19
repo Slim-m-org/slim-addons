@@ -24,12 +24,12 @@ The example is a reaction test that keeps your last tries privately and everyone
 ```
 web/src/page.html    the markup and styles
 web/src/main.js      the example. Replace it with your app.
-web/src/slim-ui.css.js   the shared look: tokens and components that match the slim app. Use its `ui-` classes and variables; copy it unchanged into every web module
-web/src/store.js     keeps data on the Space's server: no database, account or key to set up
-web/src/leave.js     `leaveApp()` takes the person back to the chat. Put it behind a button if your page can fill the screen or grab the mouse
+../../web-shared/src/slim-ui.css.js   the shared look: tokens and components that match the slim app. Use its `ui-` classes and variables
+../../web-shared/src/store.js     keeps data on the Space's server: no database, account or key to set up
+../../web-shared/src/leave.js     `leaveApp()` takes the person back to the chat. Put it behind a button if your page can fill the screen or grab the mouse
 web/src/connect.js   opens the socket, and takes the seat back after a drop
 web/dev/server.mjs   a stand-in for the slim server, for trying the page without a Space
-web/build/build.mjs  bundles src/ into the one app.html a module ships
+web/build/build.mjs  bundles src/ into the one app.html a module ships, through ../../web-shared/build/page.mjs
 ```
 
 ```bash
