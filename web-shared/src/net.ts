@@ -164,14 +164,18 @@ export class Net implements Transport {
     }
     this.ws = ws;
     this.clearAnswer();
-    if (resuming) {
+    const giveTime = (): void => {
+      this.clearAnswer();
       this.answerTimer = setTimeout(() => {
         ws.onclose = null;
         ws.close();
         this.onClose(ws);
       }, RESUME_ANSWER_MS);
-    }
+    };
+    if (resuming) giveTime();
     ws.onopen = () => {
+      // The relay spends the resume token on reading it, so closing too early would end the game.
+      if (resuming) giveTime();
       const hello = resuming ? { t: 'hello', v: 1, resume: this.resume } : { t: 'hello', v: 1, ticket: this.ticket };
       ws.send(JSON.stringify(hello));
     };

@@ -6,15 +6,16 @@ const CONFIG: NetConfig = { maxFrame: 4096, sendBudgetPerSec: 45, clipName: (nam
 
 class FakeWs implements WsLike {
   sent: string[] = [];
+  closed = false;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: unknown }) => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {}
   send(d: string): void { this.sent.push(d); }
-  close(): void { this.onclose?.(); }
+  close(): void { this.closed = true; this.onclose?.(); }
   open(): void { this.onopen?.(); }
-  feed(o: unknown): void { this.onmessage?.({ data: typeof o === 'string' ? o : JSON.stringify(o) }); }
+  feed(o: unknown): void { if (!this.closed) this.onmessage?.({ data: typeof o === 'string' ? o : JSON.stringify(o) }); }
 }
 
 let timersOn = false;
@@ -203,5 +204,21 @@ test('ping is answered with a round trip time', (t) => {
   s.tick(37);
   s.sockets[0].feed({ t: 'pong', n: ping.n });
   assert.equal(s.net.rttMs, 37);
+  s.net.close();
+});
+
+test('a slow answer to a reconnect gets its own time after a slow connect', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  s.tick(3000);
+  s.sockets[1].open();
+  s.tick(8000);
+  assert.equal(s.sockets[1].closed, false, 'the socket is still open while the relay is answering');
+  s.sockets[1].feed(welcome);
+  assert.equal(s.net.status, 'online');
   s.net.close();
 });

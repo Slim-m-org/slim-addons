@@ -121,6 +121,7 @@ test('a foe that takes the id of one that just died is drawn as alive, and falls
   m.apply(2500, frame(foe(ST_DYING)));
   m.apply(2600, frame((z) => { z.foes = []; }));
   m.apply(3000, frame(foe(ST_CHASE)));
+  assert.ok(m.views(2950).every((v) => v.state !== ST_DYING), 'the old corpse is not drawn again');
   m.apply(3100, frame(foe(ST_CHASE)));
   m.apply(3200, frame(foe(ST_DYING)));
   const view = m.views(3200).find((v) => v.id === walker.id);
