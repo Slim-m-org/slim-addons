@@ -42,7 +42,6 @@ pub fn roll(input: &str, entropy: &str) -> Result<String, String> {
     let rolls_sum: i64 = rolls.iter().map(|&r| r as i64).sum();
     let total = rolls_sum + modifier as i64;
 
-
     let notation_text = if modifier != 0 {
         format!("{count}d{sides}{modifier:+}")
     } else {
