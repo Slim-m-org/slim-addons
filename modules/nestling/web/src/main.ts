@@ -262,6 +262,7 @@ function render(): void {
     else if (which === 'play' && !tutorial) play.update();
     else if (which === 'results') results.update(session);
   }
+  if (which !== 'play') play.steps.hideRecap();
   if (which === 'results' && lastScreen !== 'results') sound.cue('end');
   lastScreen = which;
   if (which === 'lobby') refreshSaves(now);

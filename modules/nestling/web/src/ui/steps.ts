@@ -2,7 +2,7 @@ import type { Note } from '../rules/state.ts';
 import type { PubView } from '../view.ts';
 import { h } from '../../../../../web-shared/src/dom.ts';
 import { describeNote, stepMs, type Line } from './log.ts';
-import { recapEl } from './recent.ts';
+import { recapDue, recapEl } from './recent.ts';
 
 export interface StepHost {
   screen: HTMLElement;
@@ -36,8 +36,8 @@ export class StepPlayer {
       const item = this.queue.shift();
       if (!item) break;
       const { line, float } = describeNote(item.n, item.v);
-      if (line) this.lines.push(line);
-      if (item.n[0] === 'g' && item.v.phase !== 'over') this.showRecap(item.n, item.v);
+      if (line) this.lines.push({ ...line, ver: item.v.v });
+      if (recapDue(item.n, item.v)) this.showRecap(item.n, item.v);
       if (item.n[0] === 't') this.flash(Number(item.n[1]), Number(item.n[2]), Number(item.n[3]));
       if (float) this.floatOn(float.seat, float.row, float.slot, float.text);
       const cue = { t: 'chain', w: 'land', e: 'egg', f: 'food' }[String(item.n[0])];
@@ -53,6 +53,17 @@ export class StepPlayer {
     this.recapBox = recapEl(n, v, () => this.hideRecap());
     this.host.screen.append(this.recapBox);
     this.recapTimer = window.setTimeout(() => this.hideRecap(), RECAP_MS);
+  }
+
+  reset(): void {
+    this.lines = [];
+    this.queue = [];
+    this.hideRecap();
+  }
+
+  // Lines from moves that were undone are gone from the table, so they go from the feed too.
+  dropAfter(ver: number): void {
+    if (this.lines.some((l) => (l.ver ?? 0) > ver)) this.lines = this.lines.filter((l) => (l.ver ?? 0) <= ver);
   }
 
   hideRecap(): void {

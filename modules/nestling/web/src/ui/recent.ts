@@ -26,6 +26,9 @@ export function recentEl(lines: Line[], me: number, look: (seat: number) => void
   return box;
 }
 
+// A recap follows each round's goal scoring, except the last, where the results screen takes over.
+export const recapDue = (note: Note, v: PubView): boolean => note[0] === 'g' && v.phase !== 'over';
+
 export interface RecapFacts { title: string; scored: string; standings: string; ranked: Array<{ name: string; pts: number }>; next: string }
 
 // What a round's goal scoring changed: who gained, where everyone stands, what comes next.

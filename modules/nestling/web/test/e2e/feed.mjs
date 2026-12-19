@@ -28,9 +28,9 @@ try {
   else { await b.tapSel('[data-act=forage]'); await b.tapSel('.tok.pick', 0); await b.tapSel('.tok.pick', 1); await b.tapSel('[data-go=confirm]'); }
   await until(async () => (await view(a))?.pend?.seat === (first === a ? 1 : 0), 8000);
   await sleep(1500);
-  const text = await b.eval("document.querySelector('.recent')?.textContent ?? ''");
-  check(/foraged/.test(text) || first === b, `the phone shows what just happened: ${text.slice(0, 80)}`);
-  await b.shot(`${SHOTS}/feed-phone.png`);
+  const text = await other.eval("(document.querySelector('.recent') ?? document.querySelector('.log'))?.textContent ?? ''");
+  check(/foraged/.test(text), `the other player sees what just happened: ${text.slice(0, 80)}`);
+  await other.shot(`${SHOTS}/feed-other.png`);
   check(errorsOf(a).length === 0 && errorsOf(b).length === 0, 'consoles are clean');
   // keyboard guards on a desktop page at a table of one with a bot
   const k = await r.open('feed-keys', 'u4', 'Di');
@@ -63,7 +63,7 @@ try {
   await until(async () => has(s, '[data-keep="0"]'), 10000);
   await s.tapSel('[data-keep="0"]');
   await sleep(400);
-  await s.eval('window.__nestling.drive(1)');
+  await s.eval('window.__nestling.play.steps.motion = false; window.__nestling.drive(1)');
   await until(async () => has(s, '.recap'), 10000);
   await sleep(300);
   await s.shot(`${SHOTS}/recap-phone.png`);

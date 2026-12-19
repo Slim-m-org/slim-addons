@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { snapshot } from '../src/view.ts';
-import { recapFacts, recentFacts } from '../src/ui/recent.ts';
+import { recapDue, recapFacts, recentFacts } from '../src/ui/recent.ts';
 import type { Line } from '../src/ui/log.ts';
 import { table } from './support.ts';
 
@@ -31,4 +31,13 @@ test('a round recap names who gained, the standings and what comes next', () => 
   g.round = 0;
   const last = recapFacts(['g', 0, 5, 3, 0], snapshot(g, 't', [false, false, false], false, [false, false, false]));
   assert.equal(last.next, '');
+});
+
+test('a recap is due after a round goal but not after the last one', () => {
+  const g = table(2, 4);
+  const mid = snapshot(g, 't', [false, false], false, [false, false]);
+  assert.equal(recapDue(['g', 0, 5, 3], mid), true);
+  assert.equal(recapDue(['r', 1], mid), false);
+  g.phase = 'over';
+  assert.equal(recapDue(['g', 3, 5, 3], snapshot(g, 't', [false, false], false, [false, false])), false);
 });
