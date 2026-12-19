@@ -86,7 +86,20 @@ fn natural(outcome: &Outcome) -> Option<&'static str> {
     }
 }
 
+/// The most characters slim lets one message hold; a longer reply is refused whole.
+const MAX_MESSAGE_CHARS: usize = 4000;
+/// Dice one list shows once a roll is too big for a message, wide enough for twelve lists of the largest faces.
+const SHORT_LIST: usize = 30;
+
 pub fn render(outcome: &Outcome) -> String {
+    let full = render_with(outcome, usize::MAX);
+    if full.chars().count() <= MAX_MESSAGE_CHARS {
+        return full;
+    }
+    render_with(outcome, SHORT_LIST)
+}
+
+fn render_with(outcome: &Outcome, shown: usize) -> String {
     let mut out = format!("{} = {}{}", expression_text(outcome), outcome.total, natural(outcome).unwrap_or(""));
     let mut modifier = 0i64;
     let mut has_flat = false;
@@ -100,7 +113,10 @@ pub fn render(outcome: &Outcome) -> String {
                 let list = |want: bool| -> String {
                     let picked: Vec<String> =
                         rolls.iter().zip(kept).filter(|(_, &k)| k == want).map(|(r, _)| r.to_string()).collect();
-                    picked.join(", ")
+                    match picked.len() > shown {
+                        true => format!("{}, ... and {} more", picked[..shown].join(", "), picked.len() - shown),
+                        false => picked.join(", "),
+                    }
                 };
                 out.push_str(&format!("\n{}{}: {}", if *negative { "-" } else { "" }, term, list(true)));
                 if kept.iter().any(|&k| !k) {
@@ -191,6 +207,15 @@ mod tests {
             (0..40).map(|i| run("d20", &format!("run-{i}")).unwrap()).collect();
         assert!(seen.len() > 5, "{} distinct", seen.len());
         assert!(run("banana", "x").is_err());
+    }
+
+    #[test]
+    fn the_biggest_rolls_still_fit_in_one_message() {
+        for input in ["1000d1000000", "500d999999kh400+500d999999kl400", "83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999+83d999999"] {
+            let out = run(input, "seed").unwrap();
+            assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{input}: {} chars", out.chars().count());
+            assert!(out.contains("more"), "{input}");
+        }
     }
 
     #[test]
