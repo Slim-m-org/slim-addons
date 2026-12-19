@@ -14,6 +14,7 @@ import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import { Renderer } from './render.ts';
 import type { Scene } from './render.ts';
 import { Session } from './session.ts';
+import { tookSeat } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
 import { COLORS } from './consts.ts';
 import { Ui } from './ui.ts';
@@ -173,7 +174,7 @@ function reactToPhase(f: Frame | null): void {
   const ph = session.phase();
   if (ph === PH_RESULTS && prevPh === PH_PLAY && f) {
     const me = session.me();
-    if (me && me.slot >= 0) prefs.addGame(f.phase === 'won', f.wave, me.kills);
+    if (tookSeat(me)) prefs.addGame(f.phase === 'won', f.wave, me.kills);
   }
   if (ph !== prevPh) { reset(); uiDirty = true; }
   prevPh = ph;

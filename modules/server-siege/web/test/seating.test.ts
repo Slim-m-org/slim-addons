@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FakeRoom } from './room.ts';
-import { leftOut } from '../src/seating.ts';
+import { leftOut, tookSeat } from '../src/seating.ts';
 
 test('the lobby names exactly the people the next start leaves out', () => {
   const room = new FakeRoom();
@@ -30,4 +30,11 @@ test('with four or fewer people nobody is left out', () => {
   const seats = ['Ada', 'Bo', 'Cy'].map((n) => room.join(n));
   room.run(1);
   assert.equal(leftOut(seats[0].session.state()!.members).length, 0);
+});
+
+test('a spectator did not play, a seated member did', () => {
+  const m = { id: 'a', slot: 0, name: 'Ada', bot: false, away: false, mk: '', kills: 0, dealt: 0 };
+  assert.equal(tookSeat(m), true);
+  assert.equal(tookSeat({ ...m, slot: -1 }), false);
+  assert.equal(tookSeat(undefined), false);
 });

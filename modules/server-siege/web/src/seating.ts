@@ -11,3 +11,6 @@ export function seatOrder(members: Member[], sat: ReadonlySet<string>): Member[]
 export function leftOut(members: Member[]): Member[] {
   return seatOrder(members, new Set()).slice(MAX_SEATS);
 }
+
+// Only someone who held a seat played the game; a spectator's totals stay as they were.
+export const tookSeat = (me: Member | undefined): me is Member => me !== undefined && me.slot >= 0;
