@@ -4,6 +4,7 @@ import type { Session } from '../session.ts';
 import { levelOf } from '../words.ts';
 import { CanvasView } from './canvasview.ts';
 import { avatar, ICONS } from './dom.ts';
+import { thumbOf, type Shot } from './gallery.ts';
 import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import { newBrush, Toolbar, type Brush } from './toolbar.ts';
 import type { Actions, View } from './types.ts';
@@ -91,7 +92,7 @@ export class PlayScreen {
     this.canvas.setDrawing(drawing);
     this.header(s);
     this.scores(s);
-    this.overlays(s);
+    this.overlays(s, v.gallery);
     this.tools(s, drawing);
     this.chatPane(s);
     this.canvas.update();
@@ -182,11 +183,11 @@ export class PlayScreen {
     }
   }
 
-  private overlays(s: Session): void {
+  private overlays(s: Session, gallery: readonly Shot[]): void {
     const st = s.state;
     if (!st) return;
     const choosing = st.phase === 'choose';
-    const key = `${st.turn}|${st.phase}|${s.choices.join(',')}|${st.players.map((p) => p.gain).join(',')}|${s.isDrawer}`;
+    const key = `${st.turn}|${st.phase}|${s.choices.join(',')}|${st.players.map((p) => p.gain).join(',')}|${s.isDrawer}|${gallery.length}|${st.queue.join(',')}`;
     toggle(this.overChoose, 'on', choosing);
     toggle(this.overReveal, 'on', st.phase === 'reveal');
     toggle(this.watch, 'on', st.phase === 'draw' && !!s.me?.watching);
@@ -198,7 +199,7 @@ export class PlayScreen {
           h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'ui-choice choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w) }), w))),
           h('div', { class: 'ui-muted', text: s.board.limit === Infinity ? 'Draw it any way you like.' : 'Erasing and undo give your ink back.' }));
       } else {
-        this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 48), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }));
+        this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 48), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }), ...this.whileWaiting(s, gallery));
       }
     }
     if (st.phase === 'reveal') {
@@ -208,6 +209,21 @@ export class PlayScreen {
           ? h('div', { class: 'gains' }, ...rows.map((p) => h('div', {}, h('span', { text: p.id === st.drawer ? `${p.name} (drew it)` : p.name }), h('small', { class: 'why', text: p.why }), h('b', { text: `+${p.gain}` }))))
           : h('div', { class: 'ui-muted', text: 'Nobody got it this time.' })));
     }
+  }
+
+  // Something to look at while the drawer picks: who draws after them, and the last drawing with its word.
+  private whileWaiting(s: Session, gallery: readonly Shot[]): HTMLElement[] {
+    const st = s.state;
+    if (!st) return [];
+    const out: HTMLElement[] = [];
+    const next = st.queue.find((id) => id !== st.drawer && st.players.some((p) => p.id === id && p.here));
+    if (next) out.push(h('div', { class: 'ui-muted', text: next === s.selfId ? 'You draw next' : `${s.nameOf(next)} draws next` }));
+    const last = gallery[gallery.length - 1];
+    if (last) {
+      out.push(h('div', { class: 'lastshot' }, h('img', { attrs: { src: thumbOf(last), alt: `The last drawing: ${last.word}` } }),
+        h('div', { class: 'ui-muted', text: `${last.by} drew ${last.word}` })));
+    }
+    return out;
   }
 
   private tools(s: Session, drawing: boolean): void {
