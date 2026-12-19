@@ -46,7 +46,7 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/tabletop/0.1.3/module.wasm",
-    "sha256": "3f7adb1d19120b90063fb579d92e45d74eefbd67ddfb3e68d7658cb99d947e9e"
+    "sha256": "b644bccd64768058386cae088f4d00ef2c34103c9120bacbb00e053374e06994"
   },
   "permissions": [
     {

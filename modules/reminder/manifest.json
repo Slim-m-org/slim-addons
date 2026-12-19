@@ -49,7 +49,7 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/reminder/0.2.1/module.wasm",
-    "sha256": "85228657777843ef440049bcd2b71a5b9fd4e1f4be2f5256cdf945ce5c63487d"
+    "sha256": "2a8cdbae0283274868853d73f3ed91fe8e8e10de3f934230204d201db83a6275"
   },
   "permissions": [
     {

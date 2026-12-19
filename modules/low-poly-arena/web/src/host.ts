@@ -710,7 +710,9 @@ export class Host {
     this.clockMs = INTERMISSION_MS;
     const sorted = this.contenders().sort((a, b) => this.rank(b) - this.rank(a) || b.kills - a.kills || a.deaths - b.deaths);
     const tied = sorted.length > 1 && this.rank(sorted[0]) === this.rank(sorted[1]) && sorted[0].kills === sorted[1].kills && sorted[0].deaths === sorted[1].deaths;
-    const top = this.rules.coop ? undefined : this.rules.winnerOf ? this.rules.winnerOf(this, winner) : winner ?? (tied ? undefined : sorted[0]);
+    let top = winner ?? (tied ? undefined : sorted[0]);
+    if (this.rules.coop) top = undefined;
+    else if (this.rules.winnerOf) top = this.rules.winnerOf(this, winner);
     this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
   }
 

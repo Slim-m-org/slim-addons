@@ -104,7 +104,7 @@ function activate(c: Cell, immediate: boolean): void {
   if (tw) { selected = tw[0]; shop = -1; cell = null; uiDirty = true; return; }
   if (shop < 0) { selected = 0; uiDirty = true; return; }
   if (!freeCell(f, c[0], c[1])) { fx.events([[99, 2]]); return; }
-  if (immediate || (cell && cell[0] === c[0] && cell[1] === c[1])) placeNow(c[0], c[1]);
+  if (immediate || (cell?.[0] === c[0] && cell[1] === c[1])) placeNow(c[0], c[1]);
   else cell = c;
   uiDirty = true;
 }
@@ -232,7 +232,8 @@ function tick(now: number): void {
   const rs = ui.reserve;
   renderer.setRect(rs.x, rs.y, rs.w, rs.h);
   const slot = session.slot();
-  const ghost = shop >= 0 && slot >= 0 && playing ? (cursor ?? (input.touch ? cell : hover)) : null;
+  const pointed = input.touch ? cell : hover;
+  const ghost = shop >= 0 && slot >= 0 && playing ? (cursor ?? pointed) : null;
   const cost = shop >= 0 ? priceOf(shop, (frame?.towers ?? []).filter((r) => r[1] === slot && r[2] === shop).length) : 0;
   const scene: Scene = {
     frame: playing && session.phase() === 0 ? null : frame,

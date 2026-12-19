@@ -38,7 +38,7 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/tags/0.1.2/module.wasm",
-    "sha256": "98505109d7feb434a6ff2a49b33d953e193a129a9c10280e98e757df3ec95b86"
+    "sha256": "3d50a538cfdea4053b95273e8f49aad2aaa0f475ed3391f7c25a020a93234d73"
   },
   "permissions": [
     {

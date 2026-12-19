@@ -1,4 +1,5 @@
 //! The host refuses to post text that hides characters; this is its rule (`hidden_chars.rs` in slim-m), so text is refused when saved.
+//! Shared by reminder, tabletop and tags through `#[path]`, so a change here needs a new version of all three.
 
 const ZWJ: char = '\u{200D}';
 const CGJ: char = '\u{034F}';
