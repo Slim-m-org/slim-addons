@@ -18,3 +18,6 @@ export const RESULT_IDLE = 90;
 
 export const COLORS = ['#e07a5f', '#58b4d8', '#8fbf6a', '#d9a441'];
 export const BOT_NAMES = ['Pixel', 'Nova', 'Byte'];
+
+// A combo is a bonus hit of this share of max health; the numbers are an object so a balance run can switch it off.
+export const COMBO = { share: 0.02, boss: 0.004, window: 1.2, cooldown: 3 };

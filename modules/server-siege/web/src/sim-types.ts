@@ -2,7 +2,7 @@ import type { Stats } from './content.ts';
 
 export type Ev = number[];
 export const EV_LOB = 1, EV_LAND = 2, EV_PULSE = 3, EV_ZAP = 4, EV_HAMMER = 5, EV_GROAN = 6, EV_GRILL = 7, EV_MINE = 8, EV_BOOM = 9;
-export const EV_DIE = 10, EV_LEAK = 11, EV_WAVE = 12, EV_BAN = 13, EV_SPLIT = 14, EV_BUILT = 15, EV_SOLD = 16, EV_UPGRADED = 17, EV_END = 18, EV_BOSS = 19, EV_CASH = 20, EV_THROW = 21, EV_FAIL = 99;
+export const EV_DIE = 10, EV_LEAK = 11, EV_WAVE = 12, EV_BAN = 13, EV_SPLIT = 14, EV_BUILT = 15, EV_SOLD = 16, EV_UPGRADED = 17, EV_END = 18, EV_BOSS = 19, EV_CASH = 20, EV_THROW = 21, EV_COMBO = 22, EV_FAIL = 99;
 
 export const F_SLOW = 1, F_STUN = 2, F_SHRED = 4, F_BURN = 8, F_BOOST = 16, F_RAGE = 32, F_HEAL = 64;
 
@@ -30,6 +30,10 @@ export interface Enemy {
   v: number;
   abil: number;
   healT: number;
+  // The last tower kind to hit it, when, and when it may next take a combo.
+  hitK: number;
+  hitT: number;
+  comboT: number;
   dead: boolean;
 }
 
@@ -55,7 +59,7 @@ export interface Tower {
 }
 
 export interface Mine { id: number; x: number; y: number; tid: number; slot: number; rad: number; dmg: number; stun: number; slow: number; slowT: number }
-export interface Zone { x: number; y: number; r: number; t: number; dps: number; slow: number; slowT: number; slot: number; burn: number }
+export interface Zone { x: number; y: number; r: number; t: number; dps: number; slow: number; slowT: number; slot: number; burn: number; kind: number }
 export interface Lob { x: number; y: number; t: number; tid: number; slot: number; dmg: number; rad: number; stun: number; zone: Zone | null; variant: number }
 export interface Player { slot: number; money: number; bot: boolean; kills: number; dealt: number; earned: number }
 
