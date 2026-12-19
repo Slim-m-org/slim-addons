@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isClose, isMatch, nextHint, normalize, pattern } from '../src/guess.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { choices, WORDS } from '../src/words.ts';
 
 test('a guess matches whatever the case, accents, spaces or hyphens', () => {

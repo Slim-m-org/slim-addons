@@ -3,7 +3,7 @@ import { GOALS, PRIVATE, WEATHER } from '../data/season.ts';
 import { goalValue, privPoints, privValue, tierText } from '../rules/score.ts';
 import { points } from '../util.ts';
 import type { PrivView, PubView } from '../view.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import type { Line } from './log.ts';
 import { seatLike } from './types.ts';
 

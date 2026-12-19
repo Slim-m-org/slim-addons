@@ -2,7 +2,7 @@ import { ELLIPSE, ELLIPSE_SOLID, FILL, LINE, MAX_RUB_POINTS, PEN, RECT, RECT_SOL
 import { BRUSH_WIDTHS, CANVAS_H, CANVAS_W, MAX_ERASE_IDS, MAX_POINTS_PER_CHUNK, PAPER } from '../consts.ts';
 import { erasedBy, touches } from '../hit.ts';
 import { css, paintItem, Renderer } from '../render.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { LAND, STACK } from './layout.ts';
 
 export type Tool = 'pen' | 'eraser' | 'line' | 'rect' | 'ellipse' | 'fill';

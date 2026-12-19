@@ -1,5 +1,5 @@
 import type { PubView } from '../view.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { btn, hintEl } from './prompts.ts';
 import type { Model } from './types.ts';
 

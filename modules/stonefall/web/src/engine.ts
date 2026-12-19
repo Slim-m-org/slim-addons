@@ -3,7 +3,7 @@ import { Grid, decodeGrid } from './grid.ts';
 import { KICKS, PieceSource, cellsOf } from './pieces.ts';
 import type { Cell } from './pieces.ts';
 import { attackFor, cancel, scoreFor } from './rubble.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export type EngineEvent =
   | { t: 'move' | 'rot' | 'hold' | 'warn' }

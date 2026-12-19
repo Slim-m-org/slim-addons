@@ -7,7 +7,7 @@ import { waveGroups, spawnList, hpScale, lateSpeed, bossFactor } from './waves.t
 import type { Spawn } from './waves.ts';
 import { EV_BOSS, EV_DIE, EV_END, EV_LEAK, EV_SOLD, EV_SPLIT, EV_UPGRADED, EV_WAVE, EV_BUILT, F_BOOST, F_BURN, F_HEAL, F_RAGE, F_SHRED, F_SLOW, F_STUN } from './sim-types.ts';
 import type { Cfg, Checkpoint, Enemy, Ev, Lob, Mine, Phase, Player, Tower, Zone } from './sim-types.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export type Fail = 'cash' | 'spot' | 'cap' | 'max' | 'owner' | 'phase' | 'nope';
 export type Res = { ok: true; id: number } | { ok: false; why: Fail };

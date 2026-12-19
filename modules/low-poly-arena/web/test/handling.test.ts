@@ -4,7 +4,7 @@ import { ANVIL, HUSH, breathSteady, cadence, kickScale, looseness, LMG, MARKSMAN
 import { SIM_DT } from '../src/consts.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { WEAPON_LINES } from '../src/ui/start.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { ideal } from './balance.ts';
 import { world } from './room.ts';
 

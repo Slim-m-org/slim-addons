@@ -8,7 +8,8 @@ import type { Note } from './rules/state.ts';
 import { Limits } from './limits.ts';
 import { decide, newer, type Claim } from './takeover.ts';
 import { Table } from './table.ts';
-import { cleanName, cut, tableId } from './util.ts';
+import { cleanName, tableId } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { Assembler, frames, privateView, type Frame, type PrivView, type PubView } from './view.ts';
 import { parseFromHost, parseToHost, type FromHost, type Lobby, type ToHost } from './wire.ts';
 

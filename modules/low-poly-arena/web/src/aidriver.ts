@@ -2,7 +2,7 @@ import { BotBrain, type Other } from './bot.ts';
 import { buildNav } from './nav.ts';
 import type { PlayerInput } from './player.ts';
 import type { Session } from './session.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 // Drives a person's slot with a bot brain, for headless clients and tests.
 export class AiDriver {

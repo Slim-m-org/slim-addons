@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { BANK, LEVELS, THEMES, WORDS, choices, levelOf, themeOf } from '../src/words.ts';
 
 test('the bank holds at least 1500 words, each in one theme and one difficulty', () => {

@@ -1,7 +1,7 @@
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import { FUSE_MS } from '../grenades.ts';
 import { DRAW_S, RELEASE_S, THROW_S, type HandPhase } from '../grenadehand.ts';
-import { clamp } from '../util.ts';
+import { clamp } from '../../../../../web-shared/src/util.ts';
 import { nadeParts } from './nade.ts';
 
 export interface NadeVm { phase: HandPhase; t: number; cook: number }

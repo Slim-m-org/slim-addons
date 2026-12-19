@@ -8,7 +8,7 @@ import { laneSpan } from './teamplay.ts';
 import type { Rival } from './rubble.ts';
 import { snapshot } from './snapshot.ts';
 import type { Handling } from './controls.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { BoardMsg } from './wire.ts';
 
 const MIN_GAP = 0.12;

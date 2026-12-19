@@ -1,6 +1,6 @@
 import type { NetConfig } from '../../../../web-shared/src/net.ts';
 import { MAX_FRAME, SEND_BUDGET_PER_SEC } from './consts.ts';
-import { cut } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 
 export const NET_CONFIG: NetConfig = {
   maxFrame: MAX_FRAME,

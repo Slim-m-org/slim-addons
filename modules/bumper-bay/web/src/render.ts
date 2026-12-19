@@ -14,7 +14,7 @@ import { drawHud } from './hud.ts';
 import type { HudScene } from './hud.ts';
 import { radiusOf, ringSchedule } from './sim.ts';
 import type { Frame } from './view.ts';
-import { cut } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 
 export interface Scene extends HudScene {

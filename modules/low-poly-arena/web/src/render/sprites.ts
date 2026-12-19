@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 
 function paint(size: number, alpha: (x: number, y: number) => number): DataTexture {
   const data = new Uint8Array(size * size * 4);

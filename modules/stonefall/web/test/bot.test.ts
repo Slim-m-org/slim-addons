@@ -4,7 +4,7 @@ import { Bot, evalBoard, placements, temperFrom } from '../src/bot.ts';
 import { BotSeat } from '../src/botseat.ts';
 import * as C from '../src/consts.ts';
 import { Engine } from '../src/engine.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 function play(level: number, seconds: number, seed: number): Engine {
   const e = new Engine({ seed, levelByLines: true, level: 1 });

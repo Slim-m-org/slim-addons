@@ -4,7 +4,8 @@ import type { NavNode } from './nav.ts';
 import { stepBody, type Body, type MoveInput } from './physics.ts';
 import { BotWalker, type Spot } from './botwalk.ts';
 import { LEVEL_NORMAL, profileOf, type BotProfile } from './botlevel.ts';
-import { clamp, mulberry32, wrapAngle } from './util.ts';
+import { wrapAngle } from './util.ts';
+import { clamp, mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { World } from './world.ts';
 
 export type { Spot };

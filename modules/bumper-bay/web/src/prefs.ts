@@ -1,14 +1,11 @@
-import { clamp } from './util.ts';
+import { PrefsStore as SavedPrefs } from '../../../../web-shared/src/prefsstore.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Prefs { sfx: number; music: number; shake: number }
 export interface Stats { matches: number; wins: number; rounds: number; kos: number; falls: number }
 
 export const DEFAULT_PREFS: Prefs = { sfx: 0.8, music: 0.5, shake: 1 };
 export const EMPTY_STATS: Stats = { matches: 0, wins: 0, rounds: 0, kos: 0, falls: 0 };
-
-const SAVE_AFTER_MS = 1200;
-const RETRY_MS = 5000;
-const MAX_TRIES = 3;
 
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : null);
 
@@ -32,43 +29,9 @@ export function clean(raw: unknown): { prefs: Partial<Prefs>; stats: Partial<Sta
   return out;
 }
 
-export interface PrefsLink {
-  load(): boolean;
-  save(d: unknown): boolean;
-}
-
-// Nothing is written before the server answers `load`, so a slow answer is never overwritten with defaults.
-export class PrefsStore {
-  prefs: Prefs = { ...DEFAULT_PREFS };
-  stats: Stats = { ...EMPTY_STATS };
-  loaded = false;
-  private dirty = false;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private tries = 0;
-  private link: PrefsLink | null = null;
-
-  constructor(private readonly onChange: () => void) {}
-
-  attach(link: PrefsLink): void {
-    this.link = link;
-    link.load();
-  }
-
-  onSaved(d: unknown): void {
-    const got = clean(d);
-    if (!this.loaded) {
-      // Anything changed before the answer came is newer than what was saved.
-      if (!this.dirty) this.prefs = { ...this.prefs, ...got.prefs };
-      this.stats = { ...this.stats, ...got.stats };
-      this.loaded = true;
-      this.onChange();
-    }
-    if (this.dirty) this.queue();
-  }
-
-  set(p: Partial<Prefs>): void {
-    this.prefs = { ...this.prefs, ...p };
-    this.touch();
+export class PrefsStore extends SavedPrefs<Prefs, Stats> {
+  constructor(onChange: () => void) {
+    super(onChange, DEFAULT_PREFS, EMPTY_STATS, clean);
   }
 
   addMatch(delta: Partial<Stats>): void {
@@ -76,24 +39,5 @@ export class PrefsStore {
     for (const k of Object.keys(delta) as Array<keyof Stats>) s[k] += delta[k] ?? 0;
     this.stats = s;
     this.touch();
-  }
-
-  private touch(): void {
-    this.dirty = true;
-    this.onChange();
-    this.queue();
-  }
-
-  private queue(): void {
-    if (this.timer || !this.loaded) return;
-    this.timer = setTimeout(() => { this.timer = null; this.flush(); }, SAVE_AFTER_MS);
-  }
-
-  flush(): void {
-    if (!this.dirty || !this.loaded || !this.link) return;
-    if (this.link.save({ v: 1, p: this.prefs, t: this.stats })) {
-      this.dirty = false;
-      this.tries = 0;
-    } else if (++this.tries < MAX_TRIES) this.timer = setTimeout(() => { this.timer = null; this.flush(); }, RETRY_MS);
   }
 }

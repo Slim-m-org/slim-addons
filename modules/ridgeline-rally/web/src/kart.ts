@@ -1,4 +1,4 @@
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export const TOP_SPEED = 34;
 export const REVERSE_SPEED = 9;

@@ -1,5 +1,5 @@
 import { Color, type BufferGeometry } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GeoBuilder } from './geo.ts';
 import type { Look } from './looks.ts';
 

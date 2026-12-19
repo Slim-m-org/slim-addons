@@ -4,7 +4,7 @@ import { Board } from '../src/board.ts';
 import { MAX_FRAME, MAX_PLAYERS } from '../src/consts.ts';
 import { Game, type Out } from '../src/game.ts';
 import { cleanState, type FromHost, packState } from '../src/wire.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const bytes = (s: string): number => new TextEncoder().encode(s).length;
 

@@ -1,5 +1,5 @@
 import { MAX_RACERS } from './consts.ts';
-import { clamp, cut } from './util.ts';
+import { clamp, cut } from '../../../../web-shared/src/util.ts';
 import { TRACKS } from './trackdefs.ts';
 
 export const FLAG_DRIFT_L = 1;

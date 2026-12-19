@@ -1,4 +1,4 @@
-import { shuffle } from './util.ts';
+import { shuffle } from '../../../../web-shared/src/util.ts';
 import { ANIMALS } from './words-animals.ts';
 import { FOOD } from './words-food.ts';
 import { HOME } from './words-home.ts';

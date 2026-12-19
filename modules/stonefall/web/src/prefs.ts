@@ -2,7 +2,8 @@ import { DEFAULT_HANDLING } from './controls.ts';
 import { cleanKeymap } from './input.ts';
 import type { Keymap } from './input.ts';
 import * as C from './consts.ts';
-import { clamp, isNum } from './util.ts';
+import { isNum } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Prefs {
   sfx: number;

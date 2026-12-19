@@ -8,7 +8,7 @@ import { TEAM_BASE, assignTeams, clearTeams, isTeamWin, slotsOnTeam, verdict } f
 import { ARENA_RANDOM, MODE_HILL, MODE_TEAMS, MOD_DRAW, MOD_RANDOM, graceFor } from './rules.ts';
 import { EV_BUMP, EV_SINK, Sim } from './sim.ts';
 import type { Boat, Ev, Input } from './sim.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import {
   BOTS_ALONE, BOTS_FILL, DEFAULT_SETTINGS, PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END,
   cleanName, decodeCmd, decodeInput, encodeSnap, encodeState,

@@ -1,5 +1,5 @@
 import type { Controls } from './kart.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back';
 export type Action = 'item' | 'respawn' | 'menu' | 'prev' | 'next';

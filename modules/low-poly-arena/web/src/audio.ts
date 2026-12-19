@@ -3,7 +3,7 @@ import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export type Spot = [number, number, number];
 

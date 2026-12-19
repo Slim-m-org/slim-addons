@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, LAMPS, OPENINGS, STATIONS, WALL_H, openingGap, type Station } from '../survival/layout.ts';
 import { additions } from './stationmesh2.ts';

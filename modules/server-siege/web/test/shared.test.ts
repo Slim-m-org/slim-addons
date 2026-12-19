@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FakeRoom } from './room.ts';
 import { cleanName, decodeCmd, encodeCmd } from '../src/wire.ts';
-import { clip, frameLoop } from '../src/util.ts';
+import { frameLoop } from '../src/util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { PH_PLAY } from '../src/wire.ts';
 
 const wellFormed = (s: string): boolean => !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(s);
 
 test('cutting a name never splits an emoji, and lone halves are dropped', () => {
   const name = `${'a'.repeat(23)}\u{1F600}x`;
-  const cut = cleanName(name);
-  assert.ok(wellFormed(cut));
-  assert.equal(Array.from(cut).length, 24);
-  assert.ok(cut.endsWith('\u{1F600}'));
-  assert.equal(clip('ab\ud83dcd', 10), 'abcd');
-  assert.equal(clip(`${'x'.repeat(79)}\u{1F600}`, 80), `${'x'.repeat(79)}\u{1F600}`);
+  const cutName = cleanName(name);
+  assert.ok(wellFormed(cutName));
+  assert.equal(Array.from(cutName).length, 24);
+  assert.ok(cutName.endsWith('\u{1F600}'));
+  assert.equal(cut('ab\ud83dcd', 10), 'abcd');
+  assert.equal(cut(`${'x'.repeat(79)}\u{1F600}`, 80), `${'x'.repeat(79)}\u{1F600}`);
 });
 
 test('a guest named with an emoji on the cut still gets state, names intact on every screen', () => {

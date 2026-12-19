@@ -1,13 +1,14 @@
 import { BIRDS } from '../data/index.ts';
 import { GOALS, PRIVATE } from '../data/season.ts';
 import { endPoints, placing, privPoints, privValue, ranks, sameRank } from '../rules/score.ts';
-import { plural, points } from '../util.ts';
+import { points } from '../util.ts';
+import { plural } from '../../../../../web-shared/src/util.ts';
 import type { Session } from '../session.ts';
 import { HABS } from '../rules/types.ts';
 import type { PubView } from '../view.ts';
 import { sceneCanvas } from './art.ts';
-import { h } from './dom.ts';
-import { leaveButton } from './leavebutton.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
 import { seatLike } from './types.ts';
 
 const ROWS: Array<{ key: 'birds' | 'eggs' | 'goals' | 'priv' | 'end' | 'bonus'; name: string; why: string }> = [

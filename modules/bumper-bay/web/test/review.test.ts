@@ -6,7 +6,7 @@ import { Host } from '../src/host.ts';
 import { parsePeer } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from '../src/netconfig.ts';
 import { CLOSED_TEXT } from '../src/ui.ts';
-import { cut } from '../src/util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { BOTS_OFF, PH_COUNTDOWN, PH_LOBBY, PH_PLAYING, cleanName, decodeState, encodeState } from '../src/wire.ts';
 import type { Snap } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';

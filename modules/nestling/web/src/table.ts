@@ -3,7 +3,8 @@ import { levelAct, type Level } from './rules/hardbot.ts';
 import { apply, canUndo, newGame, replay, waitingOn, type Act, type Config } from './rules/game.ts';
 import type { Entry } from './rules/codec.ts';
 import type { Game, Note } from './rules/state.ts';
-import { cleanName, cut } from './util.ts';
+import { cleanName } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { snapshot, type PubView } from './view.ts';
 import type { Lobby } from './wire.ts';
 

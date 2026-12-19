@@ -1,7 +1,7 @@
 import { HABS } from '../rules/types.ts';
 import type { PubView } from '../view.ts';
 import { foodIcon } from './art.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { liveScore } from './info.ts';
 import { ACTION_ICON } from './icons.ts';
 

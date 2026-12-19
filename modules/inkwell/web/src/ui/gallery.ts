@@ -2,7 +2,8 @@ import type { Item } from '../board.ts';
 import { CANVAS_H, CANVAS_W } from '../consts.ts';
 import { canOfferSave, savePicture, type SaveState } from '../bridge.ts';
 import { pictureCanvas, type Renderer } from '../render.ts';
-import { h, ICONS, setText, svg } from './dom.ts';
+import { ICONS } from './dom.ts';
+import { h, setText, svg } from '../../../../../web-shared/src/dom.ts';
 
 export interface Shot { turn: number; word: string; by: string; items: Item[]; fills?: Renderer; thumb?: string; full?: string }
 

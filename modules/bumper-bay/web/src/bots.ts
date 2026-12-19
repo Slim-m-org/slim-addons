@@ -3,7 +3,7 @@ import * as C from './consts.ts';
 import { holdsItem } from './items.ts';
 import { MODE_HILL } from './rules.ts';
 import type { Boat, Input, Sim } from './sim.ts';
-import { clamp, mulberry32 } from './util.ts';
+import { clamp, mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export interface BotMind {
   skill: number;

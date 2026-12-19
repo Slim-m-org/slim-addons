@@ -1,6 +1,6 @@
-import { leaveButton } from './leavebutton.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
 import type { Ranked } from '../stats.ts';
-import { h, setText, toggle } from './dom.ts';
+import { h, setText, toggle } from '../../../../../web-shared/src/dom.ts';
 import type { Actions, View } from './types.ts';
 
 const fmtTenths = (t: number): string => (t > 0 ? `${(t / 10).toFixed(1)}s` : '-');

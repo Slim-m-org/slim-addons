@@ -6,7 +6,7 @@ import { groundAt, type World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { holeTexture, smokeTexture } from './sprites.ts';
 import { air, dress } from './surface.ts';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { Tracers, type View } from './tracer.ts';
 import { fleckScale } from './fleck.ts';
 

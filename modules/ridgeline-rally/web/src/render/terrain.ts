@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshLambertMaterial } from 'thre
 import { VERGE } from '../kart.ts';
 import type { Track } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
-import { clamp, mulberry32, smoothstep } from '../util.ts';
+import { smoothstep } from '../util.ts';
+import { clamp, mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { mix, noise2, shade } from './geo.ts';
 
 const CELL = 12;

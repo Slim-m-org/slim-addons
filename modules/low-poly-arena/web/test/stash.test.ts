@@ -8,7 +8,7 @@ import { PHASE_PREP, parseSave, saveToWire } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { STASH_MAX } from '../src/survival/stash.ts';
 import { START_POINTS } from '../src/survival/waves.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand } from './survivalbot.ts';
 
 function table(): Host {

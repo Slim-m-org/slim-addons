@@ -1,9 +1,9 @@
 import { paintScene } from './art.ts';
 import { fullCard } from './cards.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import type { Hab } from '../rules/types.ts';
 import type { Settings } from '../prefs.ts';
-import { leaveButton } from './leavebutton.ts';
+import { leaveButton } from '../../../../../web-shared/src/leavebutton.ts';
 
 export interface Sheet { modal: HTMLElement; body: HTMLElement; open(): void; close(): void; title(text: string): void }
 

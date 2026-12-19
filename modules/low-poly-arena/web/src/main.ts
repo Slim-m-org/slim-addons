@@ -12,7 +12,8 @@ import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
-import { Prefs, type Settings } from './prefs.ts';
+import { cleanSettings, type Settings } from './prefs.ts';
+import { Prefs } from '../../../../web-shared/src/prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { HeadMotion, type BodyNews } from './motion.ts';
@@ -38,7 +39,8 @@ import { NameTags, reachPx, type TagCandidate } from './ui/nametags.ts';
 import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
 import { ZipRide } from './zipline.ts';
-import { clamp, dirFrom } from './util.ts';
+import { dirFrom } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
 import { MAP_LABELS } from './maps.ts';
@@ -149,7 +151,7 @@ const killLine = new KillLine(ui.extras);
 const arcs = new DamageArcs(ui.extras);
 const feedback = new Feedback(ui.extras, ui.ammo);
 
-const prefs = new Prefs({
+const prefs = new Prefs<Settings>({
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
   read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
   apply: (saved) => {
@@ -159,7 +161,7 @@ const prefs = new Prefs({
     applySettings();
   },
   send: (value) => net?.save(value) ?? false,
-});
+}, cleanSettings);
 
 function applySettings(): void {
   head.amount = settings.motion;

@@ -1,5 +1,6 @@
 import { MAX_SAVES, RULES_VERSION, SAVE_AFTER_MS, SAVE_CHUNK } from './consts.ts';
-import { cleanName, cut } from './util.ts';
+import { cleanName } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { chunkLog, parseLog, type Entry } from './rules/codec.ts';
 import { replay, type Config } from './rules/game.ts';
 import { LEVELS, type Level } from './rules/hardbot.ts';

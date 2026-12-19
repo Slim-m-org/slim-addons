@@ -1,5 +1,5 @@
 import * as C from './consts.ts';
-import { clip } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import type { Member } from './wire.ts';
 
 // The lowest seat number nobody holds, or -1 when the table is full.
@@ -28,7 +28,7 @@ export function uniqueName(name: string, members: readonly Member[]): string {
   const taken = new Set(members.map((m) => m.name.toLowerCase()));
   if (!taken.has(name.toLowerCase())) return name;
   for (let n = 2; n < 20; n++) {
-    const tried = `${clip(name, 20)} (${n})`;
+    const tried = `${cut(name, 20)} (${n})`;
     if (!taken.has(tried.toLowerCase())) return tried;
   }
   return name;

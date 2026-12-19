@@ -9,7 +9,7 @@ import { instanceOf, worldOf } from '../src/maps.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { frameToWire, packFoe, parseFrame } from '../src/survival/pack.ts';
 import { svOf } from '../src/survival/game.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseCmd, parseWorld, PROTO, sameVersion, type ShotClaim } from '../src/wire.ts';
 import { buildWorld, type World } from '../src/world.ts';
 import { FakeRoom } from './room.ts';

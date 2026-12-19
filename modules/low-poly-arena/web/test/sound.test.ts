@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { render, SOUNDS, takesOf } from '../src/sound/bank.ts';
 import { room } from '../src/sound/synth.ts';
 import { surfaceAt } from '../src/surfaces.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { worldOf } from '../src/maps.ts';
 
 const RATE = 48000;

@@ -1,5 +1,5 @@
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, TOWER_LAMP } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';

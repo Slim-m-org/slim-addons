@@ -7,7 +7,7 @@ import { instanceOf } from '../src/maps.ts';
 import { SURVIVAL_MAP } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
 import { SvMirror } from '../src/survival/mirror.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseWorld } from '../src/wire.ts';
 import { advance, Hand } from './survivalbot.ts';
 

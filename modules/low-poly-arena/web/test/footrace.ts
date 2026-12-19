@@ -9,7 +9,7 @@ import { ST_CHASE, ST_DYING } from '../src/survival/foes.ts';
 import { svOf, type SurvivalGame } from '../src/survival/game.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand } from './survivalbot.ts';
 
 export interface FoeRace { id: number; ideal: number; walked: number; stuck: number; blocked: number; arrived: number; at: string }

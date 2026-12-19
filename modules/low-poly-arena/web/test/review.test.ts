@@ -4,7 +4,7 @@ import { eyeHeight, SHOT_ANGLE, SPINDLE, TRIAD } from '../src/combat.ts';
 import { BOTS_OFF, SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { ShotClaim } from '../src/wire.ts';
 import { world } from './room.ts';
 

@@ -1,4 +1,4 @@
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 type Wave = OscillatorType;
 

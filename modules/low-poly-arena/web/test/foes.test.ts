@@ -4,7 +4,7 @@ import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3, type 
 import { FoeRenderer } from '../src/render/foemesh.ts';
 import { FOES, growth, KIND_NAMES, rayFoe, ST_CLIMB, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
 import type { FoeView } from '../src/survival/mirror.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const view = (kind: number, state: number, yaw: number): FoeView => ({ id: 1, kind, x: 3, y: 0, z: -2, yaw, state, hp: 1, phase: 0, speed: 0, dying: 0, cast: 0, age: 0 });
 

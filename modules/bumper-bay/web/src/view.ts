@@ -1,4 +1,5 @@
-import { clamp, lerp, lerpAngle } from './util.ts';
+import { lerpAngle } from './util.ts';
+import { clamp, lerp } from '../../../../web-shared/src/util.ts';
 import type { Boat, Ev, Pad, Pickup } from './sim.ts';
 import type { Snap, StateMsg } from './wire.ts';
 

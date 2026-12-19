@@ -4,7 +4,7 @@ import type { Track as Interp, Pose } from './interp.ts';
 import { DRIFT_T1, DRIFT_T2, SPIN_S } from './kart.ts';
 import { isComet } from './items.ts';
 import type { Near, Track } from './track.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import { FLAG_BOOST, FLAG_COMET, FLAG_DRIFT_L, FLAG_DRIFT_R, FLAG_SHIELD, FLAG_SPIN, type KartRec, type MetaMsg } from './wire.ts';
 
 export interface KartView {

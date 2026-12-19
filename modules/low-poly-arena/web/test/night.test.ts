@@ -15,7 +15,7 @@ import { PHASE_ON, packFoe, parseFrame, unpackFoe } from '../src/survival/pack.t
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { startLives, buyStation, forgeLevel, forgeMul, ownedList } from '../src/survival/shop.ts';
 import { BOSS_EVERY, SPECIAL_BLACKOUT, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE, isBossWave, planWave, specialOf, totalOf } from '../src/survival/waves.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { advance, Hand } from './survivalbot.ts';
 

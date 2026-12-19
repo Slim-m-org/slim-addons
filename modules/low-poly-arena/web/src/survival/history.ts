@@ -1,4 +1,5 @@
-import { lerp, lerpAngle } from '../util.ts';
+import { lerpAngle } from '../util.ts';
+import { lerp } from '../../../../../web-shared/src/util.ts';
 import type { Foe } from './foeai.ts';
 import type { FoePose } from './foes.ts';
 import { quantize } from './pack.ts';

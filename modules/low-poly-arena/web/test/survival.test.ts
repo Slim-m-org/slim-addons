@@ -10,7 +10,7 @@ import { BOARDS, DOORS, GATES, OPENINGS, SURVIVAL_MAP, STATIONS } from '../src/s
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, parseFrame } from '../src/survival/pack.ts';
 import { MAX_ALIVE, maxAlive, planWave, queueOf, totalOf, BREAK_MS, FIRST_PREP_MS, INTRO, START_POINTS, isBossWave, specialOf, SPECIAL_BLACKOUT, SPECIAL_RUSH } from '../src/survival/waves.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { advance, Hand, run } from './survivalbot.ts';
 import { FakeRoom } from './room.ts';
 import { MODES } from '../src/modes.ts';

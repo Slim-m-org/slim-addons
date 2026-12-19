@@ -8,7 +8,7 @@ import { svOf } from '../src/survival/game.ts';
 import { PHASE_ON, PHASE_OVER } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { WIN_WAVE } from '../src/survival/waves.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand, run } from './survivalbot.ts';
 
 test('after the last wave the garage opens, the team walks to the sled pad and the night is won', () => {

@@ -4,7 +4,7 @@ import { FOODS, HAB_NAME, HABS, SLOTS, type BirdOn } from '../rules/types.ts';
 import type { PubView, SeatView } from '../view.ts';
 import { foodIcon, rowScene } from './art.ts';
 import { handCard, tile } from './cards.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { ACTION_ICON } from './icons.ts';
 import { previewable } from './sheets.ts';
 import { boardOf, stockOf, type Env, type Mode } from './types.ts';
