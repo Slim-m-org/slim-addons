@@ -7,7 +7,7 @@ import { MODES } from '../src/modes.ts';
 import { ST_DYING } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
-import { DOORS, OPENINGS, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
+import { DOORS, FROSTLINE_MAP, OPENINGS, activateLayout, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
@@ -121,4 +121,15 @@ test('a page that joins late, and a host that hands over, stay on the square', (
   r.leave(r.host());
   r.run(4);
   assert.equal(r.host().session.world.id, SQUARE_MAP);
+});
+
+test('a page still on another map can read the roster that moves it to the square', () => {
+  const { h } = room();
+  const wire = JSON.parse(h.buildRoster());
+  activateLayout(FROSTLINE_MAP);
+  const r = parseRoster(wire);
+  activateLayout(SQUARE_MAP);
+  assert.ok(r, 'the roster parses with the old map active');
+  assert.equal(r.o[0], SQUARE_MAP);
+  assert.ok((r.sv?.boards.length ?? 0) >= OPENINGS.length);
 });

@@ -17,7 +17,8 @@ try {
   const a = firstHosts ? first : second;
   const b = firstHosts ? second : first;
   await agree([a, b], { mode: 2, map: Number(process.env.MAP ?? 3), bots: 0 });
-  await sleep(3500);
+  for (let i = 0; i < 40 && await b.eval('__arena.session().world.id') !== Number(process.env.MAP ?? 3); i++) await sleep(500);
+  console.log('worlds', await a.eval('__arena.session().world.id'), await b.eval('__arena.session().world.id'), await a.eval('__arena.session().mode'));
   check(await a.eval('__arena.session().world.id') === Number(process.env.MAP ?? 3) && await b.eval('__arena.session().world.id') === Number(process.env.MAP ?? 3), 'choosing the mode moves both pages to the station');
   for (const p of [a, b]) await p.eval('__arena.start()');
   await a.eval(`__arena.setQuality(${process.env.QUALITY ?? 3})`);

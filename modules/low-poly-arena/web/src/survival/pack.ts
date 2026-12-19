@@ -128,7 +128,12 @@ const PER_INT = 8;
 const boardInts = (): number => Math.ceil(OPENINGS.length / PER_INT);
 export const packBoards = (b: number[]): number[] => Array.from({ length: boardInts() }, (_, k) => b.slice(k * PER_INT, (k + 1) * PER_INT).reduce((acc, n, i) => acc | (clampInt(n, 0, 7) << (3 * i)), 0));
 export const unpackBoards = (v: number[]): number[] => OPENINGS.map((_, i) => ((v[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
-const parseBoards = (v: unknown): number[] => unpackBoards(tuple(v, boardInts()).map((n) => int(n, 0, 0xffffff)));
+// The page may still be on another map when a frame names its boards, so the length comes from the frame, not the layout.
+const MAX_BOARD_INTS = 16;
+const parseBoards = (v: unknown): number[] => {
+  const ints = list(v, MAX_BOARD_INTS).map((n) => int(n, 0, 0xffffff));
+  return Array.from({ length: Math.max(ints.length, 1) * PER_INT }, (_, i) => ((ints[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
+};
 // Fifteen bits for the weapons, then the five upgrades and the four ticks.
 export const OWNED_BITS = 15;
 export const packOwned = (owned: number, upg: number, tick: number): number => (owned & ((1 << OWNED_BITS) - 1)) | ((upg & 31) << OWNED_BITS) | ((tick & 15) << (OWNED_BITS + 5));
