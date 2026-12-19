@@ -6,7 +6,7 @@ mkdirSync(SHOTS, { recursive: true });
 const r = await rig({ port: Number(process.env.PORT ?? 8813), extra: ['--disable-site-isolation-trials', '--disable-features=IsolateSandboxedIframes,IsolateOrigins,site-per-process'] });
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
-const PARTS = ['.itembox', '.alert', '.drift', '.speed', '.pos', '.mini', '.hud-tl', '.tp-l', '.tp-r', '.tp-b', '.tp-d', '.tp-x'];
+const PARTS = ['.itembox', '.alert', '.drift', '.speed', '.pos', '.mini', '.hud-tl', '.tp-wheel', '.tp-b', '.tp-d', '.tp-x'];
 try {
   for (const [label, w, h, touch] of [['phone', 390, 844, true], ['land', 844, 390, true], ['desk', 1280, 720, false]]) {
     const a = await r.open(`fit-${label}`, 'u1', 'Ada', { width: w, height: h, touch });

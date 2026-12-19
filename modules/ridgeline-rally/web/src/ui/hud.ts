@@ -29,7 +29,10 @@ export interface HudData {
   spectating: string | null;
   needFocus: boolean;
   padHint: boolean;
+  touchHint: boolean;
   alert: Threat | null;
+  endText: string;
+  endUrgent: boolean;
 }
 
 // Matches the sparks: white while charging, blue at the first tick, orange at the second.
@@ -59,6 +62,7 @@ export class Hud {
   private readonly toast: HTMLElement;
   private readonly wrong: HTMLElement;
   private readonly alert: HTMLElement;
+  private readonly endclock: HTMLElement;
   private readonly board: HTMLElement;
   private readonly watch: HTMLElement;
   private readonly focus: HTMLElement;
@@ -70,7 +74,7 @@ export class Hud {
   private readonly mini: Minimap;
   private boardKey = '';
   private toastText = '';
-  private hintPad: boolean | null = null;
+  private hintKind = '';
 
   constructor(parent: HTMLElement, onItem: () => void = () => undefined, onWatch: () => void = () => undefined) {
     this.root = el('div', '', '', parent);
@@ -110,6 +114,7 @@ export class Hud {
     this.pop = el('div', 'boostpop', '', this.root);
     this.toast = el('div', 'toast', '', this.root);
     this.wrong = el('div', 'wrong', 'Wrong way', this.root);
+    this.endclock = el('div', 'endclock', '', this.root);
     this.alert = el('div', 'alert', '', this.root);
     this.alert.setAttribute('role', 'alert');
     this.watch = el('div', 'watch panel', '', this.root);
@@ -185,6 +190,9 @@ export class Hud {
     this.driftFill.style.width = `${Math.min(100, d.driftFrac * 100)}%`;
     this.driftFill.style.background = DRIFT_COLORS[Math.min(3, d.driftLevel)];
     this.wrong.classList.toggle('on', d.wrong);
+    this.endclock.classList.toggle('on', d.endText !== '');
+    this.endclock.classList.toggle('urgent', d.endUrgent);
+    if (d.endText) setText(this.endclock, d.endText);
     this.showAlert(d.alert);
     if (d.toast !== this.toastText) {
       this.toastText = d.toast;
@@ -198,10 +206,12 @@ export class Hud {
     this.watch.classList.toggle('on', d.spectating !== null);
     if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Tap here or press left and right to switch driver.  You join the next race.`;
     this.focus.classList.toggle('on', d.needFocus);
-    if (this.hintPad !== d.padHint) {
-      this.hintPad = d.padHint;
+    const kind = d.touchHint ? 'touch' : d.padHint ? 'pad' : 'keys';
+    if (this.hintKind !== kind) {
+      this.hintKind = kind;
       this.hint.textContent = '';
-      const parts = d.padHint ? [['RT', 'go'], ['LT', 'brake'], ['A', 'drift'], ['X', 'item'], ['Y', 'reset']] : [['W A S D', 'drive'], ['Space', 'drift'], ['E', 'item'], ['R', 'reset'], ['Tab', 'standings']];
+      if (kind === 'touch') this.hint.append('Slide your thumb on the wheel to steer');
+      const parts = kind === 'pad' ? [['RT', 'go'], ['LT', 'brake'], ['A', 'drift'], ['X', 'item'], ['Y', 'reset']] : kind === 'keys' ? [['W A S D', 'drive'], ['Space', 'drift'], ['E', 'item'], ['R', 'reset'], ['Tab', 'standings']] : [];
       for (const [k, t] of parts) {
         el('kbd', 'k', k, this.hint);
         this.hint.append(` ${t}   `);

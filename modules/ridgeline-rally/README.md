@@ -21,6 +21,10 @@ Three original tracks, Cliffside Run, Harbour Circuit and Sundown Dunes, with la
 | Standings | Tab | Select |
 | Menu | Esc | Start |
 
+On a phone the gas is automatic and you steer with a wheel strip: slide your thumb along it, the further from the middle the harder the turn.
+Once anyone finishes, a clock shows how long the rest have, and who the race is waiting for.
+The results show how far behind the winner each driver finished.
+
 Hold drift in a turn and the meter under the kart fills: let go at the first tick for a blue boost, the second for an orange one, and hold longer for a longer orange boost.
 Steer into the bend to charge faster, and push the stick the other way for a moment to swap sides in a chicane.
 
