@@ -148,6 +148,7 @@ export function hitFoe(ox: number, oy: number, oz: number, dx: number, dy: numbe
   }
   if (hits.length === 0) return null;
   const first = Math.min(...hits.map((h) => h.t));
-  const best = hits.filter((h) => h.t <= first + TIE).reduce((a, b) => (b.v.mul > a.v.mul ? b : a));
+  const near = hits.filter((h) => h.t <= first + TIE);
+  const best = near.reduce((a, b) => (b.v.mul > a.v.mul ? b : a), near[0]);
   return { t: best.t, head: best.v.head, mul: best.v.mul };
 }

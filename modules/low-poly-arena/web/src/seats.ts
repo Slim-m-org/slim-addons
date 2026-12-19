@@ -10,7 +10,7 @@ const NAME_MAX = 16;
 export function memberKey(member: string | undefined): string {
   if (!member) return '';
   let h = 0x811c9dc5;
-  for (let i = 0; i < member.length; i++) h = Math.imul(h ^ member.charCodeAt(i), 0x01000193) >>> 0;
+  for (let i = 0; i < member.length; i++) h = Math.imul(h ^ (member.codePointAt(i) ?? 0), 0x01000193) >>> 0;
   return h.toString(36);
 }
 

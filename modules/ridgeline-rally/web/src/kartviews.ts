@@ -146,7 +146,7 @@ export class KartViews {
     const bots = Math.max(0, [0, 4, 8][m.bots] - m.people.length);
     const total = Math.min(MAX_RACERS, m.people.length + bots);
     const used = new Set(m.people.map((p) => p.color));
-    const free = [...Array(MAX_RACERS).keys()].filter((c) => !used.has(c));
+    const free = [...new Array(MAX_RACERS).keys()].filter((c) => !used.has(c));
     for (let i = 0; i < total; i++) {
       const p = m.people[i];
       const g = this.gridPose(i);

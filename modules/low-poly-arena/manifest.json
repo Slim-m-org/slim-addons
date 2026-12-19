@@ -148,7 +148,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/low-poly-arena/0.8.0/app.html",
-      "sha256": "8acb2555e1643eebac8a8c76d4db21b47b8594e1a5736e9f2ca1a489fdd207dc"
+      "sha256": "532fd257b340578c68498db1adbf5c7cf866ced47a29710b15b8e01052aca083"
     }
   },
   "permissions": [

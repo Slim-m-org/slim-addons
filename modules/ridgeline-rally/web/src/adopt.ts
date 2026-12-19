@@ -12,7 +12,7 @@ const UNTIMED_LAP = -1;
 
 // Takes over a race from what a player's page last heard: the new host after the old one left.
 export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>, nowMs: number, peerNames: ReadonlyMap<string, string> = new Map(), peerMembers: ReadonlyMap<string, string> = new Map()): Race {
-  const race = new Race(nowMs | 0);
+  const race = new Race(Math.trunc(nowMs));
   race.trackId = meta.track;
   race.def = trackDef(meta.track);
   race.track = new Track(race.def.ctl);
@@ -26,7 +26,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
   race.nowMs = nowMs;
   for (const p of meta.people) if (peers.has(p.id)) race.people.set(p.id, { ...p });
   for (const w of meta.watchers) if (peers.has(w)) race.watchers.add(w);
-  const rnd = mulberry32(nowMs | 0);
+  const rnd = mulberry32(Math.trunc(nowMs));
   race.racers = meta.racers.map((m) => {
     const rec = state?.karts.find((k) => k.slot === m.slot);
     const gridS = -(GRID_FIRST + GRID_ROW * Math.floor(m.grid / 2));
