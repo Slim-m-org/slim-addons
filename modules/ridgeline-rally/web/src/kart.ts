@@ -4,14 +4,20 @@ export const TOP_SPEED = 34;
 export const REVERSE_SPEED = 9;
 export const KART_R = 1.15;
 export const VERGE = 6;
-export const DRIFT_T1 = 0.9;
-export const DRIFT_T2 = 1.9;
+export const DRIFT_T1 = 0.7;
+export const DRIFT_T2 = 1.5;
+// The charge that fills the meter; held longer than T2 the orange boost keeps growing up to here.
+export const DRIFT_T3 = 3;
+export const DRIFT_START_SPEED = 10;
+export const DRIFT_FLIP_S = 0.22;
+export const OFFROAD_TOP = 0.7;
 export const BOOST_ITEM_S = 1.8;
 export const BOOST_PAD_S = 1.0;
 export const SPIN_S = 1.3;
 export const SHIELD_S = 7;
 export const SLICK_R = 2.4;
 export const BOX_R = 2.6;
+const ACCEL = 24;
 
 export interface Kart {
   x: number;
@@ -26,6 +32,8 @@ export interface Kart {
   // 0 when not drifting, otherwise -1 (left) or 1 (right).
   drift: number;
   driftT: number;
+  // How long the stick has pointed against the drift, for a quick swap in a chicane.
+  flipT: number;
   boostT: number;
   boostMul: number;
   spinT: number;
@@ -48,7 +56,7 @@ export interface KartEvents {
 }
 
 export const newKart = (x = 0, z = 0, yaw = 0, y = 0): Kart => ({
-  x, z, yaw, vx: 0, vz: 0, y, pitch: 0, steerV: 0, drift: 0, driftT: 0, boostT: 0, boostMul: 1, spinT: 0, shieldT: 0, offroad: false, wheel: 0,
+  x, z, yaw, vx: 0, vz: 0, y, pitch: 0, steerV: 0, drift: 0, driftT: 0, flipT: 0, boostT: 0, boostMul: 1, spinT: 0, shieldT: 0, offroad: false, wheel: 0,
 });
 
 export const speedOf = (k: Kart): number => Math.hypot(k.vx, k.vz);
@@ -92,7 +100,7 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   if (spinning) k.spinT = Math.max(0, k.spinT - dt);
 
   // Drift: hold the button while turning at speed; the longer it is held the bigger the boost on release.
-  if (c.drift && k.drift === 0 && vf > 12 && Math.abs(steerIn) > 0.25 && !spinning) {
+  if (c.drift && k.drift === 0 && vf > DRIFT_START_SPEED && Math.abs(steerIn) > 0.1 && !spinning) {
     k.drift = steerIn > 0 ? 1 : -1;
     k.driftT = 0;
     EV.driftStarted = true;
@@ -100,12 +108,25 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   if (k.drift !== 0) {
     if (!c.drift || vf < 8 || spinning) {
       EV.turbo = k.driftT >= DRIFT_T2 ? 2 : k.driftT >= DRIFT_T1 ? 1 : 0;
-      if (EV.turbo === 2) giveBoost(k, 1.4, 1.38);
-      else if (EV.turbo === 1) giveBoost(k, 0.75, 1.3);
+      if (EV.turbo === 2) giveBoost(k, 1.4 + clamp((k.driftT - DRIFT_T2) / (DRIFT_T3 - DRIFT_T2), 0, 1), 1.4);
+      else if (EV.turbo === 1) giveBoost(k, 0.9, 1.3);
       k.drift = 0;
       k.driftT = 0;
-    } else if (!k.offroad) {
-      k.driftT += dt * (0.8 + 0.4 * (steerIn * k.drift > 0 ? Math.abs(steerIn) : 0));
+      k.flipT = 0;
+    } else if (steerIn * k.drift < -0.5) {
+      k.flipT += dt;
+      if (k.flipT > DRIFT_FLIP_S) {
+        k.drift = -k.drift;
+        k.driftT *= 0.5;
+        k.flipT = 0;
+        EV.driftStarted = true;
+      }
+    } else {
+      k.flipT = 0;
+    }
+    if (k.drift !== 0 && !k.offroad) {
+      const inward = steerIn * k.drift;
+      k.driftT = Math.min(DRIFT_T3, k.driftT + dt * (0.85 + 0.45 * Math.max(0, inward) - 0.35 * Math.max(0, -inward)));
     }
   }
 
@@ -113,8 +134,8 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   const speedFrac = clamp(Math.abs(vf) / TOP_SPEED, 0, 1);
   const bite = Math.min(1, Math.abs(vf) / 6);
   let steer = steerIn;
-  if (k.drift !== 0) steer = clamp(k.drift * 0.65 + steerIn * 0.7, -1, 1);
-  const rate = (2.3 - 1.0 * speedFrac) * bite * (k.drift !== 0 ? 1.3 : 1) * (vf < -0.5 ? -1 : 1);
+  if (k.drift !== 0) steer = k.drift * (0.62 + 0.38 * steerIn * k.drift);
+  const rate = (2.3 - 1.0 * speedFrac) * bite * (k.drift !== 0 ? 1.25 : 1) * (vf < -0.5 ? -1 : 1);
   k.yaw -= steer * rate * dt;
   k.steerV += (steerIn - k.steerV) * Math.min(1, dt * 12);
 
@@ -125,9 +146,11 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
 
   // Speed along the kart: accelerate towards the top speed, which the grass and the boost change.
   const boosting = k.boostT > 0;
-  const top = TOP_SPEED * (boosting ? k.boostMul : 1) * (k.offroad ? 0.52 : 1);
+  const dirt = k.offroad && !boosting;
+  const top = TOP_SPEED * (boosting ? k.boostMul : 1) * (dirt ? OFFROAD_TOP : 1);
   if (throttle > 0) {
-    const a = (boosting ? 60 : 26) * (1 - Math.max(0, vf) / top);
+    const gap = 1 - Math.max(0, vf) / top;
+    const a = boosting ? 60 * gap : ACCEL * gap * (1 + 0.8 * gap);
     vf += Math.max(a, vf > top ? 0 : 1.5) * throttle * dt;
   } else if (throttle < 0) {
     vf -= (vf > 0 ? 42 : 16) * -throttle * dt;
@@ -136,12 +159,12 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), (3 + 0.05 * Math.abs(vf)) * dt);
   }
   if (boosting && throttle >= 0) vf = Math.max(vf, Math.min(top, vf + 40 * dt));
-  if (vf > top) vf -= (vf - top) * Math.min(1, (k.offroad ? 3.2 : 1.4) * dt);
-  if (k.offroad) vf -= vf * 0.35 * dt;
+  if (vf > top) vf -= (vf - top) * Math.min(1, (dirt ? 3.2 : 1.4) * dt);
+  if (dirt) vf -= vf * 0.08 * dt;
 
   // Grip pulls the sideways slip away, and hands some of it back as forward speed. A drift keeps more slip, up to a limit.
   const slip = Math.abs(vl) / Math.max(4, Math.abs(vf));
-  const grip = k.drift !== 0 ? 2.4 + 16 * Math.max(0, slip - 0.5) : spinning ? 2.5 : k.offroad ? 6 : 9;
+  const grip = k.drift !== 0 ? 3.6 + 16 * Math.max(0, slip - 0.45) : spinning ? 2.5 : k.offroad ? 6 : 9;
   const vlKept = vl * Math.exp(-grip * dt);
   const forward = Math.sqrt(Math.max(0, vf * vf + vl * vl - vlKept * vlKept)) * Math.sign(vf || 1);
   vf = forward * (1 - (k.drift !== 0 ? 0.03 : 0.07) * Math.abs(steer) * dt);
@@ -167,7 +190,7 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
       k.vx *= 0.94;
       k.vz *= 0.94;
       EV.wall = vn;
-      if (vn > 6) k.drift = 0;
+      if (vn > 9) k.drift = 0;
     }
   }
   k.y += (g.y - k.y) * Math.min(1, dt * 18);

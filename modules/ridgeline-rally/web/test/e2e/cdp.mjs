@@ -7,6 +7,8 @@ import { join } from 'node:path';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launchChrome({ port = 9333, size = '1280,720', extra = [] } = {}) {
+  const taken = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false);
+  if (taken) throw new Error(`port ${port} already has a browser on it: stop that one, or set PORT to a free port`);
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'rally-chrome-'));
   const proc = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${size}`,
@@ -15,22 +17,22 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     ...extra, 'about:blank',
   ], { stdio: 'ignore' });
-  for (let i = 0; i < 60; i++) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/json/version`);
-      if (r.ok) break;
-    } catch { /* not up yet */ }
-    await sleep(250);
-  }
-  return {
-    port,
-    pid: proc.pid,
-    async close() {
-      proc.kill('SIGTERM');
-      await sleep(300);
-      rmSync(dir, { recursive: true, force: true });
-    },
+  const close = async () => {
+    proc.kill('SIGTERM');
+    await sleep(300);
+    proc.kill('SIGKILL');
+    rmSync(dir, { recursive: true, force: true });
   };
+  const bye = () => { try { proc.kill('SIGKILL'); rmSync(dir, { recursive: true, force: true }); } catch { /* already gone */ } };
+  process.once('exit', bye);
+  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { bye(); process.exit(130); });
+  let up = false;
+  for (let i = 0; i < 120 && !up; i++) {
+    up = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false);
+    if (!up) await sleep(250);
+  }
+  if (!up) { await close(); throw new Error(`the browser did not come up on port ${port}`); }
+  return { port, pid: proc.pid, close };
 }
 
 let browser = null;
@@ -53,7 +55,7 @@ async function browserCall(port, method, params) {
 }
 
 // Every page gets a window of its own, so that none of them is hidden and throttled.
-export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
+export async function openPage(port, url, { width = 1280, height = 720, touch = false } = {}) {
   const made = await browserCall(port, 'Target.createTarget', { url: 'about:blank', newWindow: true, width, height });
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const target = list.find((t) => t.id === made.result.targetId);
@@ -62,8 +64,11 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
   let id = 0;
   const pending = new Map();
   const logs = [];
+  const contexts = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === 'Runtime.executionContextCreated') contexts.push(m.params.context);
+    if (m.method === 'Runtime.executionContextDestroyed') contexts.splice(0, contexts.length, ...contexts.filter((c) => c.id !== m.params.executionContextId));
     if (m.id && pending.has(m.id)) {
       const { ok, bad } = pending.get(m.id);
       pending.delete(m.id);
@@ -85,7 +90,8 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Page.navigate', { url });
   const api = {
@@ -94,6 +100,21 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
       const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
+    },
+    // Runs in the frame whose url contains `part`; a sandboxed frame is its own world.
+    async evalIn(part, expr) {
+      for (let attempt = 0; ; attempt++) {
+        const c = [...contexts].reverse().find((x) => x.origin === 'null' || x.origin === '://' || (x.origin ?? '').includes(part));
+        if (!c) throw new Error(`no frame ${part}; have ${contexts.map((x) => x.origin).join(',')}`);
+        try {
+          const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, contextId: c.id });
+          if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+          return r.result.value;
+        } catch (e) {
+          if (attempt > 40 || !String(e.message).includes('Cannot find context')) throw e;
+          await new Promise((ok) => setTimeout(ok, 250));
+        }
+      }
     },
     async shot(file) {
       const r = await send('Page.captureScreenshot', { format: 'png' });
@@ -107,6 +128,18 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
     async click(x, y) {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    },
+    // A finger: real touch events through the browser, the way a phone sends them.
+    async touchDown(x, y, id = 1) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id }] });
+    },
+    async touchUp(id = 1) {
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+    async tap(x, y) {
+      await this.touchDown(x, y);
+      await sleep(60);
+      await this.touchUp();
     },
     async close() {
       try { await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); } catch { /* gone */ }

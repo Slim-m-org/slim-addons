@@ -4,7 +4,7 @@ import { MAX_FRAME } from '../src/consts.ts';
 import { encodeCmd, encodeEvents, encodeMeta, encodeState, FLAG_BOOST, FLAG_SPIN, ITEM_SHIFT, parseCmd, parseEvents, parseMeta, parseReport, parseState, REPORT_MASK, type MetaMsg, type StateMsg } from '../src/wire.ts';
 
 const karts = Array.from({ length: 8 }, (_, i) => ({ slot: i, x: -123.456 + i, z: 4567.891, yaw: 3.14159, vx: -33.3, vz: 12.5, flags: FLAG_BOOST | (2 << ITEM_SHIFT), prog: 12345.6 }));
-const state: StateMsg = { phase: 2, clock: 123456, karts, slicks: [{ id: 3, x: 1, z: 2 }, { id: 4, x: -50.5, z: 99 }], boxes: 0x3ffff };
+const state: StateMsg = { phase: 2, clock: 123456, karts, slicks: [{ id: 3, x: 1, z: 2 }, { id: 4, x: -50.5, z: 99 }], pods: [], boxes: 0x3ffff };
 
 test('a state frame survives the trip and fits well inside a frame', () => {
   const text = encodeState(state);
@@ -22,8 +22,8 @@ test('a state frame survives the trip and fits well inside a frame', () => {
 test('a meta frame for a full grid fits in one frame', () => {
   const meta: MetaMsg = {
     phase: 3, track: 1, laps: 3, bots: 2, level: 1, clock: 5000, seq: 9,
-    racers: Array.from({ length: 8 }, (_, i) => ({ slot: i, id: `bot-${i}-with-a-long-peer-id`, name: 'A Rather Long Name (bot)', bot: i > 2, color: i, grid: i, lap: 2, finishMs: 91234.5, place: i + 1, best: 40000, last: 41000, present: true })),
-    people: Array.from({ length: 8 }, (_, i) => ({ id: `abcdef${i}`, name: 'Eighteen chars name', color: i })),
+    racers: Array.from({ length: 8 }, (_, i) => ({ slot: i, id: `bot-${i}-with-a-long-peer-id`, name: 'A Rather Long Name (bot)', bot: i > 2, color: i, grid: i, lap: 2, finishMs: 91234.5, place: i + 1, best: 40000, last: 41000, present: true, member: 'k1k2k3k4k5k6' })),
+    people: Array.from({ length: 8 }, (_, i) => ({ id: `abcdef${i}`, name: 'Eighteen chars name', color: i, member: 'k1k2k3k4k5k6' })),
     watchers: ['w1', 'w2'],
   };
   const text = encodeMeta(meta);
@@ -61,5 +61,5 @@ test('commands round trip', () => {
 
 test('events round trip', () => {
   const out = parseEvents(JSON.parse(encodeEvents([{ e: 'lap', a: [2, 3, 51234] }, { e: 'pick', a: [1, 2] }])));
-  assert.deepEqual(out, [{ e: 'lap', a: [2, 3, 51234] }, { e: 'pick', a: [1, 2] }]);
+  assert.deepEqual(out, [{ e: 'lap', a: [2, 3, 51234, 0, 0, 0] }, { e: 'pick', a: [1, 2, 0, 0, 0, 0] }]);
 });

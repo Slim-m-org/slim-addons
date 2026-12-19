@@ -35,9 +35,16 @@ export function fmtTime(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(t).padStart(3, '0')}`;
 }
 
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+// Cuts by code point and drops lone surrogates, which the relay's JSON parser refuses.
+export function cut(raw: string, max: number): string {
+  return [...raw.replace(LONE_SURROGATE, '')].slice(0, max).join('');
+}
+
 export function cleanName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f<>]/g, '').trim() : '';
-  return s.slice(0, 18) || 'Driver';
+  return cut(s, 18).trim() || 'Driver';
 }
 
 export const ordinal = (n: number): string => {
@@ -50,3 +57,6 @@ export const ordinal = (n: number): string => {
 export function nearCamera(kart: { x: number; y: number; z: number }, cam: { x: number; y: number; z: number }, portrait = false): boolean {
   return Math.hypot(kart.x - cam.x, kart.y - cam.y, kart.z - cam.z) < (portrait ? 6.8 : 4.8);
 }
+
+// "1 lap", "3 laps".
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;

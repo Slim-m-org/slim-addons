@@ -1,7 +1,7 @@
 # Ridgeline Rally
 
 Low poly kart racing for two to eight players, as a slim-m web app module.
-Two original tracks, Cliffside Run and Harbour Circuit, with laps, drifting, pickups and bots.
+Three original tracks, Cliffside Run, Harbour Circuit and Sundown Dunes, with laps, drifting, pickups and bots.
 
 ## Contents
 
@@ -21,11 +21,32 @@ Two original tracks, Cliffside Run and Harbour Circuit, with laps, drifting, pic
 | Standings | Tab | Select |
 | Menu | Esc | Start |
 
-Hold drift in a turn, then let go for a blue or orange mini boost.
+Hold drift in a turn and the meter under the kart fills: let go at the first tick for a blue boost, the second for an orange one, and hold longer for a longer orange boost.
+Steer into the bend to charge faster, and push the stick the other way for a moment to swap sides in a chicane.
+
+## Items
+
+Drive through a box to pick one item.
+What you get depends on your place: the front gets defensive items, the back gets the ones that catch you up.
+
+| Item | What it does | Warning for the target |
+| --- | --- | --- |
+| Boost | A short burst of speed | none |
+| Shield | Takes the next hit that would reach you | none |
+| Slick | An oil patch dropped behind you | it is on the road |
+| Flare | A rocket flying straight ahead | "Flare in your lane" |
+| Seeker | A wisp that follows the road to the kart one place ahead | "Seeker locked on", with a beep that speeds up |
+| Mine | Thrown behind you, arms after a moment, goes off for everyone close | it is on the road, with a blinking light |
+| Quake | A shockwave out from your kart after a short charge | "Quake charging" |
+| Comet | A long, strong boost, only for the back half | none |
+
+A shield takes one hit of any kind.
+A kart that was just hit gets a short breather before the next one.
 
 ## How it works
 
-The host's page runs the race: bots, item boxes, slicks, laps and results.
+The host's page runs the race: bots, item boxes, flares, seekers, mines, quakes, slicks, laps and results.
+The host decides every hit from where each page last reported its kart, and the page that was hit takes the result.
 Each player drives their own kart locally and reports it 20 times a second.
 If the host leaves, the next player rebuilds the race from the last frames.
 
@@ -52,5 +73,5 @@ The app injects it as a style element ahead of its own CSS, so the app CSS only 
 
 - Each player's page reports its own kart, and the host's page runs everything else, so a modified page can cheat, including on the best lap board.
 - If the host leaves mid-race, the lap each player was on is not timed, so a handoff never writes a short lap to the record board.
-- Reloading the page drops you from the race: the relay ticket is one-use, so you rejoin as a new player and watch until the next race.
+- Reloading the page gives you your seat back: the relay recognises you, so you rejoin your kart where the race has it.
 - The controller mapping has not been tried on real hardware.

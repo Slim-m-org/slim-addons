@@ -2,12 +2,15 @@ import {
   AmbientLight, BackSide, BufferAttribute, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import type { KartView } from '../session.ts';
+import type { PodRec } from '../wire.ts';
 import { Track } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
 import { clamp, nearCamera, wrapAngle } from '../util.ts';
 import { Decor } from './decor.ts';
 import { Particles } from './fx.ts';
+import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
+import { PodLayer } from './pods.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
@@ -18,6 +21,7 @@ export const QUALITY: QualityLevel[] = [{ ratio: 0.6, aa: false }, { ratio: 0.85
 interface Look { top: number; horizon: number; fogNear: number; fogFar: number; sun: number; sunPos: [number, number, number]; hemiSky: number; hemiGround: number; sunPower: number }
 const LOOKS: Record<string, Look> = {
   cliff: { top: 0x3f7fd0, horizon: 0xf0dcc6, fogNear: 260, fogFar: 2100, sun: 0xfff0d2, sunPos: [-300, 520, 220], hemiSky: 0xd4e4ff, hemiGround: 0x8a7a5c, sunPower: 1.55 },
+  dunes: { top: 0x5a7fc4, horizon: 0xf5c698, fogNear: 240, fogFar: 1900, sun: 0xffd6a0, sunPos: [-420, 300, 320], hemiSky: 0xffe2c4, hemiGround: 0xa5764a, sunPower: 1.6 },
   harbour: { top: 0x2d84e0, horizon: 0xd7edf8, fogNear: 320, fogFar: 2300, sun: 0xfff6e8, sunPos: [260, 560, -180], hemiSky: 0xe3f3ff, hemiGround: 0x9a9a8a, sunPower: 1.45 },
 };
 
@@ -39,10 +43,14 @@ export class Scene3D {
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9);
   private readonly karts = new Map<number, KartMesh>();
   private readonly slicks = new SlickLayer((x, z) => this.groundAt(x, z));
+  private readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
+  private podList: readonly PodRec[] = [];
+  private podAge = 0;
   private camYaw = 0;
   private camPos = new Vector3();
   private fov = 68;
   private shake = 0;
+  private readonly wind = new WindLines();
   private time = 0;
   private readonly v = new Vector3();
   private lastDef = -1;
@@ -59,12 +67,19 @@ export class Scene3D {
     geo.setAttribute('color', new BufferAttribute(col, 3));
     this.sky = new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
     this.sky.renderOrder = -1;
-    this.scene.add(this.sky, this.sun, this.hemi, new AmbientLight(0xffffff, 0.12), this.fx.glow.points, this.fx.soft.points, this.slicks.group);
-    this.scene.add(this.sun.target);
+    this.scene.add(this.sky, this.sun, this.hemi, new AmbientLight(0xffffff, 0.12), this.fx.glow.points, this.fx.soft.points, this.slicks.group, this.podLayer.group);
+    this.scene.add(this.sun.target, this.camera);
+    this.camera.add(this.wind.lines);
   }
 
   setSlicks(spots: readonly SlickSpot[]): void {
     this.slicks.set(spots);
+  }
+
+  setPods(pods: readonly PodRec[], age: number, mySlot: number): void {
+    this.podList = pods;
+    this.podAge = age;
+    this.podLayer.set(pods, age, mySlot);
   }
 
   setQuality(q: number): void {
@@ -158,6 +173,8 @@ export class Scene3D {
   tick(dt: number): void {
     this.time += dt;
     this.fx.update(dt);
+    this.slicks.tick(dt);
+    this.podLayer.update(dt, this.fx, this.podList, this.podAge);
     this.decor?.update(this.time);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.hideCloseSign();
@@ -168,11 +185,12 @@ export class Scene3D {
     const target = v.yaw + (v.drift !== 0 ? -v.drift * 0.22 : 0);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
     const portrait = this.camera.aspect < 0.8;
-    const dist = (portrait ? 9.4 : 7.6) + speedFrac * 0.9;
+    const push = clamp((speedFrac - 0.3) / 0.9, 0, 1);
+    const dist = (portrait ? 9.4 : 7.6) + push * 1.7 + (boost ? 0.8 : 0);
     const wantX = v.x - Math.sin(this.camYaw) * dist;
     const wantZ = v.z - Math.cos(this.camYaw) * dist;
-    const wantY = v.y + (portrait ? 4.6 : 3.5) + speedFrac * 0.3;
-    const k = 1 - Math.exp(-dt * 14);
+    const wantY = v.y + (portrait ? 4.6 : 3.5) - push * 0.25;
+    const k = 1 - Math.exp(-dt * (14 - 6 * push));
     this.camPos.x += (wantX - this.camPos.x) * k;
     this.camPos.z += (wantZ - this.camPos.z) * k;
     this.camPos.y += (wantY - this.camPos.y) * (1 - Math.exp(-dt * 9));
@@ -182,7 +200,8 @@ export class Scene3D {
     const sh = shakeOn ? this.shake : 0;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * sh * 0.5, y + (Math.random() - 0.5) * sh * 0.5, this.camPos.z + (Math.random() - 0.5) * sh * 0.5);
     this.camera.lookAt(v.x + Math.sin(this.camYaw) * 4.5, v.y + 1.3, v.z + Math.cos(this.camYaw) * 4.5);
-    const wantFov = 66 + speedFrac * 12 + (boost ? 9 : 0);
+    const wantFov = 62 + Math.pow(Math.min(1.2, speedFrac), 1.5) * 17 + (boost ? 10 : 0);
+    this.wind.update(dt, speedFrac, boost);
     this.fov += (wantFov - this.fov) * (1 - Math.exp(-dt * 5));
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;

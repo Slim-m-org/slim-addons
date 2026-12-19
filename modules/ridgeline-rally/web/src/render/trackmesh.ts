@@ -95,9 +95,10 @@ export class TrackMesh {
     const harbour = def.theme === 'harbour';
     const b = new MeshBuilder();
     const hw = (i: number): number => t.hw[i];
-    const asphalt = harbour ? 0x4a4d54 : 0x3d3f47;
+    const dunes = def.theme === 'dunes';
+    const asphalt = harbour ? 0x4a4d54 : dunes ? 0x4a443f : 0x3d3f47;
     strip(b, t, (i) => -hw(i), (i) => hw(i), 0, (i) => shade(asphalt, 0.94 + 0.08 * ((i >> 2) % 2)));
-    const verge = harbour ? 0x8b9096 : 0x8a7f63;
+    const verge = harbour ? 0x8b9096 : dunes ? 0xc7a468 : 0x8a7f63;
     strip(b, t, (i) => hw(i) + 1.4, (i) => hw(i) + VERGE, -0.03, () => verge);
     strip(b, t, (i) => -hw(i) - VERGE, (i) => -hw(i) - 1.4, -0.03, () => verge);
     strip(b, t, (i) => hw(i), (i) => hw(i) + 1.4, 0.07, (i) => ((i >> 1) % 2 ? 0xf2f2f2 : 0xd8392f));
@@ -113,8 +114,8 @@ export class TrackMesh {
     this.group.add(marks);
 
     const w = new MeshBuilder();
-    const wallColor = (i: number): number => (harbour ? ((i >> 2) % 2 ? 0xf0f0f0 : 0xdc3b30) : 0xb9bec6);
-    const wallTop = (i: number): number => (harbour ? wallColor(i) : 0xe6e9ee);
+    const wallColor = (i: number): number => (harbour ? ((i >> 2) % 2 ? 0xf0f0f0 : 0xdc3b30) : dunes ? ((i >> 2) % 2 ? 0xe8d6b4 : 0xb5532f) : 0xb9bec6);
+    const wallTop = (i: number): number => (harbour || dunes ? wallColor(i) : 0xe6e9ee);
     wall(w, t, 1, (i) => hw(i) + VERGE, wallColor, wallTop);
     wall(w, t, -1, (i) => -hw(i) - VERGE, wallColor, wallTop);
     this.group.add(new Mesh(w.build(), new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })));

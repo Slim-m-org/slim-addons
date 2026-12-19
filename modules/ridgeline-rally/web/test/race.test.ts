@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from '../src/consts.ts';
-import { adopt, Race } from '../src/race.ts';
-import { ITEM_BOOST, ITEM_SLICK } from '../src/wire.ts';
+import { adopt } from '../src/adopt.ts';
+import { Race } from '../src/race.ts';
+import { ITEM_BOOST, ITEM_MAX, ITEM_SLICK } from '../src/wire.ts';
 import { TRACKS } from '../src/trackdefs.ts';
 
 function run(race: Race, seconds: number, until?: () => boolean): number {
@@ -100,7 +101,7 @@ test('a leaving player leaves the grid but not the lobby list of others', () => 
   assert.equal(race.people.size, 1);
   race.join('b2', 'B');
   assert.equal(race.racerOf('b2')!.present, true, 'a new connection with the same name takes the kart back');
-  assert.equal(race.racerOf('b'), undefined);
+  assert.ok(race.racerOf('b') === undefined);
   assert.equal(race.watchers.has('b2'), false);
 });
 
@@ -111,7 +112,7 @@ test('someone who joins mid race watches, then is on the next grid', () => {
   race.start();
   race.join('late', 'Late');
   assert.ok(race.watchers.has('late'));
-  assert.equal(race.racerOf('late'), undefined);
+  assert.ok(race.racerOf('late') === undefined);
   race.toLobby();
   race.start();
   assert.ok(race.racerOf('late'));
@@ -149,7 +150,7 @@ test('driving through an item box gives one item, and the box waits before it gi
   const put = (): void => race.report('a', { x: at.x, z: at.z, yaw: at.yaw, vx: 0, vz: 0, flags: 0 });
   put();
   race.step(34);
-  assert.ok(me.item >= 1 && me.item <= 3, `item ${me.item}`);
+  assert.ok(me.item >= 1 && me.item <= ITEM_MAX, `item ${me.item}`);
   assert.equal(race.drain().filter((e) => e.e === 'pick').length, 1);
   assert.equal(race.boxMask() & 2, 0, 'the middle box is taken');
   const had = me.item;

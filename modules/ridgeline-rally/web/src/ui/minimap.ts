@@ -2,7 +2,7 @@ import { COLORS } from '../consts.ts';
 import type { Track } from '../track.ts';
 import { hex } from './dom.ts';
 
-export interface Dot { x: number; z: number; color: number; me: boolean; bot: boolean }
+export interface Dot { x: number; z: number; color: number; me: boolean; bot: boolean; slot: number }
 
 // A top-down picture of the loop, drawn once, with the karts as dots on top each frame.
 export class Minimap {
@@ -74,7 +74,8 @@ export class Minimap {
     this.base = base;
   }
 
-  render(dots: Dot[]): void {
+  // `away` are the slots nobody is driving: they are drawn as outlines.
+  render(dots: Dot[], away: ReadonlySet<number> = new Set()): void {
     if (!this.base) return;
     const g = this.canvas.getContext('2d', { willReadFrequently: true })!;
     g.clearRect(0, 0, this.size, this.size);
@@ -86,11 +87,14 @@ export class Minimap {
       const y = (d.z - this.fit.minZ) * this.fit.scale + this.fit.oy;
       g.beginPath();
       g.arc(x, y, d.me ? r * 1.35 : r, 0, Math.PI * 2);
+      const gone = away.has(d.slot);
       g.fillStyle = hex(COLORS[d.color % COLORS.length]);
+      g.globalAlpha = gone ? 0.35 : 1;
       g.fill();
       g.lineWidth = d.me ? 3 : 1.5;
-      g.strokeStyle = d.me ? '#ffffff' : 'rgba(0,0,0,.6)';
+      g.strokeStyle = d.me ? '#ffffff' : gone ? hex(COLORS[d.color % COLORS.length]) : 'rgba(0,0,0,.6)';
       g.stroke();
+      g.globalAlpha = 1;
     }
   }
 }

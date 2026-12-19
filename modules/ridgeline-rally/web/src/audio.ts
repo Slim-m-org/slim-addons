@@ -10,6 +10,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private engine: { a: OscillatorNode; b: OscillatorNode; filt: BiquadFilterNode; gain: GainNode } | null = null;
   private squeal: { gain: GainNode; filt: BiquadFilterNode } | null = null;
+  private wind: { gain: GainNode; filt: BiquadFilterNode } | null = null;
   private readonly others: Voice[] = [];
   fxVol = 0.8;
   musicVol = 0.5;
@@ -79,6 +80,17 @@ export class Sound {
     src.connect(sf).connect(sg).connect(this.fx);
     src.start();
     this.squeal = { gain: sg, filt: sf };
+    const wg = ctx.createGain();
+    wg.gain.value = 0;
+    const wf = ctx.createBiquadFilter();
+    wf.type = 'highpass';
+    wf.frequency.value = 900;
+    const ws = ctx.createBufferSource();
+    ws.buffer = this.noise;
+    ws.loop = true;
+    ws.connect(wf).connect(wg).connect(this.fx);
+    ws.start();
+    this.wind = { gain: wg, filt: wf };
     for (let i = 0; i < 4; i++) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -103,6 +115,10 @@ export class Sound {
     this.engine.a.frequency.setTargetAtTime(f, t, 0.05);
     this.engine.b.frequency.setTargetAtTime(f * 0.5, t, 0.05);
     this.engine.filt.frequency.setTargetAtTime(380 + speedFrac * 1100 + throttle * 300, t, 0.08);
+    if (this.wind) {
+      this.wind.gain.gain.setTargetAtTime(live ? speedFrac * speedFrac * 0.16 + (boost ? 0.05 : 0) : 0, t, 0.12);
+      this.wind.filt.frequency.setTargetAtTime(700 + speedFrac * 2600, t, 0.12);
+    }
     this.engine.gain.gain.setTargetAtTime(live ? 0.1 + Math.max(0, throttle) * 0.06 + speedFrac * 0.05 : 0, t, 0.1);
   }
 
@@ -176,14 +192,43 @@ export class Sound {
   pick(): void {
     [660, 880, 1175].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.2, i * 0.06));
   }
-  use(item: number): void {
-    if (item === 1) this.burst(0.8, 0.4, 400, 0.8, 'bandpass', 8);
-    else if (item === 2) [520, 780].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.22, i * 0.08, 1.4));
-    else this.burst(0.25, 0.3, 1200, 2, 'bandpass', 0.3);
+  use(item: number, far = false): void {
+    const g = far ? 0.45 : 1;
+    if (item === 1) this.burst(0.8, 0.4 * g, 400, 0.8, 'bandpass', 8);
+    else if (item === 2) [520, 780].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.22 * g, i * 0.08, 1.4));
+    else if (item === 4) {
+      this.burst(0.4, 0.5 * g, 900, 2, 'bandpass', 4);
+      this.tone(300, 0.28, 'sawtooth', 0.12 * g, 0, 3);
+    } else if (item === 5) {
+      this.tone(700, 0.12, 'square', 0.12 * g, 0, 1.5);
+      this.tone(1050, 0.2, 'square', 0.12 * g, 0.1, 1.5);
+      this.tone(90, 0.5, 'sine', 0.3 * g, 0, 1.6);
+    } else if (item === 6) {
+      this.tone(110, 0.2, 'sine', 0.4 * g, 0, 0.4);
+      this.tone(1800, 0.04, 'square', 0.08 * g, 0.16);
+    } else if (item === 7) {
+      this.burst(0.9, 0.6 * g, 180, 1, 'lowpass', 0.4);
+      this.tone(70, 0.9, 'sine', 0.5 * g, 0, 0.5);
+    } else if (item === 8) {
+      this.burst(1, 0.7 * g, 300, 1.2, 'bandpass', 10);
+      this.tone(220, 0.8, 'sawtooth', 0.14 * g, 0, 4);
+    } else this.burst(0.25, 0.3 * g, 1200, 2, 'bandpass', 0.3);
   }
-  hit(): void {
+  hit(kind = 3): void {
+    if (kind === 6 || kind === 7) {
+      this.burst(0.7, 0.7, 200, 1, 'lowpass', 0.3);
+      this.tone(70, 0.55, 'sine', 0.5, 0, 0.4);
+    } else if (kind === 5) this.tone(1200, 0.35, 'sawtooth', 0.18, 0, 0.3);
     this.tone(180, 0.5, 'sawtooth', 0.25, 0, 0.35);
     this.burst(0.5, 0.3, 2500, 3, 'bandpass', 0.3);
+  }
+  // A blast heard from `near` 0 (far) to 1 (on top of you).
+  boom(near: number): void {
+    this.burst(0.6, 0.15 + 0.5 * near, 220, 1, 'lowpass', 0.3);
+    this.tone(80, 0.4, 'sine', 0.1 + 0.4 * near, 0, 0.4);
+  }
+  warn(level: number): void {
+    this.tone(1300 + level * 700, 0.07, 'square', 0.11);
   }
   shieldBlock(): void {
     this.tone(900, 0.3, 'square', 0.15, 0, 0.5);

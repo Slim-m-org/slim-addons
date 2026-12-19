@@ -1,7 +1,9 @@
 import { COLORS } from '../consts.ts';
+import { DRIFT_T1, DRIFT_T2, DRIFT_T3 } from '../kart.ts';
 import { fmtTime, ordinal } from '../util.ts';
 import type { Standing } from '../session.ts';
 import type { Track } from '../track.ts';
+import type { Threat } from '../items.ts';
 import { ITEM_NAMES } from '../wire.ts';
 import { el, hex, icon, setText } from './dom.ts';
 import { Minimap, type Dot } from './minimap.ts';
@@ -27,11 +29,13 @@ export interface HudData {
   spectating: string | null;
   needFocus: boolean;
   padHint: boolean;
+  alert: Threat | null;
 }
 
-const DRIFT_COLORS = ['#ffffff', '#58b8ff', '#ffa030', '#d070ff'];
-const ITEM_ICONS = ['', 'boost', 'shield', 'slick'];
-const ITEM_TINT = ['', '#ffd24a', '#59d8ff', '#c78bff'];
+// Matches the sparks: white while charging, blue at the first tick, orange at the second.
+const DRIFT_COLORS = ['#ffffff', '#ffffff', '#58b8ff', '#ffa030'];
+const ITEM_ICONS = ['', 'boost', 'shield', 'slick', 'flare', 'seeker', 'mine', 'quake', 'comet'];
+const ITEM_TINT = ['', '#ffd24a', '#59d8ff', '#c78bff', '#ff8a1f', '#e86aa8', '#ffb02e', '#c9a46a', '#9fd8ff'];
 
 export class Hud {
   readonly root: HTMLElement;
@@ -51,8 +55,10 @@ export class Hud {
   private readonly drift: HTMLElement;
   private readonly driftFill: HTMLElement;
   private readonly big: HTMLElement;
+  private readonly pop: HTMLElement;
   private readonly toast: HTMLElement;
   private readonly wrong: HTMLElement;
+  private readonly alert: HTMLElement;
   private readonly board: HTMLElement;
   private readonly watch: HTMLElement;
   private readonly focus: HTMLElement;
@@ -99,9 +105,13 @@ export class Hud {
     this.itemName = el('small', '', 'Item', this.itembox);
     this.drift = el('div', 'drift', '', this.root);
     this.driftFill = el('i', '', '', this.drift);
+    for (const t of [DRIFT_T1, DRIFT_T2]) el('b', '', '', this.drift).style.left = `${(t / DRIFT_T3) * 100}%`;
     this.big = el('div', 'big title', '', this.root);
+    this.pop = el('div', 'boostpop', '', this.root);
     this.toast = el('div', 'toast', '', this.root);
     this.wrong = el('div', 'wrong', 'Wrong way', this.root);
+    this.alert = el('div', 'alert', '', this.root);
+    this.alert.setAttribute('role', 'alert');
     this.watch = el('div', 'watch panel', '', this.root);
     this.watch.addEventListener('pointerdown', () => onWatch());
     this.focus = el('div', 'focus panel', 'Click the game, then use the keyboard', this.root);
@@ -141,6 +151,15 @@ export class Hud {
     this.fin.classList.add('on');
   }
 
+  // A small word over the kart when a drift pays out: blue for the first tick, orange for the second.
+  boostPop(level: number): void {
+    this.pop.textContent = level >= 2 ? 'Super boost' : 'Mini boost';
+    this.pop.style.color = DRIFT_COLORS[level >= 2 ? 3 : 2];
+    this.pop.classList.remove('show');
+    void this.pop.offsetWidth;
+    this.pop.classList.add('show');
+  }
+
   hideFinish(): void {
     this.fin.classList.remove('on');
   }
@@ -166,13 +185,15 @@ export class Hud {
     this.driftFill.style.width = `${Math.min(100, d.driftFrac * 100)}%`;
     this.driftFill.style.background = DRIFT_COLORS[Math.min(3, d.driftLevel)];
     this.wrong.classList.toggle('on', d.wrong);
+    this.showAlert(d.alert);
     if (d.toast !== this.toastText) {
       this.toastText = d.toast;
       if (d.toast) this.toast.textContent = d.toast;
       this.toast.classList.toggle('on', !!d.toast);
     }
     this.renderBoard(d.standings);
-    this.mini.render(d.dots);
+    const away = new Set(d.standings.filter((r) => !r.present).map((r) => r.slot));
+    this.mini.render(d.dots, away);
     this.root.classList.toggle('spec', d.spectating !== null);
     this.watch.classList.toggle('on', d.spectating !== null);
     if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Tap here or press left and right to switch driver.  You join the next race.`;
@@ -186,6 +207,13 @@ export class Hud {
         this.hint.append(` ${t}   `);
       }
     }
+  }
+
+  private showAlert(a: Threat | null): void {
+    this.alert.classList.toggle('on', a !== null);
+    if (!a) return;
+    setText(this.alert, a.text);
+    this.alert.style.setProperty('--pulse', `${(0.9 - 0.65 * a.level).toFixed(2)}s`);
   }
 
   private setItem(item: number): void {
@@ -204,16 +232,17 @@ export class Hud {
   }
 
   private renderBoard(rows: Standing[]): void {
-    const key = rows.map((r) => `${r.slot}${r.me ? '*' : ''}`).join(',');
+    const key = rows.map((r) => `${r.slot}${r.me ? '*' : ''}${r.present ? '' : 'x'}`).join(',');
     if (key === this.boardKey) return;
     this.boardKey = key;
     this.board.textContent = '';
     for (const r of rows.slice(0, 8)) {
-      const row = el('div', r.me ? 'me' : '', '', this.board);
+      const row = el('div', `${r.me ? 'me' : ''}${r.present ? '' : ' away'}`.trim(), '', this.board);
       el('i', '', String(r.place), row);
       const chip = el('span', 'chip', '', row);
       chip.style.cssText = `background:${hex(COLORS[r.color % COLORS.length])};flex:none;width:12px;height:12px;border-radius:4px`;
       el('span', '', r.name.replace(' (bot)', ''), row);
+      if (!r.present) el('small', '', 'away', row);
     }
   }
 }

@@ -1,6 +1,6 @@
 import type { Ctl } from './track.ts';
 
-export type Theme = 'cliff' | 'harbour';
+export type Theme = 'cliff' | 'harbour' | 'dunes';
 
 export interface TrackDef {
   id: number;
@@ -33,6 +33,13 @@ const HARBOUR: Ctl[] = [
   c(72, -172, 2, 9), c(18, -176, 2, 9.5),
 ];
 
+// A desert sprint: wide rolling road over the dunes, long fast sweepers, a pair of crests and one tight bend round a rock.
+const DUNES: Ctl[] = [
+  c(0, -156, 6, 10.5), c(0, 52, 6, 10.5), c(26, 221, 10, 10), c(117, 338, 18, 10), c(247, 377, 26, 9.5), c(377, 344, 22, 9.5),
+  c(468, 260, 14, 9), c(481, 156, 9, 9), c(429, 78, 13, 8.5), c(345, 104, 20, 8.5), c(285, 172, 28, 8), c(205, 150, 24, 8),
+  c(160, 64, 16, 8.5), c(160, -52, 10, 9), c(221, -143, 8, 9), c(234, -247, 12, 9.5), c(156, -325, 20, 9.5), c(52, -325, 15, 10), c(-39, -260, 9, 10.5),
+];
+
 export const TRACKS: TrackDef[] = [
   {
     id: 0, key: 'cliff', name: 'Cliffside Run', blurb: 'A mountain road above the clouds: hairpins, a fast ridge and a long drop on the right.', theme: 'cliff', ctl: CLIFF,
@@ -41,6 +48,10 @@ export const TRACKS: TrackDef[] = [
   {
     id: 1, key: 'harbour', name: 'Harbour Circuit', blurb: 'Quays, container stacks and a ramp over the rail, with the sea on every side.', theme: 'harbour', ctl: HARBOUR,
     boxes: [0.08, 0.22, 0.38, 0.55, 0.7, 0.88], pads: [[0.16, 0], [0.5, 0.35], [0.8, -0.35]], seed: 21,
+  },
+  {
+    id: 2, key: 'dunes', name: 'Sundown Dunes', blurb: 'A wide desert road over the dunes: fast sweepers, two big crests and one tight bend.', theme: 'dunes', ctl: DUNES,
+    boxes: [0.05, 0.19, 0.33, 0.47, 0.62, 0.78], pads: [[0.1, 0], [0.4, 0.4], [0.7, -0.4]], seed: 43,
   },
 ];
 

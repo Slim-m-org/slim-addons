@@ -38,11 +38,11 @@ test('reverse is slow', () => {
   assert.ok(speedOf(k) < 10);
 });
 
-test('grass slows the kart to about half', () => {
+test('grass slows the kart to about two thirds', () => {
   const k = newKart();
   run(k, GAS, 6);
   run(k, GAS, 6, road(9));
-  assert.ok(speedOf(k) < TOP_SPEED * 0.65, String(speedOf(k)));
+  assert.ok(speedOf(k) < TOP_SPEED * 0.78, String(speedOf(k)));
 });
 
 test('the wall at the edge of the verge stops a kart leaving', () => {

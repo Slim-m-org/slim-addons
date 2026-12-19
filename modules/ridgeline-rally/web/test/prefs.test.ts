@@ -54,7 +54,7 @@ test('career totals are checked and added up', () => {
   assert.equal(clean.races, 3);
   assert.equal(clean.wins, 0);
   assert.equal(clean.laps, 0);
-  assert.deepEqual(clean.best, [91000, -1]);
+  assert.deepEqual(clean.best, [91000, -1, -1]);
   assert.ok(clean.minutes <= 1e9);
   const a = { ...emptyCareer(), races: 2, wins: 1, best: [80000, -1] };
   const b = { ...emptyCareer(), races: 1, best: [79000, 60000] };

@@ -1,57 +1,29 @@
-import { botDrive, newBotMem, SKILL, type BotCfg, type BotMem } from './bot.ts';
+import type { Person, Racer, RaceEvent, Slick } from './racetypes.ts';
+import { botDrive, newBotMem, SKILL, type BotCfg } from './bot.ts';
 import { BOT_FILL, COLORS, COUNTDOWN_MS, FINISH_GRACE_MS, GHOST_AFTER_MS, LAP_CHOICES, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, RESULTS_AUTO_MS, SIM_DT } from './consts.ts';
 import { groundAt, newGround } from './ground.ts';
-import { bump, BOOST_ITEM_S, BOX_R, giveBoost, KART_R, newKart, SHIELD_S, SLICK_R, spinOut, stepKart, type Controls, type Ground, type Kart } from './kart.ts';
+import { botWants, PodField, rollItem } from './items.ts';
+import { bump, BOX_R, KART_R, newKart, SLICK_R, spinOut, stepKart, type Controls, type Ground } from './kart.ts';
 import { Track, loopDelta, type Near } from './track.ts';
 import { trackDef, TRACKS, type TrackDef } from './trackdefs.ts';
 import { clamp, cleanName, mulberry32 } from './util.ts';
+import { reportFlags } from './kartflags.ts';
+import { baseName, memberKey, uniqueName } from './member.ts';
 import {
-  FLAG_BOOST, FLAG_BOT, FLAG_DONE, FLAG_DRIFT_L, FLAG_DRIFT_R, FLAG_GHOST, FLAG_SHIELD, FLAG_SPIN, ITEM_BOOST, ITEM_NONE, ITEM_SHIELD, ITEM_SLICK, ITEM_SHIFT, REPORT_MASK,
+  FLAG_BOT, FLAG_DONE, FLAG_GHOST, ITEM_BITS, ITEM_NONE, ITEM_SLICK, ITEM_SHIFT, REPORT_MASK,
   type KartRec, type MetaMsg, type PersonMeta, type RacerMeta, type Report, type SlickRec, type StateMsg,
 } from './wire.ts';
 
-export interface Person { id: string; name: string; color: number }
-
-export interface Racer {
-  slot: number;
-  id: string;
-  name: string;
-  bot: boolean;
-  color: number;
-  grid: number;
-  present: boolean;
-  quit: boolean;
-  k: Kart;
-  flags: number;
-  hint: number;
-  lastS: number;
-  prog: number;
-  lap: number;
-  lapMark: number;
-  lastLap: number;
-  best: number;
-  finishMs: number;
-  place: number;
-  item: number;
-  itemAge: number;
-  heardAt: number;
-  moveAt: number;
-  cfg: BotCfg;
-  mem: BotMem;
-}
-
-export interface Slick { id: number; x: number; z: number; owner: number; age: number }
-
-export interface RaceEvent { e: string; a: number[] }
+export type { Person, Racer, RaceEvent, Slick };
 
 const SLICK_LIFE_S = 25;
 const BOTS_FINISH_WAIT_MS = 7000;
 const IDLE_MS = 8000;
 const IDLE_SPEED = 1.5;
-const BOX_RESPAWN_S = 6;
-const BOX_LANES = [-4.5, 0, 4.5];
-const GRID_FIRST = 7;
-const GRID_ROW = 8.5;
+export const BOX_RESPAWN_S = 6;
+export const BOX_LANES = [-4.5, 0, 4.5];
+export const GRID_FIRST = 7;
+export const GRID_ROW = 8.5;
 
 // The race as the host runs it: who is in, the bots, items, laps and results. Plain data and no clock of its own.
 export class Race {
@@ -68,6 +40,7 @@ export class Race {
   racers: Racer[] = [];
   watchers = new Set<string>();
   slicks: Slick[] = [];
+  readonly pods = new PodField();
   boxT: number[] = [];
   events: RaceEvent[] = [];
   nowMs = 0;
@@ -110,22 +83,33 @@ export class Race {
     return new Set([...this.people.values()].map((p) => p.color));
   }
 
-  // A new connection takes back the kart of an absent player with the same name, since the relay hands out a fresh id each time.
-  join(id: string, rawName: string, colorPref = -1): void {
+  // A returning page takes back its own seat: by the relay's member key, or by name only when that is unambiguous.
+  private awaySeat(key: string, name: string): Racer | undefined {
+    const away = this.racers.filter((r) => !r.bot && !r.present);
+    if (key) return away.find((r) => r.member === key);
+    const named = away.filter((r) => baseName(r.name) === name);
+    const present = [...this.people.values()].some((p) => baseName(p.name) === name);
+    return named.length === 1 && !present ? named[0] : undefined;
+  }
+
+  join(id: string, rawName: string, colorPref = -1, member?: string): void {
     if (this.people.has(id)) return;
     const name = cleanName(rawName);
-    const back = this.racerOf(id) ?? (this.phase === PHASE_LOBBY ? undefined : this.racers.find((r) => !r.bot && !r.present && r.name === name));
+    const key = memberKey(member);
+    const back = this.racerOf(id) ?? (this.phase === PHASE_LOBBY ? undefined : this.awaySeat(key, name));
     if (back && !back.bot) {
       back.id = id;
       back.present = true;
       back.heardAt = this.nowMs;
-      this.people.set(id, { id, name, color: back.color });
+      if (key) back.member = key;
+      this.people.set(id, { id, name: back.name, color: back.color, member: back.member });
       return;
     }
     const taken = this.takenColors();
     let color = colorPref >= 0 && colorPref < MAX_RACERS && !taken.has(colorPref) ? colorPref : -1;
     for (let c = 0; color < 0 && c < MAX_RACERS; c++) if (!taken.has(c)) color = c;
-    this.people.set(id, { id, name, color: Math.max(0, color) });
+    const shown = uniqueName(name, [...this.people.values()].map((p) => p.name).concat(this.racers.filter((r) => !r.bot).map((r) => r.name)));
+    this.people.set(id, { id, name: shown, color: Math.max(0, color), member: key });
     const racing = this.phase === PHASE_COUNTDOWN || this.phase === PHASE_RACING || this.phase === PHASE_RESULTS;
     if (racing && !this.racers.some((r) => r.id === id)) this.watchers.add(id);
   }
@@ -154,19 +138,17 @@ export class Race {
   }
 
   // Who would be on the grid if the race began now.
-  previewCount(): number {
-    return Math.min(MAX_RACERS, this.people.size + this.fillBots());
-  }
+  previewCount(): number { return Math.min(MAX_RACERS, this.people.size + this.fillBots()); }
 
   start(): boolean {
     if (this.phase !== PHASE_LOBBY || this.people.size === 0) return false;
     const humans = [...this.people.values()].slice(0, MAX_RACERS);
-    const list: Array<{ id: string; name: string; color: number; bot: boolean }> = humans.map((p) => ({ ...p, bot: false }));
+    const list: Array<{ id: string; name: string; color: number; bot: boolean; member: string }> = humans.map((p) => ({ ...p, bot: false }));
     const used = new Set(list.map((p) => p.color));
     const free = COLORS.map((_, i) => i).filter((i) => !used.has(i));
     const names = ['Pip', 'Juno', 'Moth', 'Ember', 'Quill', 'Rook', 'Tansy', 'Wick'];
     const bots = Math.min(this.fillBots(), MAX_RACERS - list.length);
-    for (let b = 0; b < bots; b++) list.push({ id: `bot-${b + 1}`, name: `${names[(b + this.trackId * 3) % names.length]} (bot)`, color: free[b % free.length] ?? b, bot: true });
+    for (let b = 0; b < bots; b++) list.push({ id: `bot-${b + 1}`, name: `${names[(b + this.trackId * 3) % names.length]} (bot)`, color: free[b % free.length] ?? b, bot: true, member: '' });
     const order = list.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(this.rnd() * (i + 1));
@@ -180,13 +162,14 @@ export class Race {
       const k = newKart(at.x, at.z, at.yaw, at.y);
       const near = this.track.nearest(at.x, at.z, 0, {} as Near);
       return {
-        slot, id: p.id, name: p.name, bot: p.bot, color: p.color, grid, present: true, quit: false, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
-        lap: 0, lapMark: 0, lastLap: -1, best: -1, finishMs: -1, place: 0, item: ITEM_NONE, itemAge: 0, heardAt: 0, moveAt: 0,
+        slot, id: p.id, name: p.name, bot: p.bot, member: p.member, color: p.color, grid, present: true, quit: false, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
+        lap: 0, lapMark: 0, lastLap: -1, best: -1, finishMs: -1, place: 0, item: ITEM_NONE, itemAge: 0, heardAt: 0, away: false, moveAt: 0,
         cfg: { skill: SKILL[this.botLevel] * (0.97 + this.rnd() * 0.05), lane: (this.rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
       };
     });
     this.watchers.clear();
     this.slicks = [];
+    this.pods.clear();
     this.boxT.fill(0);
     this.clock = 0;
     this.firstFinishAt = -1;
@@ -201,19 +184,19 @@ export class Race {
     this.phase = PHASE_LOBBY;
     this.racers = [];
     this.slicks = [];
+    this.pods.clear();
     this.watchers.clear();
     this.clock = 0;
     this.seq++;
   }
 
-  racerOf(id: string): Racer | undefined {
-    return this.racers.find((r) => r.id === id);
-  }
+  racerOf(id: string): Racer | undefined { return this.racers.find((r) => r.id === id); }
 
   report(id: string, r: Report): void {
     const me = this.racerOf(id);
     if (!me || me.bot || !this.people.has(id) || this.phase === PHASE_LOBBY) return;
     me.heardAt = this.nowMs;
+    me.away = false;
     if (Math.hypot(r.vx, r.vz) > IDLE_SPEED) me.moveAt = this.nowMs;
     me.present = true;
     me.k.x = r.x;
@@ -228,11 +211,30 @@ export class Race {
     const me = this.racerOf(id);
     if (!me || this.phase !== PHASE_RACING || item === ITEM_NONE || me.item !== item) return;
     me.item = ITEM_NONE;
-    this.events.push({ e: 'use', a: [me.slot, item] });
-    if (item === ITEM_SLICK) this.dropSlick(me);
+    this.pods.activate(this, me, item);
   }
 
-  private dropSlick(r: Racer): void {
+  // Karts the host steers itself: bots, players it has lost touch with, and anyone who has finished.
+  driven(r: Racer): boolean { return r.bot || r.finishMs >= 0 || this.ghost(r); }
+
+  // A human who is hidden, or has gone quiet, is steered by the host so the race goes on without waiting for them.
+  private ghost(r: Racer): boolean { return !r.bot && (r.away || this.nowMs - r.heardAt > GHOST_AFTER_MS); }
+
+  // A page tells the host the moment it is hidden or shown again, rather than leaving it to a silence timer.
+  setAway(id: string, away: boolean): void {
+    const me = this.racerOf(id);
+    if (!me || me.bot) return;
+    me.away = away;
+    if (!away) me.heardAt = this.nowMs;
+  }
+
+  // After a host change the first finisher's grace period keeps counting from when they finished.
+  restoreFinishTimer(): void {
+    const times = this.racers.filter((r) => r.finishMs >= 0).map((r) => r.finishMs);
+    if (times.length > 0) this.firstFinishAt = Math.min(...times);
+  }
+
+  dropSlick(r: Racer): void {
     if (this.slicks.length >= 12) this.slicks.shift();
     const back = 4.2;
     this.slicks.push({ id: this.nextSlick++, x: r.k.x - Math.sin(r.k.yaw) * back, z: r.k.z - Math.cos(r.k.yaw) * back, owner: r.slot, age: 0 });
@@ -258,12 +260,7 @@ export class Race {
 
   private pickItem(r: Racer): number {
     const order = this.rank();
-    const t = order.length > 1 ? order.indexOf(r) / (order.length - 1) : 0.5;
-    const wBoost = 0.3 + 0.5 * t;
-    const wShield = 0.34;
-    const wSlick = 0.36 - 0.25 * t;
-    const roll = this.rnd() * (wBoost + wShield + wSlick);
-    return roll < wBoost ? ITEM_BOOST : roll < wBoost + wShield ? ITEM_SHIELD : ITEM_SLICK;
+    return rollItem(order.length > 1 ? order.indexOf(r) / (order.length - 1) : 0.5, this.rnd());
   }
 
   private boxPos(i: number): { x: number; z: number } {
@@ -303,7 +300,7 @@ export class Race {
     }
     if (this.phase !== PHASE_RACING) return;
     for (const r of this.racers) {
-      const ghost = !r.bot && this.nowMs - r.heardAt > GHOST_AFTER_MS;
+      const ghost = this.ghost(r);
       if (r.bot || ghost || r.finishMs >= 0) this.drive(r, dt);
       if (r.bot || ghost) this.itemAi(r, dt);
       this.slickCheck(r);
@@ -316,6 +313,7 @@ export class Race {
       for (let j = 0; j < this.racers.length; j++) if (i !== j) bump(a.k, this.racers[j].k.x, this.racers[j].k.z, this.racers[j].k.vx, this.racers[j].k.vz, 0.5);
     }
     for (let i = this.boxT.length - 1; i >= 0; i--) if (this.boxT[i] > 0) this.boxT[i] -= dt;
+    this.pods.step(this, dt);
     for (const s of this.slicks) s.age += dt;
     this.slicks = this.slicks.filter((s) => s.age < SLICK_LIFE_S);
     this.checkEnd();
@@ -324,11 +322,11 @@ export class Race {
   private drive(r: Racer, dt: number): void {
     const k = r.k;
     const c = this.ctl;
-    const cfg = r.finishMs >= 0 ? { ...r.cfg, skill: r.cfg.skill * 0.7 } : this.banded(r);
+    const cfg = r.finishMs >= 0 || this.ghost(r) ? { ...r.cfg, skill: r.cfg.skill * 0.7 } : this.banded(r);
     botDrive(k, this.track, r.mem, cfg, dt, this.near, c);
     groundAt(this.track, k.x, k.z, r.mem.hint, k.yaw, this.ground, this.near);
     stepKart(k, c, dt, this.ground);
-    r.flags = (k.drift < 0 ? FLAG_DRIFT_L : k.drift > 0 ? FLAG_DRIFT_R : 0) | (k.boostT > 0 ? FLAG_BOOST : 0) | (k.shieldT > 0 ? FLAG_SHIELD : 0) | (k.spinT > 0 ? FLAG_SPIN : 0);
+    r.flags = reportFlags(k);
   }
 
   // Bots at the back push a little harder and bots at the front ease off, so a race stays close.
@@ -344,23 +342,14 @@ export class Race {
       return;
     }
     r.itemAge += dt;
-    if (r.itemAge < 1.5 + (r.slot % 3) * 0.8) return;
-    if (r.item === ITEM_BOOST) {
-      if (Math.abs(this.track.curv[this.track.index(r.lastS + 20)]) > 0.012 && r.itemAge < 6) return;
-      giveBoost(r.k, BOOST_ITEM_S, 1.5);
-    } else if (r.item === ITEM_SHIELD) {
-      r.k.shieldT = SHIELD_S;
-    } else {
-      const chaser = this.racers.some((o) => o !== r && Math.hypot(o.k.x - r.k.x, o.k.z - r.k.z) < 24 && o.prog < r.prog);
-      if (!chaser && r.itemAge < 9) return;
-      this.dropSlick(r);
-    }
-    this.events.push({ e: 'use', a: [r.slot, r.item] });
+    if (r.itemAge < 1.5 + (r.slot % 3) * 0.8 || !botWants(this, this.pods, r)) return;
+    const item = r.item;
     r.item = ITEM_NONE;
+    this.pods.activate(this, r, item);
   }
 
   private slickCheck(r: Racer): void {
-    if (!r.bot && this.nowMs - r.heardAt <= GHOST_AFTER_MS) return;
+    if (!r.bot && !this.ghost(r)) return;
     for (let i = this.slicks.length - 1; i >= 0; i--) {
       const s = this.slicks[i];
       if (s.owner === r.slot && s.age < 1.2) continue;
@@ -421,9 +410,7 @@ export class Race {
   }
 
   // A connected human who has not moved for a while does not hold the finish.
-  idle(r: Racer): boolean {
-    return !r.bot && this.phase === PHASE_RACING && this.nowMs - r.heardAt <= GHOST_AFTER_MS && this.nowMs - r.moveAt > IDLE_MS;
-  }
+  idle(r: Racer): boolean { return !r.bot && this.phase === PHASE_RACING && !this.ghost(r) && this.nowMs - r.moveAt > IDLE_MS; }
 
   private checkEnd(): void {
     const humans = this.racers.filter((r) => !r.bot);
@@ -444,19 +431,19 @@ export class Race {
 
   frame(): StateMsg {
     const karts: KartRec[] = this.racers.map((r) => {
-      const ghost = !r.bot && this.phase === PHASE_RACING && this.nowMs - r.heardAt > GHOST_AFTER_MS;
+      const ghost = this.phase === PHASE_RACING && this.ghost(r);
       const flags = r.flags | (r.bot ? FLAG_BOT : 0) | (ghost ? FLAG_GHOST : 0) | (r.finishMs >= 0 ? FLAG_DONE : 0) | (r.item << ITEM_SHIFT);
       return { slot: r.slot, x: r.k.x, z: r.k.z, yaw: r.k.yaw, vx: r.k.vx, vz: r.k.vz, flags, prog: r.prog };
     });
     const slicks: SlickRec[] = this.slicks.map((s) => ({ id: s.id, x: s.x, z: s.z }));
-    return { phase: this.phase, clock: this.clock, karts, slicks, boxes: this.boxMask() };
+    return { phase: this.phase, clock: this.clock, karts, slicks, pods: this.pods.recs(), boxes: this.boxMask() };
   }
 
   meta(): MetaMsg {
     const racers: RacerMeta[] = this.racers.map((r) => ({
-      slot: r.slot, id: r.id, name: r.name, bot: r.bot, color: r.color, grid: r.grid, lap: r.lap, finishMs: r.finishMs, place: r.place, best: r.best, last: r.lastLap, present: r.present,
+      slot: r.slot, id: r.id, name: r.name, bot: r.bot, color: r.color, grid: r.grid, lap: r.lap, finishMs: r.finishMs, place: r.place, best: r.best, last: r.lastLap, present: r.present, member: r.member,
     }));
-    const people: PersonMeta[] = [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color }));
+    const people: PersonMeta[] = [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, member: p.member }));
     return { phase: this.phase, track: this.trackId, laps: this.laps, bots: this.botMode, level: this.botLevel, clock: this.clock, racers, people, watchers: [...this.watchers], seq: this.seq };
   }
 
@@ -465,46 +452,4 @@ export class Race {
     this.events = [];
     return out;
   }
-}
-
-// A lap in progress at a host handoff has no known start, so it is not timed.
-const UNTIMED_LAP = -1;
-
-// Takes over a race from what a player's page last heard: the new host after the old one left.
-export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>, nowMs: number, peerNames: ReadonlyMap<string, string> = new Map()): Race {
-  const race = new Race(nowMs | 0);
-  race.trackId = meta.track;
-  race.def = trackDef(meta.track);
-  race.track = new Track(race.def.ctl);
-  race.boxT = new Array(race.def.boxes.length * BOX_LANES.length).fill(0);
-  race.laps = meta.laps;
-  race.botMode = meta.bots;
-  race.botLevel = meta.level;
-  race.phase = meta.phase;
-  race.clock = state?.clock ?? meta.clock;
-  race.seq = meta.seq + 1;
-  race.nowMs = nowMs;
-  for (const p of meta.people) if (peers.has(p.id)) race.people.set(p.id, { ...p });
-  for (const id of peers) if (!race.people.has(id)) race.join(id, peerNames.get(id) ?? 'Driver');
-  for (const w of meta.watchers) if (peers.has(w)) race.watchers.add(w);
-  const rnd = mulberry32(nowMs | 0);
-  race.racers = meta.racers.map((m) => {
-    const rec = state?.karts.find((k) => k.slot === m.slot);
-    const k = newKart(rec?.x ?? 0, rec?.z ?? 0, rec?.yaw ?? 0);
-    k.vx = rec?.vx ?? 0;
-    k.vz = rec?.vz ?? 0;
-    const near = race.track.nearest(k.x, k.z, 0, {} as Near);
-    k.y = near.y;
-    const item = ((rec?.flags ?? 0) >> ITEM_SHIFT) & 3;
-    return {
-      slot: m.slot, id: m.id, name: m.name, bot: m.bot, color: m.color, grid: m.grid, present: m.bot || peers.has(m.id), quit: !m.bot && !peers.has(m.id) && m.finishMs < 0, k, flags: (rec?.flags ?? 0) & REPORT_MASK, hint: near.i, lastS: near.s,
-      prog: rec?.prog ?? near.s, lap: m.lap, lapMark: race.phase === PHASE_RACING && m.lap < race.laps ? UNTIMED_LAP : race.clock, lastLap: m.last, best: m.best, finishMs: m.finishMs, place: m.place, item, itemAge: 0, moveAt: nowMs, heardAt: m.bot || peers.has(m.id) ? nowMs : nowMs - GHOST_AFTER_MS * 4,
-      cfg: { skill: SKILL[meta.level] * (0.97 + rnd() * 0.05), lane: (rnd() - 0.5) * 8 }, mem: newBotMem(near.i),
-    };
-  });
-  const open = state?.boxes ?? 0xffffffff;
-  for (let i = 0; i < race.boxT.length; i++) race.boxT[i] = open & (1 << i) ? 0 : BOX_RESPAWN_S / 2;
-  race.slicks = (state?.slicks ?? []).map((s) => ({ id: s.id, x: s.x, z: s.z, owner: -1, age: 0 }));
-  race.nextSlick = Math.max(1, ...race.slicks.map((s) => s.id + 1));
-  return race;
 }
