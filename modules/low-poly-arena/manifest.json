@@ -2,10 +2,20 @@
   "schema": 1,
   "id": "low-poly-arena",
   "name": "Low Poly Arena",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and a co-op survival night, with or without bots.",
   "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. Arena has climbable corner towers, crawl tunnels and rooms to hide in, pickups and timed matches for up to 12 people. Brine Works is a three level salt works in the desert. Pine Ridge is a large forest for 1v1 sniper duels, where anyone else in the game watches and takes turns. Arms Race gives you a new weapon with every kill, and Long Night is co-op survival for up to four people: hold a station for ten waves, then reach the sled or stay on. Bots can be off, only there when you are alone, or filling the empty spots, and anyone in the game can suggest a change to that or the map, which the others vote on. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime stats on the server, nothing else. The stats are shown to everyone in the space who opens the game, as a leaderboard. The host player's page is trusted with the match, so a modified page can cheat; it is meant for games among friends. F3 shows frame rate, draw calls and network rates, and F4 adds a stress test.",
   "changelog": [
+    {
+      "version": "0.8.2",
+      "changes": [
+        "A full tie now ends in a draw instead of giving somebody the win.",
+        "Coming back to a team match puts you on the team you were on.",
+        "Long Night enemies fall when they die instead of sometimes vanishing.",
+        "A late answer to an old vote no longer counts towards a new one after the host changes.",
+        "Settings changed while reconnecting are saved, and a reconnect that gets no answer is tried again."
+      ]
+    },
     {
       "version": "0.8.1",
       "changes": [
@@ -144,7 +154,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/low-poly-arena/0.8.1/module.wasm",
+    "path": "modules/low-poly-arena/0.8.2/module.wasm",
     "sha256": "6db4c3aff941c02930acd203c99d50f2494a5927bb2499e527d7eabc4e2024b2"
   },
   "web_app": {
@@ -153,8 +163,8 @@
     "max_players": 12,
     "shared_data": true,
     "artifact": {
-      "path": "modules/low-poly-arena/0.8.1/app.html",
-      "sha256": "d7dc6d1c708b6be2490f51224abb291b323ee868c40553831ca94d849e75dad4"
+      "path": "modules/low-poly-arena/0.8.2/app.html",
+      "sha256": "f299a6293865822f1092c83e75a7e0ebf58f304e7981c5ab78f7d902d839bdc9"
     }
   },
   "permissions": [
