@@ -1,16 +1,9 @@
-import type { Award } from '../awards.ts';
+import { awardText, type Award } from '../awards.ts';
 import { headline, placeOf } from '../standing.ts';
 import { avatar } from './dom.ts';
 import { h, setText } from '../../../../../web-shared/src/dom.ts';
 import { Lightbox, thumbOf } from './gallery.ts';
 import type { Actions, View } from './types.ts';
-
-const AWARD_TEXT: Record<Award[0], (n: number) => string> = {
-  artist: (n) => `Best artist, ${n} points from drawing`,
-  eye: (n) => `Sharpest eye, ${n} words found`,
-  first: (n) => `Quickest on the draw, first to guess ${n} times`,
-  fast: (n) => `Fastest guess, ${(n / 1000).toFixed(1)} seconds`,
-};
 
 export class ResultsScreen {
   readonly el = h('section', { class: 'screen results' });
@@ -60,7 +53,7 @@ export class ResultsScreen {
     this.awards.style.display = st.results.awards.length ? '' : 'none';
     this.awards.replaceChildren(...st.results.awards.map(([kind, id, n]) => {
       const who = st.players.find((p) => p.id === id);
-      return h('div', { class: 'award' }, avatar(id, who?.name ?? '?', 28), h('div', {}, h('b', { text: who?.name ?? 'Someone' }), h('span', { text: AWARD_TEXT[kind](n) })));
+      return h('div', { class: 'award' }, avatar(id, who?.name ?? '?', 28), h('div', {}, h('b', { text: who?.name ?? 'Someone' }), h('span', { text: awardText(kind, n) })));
     }));
   }
 

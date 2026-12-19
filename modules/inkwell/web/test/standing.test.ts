@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { headline, placeOf } from '../src/standing.ts';
+import { awardText } from '../src/awards.ts';
 import { gameOutcome } from '../src/stats.ts';
 
 const p = (id: string, score: number): { id: string; name: string; score: number } => ({ id, name: id.toUpperCase(), score });
@@ -22,4 +23,11 @@ test('a game counts only for someone who played it, and a win needs points', () 
   assert.deepEqual(gameOutcome([0, 0], 0, true), { counted: true, won: false });
   assert.deepEqual(gameOutcome([300, 0], 0, false), { counted: false, won: false });
   assert.deepEqual(gameOutcome([300, 0], undefined, true), { counted: false, won: false });
+});
+
+test('award lines say one point, word and time in the singular', () => {
+  assert.equal(awardText('eye', 1), 'Sharpest eye, 1 word found');
+  assert.equal(awardText('first', 1), 'Quickest on the draw, first to guess 1 time');
+  assert.equal(awardText('artist', 1), 'Best artist, 1 point from drawing');
+  assert.equal(awardText('eye', 3), 'Sharpest eye, 3 words found');
 });

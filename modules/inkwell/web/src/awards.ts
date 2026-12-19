@@ -1,6 +1,17 @@
+import { plural } from '../../../../web-shared/src/util.ts';
+
 export interface Tally { solves: number; firsts: number; drawn: number; guessPts: number; drawPts: number; bestMs: number }
 export type AwardKind = 'artist' | 'eye' | 'first' | 'fast';
 export type Award = [AwardKind, string, number];
+
+const AWARD_TEXT: Record<AwardKind, (n: number) => string> = {
+  artist: (n) => `Best artist, ${plural(n, 'point')} from drawing`,
+  eye: (n) => `Sharpest eye, ${plural(n, 'word')} found`,
+  first: (n) => `Quickest on the draw, first to guess ${plural(n, 'time')}`,
+  fast: (n) => `Fastest guess, ${(n / 1000).toFixed(1)} seconds`,
+};
+
+export const awardText = (kind: AwardKind, n: number): string => AWARD_TEXT[kind](n);
 
 export const emptyTally = (): Tally => ({ solves: 0, firsts: 0, drawn: 0, guessPts: 0, drawPts: 0, bestMs: 0 });
 
