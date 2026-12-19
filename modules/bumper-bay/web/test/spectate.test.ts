@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host } from '../src/host.ts';
-import { calledIt, matchPoint, outPrompt, reasonText } from '../src/hud_notes.ts';
+import { calledIt, isSpectating, matchPoint, nextPick, outPrompt, reasonText, rematchText } from '../src/hud_notes.ts';
 import { verdict } from '../src/modes.ts';
 import { MODE_HILL, MODE_TEAMS } from '../src/rules.ts';
 import { BOTS_OFF, PH_COUNTDOWN, PH_MATCH_END, PH_PLAYING, PH_ROUND_END, RR_LAST, RR_LIMIT, RR_RAFT_LIMIT } from '../src/wire.ts';
@@ -198,11 +198,84 @@ test('the prompt for someone out says what to do and then who they back', () => 
   const h = rig();
   const st = h.state();
   const b = slotOf(h, 'b');
-  assert.match(outPrompt(st, b, 2, true, false), /^You are out\. Tap a boat to back it\.$/);
-  assert.match(outPrompt(st, b, 2, false, true), /^You are watching\. Click a boat to back it\.$/);
-  assert.match(outPrompt(st, b, 0, true, false), /Watch the rest of the round/);
-  st.bk[b] = slotOf(h, 'c');
-  assert.match(outPrompt(st, b, 2, false, false), /^You back C\. Click another boat to switch\.$/);
+  const c = slotOf(h, 'c');
+  assert.equal(outPrompt(st, b, [c, 3], true, false), 'You are out. Tap a boat to back it.');
+  assert.equal(outPrompt(st, b, [c, 3], false, true), 'You are watching. Click a boat or press Q to back it.');
+  assert.match(outPrompt(st, b, [], true, false), /Watch the rest of the round/);
+  st.bk[b] = c;
+  assert.equal(outPrompt(st, b, [c, 3], false, false), 'You back C. Click another boat to switch.');
+  assert.equal(outPrompt(st, b, [3], true, false), 'C is out. Tap a boat to back another.');
   st.settings.mode = MODE_HILL;
-  assert.equal(outPrompt(st, b, 2, true, false), 'You are back in a moment.');
+  assert.equal(outPrompt(st, b, [c], true, false), 'You are back in a moment.');
+});
+
+test('raft players are never spectators, so a thumb put down while sunk still steers', () => {
+  assert.equal(isSpectating(true, MODE_HILL, { late: false }, { alive: false }), false);
+  assert.equal(isSpectating(true, 0, { late: false }, { alive: false }), true);
+  assert.equal(isSpectating(true, 0, { late: true }, { alive: true }), true);
+  assert.equal(isSpectating(true, 0, { late: false }, { alive: true }), false);
+  assert.equal(isSpectating(false, 0, { late: false }, { alive: false }), false);
+});
+
+test('the pick steps through the boats afloat, round the table', () => {
+  assert.equal(nextPick([4, 2, 6], -1), 2);
+  assert.equal(nextPick([4, 2, 6], 2), 4);
+  assert.equal(nextPick([4, 2, 6], 6), 2);
+  assert.equal(nextPick([4, 2, 6], 3), 4);
+  assert.equal(nextPick([], 3), -1);
+});
+
+test('in teams, match point names every team that is one round short', () => {
+  const h = rig(['me', 'b', 'c', 'd']);
+  h.settings.mode = MODE_TEAMS;
+  h.settings.target = 5;
+  h.members.forEach((m, i) => { m.team = i % 2; m.wins = 4; });
+  assert.equal(matchPoint(h.state()), 'Gold team and Navy team');
+});
+
+test('"everyone wants another" leaves the host out of the count, also after a handover', () => {
+  const h = rig();
+  const st = h.state();
+  const bea = slotOf(h, 'b');
+  st.rdy = [bea];
+  assert.equal(rematchText(st, 'me', true), 'B wants another match.');
+  st.rdy = [bea, slotOf(h, 'c')];
+  assert.equal(rematchText(st, 'me', true), 'Everyone wants another match.');
+  st.rdy = [bea];
+  assert.equal(rematchText(st, 'b', true), '', 'b is host now: c and me are the guests and nobody else asked');
+  assert.equal(rematchText(st, 'b', false), 'Only the host starts the next match.');
+});
+
+test('a new host drops picks and asks of seats that left, and sinks the old host\'s empty boat', () => {
+  const old = rig(['me', 'b', 'c']);
+  old.settings.target = 7;
+  playing(old);
+  sink(old, 'c');
+  old.command({ c: 'back', s: slotOf(old, 'me') }, 'c');
+  sink(old, 'b');
+  old.command({ c: 'back', s: slotOf(old, 'me') }, 'b');
+  old.ready.add(slotOf(old, 'me'));
+  const st = JSON.parse(JSON.stringify(old.state()));
+  const next = new Host('b', { send: () => true, events: () => {}, seed: 9 });
+  next.restore(st, old.snap(), new Set(['b', 'c']));
+  assert.ok(next.backs.every((v) => v === -1), 'both picks were on the old host, who left');
+  assert.equal(next.ready.size, 0);
+  assert.equal(next.sim.boats[slotOf(old, 'me')]!.alive, false, 'nobody steers the old host boat');
+  next.sim.boats[slotOf(old, 'b')]!.alive = true;
+  next.sim.boats[slotOf(old, 'c')]!.alive = true;
+  advance(next, 0.1);
+  assert.notEqual(next.rw, slotOf(old, 'me'));
+});
+
+test('the host who starts the match sends the new phase at once', () => {
+  const sent: string[] = [];
+  const h = new Host('me', { send: (_to, t) => { sent.push(t); return true; }, events: () => {}, seed: 5 });
+  h.settings.bots = BOTS_OFF;
+  h.addHuman('me', 'ME');
+  h.addHuman('b', 'B');
+  sent.length = 0;
+  h.command({ c: 'start' });
+  const last = JSON.parse(sent[sent.length - 1]);
+  assert.equal(last.m, 'st');
+  assert.equal(last.ph, PH_COUNTDOWN);
 });

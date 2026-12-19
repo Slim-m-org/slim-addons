@@ -223,15 +223,16 @@ export class Renderer {
       if (mine) this.pickRing(g, sc, slot, m.slot);
       g.save();
       g.lineJoin = 'round';
-      g.strokeStyle = mine ? '#ffffff' : 'rgba(10,20,24,0.85)';
-      g.lineWidth = mine ? 2.2 : 1.6;
       g.fillStyle = C.COLORS[m.slot] ?? '#fff';
       g.beginPath();
       g.moveTo(fx - h * 0.3, y + h * 0.15);
       g.lineTo(fx - h * 0.3, y - h * 0.95);
       g.lineTo(fx + h * 0.4, y - h * 0.62);
       g.lineTo(fx - h * 0.3, y - h * 0.3);
+      g.strokeStyle = 'rgba(10,20,24,0.9)';
+      g.lineWidth = mine ? 5 : 3.4;
       g.stroke();
+      if (mine) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); }
       g.fill();
       g.restore();
     });
@@ -242,13 +243,17 @@ export class Renderer {
     const b = sc.frame?.boats.find((q) => q.slot === slot);
     if (!b) return;
     const [x, y] = this.worldToScreen(b.x, b.y);
+    const r = radiusOf(b, sc.mod) * this.cam.s * 1.35;
     g.save();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(10,20,24,0.8)';
+    g.lineWidth = 6;
+    g.stroke();
     g.strokeStyle = C.COLORS[me] ?? '#fff';
     g.lineWidth = 3;
     g.setLineDash([7, 6]);
-    g.lineDashOffset = -sc.t * 18;
-    g.beginPath();
-    g.arc(x, y, radiusOf(b, sc.mod) * this.cam.s * 1.35, 0, Math.PI * 2);
+    g.lineDashOffset = this.fx.shakeScale > 0 ? -sc.t * 18 : 0;
     g.stroke();
     g.restore();
   }

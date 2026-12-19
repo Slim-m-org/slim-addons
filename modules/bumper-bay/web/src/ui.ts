@@ -7,7 +7,8 @@ import { TEAM_BASE, isTeamWin } from './modes.ts';
 import { CSS } from './ui.css.ts';
 import { helpHtml, paintPickIcons } from './ui_help.ts';
 import { dot, esc } from './ui_html.ts';
-import { lobbyHtml } from './ui_lobby.ts';
+import { lobbyHtml, rosterHtml } from './ui_lobby.ts';
+import { rematchText } from './hud_notes.ts';
 import type { Prefs, Stats } from './prefs.ts';
 import { PH_LOBBY, PH_MATCH_END } from './wire.ts';
 import type { Cmd, StateMsg } from './wire.ts';
@@ -292,7 +293,12 @@ export class Ui {
   }
 
   private paintLobby(m: UiModel, st: StateMsg): void {
-    this.put('lobby', lobbyHtml(m, st));
+    const rebuilt = this.put('lobby', lobbyHtml(m, st));
+    const roster = rosterHtml(m, st);
+    const head = this.el.lobby.querySelector('#rosterHead');
+    const list = this.el.lobby.querySelector('#rosterList');
+    if (head && head.textContent !== roster.head) head.textContent = roster.head;
+    if (list && (rebuilt || this.sig.get('roster') !== roster.list)) { list.innerHTML = roster.list; this.sig.set('roster', roster.list); }
     this.syncMore();
     requestAnimationFrame(() => this.syncMore());
   }
@@ -308,7 +314,6 @@ export class Ui {
     const body = rows.map((r) => `<tr class="${won(r) ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${teamTag(r.team)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td>${anyCalls ? `<td class="n">${r.calls ?? 0}</td>` : ''}</tr>`).join('');
     const s = m.stats;
     const host = m.you === m.hostId;
-    const asked = st.rdy.includes(st.members.find((x) => x.id === m.you)?.slot ?? -1);
     const best = (key: 'ko' | 'falls' | 'calls', label: string): string => {
       const top = Math.max(0, ...st.members.map((x) => x[key] ?? 0));
       const who = st.members.filter((x) => (x[key] ?? 0) === top);
@@ -320,23 +325,27 @@ export class Ui {
       <p class="champ-name" style="color:${champColor}">${esc(champName)} ${teamWin ? 'win' : 'won'} the match</p>
       ${awards ? `<p class="awards">${awards}</p>` : ''}
       <table class="ui-table"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th>${anyCalls ? '<th class="n">Calls</th>' : ''}</tr></thead><tbody>${body}</tbody></table>
-      <div class="row">${host ? `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn">${ICON.play} Play again</button>` : `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="ready" data-v="${asked ? 0 : 1}" id="againBtn" aria-pressed="${asked}">${ICON.play} ${asked ? 'Asked - tap to undo' : 'Ask for another'}</button>`}<button class="ui-btn" data-act="tolobby" ${host ? '' : 'disabled'}>Back to lobby</button></div>
-      ${this.rematchLine(st, m, host)}
+      <div class="row">${host ? `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn">${ICON.play} Play again</button>` : `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="ready" id="againBtn"></button>`}<button class="ui-btn" data-act="tolobby" ${host ? '' : 'disabled'}>Back to lobby</button></div>
+      <p class="idle" id="rematchTxt"></p>
       <p class="idle" id="idleTxt"></p>
     </div>`);
+    this.paintAsk(st, m, host);
     const idle = document.getElementById('idleTxt');
     if (idle) idle.textContent = `Back to the lobby in ${m.idleLeft}s. You have won ${s.wins} of ${s.matches} matches here.`;
   }
 
-  // Who wants another match, so the host knows and the others see they are not alone.
-  private rematchLine(st: StateMsg, m: UiModel, host: boolean): string {
-    const names = st.members.filter((x) => st.rdy.includes(x.slot)).map((x) => esc(x.name));
-    const guests = st.members.filter((x) => !x.bot && x.id !== m.hostId).length;
-    const all = guests > 0 && names.length >= guests;
-    const who = names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and ');
-    const lead = names.length ? `${who} want${names.length === 1 ? 's' : ''} another match.` : '';
-    if (host) return `<p class="idle">${all ? 'Everyone wants another match.' : lead}</p>`;
-    return `<p class="idle">${lead} Only the host starts the next match.</p>`;
+  // The ask button and who asked change under a finger, so they are edited where they stand and the sheet is never rebuilt.
+  private paintAsk(st: StateMsg, m: UiModel, host: boolean): void {
+    const asked = st.rdy.includes(st.members.find((x) => x.id === m.you)?.slot ?? -1);
+    const btn = document.getElementById('againBtn');
+    if (btn && !host) {
+      btn.dataset.v = asked ? '0' : '1';
+      btn.setAttribute('aria-pressed', String(asked));
+      const label = `${ICON.play} ${asked ? 'Asked - tap to undo' : 'Ask for another'}`;
+      if (btn.innerHTML !== label) btn.innerHTML = label;
+    }
+    const line = document.getElementById('rematchTxt');
+    if (line) line.textContent = rematchText(st, m.hostId, host);
   }
 
   private paintHelp(): void {

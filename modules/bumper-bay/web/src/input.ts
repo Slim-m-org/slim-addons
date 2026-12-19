@@ -9,6 +9,8 @@ export interface InputHooks {
   modalOpen(): boolean;
   // A plain tap or click on the pond, for someone who is out.
   onTap(x: number, y: number): void;
+  // Q, Space or a controller button while out: back the next boat afloat.
+  onStep(): void;
 }
 
 const STICK_R = 62;
@@ -60,9 +62,11 @@ export class Input {
       return;
     }
     if (!on || e.repeat) return;
-    if (e.code === 'Space') {
+    if (e.code === 'KeyQ') this.hooks.onStep();
+    else if (e.code === 'Space') {
       e.preventDefault();
-      this.hooks.onDash();
+      if (this.spectating) this.hooks.onStep();
+      else this.hooks.onDash();
     } else if (e.code === 'KeyE' || e.code === 'KeyF') this.hooks.onUse();
     else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.hooks.onHop();
   }
@@ -74,7 +78,7 @@ export class Input {
     if (e.pointerType !== 'touch') return;
     this.touch = true;
     document.body.classList.add('touch');
-    if (onUi || this.spectating) return;
+    if (onUi) return;
     if (this.stick || e.clientX > globalThis.innerWidth * 0.62) return;
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
     this.paintStick();
@@ -139,7 +143,7 @@ export class Input {
       const dash = !!(p.buttons[0]?.pressed || p.buttons[7]?.pressed || p.buttons[5]?.pressed);
       const use = !!(p.buttons[2]?.pressed || p.buttons[4]?.pressed);
       const hop = !!(p.buttons[1]?.pressed || p.buttons[6]?.pressed || p.buttons[3]?.pressed);
-      if (dash && !this.padDash && !this.hooks.modalOpen()) this.hooks.onDash();
+      if (dash && !this.padDash && !this.hooks.modalOpen()) { if (this.spectating) this.hooks.onStep(); else this.hooks.onDash(); }
       if (use && !this.padUse && !this.hooks.modalOpen()) this.hooks.onUse();
       if (hop && !this.padHop && !this.hooks.modalOpen()) this.hooks.onHop();
       this.padDash = dash;

@@ -215,6 +215,19 @@ export class Host {
       return;
     }
     if (from !== this.selfId) return;
+    const before = this.ph;
+    this.apply(c);
+    if (this.ph !== before) this.sendNow();
+  }
+
+  // A change of phase goes out at once, so a host that leaves before the next frame does not take the start with it.
+  private sendNow(): void {
+    this.dirty = false;
+    this.stAcc = 0;
+    this.deps.send('all', encodeState(this.state()));
+  }
+
+  private apply(c: Cmd): void {
     if (c.c === 'start' && this.ph === PH_LOBBY && this.members.length >= 2) this.startMatch();
     else if (c.c === 'again' && this.ph === PH_MATCH_END) this.startMatch();
     else if (c.c === 'lobby' && (this.ph === PH_MATCH_END || this.waiting)) this.toLobby();
@@ -504,10 +517,9 @@ export class Host {
     this.rw = st.rw;
     this.rr = st.rr;
     this.win = st.win;
-    this.backs = [...st.bk];
-    this.ready = new Set(st.rdy);
     this.phaseT = 0;
     for (const j of joiners) this.addHuman(j.id, j.name, j.member);
+    this.keepPicks(st);
     const sim = this.sim;
     this.cur = { arena: st.ar, mod: st.md };
     sim.arena = arenaById(st.ar);
@@ -531,12 +543,26 @@ export class Host {
       sim.hillGoal = snap.hillGoal;
       sim.nextId = Math.max(sim.nextId, 1 + Math.max(0, ...sim.pickups.map((k) => k.id), ...sim.pads.map((p) => p.id)));
     }
+    if (snap) this.sinkOrphans();
     if (!snap && this.ph !== PH_LOBBY) this.resumeWithoutSnap();
     else if (this.ph === PH_LOBBY) {
       if (!snap) sim.place(this.members.map((m) => m.slot));
       this.syncLobby();
     }
     this.dirty = true;
+  }
+
+  // Only seats still here keep a pick or an ask, and nobody keeps a pick on a boat that left.
+  private keepPicks(st: StateMsg): void {
+    const here = new Set(this.members.map((m) => m.slot));
+    this.backs = st.bk.map((to, seat) => (here.has(seat) && here.has(to) ? to : -1));
+    this.ready = new Set(st.rdy.filter((seat) => here.has(seat)));
+  }
+
+  // The old host's boat has nobody steering it, so it goes down like any other leaver's.
+  private sinkOrphans(): void {
+    if (!ACTIVE.includes(this.ph)) return;
+    for (const b of this.sim.boats) if (b && !this.bySlot(b.slot)) this.sinkBoat(b.slot);
   }
 
   // No snapshot yet: keep the wins and replay the round instead of wiping the match.

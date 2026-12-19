@@ -104,7 +104,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const int = (v: number, scale: number): number => Math.round(v * scale);
 const clampId = (v: number, hi: number): number => Math.max(0, Math.min(hi, Math.floor(v)));
 
-const row = (m: Member): Array<string | number> => [m.id, m.slot, m.name, m.bot ? 1 : 0, m.wins, m.ko, m.falls, m.late ? 1 : 0, m.team, m.key, m.gone ? 1 : 0, m.calls ?? 0];
+const row = (m: Member): Array<string | number> => [m.id, m.slot, m.name, m.bot ? 1 : 0, m.wins, m.ko, m.falls, m.late ? 1 : 0, m.team, m.key, m.gone ? 1 : 0];
 
 // A round or match winner: nobody yet (-1), a seat, or a team.
 const validWinner = (v: number): boolean => Number.isInteger(v) && ((v >= -1 && v < C.MAX_PLAYERS) || (v >= TEAM_BASE && v < TEAM_BASE + C.TEAM_NAMES.length));
@@ -113,12 +113,26 @@ function decodeRows(rows: unknown, cap: number): Member[] | null {
   if (!Array.isArray(rows) || rows.length > cap) return null;
   const out: Member[] = [];
   for (const r of rows) {
-    if (!Array.isArray(r) || (r.length < 9 || r.length > 12)) return null;
-    const [id, slot, name, bot, wins, ko, falls, late, team, key, gone, calls] = r as unknown[];
+    if (!Array.isArray(r) || (r.length < 9 || r.length > 11)) return null;
+    const [id, slot, name, bot, wins, ko, falls, late, team, key, gone] = r as unknown[];
     if (typeof id !== 'string' || typeof name !== 'string' || !isNum(slot) || !isNum(wins) || !isNum(ko) || !isNum(falls) || !isNum(team)) return null;
     if (slot < 0 || slot >= C.MAX_PLAYERS) return null;
-    out.push({ id: cut(id, 64), slot: Math.floor(slot), name: cut(name, 24), bot: bot === 1, wins, ko, falls, late: late === 1, team, key: typeof key === 'string' ? cut(key, 16) : '', ...(gone === 1 ? { gone: true } : {}), ...(isNum(calls) && calls > 0 ? { calls: Math.min(99, Math.floor(calls)) } : {}) });
+    out.push({ id: cut(id, 64), slot: Math.floor(slot), name: cut(name, 24), bot: bot === 1, wins, ko, falls, late: late === 1, team, key: typeof key === 'string' ? cut(key, 16) : '', ...(gone === 1 ? { gone: true } : {}) });
   }
+  return out;
+}
+
+// Calls ride beside the member rows, never inside them, so a page from before them still reads every row.
+const callsBySeat = (members: Member[]): number[] => {
+  const out = new Array<number>(C.MAX_PLAYERS).fill(0);
+  for (const m of members) out[m.slot] = Math.min(99, m.calls ?? 0);
+  return out;
+};
+
+function decodeCalls(v: unknown): number[] {
+  const out = new Array<number>(C.MAX_PLAYERS).fill(0);
+  if (!Array.isArray(v)) return out;
+  for (let i = 0; i < C.MAX_PLAYERS; i++) if (isNum(v[i]) && v[i] > 0) out[i] = Math.min(99, Math.floor(v[i]));
   return out;
 }
 
@@ -148,6 +162,7 @@ export function encodeState(s: StateMsg): string {
     rr: s.rr,
     bk: s.bk,
     rdy: s.rdy,
+    cl: callsBySeat(s.members),
   });
 }
 
@@ -162,6 +177,8 @@ export function decodeState(o: unknown): StateMsg | null {
   const members = decodeRows(r.mem, C.MAX_PLAYERS);
   const away = r.aw === undefined ? [] : decodeRows(r.aw, C.MAX_PLAYERS);
   if (!members || !away) return null;
+  const cl = decodeCalls(r.cl);
+  for (const m of members) if (cl[m.slot] > 0) m.calls = cl[m.slot];
   return {
     ep: r.ep, ph: r.ph, rd: r.rd, rw: r.rw, win: r.win,
     ar: clampId(r.ar, ARENAS.length - 1), md: clampId(r.md, MODIFIERS.length - 1),
