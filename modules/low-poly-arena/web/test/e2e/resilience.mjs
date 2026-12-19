@@ -1,6 +1,7 @@
 // The host leaves, a guest drops and resumes, every bye reason, a full room: the page's own recovery paths.
+// Run it with GPU=1: drawn on the processor, three pages are too slow for anybody to score.
 import { mkdirSync } from 'node:fs';
-import { AUTOPLAY, SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { AUTOPLAY, SHOTS, agree, errorsOf, rig, sleep } from './lib.mjs';
 
 mkdirSync(SHOTS, { recursive: true });
 const r = await rig({ max: 4 });
@@ -20,6 +21,7 @@ try {
   const bea = await r.open('arena', 'u2', 'Bea');
   const cy = await r.open('arena', 'u3', 'Cy');
   await sleep(4500);
+  await agree([ada, bea, cy], { bots: 2 });
   for (const p of [ada, bea, cy]) { await p.eval('__arena.start()'); await p.eval(AUTOPLAY); }
   await sleep(20000);
 

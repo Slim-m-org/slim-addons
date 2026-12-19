@@ -25,7 +25,7 @@ try {
   }
   // Framed, as the web app shows it: the page asks its parent and does not close anything.
   const p = await r.open('leave-frame', 'u1', 'Ada');
-  await sleep(1500);
+  for (let i = 0; i < 40 && await p.eval(`${shown}.length`) === 0; i++) await sleep(500);
   await p.eval(`window.__got = []; window.close = () => __got.push('closed'); window.parent = { postMessage: (d) => __got.push(d) }; ${shown}[0].click()`);
   check(await p.eval('__got.join()') === 'slimm:leave', 'framed, it asks the app to leave');
 } finally {
