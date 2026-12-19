@@ -32,7 +32,7 @@ export type Fx =
   | { k: 'swap'; give: Food | 'any'; get: Fx }
   | { k: 'sell'; get: Fx }
   | { k: 'all'; fx: Fx }
-  | { k: 'if'; c: Cond; then: Fx[] }
+  | { k: 'if'; c: Cond; does: Fx[] }
   | { k: 'extra' };
 
 export interface Ability {

@@ -57,7 +57,7 @@ const HUES = [8, 28, 46, 96, 150, 176, 204, 228, 262, 292, 330, 352];
 
 export function hueOf(id: string): number {
   let n = 0;
-  for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) >>> 0;
+  for (const c of id) n = (n * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
   return HUES[n % HUES.length];
 }
 

@@ -198,7 +198,7 @@ export function exec(g: Game, job: Job): boolean {
       for (let k = 0; k < g.seats.length; k++) g.sp.push({ o: (job.o + k) % g.seats.length, b: null, fx: fx.fx });
       return true;
     case 'if':
-      if (condHolds(g, fx.c, job)) for (const f of fx.then) spawn(g, job, f);
+      if (condHolds(g, fx.c, job)) for (const f of fx.does) spawn(g, job, f);
       return true;
     case 'extra': g.extra = !g.bonusTurn; return true;
   }

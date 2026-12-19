@@ -25,7 +25,7 @@ export function describeFx(f: Fx): string {
     case 'swap': return `you may pay 1 ${f.give === 'any' ? 'food' : FOOD_NAME[f.give].toLowerCase()} to ${describeFx(f.get)}`;
     case 'sell': return `you may discard a card to ${describeFx(f.get)}`;
     case 'all': return `everyone: ${describeFx(f.fx)}`;
-    case 'if': return `if ${cond(f.c)}: ${f.then.map(describeFx).join(' and ')}`;
+    case 'if': return `if ${cond(f.c)}: ${f.does.map(describeFx).join(' and ')}`;
     case 'extra': return 'take another turn (once per turn)';
   }
 }

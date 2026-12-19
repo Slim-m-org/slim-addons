@@ -47,7 +47,7 @@ try {
   const c = await enter('life', 'u3', 'Cy');
   await until(async () => (await screen(c)) === 'play' && (await view(c))?.phase === 'turn', 15000);
   check((await view(c)).me === -1, 'late join: Cy watches');
-  await c.shot(`${process.env.SHOTS ?? '/home/npc/.slimm-scratch/g8-tmp/birds/shots'}/spectator.png`);
+  await c.shot(`${process.env.SHOTS ?? new URL('../../dist/shots', import.meta.url).pathname}/spectator.png`);
 
   await a.close();
   await until(async () => (await view(b))?.host === true, 20000);

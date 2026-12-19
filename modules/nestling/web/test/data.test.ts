@@ -15,7 +15,7 @@ test('there are at least 90 birds with their own names and species', () => {
 });
 
 test('every bird id is kebab case and is in the species list the art is drawn from', () => {
-  const species = readFileSync(new URL('../../../../../g8-tmp/birds/species.txt', import.meta.url), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('|')[0].trim());
+  const species = readFileSync(new URL('./species.txt', import.meta.url), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('|')[0].trim());
   for (const b of BIRDS) {
     assert.match(b.id, /^[a-z]+(-[a-z]+)*$/);
     assert.ok(species.includes(b.id), `${b.id} is not in species.txt`);
@@ -48,7 +48,7 @@ function walk(fx: Fx, seen: Set<string>): void {
   seen.add(fx.k);
   if (fx.k === 'swap' || fx.k === 'sell') walk(fx.get, seen);
   if (fx.k === 'all') walk(fx.fx, seen);
-  if (fx.k === 'if') fx.then.forEach((f) => walk(f, seen));
+  if (fx.k === 'if') fx.does.forEach((f) => walk(f, seen));
 }
 
 test('the small set of effects is really used, and every one can be described', () => {

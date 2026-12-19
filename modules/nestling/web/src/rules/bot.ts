@@ -21,7 +21,7 @@ const FX_VALUE: Record<string, number> = { food: 0.7, take: 0.8, egg: 1, draw: 0
 
 function fxValue(f: Fx): number {
   const v = FX_VALUE[f.k] ?? 0.5;
-  if (f.k === 'if') return f.then.reduce((a, x) => a + fxValue(x), 0) * 0.5;
+  if (f.k === 'if') return f.does.reduce((a, x) => a + fxValue(x), 0) * 0.5;
   if (f.k === 'swap' || f.k === 'sell' || f.k === 'all') return fxValue(f.k === 'all' ? f.fx : f.get) * 0.7;
   if ('n' in f) return v * f.n;
   return v;

@@ -2,7 +2,7 @@ import { startServer } from '../../dev/server.mjs';
 import { startNetem } from '../../dev/netem.mjs';
 import { launchChrome, openPage, sleep } from './cdp.mjs';
 
-export const SHOTS = process.env.SHOTS ?? '/home/npc/.slimm-scratch/g8-tmp/tower/shots';
+export const SHOTS = process.env.SHOTS ?? new URL('../../dist/shots', import.meta.url).pathname;
 
 // Starts the dev relay and one headless Chrome, and hands back a way to open pages as different players.
 // netem: { delay, jitter, loss } puts every page behind a bad line.

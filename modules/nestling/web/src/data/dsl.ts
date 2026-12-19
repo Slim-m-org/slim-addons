@@ -22,7 +22,7 @@ export const ex: Fx = { k: 'extra' };
 export const sw = (give: Food | 'any', get: Fx): Fx => ({ k: 'swap', give, get });
 export const sl = (get: Fx): Fx => ({ k: 'sell', get });
 export const al = (fx: Fx): Fx => ({ k: 'all', fx });
-export const iff = (c: Cond, ...then: Fx[]): Fx => ({ k: 'if', c, then });
+export const iff = (c: Cond, ...does: Fx[]): Fx => ({ k: 'if', c, does });
 export const row = (hab: Hab, min: number): Cond => ({ c: 'row', hab, min });
 
 type Filter = Partial<Pick<Ability, 'who' | 'hab' | 'size' | 'food' | 'self'>>;

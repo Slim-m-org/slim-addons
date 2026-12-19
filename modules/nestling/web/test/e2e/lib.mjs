@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { startServer } from '../../dev/server.mjs';
 import { launchChrome, openPage, sleep } from './cdp.mjs';
 
-export const SHOTS = process.env.SHOTS ?? '/home/npc/.slimm-scratch/g8-tmp/birds/shots';
+export const SHOTS = process.env.SHOTS ?? new URL('../../dist/shots', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
 // Starts the dev server and one headless Chrome; `open` makes a page for one more player.
