@@ -386,7 +386,7 @@ export class Renderer {
     const boxes = m.layout.minis;
     if (m.more <= 0 || boxes.length === 0) return;
     const bottom = Math.max(...boxes.map((b) => b.y + b.h));
-    const first = boxes.reduce((a, b) => (b.x < a.x ? b : a));
+    const first = boxes.reduce((a, b) => (b.x < a.x ? b : a), boxes[0]!);
     const top = Math.min(...boxes.map((b) => b.y));
     const y = m.layout.shape === 'tall' ? Math.min(this.height - 6, bottom + 15) : Math.max(14, top - 22);
     text(this.ctx, `+${m.more} more not shown`, first.x, y, { size: 12, color: this.theme.dim, th: this.theme });

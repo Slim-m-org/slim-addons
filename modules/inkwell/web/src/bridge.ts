@@ -10,6 +10,9 @@ function nativeBridge(): Native | null {
 
 const framed = (): boolean => globalThis.parent !== (globalThis as unknown as Window);
 
+// The app answers from the frame around us, or from a desktop runner's own script, which has no sender or is this window.
+const fromApp = (e: MessageEvent): boolean => !e.source || e.source === globalThis.parent || e.source === (globalThis as unknown as Window);
+
 // A button only makes sense where something could answer: inside the app's frame or a desktop runner.
 export const canOfferSave = (): boolean => framed() || nativeBridge() !== null;
 
@@ -23,6 +26,7 @@ export function savePicture(name: string, dataUrl: string, onState: (s: SaveStat
   const message = { type: 'slimm:save-picture', name, png };
   let heard = false;
   const listen = (e: MessageEvent): void => {
+    if (!fromApp(e)) return;
     const d = e.data as { type?: string; result?: string } | null;
     if (d?.type !== 'slimm:saved' || !d.result || !REPLY.has(d.result)) return;
     heard = true;

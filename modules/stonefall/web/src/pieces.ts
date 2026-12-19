@@ -33,7 +33,7 @@ export const RUBBLE_COLOR = '#7b838c';
 function key(cells: Cell[]): string {
   const mx = Math.min(...cells.map((c) => c[0]));
   const my = Math.min(...cells.map((c) => c[1]));
-  return cells.map(([x, y]) => `${x - mx},${y - my}`).sort().join(';');
+  return cells.map(([x, y]) => `${x - mx},${y - my}`).sort((a, b) => a.localeCompare(b)).join(';');
 }
 
 function turn(cells: Cell[], box: number): Cell[] {

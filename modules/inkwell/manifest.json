@@ -60,7 +60,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/inkwell/0.2.0/app.html",
-      "sha256": "e53e36064ef94783879a3c3abc89b62715bea0f79fbec22867044cc11fdaedb8"
+      "sha256": "31af344b2b0f594581b76bb906e25fd4e77787eef15c422abe7dfea7f4576519"
     }
   },
   "permissions": [

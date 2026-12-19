@@ -37,7 +37,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/stonefall/0.1.0/app.html",
-      "sha256": "5f13dbc29ad69e78039affc4e821697907f6eea5965db231b1bb62325a292c6d"
+      "sha256": "8fbae4c6f1c1a4130dd29edc9986d28d76e4f095b65652da1c1042914c377662"
     }
   },
   "permissions": [
