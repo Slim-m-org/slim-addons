@@ -201,6 +201,14 @@ export class Fx {
         h.sound(boss ? 'bossdie' : 'pop', x);
         break;
       }
+      default:
+        this.oneMisc(e);
+    }
+  }
+
+  private oneMisc(e: Ev): void {
+    const h = this.h;
+    switch (e[0]) {
       case EV_BAN:
         this.text(q(e[1]), q(e[2]) - 0.3, 'BANNED', '#8ec7e8');
         break;
