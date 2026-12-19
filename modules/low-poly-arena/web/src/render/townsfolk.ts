@@ -21,8 +21,9 @@ const PAINT: number[][] = [
 
 const rag = (box: FoePart['box'], color: number, joint?: FoePart['joint']): Drawn => ({ box, color, glow: false, joint });
 
+const MOUTH = 0x241a16;
 const RAGS: Drawn[][] = [
-  [rag([-0.3, 0.55, 0.15, 0.3, 0.95, 0.25], 0x7a3f20), rag([-0.22, 0.6, -0.22, 0.22, 1.1, -0.18], 0xd0c49a), rag([-0.3, 1.3, 0.2, 0.3, 1.62, 0.44], 0x8a4a28), rag([-0.25, 1.84, -0.25, 0.25, 1.9, 0.21], 0x2c2420, 'head'), rag([-0.15, 1.9, -0.15, 0.15, 2.02, 0.13], 0x2c2420, 'head')],
+  [rag([-0.11, 1.6, -0.2, 0.09, 1.635, -0.185], MOUTH, 'head'), rag([-0.3, 0.55, 0.15, 0.3, 0.95, 0.25], 0x7a3f20), rag([-0.22, 0.6, -0.22, 0.22, 1.1, -0.18], 0xd0c49a), rag([-0.3, 1.3, 0.2, 0.3, 1.62, 0.44], 0x8a4a28), rag([-0.25, 1.84, -0.25, 0.25, 1.9, 0.21], 0x2c2420, 'head'), rag([-0.15, 1.9, -0.15, 0.15, 2.02, 0.13], 0x2c2420, 'head')],
   [rag([-0.09, 0.8, -0.34, 0.09, 0.88, -0.1], 0x2c2420, 'head'), rag([-0.18, 0.7, -0.1, 0.18, 0.8, 0.3], 0x6a5a38)],
   [rag([-0.42, 0.3, -0.48, 0.42, 1.4, -0.44], 0xd7ccaa), rag([-0.25, 2.08, -0.28, 0.25, 2.22, 0.22], 0xe0dcc8, 'head'), rag([-0.5, 1.0, -0.46, 0.5, 1.1, -0.42], 0x7a2a22)],
   [rag([-0.26, 0.3, 0.14, 0.26, 0.9, 0.23], 0x55306a), rag([-0.25, 1.88, -0.25, 0.25, 1.95, 0.23], 0x3a2048, 'head'), rag([-0.14, 1.95, -0.14, 0.14, 2.22, 0.14], 0x3a2048, 'head')],
@@ -32,21 +33,21 @@ const RAGS: Drawn[][] = [
   [rag([-0.2, 0.7, 0.0, 0.2, 0.8, 0.4], 0x3a2e22)],
 ];
 
-// A halo behind each eye, so that a pair of lights still reads when the head is a few pixels across.
-function halo(p: FoePart): Drawn | null {
-  if (!p.glow || !p.weak || p.joint !== 'head') return null;
-  const b = p.box;
-  const grow = 0.6 * (b[3] - b[0]);
-  return { box: [b[0] - grow, b[1] - grow * 0.5, b[2] - 0.02, b[3] + grow, b[4] + grow * 0.5, b[2] + 0.005], color: p.color, glow: true, joint: 'head' };
+// Two eyes wider than the weak spot they sit on, so that a face still reads when the head is a few pixels across.
+function eyes(p: FoePart, color: number): Drawn[] {
+  const [x0, y0, z0, x1, y1, z1] = p.box;
+  const mid = (x0 + x1) / 2;
+  const wide = x1 - x0;
+  const pair = (from: number, to: number): Drawn => ({ box: [mid + from * wide, y0, z0, mid + to * wide, y1, z1], color, glow: true, joint: 'head' });
+  return [pair(-1, -0.22), pair(0.22, 1)];
 }
 
 export function townsfolk(kind: number): Drawn[] {
   const out: Drawn[] = [];
   FOES[kind].parts.forEach((p, i) => {
     const color = PAINT[kind][i] ?? p.color;
-    out.push({ box: p.box, color, glow: p.glow === true, joint: p.joint });
-    const h = halo(p);
-    if (h) out.push({ ...h, color });
+    if (p.glow && p.weak && p.joint === 'head') out.push(...eyes(p, color));
+    else out.push({ box: p.box, color, glow: p.glow === true, joint: p.joint });
   });
   return [...out, ...RAGS[kind]];
 }

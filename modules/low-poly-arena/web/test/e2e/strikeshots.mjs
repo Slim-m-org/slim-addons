@@ -29,8 +29,8 @@ try {
     await sleep(2800);
     await page.shot(`${SHOTS}/${SET}-strike-on.png`);
   } else if (process.env.WHAT === 'gallery') {
-    await sv('sv.wave = 6; sv.breakMs = 0; sv.startWave(); sv.queue = []; return 0;');
-    await stand(-26.6, 2.4, -10, 1.57);
+    await sv('sv.wave = 3; sv.breakMs = 0; sv.startWave(); sv.queue = []; return 0;');
+    await stand(-26.4, 2.4, -10, -1.57);
     await sv('sv.foes = []; for (const [k, x, z] of [[0, -22, -6], [0, -19, -8], [1, -23, -3], [2, -20, -2.5]]) { const f = sv.spawnFoe(k, 0, [x, z], true); f.body.x = x; f.body.z = z; f.body.y = 0; } return 0;');
     await sleep(4500);
     await page.shot(`${SHOTS}/${SET}-gallery.png`);
@@ -42,6 +42,9 @@ try {
     await stand(-15.6, 0, 3.0, -1.57);
     await sleep(1200);
     await page.shot(`${SHOTS}/${SET}-gate-far-west.png`);
+    await stand(-4, 0, 9, 1.35);
+    await sleep(1200);
+    await page.shot(`${SHOTS}/${SET}-gate-street.png`);
   }
   const errs = errorsOf(page);
   check(errs.length === 0, `clean console ${errs.slice(0, 3).join(' | ')}`);

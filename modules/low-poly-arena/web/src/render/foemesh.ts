@@ -76,7 +76,7 @@ export class FoeRenderer {
       };
       lit.customProgramCacheKey = (): string => 'foe-rim';
     }
-    const eyes = layoutId() === SQUARE_MAP ? 5 : 2.6;
+    const eyes = layoutId() === SQUARE_MAP ? 3 : 2.6;
     const glowing = new MeshBasicMaterial({ vertexColors: true, color: new Color(eyes, eyes, eyes) });
     const make = (geo: BufferGeometry, mat: MeshLambertMaterial | MeshBasicMaterial, role: string, shadow: boolean): InstancedMesh => {
       const m = new InstancedMesh(geo, mat, CAP);

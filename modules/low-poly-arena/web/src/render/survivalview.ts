@@ -7,6 +7,7 @@ import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP }
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
+import { barricade } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
@@ -84,10 +85,13 @@ export class SurvivalView {
     const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
     const plank = planks[0];
     const door = dress(new MeshLambertMaterial({ color: new Color(0x59646e) }), { grain: 0.3 });
+    const timber = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.4 });
     for (const b of world.boxes) {
       if (b.gate === undefined) continue;
       const isDoor = b.gate < DOORS.length;
-      const mesh = new Mesh(new BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), isDoor ? door : planks[(b.slat ?? 0) % 2]);
+      const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0] as const;
+      const street = isDoor && DOORS[b.gate].span !== undefined;
+      const mesh = street ? new Mesh(barricade(...size, b.gate + 1), timber) : new Mesh(new BoxGeometry(...size), isDoor ? door : planks[(b.slat ?? 0) % 2]);
       mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
