@@ -53,6 +53,7 @@ export class PrefsStore<P extends object, S extends object> {
 
   protected touch(): void {
     this.dirty = true;
+    this.tries = 0;
     this.onChange();
     this.queue();
   }

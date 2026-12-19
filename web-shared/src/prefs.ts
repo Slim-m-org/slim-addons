@@ -48,6 +48,10 @@ export class Prefs<S> {
     this.timer = null;
     if (!this.ready || !this.dirty) return;
     if (this.host.send(this.host.read())) this.dirty = false;
+    else if (this.retries < MAX_RETRIES) {
+      this.retries++;
+      this.later(RETRY_AFTER_MS);
+    }
   }
 
   private later(ms: number): void {

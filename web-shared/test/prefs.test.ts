@@ -73,6 +73,30 @@ test('a send that could not go leaves the change waiting', (t) => {
   assert.ok(count(r.sent) === 1);
 });
 
+test('a send that could not go is tried again without another change', (t) => {
+  const r = prefsRig(t);
+  r.prefs.onSaved({});
+  r.setOnline(false);
+  r.prefs.changed();
+  r.tick(1000);
+  assert.ok(count(r.sent) === 0);
+  r.setOnline(true);
+  r.tick(5000);
+  assert.ok(count(r.sent) === 1);
+});
+
+test('a send that keeps failing gives up after three tries', (t) => {
+  const r = prefsRig(t);
+  r.prefs.onSaved({});
+  r.setOnline(false);
+  r.prefs.changed();
+  r.tick(1000);
+  for (let i = 0; i < 5; i++) r.tick(5000);
+  r.setOnline(true);
+  r.tick(60000);
+  assert.ok(count(r.sent) === 0);
+});
+
 interface P { sfx: number }
 interface S { games: number }
 
@@ -116,5 +140,19 @@ test('the store retries a refused save twice more and then stops', (t) => {
   assert.ok(count(r.saved) === 0);
   r.store.set({ sfx: 0.4 });
   r.tick(1200);
+  assert.ok(count(r.saved) === 1);
+});
+
+test('a new change after the store gave up is retried again', (t) => {
+  const r = storeRig(t);
+  r.store.onSaved({});
+  r.setOk(false);
+  r.store.set({ sfx: 0.3 });
+  r.tick(1200);
+  for (let i = 0; i < 4; i++) r.tick(5000);
+  r.store.set({ sfx: 0.4 });
+  r.tick(1200);
+  r.setOk(true);
+  r.tick(5000);
   assert.ok(count(r.saved) === 1);
 });
