@@ -34,12 +34,13 @@ function str(v: unknown, max = 64): string | null {
   return typeof v === 'string' && v.length > 0 && v.length <= max ? v : null;
 }
 
-function parsePeer(v: unknown): PeerInfo | null {
+export function parsePeer(v: unknown): PeerInfo | null {
   if (typeof v !== 'object' || v === null) return null;
   const o = v as Record<string, unknown>;
   const id = str(o.id);
   if (!id) return null;
-  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
+  const member = typeof o.member === 'string' && o.member.length > 0 && o.member.length <= 128 ? o.member : undefined;
+  return { id, name: typeof o.name === 'string' ? Array.from(o.name).slice(0, 80).join('') : 'Player', ...(member ? { member } : {}) };
 }
 
 // A page of everybody's saved stats is far longer than anything another player can send.

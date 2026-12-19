@@ -47,7 +47,10 @@ export const newPlayer = (slot: number, points: number, lives = 0): Pl => ({
 const HANDS = 8;
 export const FORGE_COSTS = [1200, 2800, 5000, 8000, 12000];
 export const FORGE_BOOST = 0.2;
-export const forgeLevel = (wl: number, weapon: number): number => (wl >> (3 * weapon)) & 7;
+// One number holds every weapon's sharpening, a base-six digit each, so it stays within what a page can add up.
+export const FORGE_BASE = FORGE_COSTS.length + 1;
+export const forgeStep = (weapon: number): number => FORGE_BASE ** weapon;
+export const forgeLevel = (wl: number, weapon: number): number => Math.floor(wl / forgeStep(weapon)) % FORGE_BASE;
 export const forgeCost = (level: number): number => FORGE_COSTS[level] ?? Infinity;
 export const forgeMul = (wl: number, weapon: number): number => 1 + FORGE_BOOST * forgeLevel(wl, weapon);
 export const reviveSeconds = (p: Pl): number => ((p.upg & HANDS) !== 0 ? 1.5 : 3) * reviveMul(p.cards);
@@ -71,6 +74,22 @@ export function refill(p: Pl, ent: HostEnt): void {
   p.tick = (p.tick + 1) & 15;
 }
 
+const TIER_LOW = 2000;
+const TIER_HIGH = 4000;
+
+// What a full load of this weapon is worth in damage, so a refill can be priced by what it gives.
+export const loadValue = (weapon: number): number => {
+  const w = WEAPONS[weapon];
+  return w.damage * w.pellets * (w.mag + w.reserve);
+};
+
+// An ammunition crate refills the weapon in hand at one of three prices by what a full load is worth.
+export function ammoPrice(weapon: number, cards: number): number {
+  const v = loadValue(weapon);
+  const base = v < TIER_LOW ? 125 : v < TIER_HIGH ? 250 : 500;
+  return Math.round(base * ammoMul(cards));
+}
+
 // A wall sells its weapon once and its ammunition at half price after that; a crate sells ammunition; a bench sells an upgrade once; the forge sharpens the weapon in hand, five times at most.
 export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
   const s = STATIONS[id];
@@ -83,14 +102,16 @@ export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
     return true;
   }
   if (s.kind === 'ammo') {
-    if (!spend(p, Math.round(s.cost * ammoMul(p.cards)))) return false;
-    refill(p, ent);
+    if (!spend(p, ammoPrice(ent.weapon, p.cards))) return false;
+    ent.mag[ent.weapon] = WEAPONS[ent.weapon].mag;
+    ent.reloadUntil[ent.weapon] = 0;
+    p.tick = (p.tick + 1) & 15;
     return true;
   }
   if (s.kind === 'forge') {
     const level = forgeLevel(p.wl, ent.weapon);
     if (level >= FORGE_COSTS.length || !spend(p, forgeCost(level))) return false;
-    p.wl += 1 << (3 * ent.weapon);
+    p.wl += forgeStep(ent.weapon);
     return true;
   }
   if (s.item === LAST_STAND) {

@@ -61,7 +61,14 @@ export class Stats {
     this.fresh.minutes += Math.round(ms / 60000);
   }
 
+  // The lap time that beat this player's own record in the race that just ran, or -1.
+  newBest = -1;
+
+  startRace(): void { this.newBest = -1; }
+
   lap(track: number, ms: number): void {
+    const prior = [this.total.best[track], this.fresh.best[track]].filter((b) => b > 0);
+    if (ms > 1000 && (prior.length === 0 || ms < Math.min(...prior))) this.newBest = ms;
     this.fresh.laps++;
     if (ms > 1000 && (this.fresh.best[track] < 0 || ms < this.fresh.best[track])) this.fresh.best[track] = ms;
   }

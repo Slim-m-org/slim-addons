@@ -9,6 +9,7 @@ import { mulberry32 } from '../src/util.ts';
 import { parseRoster, parseWorld, PROTO, sameVersion } from '../src/wire.ts';
 import { CARDS, OFFER_EVERY } from '../src/survival/cards.ts';
 import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, FOES, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
+import { KIND } from '../src/survival/town.ts';
 import { REACH_UP } from '../src/survival/foeai.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
 import { CRATE_COST, EXIT_PAD, GARAGE, LOFT_Y, OPENINGS, PAD_SECS, STATIONS, TRAPS, VENTS, insideOf, spawnSpots } from '../src/survival/layout.ts';
@@ -33,6 +34,10 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   return { h, hands, sv };
 }
 
+// The generator has to be running before a trap, the crate or the forge can be used.
+const powered = (sv: SurvivalGame): void => {
+  sv.grid = 1;
+};
 const stand = (hand: Hand, x: number, z: number, y = 0): void => {
   Object.assign(hand.ent.body, { x, y, z });
 };
@@ -64,7 +69,7 @@ test('when every standing player is ready the break runs down to a few seconds',
 
 test('the use key away from anything toggles ready during the calm', () => {
   const { h, hands, sv } = room(1);
-  stand(hands[0], -1.2, -0.6);
+  stand(hands[0], -6, 13);
   const p = [...sv.players.values()][0];
   press(h, hands[0]);
   assert.equal(p.ready, true);
@@ -132,6 +137,7 @@ test('before the win wave there is no sled, and a night that is lost stays lost'
 
 test('a trap costs points, runs for a while, hurts what stands in it, pays its owner, and is not ready again at once', () => {
   const { h, hands, sv } = room(1);
+  powered(sv);
   const p = [...sv.players.values()][0];
   const s = station('trap', 0);
   const t = TRAPS[0];
@@ -170,6 +176,7 @@ test('the Chill vents slow whoever stands in them', () => {
 
 test('the mystery crate sells a weapon you do not have for its price and never twice the same', () => {
   const { h, hands, sv } = room(1);
+  powered(sv);
   const p = [...sv.players.values()][0];
   const crate = station('crate');
   stand(hands[0], ...near(crate));
@@ -222,10 +229,10 @@ test('a revive pays the helper, and a hit that does not kill pays the others who
   assert.equal(b.revives, 1);
   const g = sv.spawnFoe(KIND_COMMON, 0, [-3, 0], true)!;
   g.hp = g.max = 100;
-  sv.damage(g, 40, a.slot, false);
+  sv.fire.damage(g, 40, a.slot, false);
   const bBefore = b.points;
   const aBefore = a.points;
-  sv.damage(g, 1000, b.slot, false);
+  sv.fire.damage(g, 1000, b.slot, false);
   assert.ok(b.points > bBefore);
   assert.ok(a.points - aBefore >= 1, 'the first hitter is paid a share');
   assert.ok(a.points - aBefore < b.points - bBefore, 'a smaller share than the kill');
@@ -237,13 +244,13 @@ test('a hard hit staggers a foe and cuts short its wind-up, but never a boss', (
   const f = sv.spawnFoe(KIND_COMMON, 0, [0, 0], true)!;
   f.hp = f.max = 100;
   f.state = ST_WINDUP;
-  sv.damage(f, 3, 0, false);
+  sv.fire.damage(f, 3, 0, false);
   assert.equal(f.state, ST_WINDUP, 'a graze does not');
-  sv.damage(f, 15, 0, false);
+  sv.fire.damage(f, 15, 0, false);
   assert.equal(f.state, ST_STAGGER);
   const boss = sv.spawnFoe(KIND_BOSS, 0, [0, 0], true)!;
   boss.state = ST_WINDUP;
-  sv.damage(boss, boss.max * 0.5, 0, false);
+  sv.fire.damage(boss, boss.max * 0.5, 0, false);
   assert.notEqual(boss.state, ST_STAGGER);
 });
 
@@ -270,7 +277,7 @@ test('a foe knocked back at a window goes back to the window, not out into the s
   const f = sv.spawnFoe(KIND_COMMON, 0)!;
   f.state = ST_TEAR;
   f.hp = f.max = 100;
-  sv.damage(f, 15, 0, false);
+  sv.fire.damage(f, 15, 0, false);
   assert.equal(f.state, ST_STAGGER);
   assert.equal(f.was, ST_TEAR);
   advance(h, 0.7);
@@ -278,7 +285,7 @@ test('a foe knocked back at a window goes back to the window, not out into the s
   const g = sv.spawnFoe(KIND_COMMON, 1)!;
   g.state = ST_WALK;
   g.hp = g.max = 100;
-  sv.damage(g, 15, 0, false);
+  sv.fire.damage(g, 15, 0, false);
   advance(h, 0.7);
   assert.equal(g.state, ST_WALK);
 });
@@ -356,7 +363,7 @@ test('a Wailer quickens every foe while it lives and calls Skitters when it crie
   w.t = 0;
   advance(h, 2.5);
   assert.ok(sv.foes.filter((f) => f.kind === KIND_SKITTER).length > before, 'it called some');
-  sv.damage(w, 1e6, 0, false);
+  sv.fire.damage(w, 1e6, 0, false);
   assert.equal(ctx().cry, 1, 'and it stops when it dies');
 });
 
@@ -371,7 +378,7 @@ test('a Blister bursts when it dies: whoever is close is hurt, and so are foes a
   Object.assign(other.body, { x: 2.5, y: 0, z: 0.5 });
   other.hp = other.max = 500;
   const hp = hands[0].ent.hp;
-  sv.damage(f, 1e6, 0, false);
+  sv.fire.damage(f, 1e6, 0, false);
   advance(h, 0.1);
   assert.ok(hands[0].ent.hp < hp, 'the player is scalded');
   assert.ok(other.hp < 500, 'and so is the neighbour');
@@ -457,23 +464,21 @@ test('hostile frames with out-of-range new fields are refused', () => {
 });
 
 test('the wire version moved with the message shapes', () => {
-  assert.equal(PROTO, 7);
+  assert.equal(PROTO, 9);
   assert.equal(sameVersion({ pv: PROTO }), true);
   assert.equal(sameVersion({ pv: PROTO - 1 }), false);
 });
 
 test('nowhere in the station is out of reach: a foe climbs to the loft and hits whoever stands there', () => {
   const { h, hands, sv } = room(1);
-  sv.doors |= 2;
-  sv.applyWorld();
   const before = hands[0].ent.hp;
-  sv.spawnFoe(KIND_COMMON, 0, [0, 6], true);
+  sv.spawnFoe(KIND_COMMON, 0, [-4, 14], true);
   for (let i = 0; i < 400 && hands[0].ent.hp === before; i++) {
-    stand(hands[0], 0, 11.9, LOFT_Y);
+    stand(hands[0], -11, 16, LOFT_Y);
     advance(h, 0.1);
   }
   assert.ok(hands[0].ent.hp < before, 'hit on the loft');
-  for (const b of h.world.boxes) if (!b.hidden && !b.ramp && b.gate === undefined && b.y0 === 0 && b.y1 < LOFT_Y) assert.ok(b.y1 < REACH_UP, `the top at ${b.y1} can be reached from the floor`);
+  for (const b of h.world.boxes) if (!b.hidden && !b.ramp && b.gate === undefined && b.y0 === 0 && b.y1 < LOFT_Y && b.color !== KIND.bluff) assert.ok(b.y1 < REACH_UP, `the top at ${b.y1} can be reached from the floor`);
 });
 
 test('every opening lets a foe in onto clear floor, and none starts inside a rock', () => {
@@ -487,6 +492,7 @@ test('every opening lets a foe in onto clear floor, and none starts inside a roc
 
 test('the mystery crate only ever gives a weapon you can hold', () => {
   const { h, hands, sv } = room(1);
+  powered(sv);
   const p = [...sv.players.values()][0];
   const s = station('crate');
   sv.doors |= 4;
@@ -498,7 +504,7 @@ test('the mystery crate only ever gives a weapon you can hold', () => {
     press(h, hands[0]);
     if (p.points !== 0) continue;
     const gained = p.owned & ~1;
-    assert.ok(gained > 0 && gained < 256, `gained ${gained.toString(2)}`);
+    assert.ok(gained > 0 && gained < 1 << 15 && (gained & 0b11100000000) === 0, `gained ${gained.toString(2)}`);
   }
   assert.equal(p.points, 0, 'the crate was used');
 });

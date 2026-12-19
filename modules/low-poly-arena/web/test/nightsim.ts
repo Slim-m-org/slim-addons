@@ -9,7 +9,9 @@ import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../src/util.ts';
 import { Hand } from './survivalbot.ts';
 
-export interface SimResult { wave: number; secs: number; won: boolean; kills: number; hurt: number[] }
+export interface SimResult { wave: number; secs: number; won: boolean; kills: number; hurt: number[]; doors: number; grid: number; owned: number }
+
+const bits = (n: number): number => n.toString(2).split('1').length - 1;
 
 export function playRun(players: number, seed: number, maxSecs: number): SimResult {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
@@ -35,7 +37,8 @@ export function playRun(players: number, seed: number, maxSecs: number): SimResu
     if (sv.runOver()) { over = true; break; }
   }
   if (!over) console.log(`stuck: wave ${sv.wave} phase ${sv.phase} queue ${sv.queue.length} breakMs ${Math.round(sv.breakMs)} foes ${sv.foes.map((f) => `${f.kind}:s${f.state}@${f.body.x.toFixed(1)},${f.body.y.toFixed(1)},${f.body.z.toFixed(1)} op${f.op} lost${f.lost.toFixed(0)}`).join(' | ')} players ${[...sv.players.values()].map((p) => `st${p.st} lives${p.lives}`).join(',')}`);
-  return { wave: sv.wave, secs: Math.round(h.t / 1000), won: sv.won, kills: sv.kills, hurt };
+  const first = [...sv.players.values()][0];
+  return { wave: sv.wave, secs: Math.round(h.t / 1000), won: sv.won, kills: sv.kills, hurt, doors: bits(sv.doors), grid: sv.grid, owned: bits(first?.owned ?? 0) };
 }
 
 if (process.argv[1]?.endsWith('nightsim.ts')) {
@@ -47,5 +50,6 @@ if (process.argv[1]?.endsWith('nightsim.ts')) {
   const avg = (f: (r: SimResult) => number): number => Math.round((out.reduce((a, r) => a + f(r), 0) / out.length) * 10) / 10;
   const total = FOES.map((_, k) => Math.round(out.reduce((a, r) => a + r.hurt[k], 0) / out.length));
   console.log(`damage per run by kind: ${total.map((n, k) => `${KIND_NAMES[k]} ${n}`).join(', ')}`);
+  console.log(`doors open at the end: ${out.map((r) => r.doors).join(',')}; generator/lamp: ${out.map((r) => r.grid).join(',')}; weapons: ${out.map((r) => r.owned).join(',')}`);
   console.log(`${players}p x${runs}: wave avg ${avg((r) => r.wave)} (${out.map((r) => r.wave).join(',')}), minutes avg ${avg((r) => r.secs / 60)} (${out.map((r) => Math.round(r.secs / 60)).join(',')}), wins ${out.filter((r) => r.won).length}`);
 }

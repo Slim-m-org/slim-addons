@@ -2,7 +2,7 @@ import { WEAPONS } from '../combat.ts';
 import type { HostEnt } from '../host.ts';
 import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
-import { CRATE_COST, DOORS, STATIONS, TRAPS } from './layout.ts';
+import { CRATE_COST, DOORS, LAMP_COST, POWER_COST, STATIONS, TRAPS, needsPower } from './layout.ts';
 import { buyDoor, buyStation, refill, repairGap, type Pl } from './shop.ts';
 import type { UseTarget } from './use.ts';
 import { REPAIR_POINTS } from './waves.ts';
@@ -18,6 +18,19 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
   }
   if (target.kind !== 'station') return;
   const s = STATIONS[target.id];
+  if (needsPower(s) && game.grid < 1) return;
+  if (s.kind === 'power') {
+    if (game.grid >= 1 || p.points < POWER_COST) return;
+    p.points -= POWER_COST;
+    game.grid = 1;
+    return;
+  }
+  if (s.kind === 'lamp') {
+    if (game.grid !== 1 || p.points < LAMP_COST) return;
+    p.points -= LAMP_COST;
+    game.grid = 2;
+    return;
+  }
   if (s.kind === 'trap') {
     if (p.points < s.cost || !game.traps.ready(s.item)) return;
     p.points -= s.cost;
@@ -34,14 +47,14 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
   else buyStation(p, ent, s.id);
 }
 
-// The weapons past these are the sentry, the strike and the thrust, which nobody holds.
-const CARRIED = 8;
+// The sentry, the strike and the thrust are never held; every other weapon can be bought or drawn.
+const NOT_CARRIED = new Set([8, 9, 10]);
 
 // A weapon you do not have, drawn at random; once you have them all it is only a refill.
 function crate(game: SurvivalGame, p: Pl, ent: HostEnt): void {
   if (p.points < CRATE_COST) return;
   p.points -= CRATE_COST;
-  const unowned = WEAPONS.map((_, i) => i).filter((i) => i < CARRIED && (p.owned & (1 << i)) === 0);
+  const unowned = WEAPONS.map((_, i) => i).filter((i) => !NOT_CARRIED.has(i) && (p.owned & (1 << i)) === 0);
   if (unowned.length > 0) p.owned |= 1 << unowned[Math.floor(game.host.random() * unowned.length)];
   refill(p, ent);
 }

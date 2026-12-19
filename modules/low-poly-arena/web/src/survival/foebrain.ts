@@ -56,7 +56,6 @@ export function stepCrawler(f: Foe, dt: number, c: FoeCtx): boolean {
   if (k < 1) return true;
   Object.assign(b, newBody(vent.hatch[0], 0, vent.hatch[1]));
   for (const t of c.targets) if (dist2(b.x, b.z, t.x, t.z) < 1.7 && Math.abs(t.y - b.y) < REACH_UP) c.hurtAt(f, t, 0.7);
-  f.path = [];
   setState(f, ST_CHASE);
   return true;
 }

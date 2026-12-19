@@ -1,0 +1,53 @@
+// Where a shot lands on this page's screen, from what the page knows: the world, the drawn players and the night's foes.
+import { raycastWorld, type WeaponDef } from './combat.ts';
+import { rayEntity, type Stance } from './hitbox.ts';
+import { swingTarget } from './meleehit.ts';
+import type { World } from './world.ts';
+import type { ViewEnt } from './interp.ts';
+
+export interface Trace { d?: number[]; best: number; hitEnt: boolean; victim: number; shielded: boolean; wall: ReturnType<typeof raycastWorld> }
+
+export interface TraceScene {
+  world: World;
+  views: readonly ViewEnt[];
+  allied(a: number, b: number): boolean;
+  stance(slot: number): Stance;
+  // Distance to the nearest foe along the ray, if closer than the limit.
+  foe(o: number[], d: number[], limit: number): number | null;
+}
+
+// Where a ray from `o` ends on this page's screen: the wall, somebody drawn there, or a foe.
+export function traceRay(sc: TraceScene, o: number[], d: number[], range: number, shooter: number, skipPlayers = false): Trace {
+  let best = range;
+  const out: Trace = { best, hitEnt: false, victim: -1, shielded: false, wall: raycastWorld(sc.world, o[0], o[1], o[2], d[0], d[1], d[2], range) };
+  if (out.wall) best = out.wall.t;
+  for (const v of sc.views) {
+    if (skipPlayers || !v.alive || v.slot === shooter || sc.allied(shooter, v.slot)) continue;
+    const h = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], { ...v, ...sc.stance(v.slot) });
+    if (h && h.t < best) {
+      best = h.t;
+      out.hitEnt = true;
+      out.victim = v.slot;
+      out.shielded = v.protect;
+    }
+  }
+  const foe = sc.foe(o, d, best);
+  if (foe !== null) {
+    best = foe;
+    out.hitEnt = true;
+    out.victim = -1;
+  }
+  out.best = best;
+  return out;
+}
+
+// A blow lands on the nearest body in its cone, the same pick the host makes.
+export function swingTrace(sc: TraceScene, o: number[], yaw: number, w: WeaponDef, shooter: number): (Trace & { d: number[] }) | null {
+  const cands = sc.views.filter((v) => v.alive && v.slot !== shooter && !sc.allied(shooter, v.slot)).map((v) => ({ who: v, pose: { ...v, ...sc.stance(v.slot) } }));
+  const hit = swingTarget(sc.world, o, yaw, w, cands);
+  if (!hit) return null;
+  const at = hit.contact.at;
+  const len = Math.hypot(at[0] - o[0], at[1] - o[1], at[2] - o[2]) || 1;
+  return { d: [(at[0] - o[0]) / len, (at[1] - o[1]) / len, (at[2] - o[2]) / len], best: len, hitEnt: true, victim: hit.who.slot, shielded: hit.who.protect, wall: null };
+}
+

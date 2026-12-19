@@ -1,14 +1,14 @@
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
+import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../util.ts';
 import type { World } from '../world.ts';
-import { DOORS, OPENINGS } from '../survival/layout.ts';
+import { DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, TOWER_LAMP } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
 import { FoeRenderer } from './foemesh.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
-import { LAMPS } from './stationmesh.ts';
+import { LAMPS } from '../survival/layout.ts';
 
 const FLAKES = 1100;
 const DEBRIS = 10;
@@ -63,6 +63,11 @@ export class SurvivalView {
   private readonly snow = snowfall();
   private readonly lights: PointLight[] = [];
   private flicker = 0;
+  // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
+  private grid = 0;
+  private beamAt = 0;
+  private readonly beam: Mesh;
+  private lit = 0;
   private readonly night: NightFx;
   private drops: Drop[] = [];
   private special = 0;
@@ -97,6 +102,8 @@ export class SurvivalView {
       this.group.add(light);
       this.lights.push(light);
     }
+    this.beam = beamWedge();
+    this.group.add(this.beam);
     this.night = new NightFx(world);
     this.group.add(this.foes.group, this.snow, stars(), this.night.group);
   }
@@ -125,6 +132,12 @@ export class SurvivalView {
     this.exit = exit;
   }
 
+  // What the generator and the lamp are doing and where the lamp's beam is pointing.
+  setLamp(grid: number, beam: number): void {
+    this.grid = grid;
+    this.beamAt = beam;
+  }
+
   // Returns how dark the night has gone, 0 to 1, so the scene can dim its own light to match.
   update(views: FoeView[], dt: number): number {
     this.dark += ((this.special === SPECIAL_BLACKOUT ? 1 : 0) - this.dark) * Math.min(1, dt * 1.5);
@@ -148,12 +161,18 @@ export class SurvivalView {
       if (c.life <= 0) c.mesh.visible = false;
     }
     this.flicker += dt;
+    this.lit += ((this.grid === 2 ? 1 : 0) - this.lit) * Math.min(1, dt * 1.2);
     this.lights.forEach((l, i) => {
       const base = LAMPS[i].power;
       const warm = i < 4;
       const steady = warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
-      l.intensity = base * steady * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
+      // The rooms are dim until the generator runs and the lighthouse lamp only burns once it is lit.
+      const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 ? 0.4 : 1;
+      l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
+    this.beam.visible = this.lit > 0.05;
+    this.beam.rotation.y = -this.beamAt;
+    (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.foes.update(views, dt);
     return this.dark;
   }
@@ -170,4 +189,23 @@ export class SurvivalView {
     c.spin = (Math.random() - 0.5) * 8;
     c.mesh.visible = true;
   }
+}
+
+// The floor the lighthouse lamp is burning, a flat wedge from the foot of the tower: it turns with the beam.
+function beamWedge(): Mesh {
+  const g = new BufferGeometry();
+  const steps = 8;
+  const pos: number[] = [0, 0.3, 0];
+  for (let i = 0; i <= steps; i++) {
+    const a = -LAMP_ARC + (2 * LAMP_ARC * i) / steps;
+    pos.push(Math.cos(a) * LAMP_REACH, 0.3, Math.sin(a) * LAMP_REACH);
+  }
+  const idx: number[] = [];
+  for (let i = 1; i <= steps; i++) idx.push(0, i, i + 1);
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  const m = new Mesh(g, new MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+  m.visible = false;
+  m.frustumCulled = false;
+  return m;
 }

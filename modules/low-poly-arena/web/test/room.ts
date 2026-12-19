@@ -20,6 +20,12 @@ export interface Member {
   history: number[];
   yielded: boolean;
   worldFramesSent: number;
+  member?: string;
+  // A hidden page draws nothing and runs no frames, but still hears the relay and answers.
+  hidden?: boolean;
+  // The line is down: nothing arrives and the relay's notes are missed.
+  offline?: boolean;
+  sentTypes: string[];
 }
 
 // An in-process stand-in for the relay: same routing and host rules as the 0149 socket.
@@ -34,9 +40,9 @@ export class FakeRoom {
   private lastAt = new Map<string, number>();
   private lineRnd = mulberry32(99);
 
-  join(name: string, ai = true, fx?: SessionFx): Member {
+  join(name: string, ai = true, fx?: SessionFx, member?: string): Member {
     const id = `p${++this.seq}`;
-    const m: Member = { id, name, session: null as unknown as Session, ai: null, sent: 0, sentBytes: 0, maxFrame: 0, recv: 0, manual: null, history: [], yielded: false, worldFramesSent: 0 };
+    const m: Member = { id, name, session: null as unknown as Session, ai: null, sent: 0, sentBytes: 0, maxFrame: 0, recv: 0, manual: null, history: [], yielded: false, worldFramesSent: 0, member, sentTypes: [] };
     const transport: Transport = {
       send: (to, dJson) => {
         const frame = `{"t":"send","to":${JSON.stringify(to)},"d":${dJson}}`;
@@ -45,9 +51,11 @@ export class FakeRoom {
         m.maxFrame = Math.max(m.maxFrame, frame.length);
         m.history.push(this.now);
         const d: unknown = JSON.parse(dJson);
+        m.sentTypes.push(String((d as { t?: string }).t));
+        if (m.offline) return false;
         if ((d as { t?: string }).t === 'w') m.worldFramesSent++;
         const targets = to === 'all' ? this.members.filter((x) => x !== m) : to === 'host' ? this.members.filter((x) => x.id === this.hostId) : this.members.filter((x) => x.id === to);
-        for (const t of targets) this.queue.push({ to: t, from: id, d, at: this.arrival(id, t.id) });
+        for (const t of targets.filter((x) => !x.offline)) this.queue.push({ to: t, from: id, d, at: this.arrival(id, t.id) });
         return true;
       },
     };
@@ -56,8 +64,8 @@ export class FakeRoom {
     const first = this.members.length === 0;
     this.members.push(m);
     if (first) this.hostId = id;
-    m.session.onWelcome({ you: id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name })) });
-    for (const o of this.members) if (o !== m) o.session.onJoin({ id, name });
+    m.session.onWelcome({ you: id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name, member: x.member })) });
+    for (const o of this.members) if (o !== m && !o.offline) o.session.onJoin({ id, name, member });
     return m;
   }
 
@@ -76,10 +84,10 @@ export class FakeRoom {
     const i = this.members.indexOf(m);
     if (i < 0) return;
     this.members.splice(i, 1);
-    for (const o of this.members) o.session.onLeave(m.id);
+    for (const o of this.members) if (!o.offline) o.session.onLeave(m.id);
     if (this.hostId === m.id && this.members.length) {
       this.hostId = this.members[0].id;
-      for (const o of this.members) o.session.onHost(this.hostId);
+      for (const o of this.members) if (!o.offline) o.session.onHost(this.hostId);
     }
   }
 
@@ -91,18 +99,36 @@ export class FakeRoom {
     const next = others.find((x) => !x.yielded) ?? others[0];
     if (!next) return;
     this.hostId = next.id;
-    for (const o of this.members) o.session.onHost(next.id);
+    for (const o of this.members) if (!o.offline) o.session.onHost(next.id);
+  }
+
+  // The relay hands the role over because the host's line dropped; the dropped page hears nothing.
+  drop(m: Member): void {
+    m.offline = true;
+    const next = this.members.find((x) => x !== m && !x.offline);
+    if (!next || this.hostId !== m.id) return;
+    this.hostId = next.id;
+    for (const o of this.members) if (!o.offline) o.session.onHost(next.id);
+  }
+
+  // The line is back: the relay sends a fresh welcome with whoever is here now.
+  reconnect(m: Member): void {
+    m.offline = false;
+    m.session.onWelcome({ you: m.id, host: this.hostId, peers: this.members.map((x) => ({ id: x.id, name: x.name, member: x.member })) });
   }
 
   step(dt: number): void {
     this.now += dt * 1000;
     for (const m of [...this.members]) {
+      if (m.hidden) continue;
       const input = m.manual ?? m.ai?.input(dt) ?? { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
       m.session.update(dt, input);
     }
+    if (this.queue.length > 20000) throw new Error(`the room's queue grew to ${this.queue.length} messages`);
     const ready = this.queue.filter((q) => q.at <= this.now);
     this.queue = this.queue.filter((q) => q.at > this.now);
     for (const q of ready) {
+      if (q.to.offline) continue;
       q.to.recv++;
       q.to.session.onMsg(q.from, q.d);
     }

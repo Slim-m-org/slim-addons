@@ -196,14 +196,14 @@
     {
       "id": "low-poly-arena",
       "name": "Low Poly Arena",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and a co-op survival night, with or without bots."
     },
     {
       "id": "ridgeline-rally",
       "name": "Ridgeline Rally",
-      "version": "0.1.3",
-      "summary": "A low poly kart racing game for two to eight: two tracks, drifting with mini boosts, pickups, and bots that fill empty spots."
+      "version": "0.2.0",
+      "summary": "A low poly kart racing game for two to eight: three tracks, drifting with mini boosts, eight pickups, and bots that fill empty spots. The host chooses the settings and starts the race."
     },
     {
       "id": "inkwell",

@@ -70,6 +70,10 @@ export class Terrain {
       const shore = 46 + this.noise(x / 60, z / 60) * 26;
       return -10 + 10.6 * (1 - smoothstep(shore, shore + 36, d));
     }
+    if (this.def.theme === 'dunes') {
+      const ridge = 1 - Math.abs(this.noise(x / 130, z / 130) * 2 - 1);
+      return 4 + 24 * ridge * ridge + this.noise2(x / 45, z / 45) * 5;
+    }
     const n1 = this.noise(x / 170, z / 170);
     const n2 = this.noise2(x / 60, z / 60);
     const ridge = 1 - Math.abs(n1 * 2 - 1);
@@ -110,6 +114,11 @@ export class Terrain {
       if (edge < BED) return shade(0x8f949a, 1 + jitter * 0.6);
       if (slope > 0.5) return shade(0x6d6a63, 1 + jitter);
       return mix(shade(0x9a9ea3, 1 + jitter * 0.7), shade(0x7e9a5a, 1 + jitter), smoothstep(8, 50, edge) * 0.55);
+    }
+    if (this.def.theme === 'dunes') {
+      if (edge < BED) return shade(0xc9a26a, 1 + jitter * 0.6);
+      if (slope > 0.5) return shade(0xa8603a, 1 + jitter * 1.3);
+      return mix(shade(0xe0bf86, 1 + jitter), shade(0xd0a05e, 1 + jitter), clamp(y / 30, 0, 1));
     }
     if (y > 84) return shade(0xf2f5f8, 1 + jitter * 0.4);
     if (edge < BED) return shade(0x7a8a55, 1 + jitter * 0.6);

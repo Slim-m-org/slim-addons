@@ -121,12 +121,16 @@ export class Particles {
     this.glow.spawn(x, y, z, vx * 0.6 + (Math.random() - 0.5), 0.3 + Math.random() * 0.8, vz * 0.6 + (Math.random() - 0.5), 0.28, 0.9, Math.random() < 0.5 ? 0xff8a1f : 0xffd24a, 0.9, -0.6, 0);
   }
 
+  comet(x: number, y: number, z: number, vx: number, vz: number, i: number): void {
+    this.glow.spawn(x + (Math.random() - 0.5), y, z + (Math.random() - 0.5), vx * 0.5, 0.2 + Math.random(), vz * 0.5, 0.4, 0.45, i % 2 ? 0x7fc4ff : 0xd8eeff, 0.7, -0.6, 0);
+  }
+
   dust(x: number, y: number, z: number, vx: number, vz: number, color: number): void {
     this.soft.spawn(x, y + 0.2, z, vx * 0.1 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.5, vz * 0.1 + (Math.random() - 0.5) * 2, 0.7, 1.4, color, 0.55, 1.5, 0);
   }
 
   smoke(x: number, y: number, z: number): void {
-    this.soft.spawn(x + (Math.random() - 0.5), y + 0.6, z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.9, 1.6, 0xd8dde4, 0.5, 1.8, 0);
+    this.soft.spawn(x + (Math.random() - 0.5), y + 0.6, z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.9, 1.2, 0xd8dde4, 0.3, 1.6, 0);
   }
 
   burst(x: number, y: number, z: number, color: number, n = 18): void {

@@ -52,6 +52,15 @@ export class TouchPad {
   }
 }
 
+// A phone or tablet, where a finger is the main way in; a laptop with a touch screen is not one.
+export function touchFirst(): boolean {
+  try {
+    return window.matchMedia('(pointer:coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
 export function isTouchDevice(): boolean {
   try {
     return window.matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;

@@ -7,6 +7,7 @@ import { easeStance, hipHeight, leanOf, legAngles, strideOf, THIGH, UPRIGHT, typ
 import type { ViewEnt } from '../interp.ts';
 import { GeoBuilder } from './geo.ts';
 import { GUN_MAKERS } from './guns2.ts';
+import { applyCamo, shapeMaterials } from './camo.ts';
 import { armSwing } from './meleepose.ts';
 import { SWING_SECONDS } from '../melee.ts';
 import { dress } from './surface.ts';
@@ -119,6 +120,9 @@ function hangArms(): { tinted: BufferGeometry; fixed: BufferGeometry } {
 export class CharRenderer {
   private readonly parts: Part[] = [];
   private readonly guns: InstancedMesh[];
+  // One more set of gun meshes for each weapon and camo somebody in the room is holding.
+  private readonly painted = new Map<string, InstancedMesh>();
+  private readonly paint: (weapon: number, camo: number) => InstancedMesh;
   private readonly tips: number[];
   private readonly flash: InstancedMesh;
   private readonly glint: InstancedMesh;
@@ -179,10 +183,15 @@ export class CharRenderer {
     mast.bar([0.08, 0.24, 0.05], [0.08, 0.46, 0.07], 0.008, 0.005, 5, GEAR);
     mast.block(0.062, 0.45, 0.052, 0.098, 0.486, 0.088, 0xff4a3a, 0.01, 2);
     add(mast.build(), new MeshBasicMaterial({ vertexColors: true }), 'antenna', false, false);
-    const plain = { dull: steel, metal: steel, glow: steel };
+    const plain = { dull: steel, metal: steel, glow: steel, body: steel, accent: steel };
     const made = GUN_MAKERS.map((g) => g(plain));
     this.tips = made.map((g) => g.muzzle - 0.04);
     this.guns = made.map((g) => make(whole(g.group), steel));
+    this.paint = (weapon, camo) => {
+      const gun = GUN_MAKERS[weapon](shapeMaterials());
+      applyCamo(gun.group, camo);
+      return make(whole(gun.group), steel);
+    };
 
     this.flash = make(new OctahedronGeometry(0.2, 0), new MeshBasicMaterial({ color: new Color(7, 4, 1.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
     this.glint = make(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: new Color(6, 5.6, 4.6), blending: AdditiveBlending, depthWrite: false, transparent: true }), false);
@@ -192,11 +201,13 @@ export class CharRenderer {
   keepBodies = false;
   // The team a player is on, or -1.
   team: (slot: number) => number = () => -1;
+  // The weapon camo a player chose, or 0.
+  camo: (slot: number) => number = () => 0;
 
   update(views: ViewEnt[], timeMs: number, dt: number, eye: { x: number; y: number; z: number }, color: (slot: number, bot: boolean) => Color): void {
     let n = 0;
     let glints = 0;
-    const held = this.guns.map(() => 0);
+    const held = new Map<InstancedMesh, number>();
     for (const v of views.slice(0, CAP)) {
       if (v.watching) continue;
       let dead = 0;
@@ -219,7 +230,10 @@ export class CharRenderer {
       const w = Math.min(this.guns.length - 1, Math.max(0, v.weapon));
       const back = sinceShot < 130 ? (1 - sinceShot / 130) * 0.06 : 0;
       const gun = this.tmp.copy(this.joints.aim).multiply(new Matrix4().makeTranslation(0.09, -0.045, -0.33 + back)).multiply(new Matrix4().makeScale(1.12, 1.12, 1.12));
-      this.guns[w].setMatrixAt(held[w]++, gun);
+      const mesh = this.gunMesh(w, this.camo(v.slot));
+      const slotAt = held.get(mesh) ?? 0;
+      held.set(mesh, slotAt + 1);
+      mesh.setMatrixAt(slotAt, gun);
       const tip = this.tips[w];
       const m = this.muzzles.get(v.slot) ?? new Vector3();
       this.muzzles.set(v.slot, m.set(0, 0.01, tip).applyMatrix4(gun));
@@ -238,9 +252,20 @@ export class CharRenderer {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
     for (const p of this.parts) show(p.mesh, n);
-    this.guns.forEach((g, i) => show(g, held[i]));
+    for (const g of [...this.guns, ...this.painted.values()]) show(g, held.get(g) ?? 0);
     show(this.flash, n);
     show(this.glint, glints);
+  }
+
+  private gunMesh(weapon: number, camo: number): InstancedMesh {
+    if (camo <= 0) return this.guns[weapon];
+    const key = `${weapon}:${camo}`;
+    let mesh = this.painted.get(key);
+    if (!mesh) {
+      mesh = this.paint(weapon, camo);
+      this.painted.set(key, mesh);
+    }
+    return mesh;
   }
 
   private pose(v: ViewEnt, dead: number, dt: number, timeMs: number): void {

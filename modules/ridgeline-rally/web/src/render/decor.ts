@@ -73,6 +73,72 @@ function boat(c: Ctx, x: number, z: number, yaw: number, s: number): void {
   b.box(x + Math.sin(yaw) * 5.5 * s, WATER_Y + 1.7 * s, z + Math.cos(yaw) * 5.5 * s, 0.4 * s, 4 * s, 0.4 * s, yaw, 0x3a424d);
 }
 
+// Low marker posts down both edges of the road: they stream past and give the eye something to count the speed by.
+function posts(c: Ctx): void {
+  const t = c.t;
+  for (let i = 0; i < t.n; i += 4) {
+    for (const side of [-1, 1]) {
+      const l = side * (t.hw[i] + 2.4);
+      const x = t.px[i] + t.nx[i] * l;
+      const z = t.pz[i] + t.nz[i] * l;
+      const y = Math.min(t.py[i], c.terrain.heightAt(x, z)) - 0.15;
+      const head = side > 0 ? 0xf2f4f8 : 0xf08a2c;
+      c.b.box(x, y, z, 0.22, 1.15, 0.22, 0, 0x3a424d);
+      c.b.box(x, y + 0.85, z, 0.26, 0.34, 0.26, 0, head, shade(head, 1.1));
+    }
+  }
+}
+
+function cactus(c: Ctx, x: number, y: number, z: number, s: number): void {
+  const b = c.b;
+  const g = 0x4f8a4a;
+  b.box(x, y, z, 0.7 * s, 4 * s, 0.7 * s, 0, shade(g, 0.9), g);
+  for (const side of [-1, 1]) {
+    if (c.rnd() < 0.3) continue;
+    const h = 1.2 + c.rnd() * 1.2;
+    b.box(x + side * 0.95 * s, y + h * s, z, 1.1 * s, 0.5 * s, 0.5 * s, 0, shade(g, 0.9), g);
+    b.box(x + side * 1.2 * s, y + h * s, z, 0.5 * s, (1.6 + c.rnd()) * s, 0.5 * s, 0, shade(g, 0.95), shade(g, 1.1));
+  }
+}
+
+// One tier of a mesa: a ring of sloped walls from a wide base to a narrower top, wound outward.
+function tier(b: MeshBuilder, x: number, z: number, y0: number, y1: number, r0: number, r1: number, low: number, high: number): void {
+  const sides = 9;
+  const lo: number[] = [];
+  const hi: number[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + 0.3;
+    lo.push(b.vert(x + Math.cos(a) * r0, y0, z + Math.sin(a) * r0, low));
+    hi.push(b.vert(x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1, high));
+  }
+  for (let i = 0; i < sides; i++) {
+    const n = (i + 1) % sides;
+    b.tri(lo[n], lo[i], hi[i]);
+    b.tri(lo[n], hi[i], hi[n]);
+  }
+  const top = b.vert(x, y1, z, high);
+  for (let i = 0; i < sides; i++) b.tri(hi[(i + 1) % sides], hi[i], top);
+}
+
+// A flat-topped desert mesa standing on the far floor: a sloped skirt, then a sheer red wall, then the cap.
+function mesa(c: Ctx, x: number, z: number, r: number, h: number): void {
+  const base = 0;
+  tier(c.b, x, z, base - 20, base + h * 0.4, r * 1.25, r * 0.95, 0xc98a55, 0xb5532f);
+  tier(c.b, x, z, base + h * 0.4, base + h, r * 0.95, r * 0.85, 0xa8603a, 0xc4693f);
+  tier(c.b, x, z, base + h, base + h + 6, r * 0.85, r * 0.8, 0xd9a266, 0xe8c08c);
+}
+
+// Sand out to the fog so far mesas stand on ground, not in the sky.
+function farFloor(b: MeshBuilder, cx: number, cz: number): void {
+  const ring: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ring.push(b.vert(cx + Math.cos(a) * 3200, 1, cz + Math.sin(a) * 3200, 0xd9aa72));
+  }
+  const mid = b.vert(cx, 1, cz, 0xd9aa72);
+  for (let i = 0; i < 12; i++) b.tri(ring[(i + 1) % 12], ring[i], mid);
+}
+
 function scatter(c: Ctx, tries: number, lo: number, hi: number, place: (x: number, y: number, z: number, edge: number) => void): void {
   const T = c.terrain;
   const w = (T.cols - 1) * 12;
@@ -113,8 +179,27 @@ export class Decor {
     const harbour = def.theme === 'harbour';
     let cx = 0; let cz = 0;
     for (let i = 0; i < t.n; i++) { cx += t.px[i] / t.n; cz += t.pz[i] / t.n; }
-    mountains(b, rnd, cx, cz, harbour);
-    if (!harbour) {
+    const dunes = def.theme === 'dunes';
+    if (dunes) {
+      farFloor(b, cx, cz);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + rnd() * 0.4;
+        const r = 900 + rnd() * 500;
+        mesa(c, cx + Math.cos(a) * r, cz + Math.sin(a) * r, 90 + rnd() * 120, 90 + rnd() * 110);
+      }
+    } else {
+      mountains(b, rnd, cx, cz, harbour);
+    }
+    posts(c);
+    if (dunes) {
+      scatter(c, 3500, VERGE + 9, 200, (x, y, z) => {
+        const slope = Math.abs(terrain.heightAt(x + 5, z) - terrain.heightAt(x - 5, z)) + Math.abs(terrain.heightAt(x, z + 5) - terrain.heightAt(x, z - 5));
+        if (slope < 7 && rnd() < 0.2) cactus(c, x, y, z, 0.8 + rnd() * 0.8);
+      });
+      scatter(c, 3000, VERGE + 3, 140, (x, y, z) => {
+        if (rnd() < 0.25) rock(c, x, y, z, 0.8 + rnd() * 1.8);
+      });
+    } else if (!harbour) {
       scatter(c, 6000, VERGE + 9, 190, (x, y, z) => {
         const slope = Math.abs(terrain.heightAt(x + 5, z) - terrain.heightAt(x - 5, z)) + Math.abs(terrain.heightAt(x, z + 5) - terrain.heightAt(x, z - 5));
         if (y > 2 && y < 72 && slope < 9 && rnd() < 0.55) pine(c, x, y, z, 0.8 + rnd() * 0.9);
@@ -163,7 +248,7 @@ export class Decor {
       this.water.position.set(cx, WATER_Y, cz);
       this.water.frustumCulled = false;
       this.group.add(this.water);
-    } else {
+    } else if (!dunes) {
       const clouds = new Mesh(new PlaneGeometry(3600, 3600), new MeshBasicMaterial({ color: 0xf3f6fb, transparent: true, opacity: 0.92 }));
       clouds.rotation.x = -Math.PI / 2;
       clouds.position.set(cx, CLOUD_Y, cz);

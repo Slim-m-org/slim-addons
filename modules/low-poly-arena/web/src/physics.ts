@@ -1,5 +1,5 @@
 import {
-  COYOTE, CROUCH_H, CROUCH_SPEED, GRAVITY, JUMP_BUFFER, JUMP_V, MANTLE_REACH, MANTLE_SPEED, PLAYER_R, SLIDE_END, SLIDE_FROM, SLIDE_WAIT, SLIP, STAND_H, STEP_H, WALK,
+  COYOTE, CROUCH_H, CROUCH_SPEED, GRAVITY, JUMP_BUFFER, JUMP_V, MANTLE_REACH, MANTLE_SPEED, PLAYER_R, SLIDE_BUFFER, SLIDE_END, SLIDE_FROM, SLIDE_WAIT, SLIP, STAND_H, STEP_H, WALK,
 } from './consts.ts';
 import { airMove, alongWall, buildSprint, groundMove, slideLaunch, slideMove } from './momentum.ts';
 import { groundAt, type World } from './world.ts';
@@ -15,6 +15,9 @@ export interface Body {
   coyote: number;
   buffer: number;
   jumpHeld: boolean;
+  // Seconds a fresh crouch press still counts toward a slide, and whether crouch was already down; a held key never slides twice.
+  slideBuffer: number;
+  crouchHeld: boolean;
   // Height of the ledge being climbed, and the way onto it.
   climb: { top: number; dx: number; dz: number } | null;
   // Speed a player builds and keeps; see momentum.ts.
@@ -40,7 +43,7 @@ export interface MoveInput {
 const EPS = 0.001;
 
 export function newBody(x: number, y: number, z: number): Body {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouch: false, sliding: false, slideWait: 0, coyote: 0, buffer: 0, jumpHeld: false, climb: null, sprintT: 0, landT: 9, hopFast: false, chain: 0, wallX: 0, wallZ: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouch: false, sliding: false, slideWait: 0, coyote: 0, buffer: 0, jumpHeld: false, slideBuffer: 0, crouchHeld: false, climb: null, sprintT: 0, landT: 9, hopFast: false, chain: 0, wallX: 0, wallZ: 0 };
 }
 
 export function bodyHeight(b: { crouch: boolean }): number {
@@ -248,6 +251,8 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
   b.coyote = b.onGround ? COYOTE : Math.max(0, b.coyote - dt);
   b.buffer = inp.jump && !b.jumpHeld ? JUMP_BUFFER : Math.max(0, b.buffer - dt);
   b.jumpHeld = inp.jump;
+  b.slideBuffer = inp.crouch && !b.crouchHeld ? SLIDE_BUFFER : Math.max(0, b.slideBuffer - dt);
+  b.crouchHeld = inp.crouch;
 
   if (b.climb) {
     if (!overlapping(w, b.x, b.climb.top, b.z, STAND_H)) b.crouch = inp.crouch;
@@ -259,8 +264,9 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
 
   const speedNow = Math.hypot(b.vx, b.vz);
   const fast = speedNow > SLIDE_FROM;
-  if (inp.crouch && !b.sliding && b.onGround && b.slideWait <= 0 && fast && (inp.sprint || speedNow > WALK + 1.2)) {
+  if (inp.crouch && b.slideBuffer > 0 && !b.sliding && b.onGround && b.slideWait <= 0 && fast && (inp.sprint || speedNow > WALK + 1.2)) {
     b.sliding = true;
+    b.slideBuffer = 0;
     news.slid = true;
     const k = slideLaunch(b, speedNow) / speedNow;
     b.vx *= k;
@@ -281,7 +287,7 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
   else airMove(b, wx, wz, dt);
 
   const wasGround = b.onGround;
-  if ((b.buffer > 0 || inp.jump) && (b.onGround || (b.coyote > 0 && b.vy <= 0 && b.buffer > 0))) {
+  if (b.buffer > 0 && (b.onGround || (b.coyote > 0 && b.vy <= 0 && b.buffer > 0))) {
     b.vy = JUMP_V;
     b.hopFast = Math.hypot(b.vx, b.vz) > SLIDE_FROM;
     b.onGround = false;

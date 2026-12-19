@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cueRate, HitFeel, markerPower, type HitStage } from '../src/hitfeel.ts';
+import { cueRate, HEAVY_HIT, HitFeel, markerPower, type HitStage } from '../src/hitfeel.ts';
 import { Session, type SessionFx } from '../src/session.ts';
 import type { HitInfo } from '../src/session.ts';
 
@@ -127,4 +127,16 @@ test('the session passes the damage and what the victim had left', () => {
   s.onMsg('h', frame(1000, [[2, 0, 1, 14, 0]]));
   assert.equal(got[0].dmg, 14);
   assert.equal(got[0].left, 100);
+});
+
+test('a heavy hit adds a thud under the tick, and a light one and a kill do not', () => {
+  const heavy = stage();
+  heavy.feel.confirmed(false, false, info({ dmg: HEAVY_HIT }));
+  assert.ok(heavy.log.includes('cue:thwack'));
+  const light = stage();
+  light.feel.confirmed(false, false, info({ dmg: HEAVY_HIT - 1 }));
+  assert.ok(!light.log.includes('cue:thwack'));
+  const kill = stage();
+  kill.feel.confirmed(false, true, info({ dmg: 140 }));
+  assert.ok(!kill.log.includes('cue:thwack'));
 });

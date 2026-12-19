@@ -175,7 +175,7 @@ test('a sniper shot across the forest lands where it was aimed', () => {
   assert.ok(tried >= 10, `${tried} long lines of sight`);
 });
 
-test('the sniper is exact when scoped and loose from the hip', () => {
+test('the sniper is exact once the breath is held and loose from the hip', () => {
   const spread = (aim: boolean): number => {
     let worst = 0;
     for (let s = 1; s < 30; s++) {
@@ -185,7 +185,7 @@ test('the sniper is exact when scoped and loose from the hip', () => {
       p.place(at.x, at.y, at.z, 0, 1);
       p.alive = true;
       const rnd = mulberry32(s);
-      for (let i = 0; i < 30; i++) p.step(forest, { ...IDLE_INPUT, aim }, i * 17, SIM_DT, rnd);
+      for (let i = 0; i < 90; i++) p.step(forest, { ...IDLE_INPUT, aim }, i * 17, SIM_DT, rnd);
       const res = p.step(forest, { ...IDLE_INPUT, aim, fire: true }, 9000, SIM_DT, rnd);
       worst = Math.max(worst, Math.hypot(res.shots[0].yaw, res.shots[0].pitch) / SHOT_ANGLE);
     }

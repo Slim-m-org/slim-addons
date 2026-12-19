@@ -6,6 +6,8 @@ export class Room {
   hostId = '';
   readonly sessions = new Map<string, Session>();
   readonly names = new Map<string, string>();
+  // Pages the browser has suspended: they neither receive nor run until thawed.
+  readonly frozen = new Set<string>();
   private queue: Array<{ at: number; to: string; from: string; d: unknown }> = [];
   latencyMs = 40;
   sent = 0;
@@ -41,12 +43,18 @@ export class Room {
     }
   }
 
+  // The relay giving the host role to another page, as it does when the host is hidden or gone.
+  giveHost(id: string): void {
+    this.hostId = id;
+    for (const [oid, o] of this.sessions) if (!this.frozen.has(oid)) o.onHost(id);
+  }
+
   tick(dt = 1 / 30): void {
     this.now += dt * 1000;
     const due = this.queue.filter((m) => m.at <= this.now);
     this.queue = this.queue.filter((m) => m.at > this.now);
-    for (const m of due) this.sessions.get(m.to)?.onMsg(m.from, m.d);
-    for (const s of this.sessions.values()) s.update(dt);
+    for (const m of due) if (!this.frozen.has(m.to)) this.sessions.get(m.to)?.onMsg(m.from, m.d);
+    for (const [id, s] of this.sessions) if (!this.frozen.has(id)) s.update(dt);
   }
 
   run(seconds: number, until?: () => boolean): void {

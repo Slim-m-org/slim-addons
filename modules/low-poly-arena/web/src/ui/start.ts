@@ -20,7 +20,7 @@ export const MAP_INFO: MapInfo[] = [
   { id: 0, title: 'Arena', line: 'Corner towers above, crawl tunnels below.' },
   { id: 1, title: 'Pine Ridge', line: '1v1 sniper duels. Logs, trenches, lookouts.' },
   { id: 2, title: 'Brine Works', line: 'Three levels, ziplines and a crawl pipe.' },
-  { id: 3, title: 'Frostline Station', line: 'A night station, co-op only.' },
+  { id: 3, title: 'Gannet Hollow', line: 'A frozen harbour town, co-op only.' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.
@@ -33,13 +33,18 @@ export const BOT_INFO: ChoiceItem[] = [
 ];
 
 export const WEAPON_LINES: Record<number, string> = {
-  0: 'Steady all-rounder.',
+  0: 'Accurate at every range. Nothing to learn.',
   1: 'Devastating up close.',
-  3: 'Quick and accurate.',
-  4: 'Fast fire for close fights.',
-  5: 'Slow, hard shots at range.',
-  6: 'Big magazine, slow reload.',
+  2: 'Hold the aim a moment to steady the scope.',
+  3: 'Quickest draw.',
+  4: 'Fastest on foot, quick to aim and reload. Best up close.',
+  5: 'Rewards a measured pace: wait, then fire.',
+  6: 'Steadies the longer you hold the trigger. Slow to draw.',
   7: 'Two hits, but only at arm reach.',
+  11: 'Three round bursts, precise at range.',
+  12: 'Two hits kill. Heavy kick, six rounds.',
+  13: 'Silent. A head shot kills.',
+  14: 'Spins up. Slow to start, hard to stop.',
 };
 
 // What the game accepts: a mode with its own map needs that map, and a map that belongs to a mode only hosts it.

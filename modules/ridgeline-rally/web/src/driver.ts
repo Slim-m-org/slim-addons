@@ -145,6 +145,11 @@ export class Driver {
     return n;
   }
 
+  // The host says a pod got this kart: it spins, and only the host decided the shield was down.
+  struck(): void {
+    spinOut(this.k);
+  }
+
   hitSlick(): boolean {
     if (this.k.shieldT > 0) {
       this.k.shieldT = 0;

@@ -3,7 +3,9 @@ import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
 import { KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
-import { EXIT_PAD, PAD_SECS, TRAPS } from './layout.ts';
+import { lineOfSight } from '../combat.ts';
+import { wrapAngle } from '../util.ts';
+import { EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -16,7 +18,7 @@ export function runTraps(game: SurvivalGame, dt: number): void {
       if (t.id === 1 && f.kind !== KIND_BOSS && f.state !== ST_SCALE && f.state !== ST_DROP && game.traps.pulse[t.id] % 0.9 < dt) {
         stagger(f);
       }
-      game.damage(f, t.dps * dt, by ? by.slot : -1, false);
+      game.fire.damage(f, t.dps * dt, by ? by.slot : -1, false);
       if (by) game.trapPay += (t.dps * dt * trapPayMul(by.cards)) / 40;
     }
     if (by && game.trapPay >= 1) {
@@ -30,10 +32,30 @@ export function runTraps(game: SurvivalGame, dt: number): void {
   game.traps.step(dt);
 }
 
+const BEAM_DPS = 48;
+const BEAM_BOSS = 0.25;
+const LAMP_Y = 12.5;
+
+// The lit lamp turns a beam round the square: whatever it sweeps over burns and slows, unless the tower or a wall is in the way.
+export function runBeam(game: SurvivalGame, dt: number): void {
+  if (game.grid < 2) return;
+  const a = game.beamAngle() / 100;
+  for (const f of game.foes) {
+    if (f.state === ST_DYING) continue;
+    const dx = f.body.x - TOWER.x;
+    const dz = f.body.z - TOWER.z;
+    const d = Math.hypot(dx, dz);
+    if (d > LAMP_REACH || d < TOWER.half || Math.abs(wrapAngle(Math.atan2(dz, dx) - a)) > LAMP_ARC) continue;
+    if (!lineOfSight(game.host.world, TOWER.x + Math.cos(a) * 2, LAMP_Y, TOWER.z + Math.sin(a) * 2, f.body.x, f.body.y + 1, f.body.z)) continue;
+    f.chill = Math.max(f.chill, 0.6);
+    game.fire.damage(f, BEAM_DPS * dt * (f.kind === KIND_BOSS ? BEAM_BOSS : 1), -1, false);
+  }
+}
+
 // The sled is waiting outside the garage gate: when every standing player is on its pad for a few seconds, the night is won.
 export function runExit(game: SurvivalGame, dt: number): void {
   if (!game.exitOpen || game.over) return;
-  const live = [...game.players.values()].filter((p) => p.st === 0);
+  const live = [...game.players.values()].filter((p) => p.st === 0 && game.host.ents.get(p.slot)?.away !== true);
   const everyone = live.length > 0 && live.every((p) => {
     const e = game.host.ents.get(p.slot);
     return e !== undefined && Math.hypot(e.body.x - EXIT_PAD.x, e.body.z - EXIT_PAD.z) < EXIT_PAD.r;
@@ -62,7 +84,7 @@ export function runBurst(game: SurvivalGame, f: Foe, credit: number): void {
   }
   for (const o of game.foes) {
     if (o.state === ST_DYING || Math.hypot(o.body.x - f.body.x, o.body.z - f.body.z) > BURST_RADIUS) continue;
-    game.damage(o, BURST_FOES, credit, false);
+    game.fire.damage(o, BURST_FOES, credit, false);
   }
 }
 

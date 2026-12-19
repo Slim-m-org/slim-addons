@@ -80,7 +80,7 @@ export class Input {
     let steer = this.steerKey;
     let throttle = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     let drift = this.keys.has('Space') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!t?.drift;
-    if (t) throttle = t.brake ? -1 : Math.max(throttle, 1);
+    if (t) throttle = t.brake || throttle < 0 ? -1 : 1;
     const p = this.pad();
     if (p) {
       const ax = p.axes[0] ?? 0;
@@ -92,7 +92,7 @@ export class Input {
       const padDrift = !!(p.buttons[0]?.pressed || p.buttons[5]?.pressed);
       if (Math.abs(stick) > 0 || Math.abs(padThrottle) > 0.05 || padDrift) this.lastDevice = 'pad';
       if (Math.abs(stick) > Math.abs(steer)) steer = stick;
-      if (Math.abs(padThrottle) > Math.abs(throttle)) throttle = padThrottle;
+      if (Math.abs(padThrottle) > Math.abs(throttle) || (t && padThrottle < -0.05)) throttle = padThrottle;
       drift = drift || padDrift;
     }
     return { throttle, steer: clamp(steer, -1, 1), drift };

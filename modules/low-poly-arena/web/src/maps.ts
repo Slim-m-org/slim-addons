@@ -9,7 +9,7 @@ const BUILDERS = [buildWorld, buildForest, buildYard, buildStation];
 const worlds: Array<World | undefined> = [];
 const navs: Array<NavNode[] | undefined> = [];
 
-export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)'];
+export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Gannet Hollow (co-op waves)'];
 export const MAP_COUNT = BUILDERS.length;
 
 export function worldOf(id: number): World {

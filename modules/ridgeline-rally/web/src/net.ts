@@ -1,6 +1,7 @@
 import { MAX_FRAME, SEND_BUDGET_PER_SEC } from './consts.ts';
+import { cut } from './util.ts';
 
-export interface PeerInfo { id: string; name: string }
+export interface PeerInfo { id: string; name: string; member?: string }
 export interface WelcomeInfo { you: string; host: string; peers: PeerInfo[] }
 export interface Transport { send(to: string, dJson: string): boolean }
 
@@ -41,7 +42,8 @@ function parsePeer(v: unknown): PeerInfo | null {
   const o = v as Record<string, unknown>;
   const id = str(o.id);
   if (!id) return null;
-  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
+  const member = str(o.member, 128);
+  return { id, name: typeof o.name === 'string' ? cut(o.name, 80) : 'Player', ...(member ? { member } : {}) };
 }
 
 // A page of everybody's saved stats is far longer than anything another player can send.

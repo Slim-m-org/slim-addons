@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLADE, eyeHeight, LMG, MARKSMAN, PISTOL, SHOT_ANGLE, SMG, SNIPER, WEAPONS } from '../src/combat.ts';
+import { ANVIL, BLADE, eyeHeight, HUSH, LMG, MARKSMAN, PISTOL, SHOT_ANGLE, SMG, SNIPER, SPINDLE, TRIAD, WEAPONS } from '../src/combat.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { cleanKit, DEFAULT_KIT, PRIMARIES, SECONDARIES, validKit } from '../src/loadout.ts';
 import { worldOf } from '../src/maps.ts';
@@ -41,8 +41,8 @@ function shoot(h: Host, e: HostEnt, weapon: number, n: number, target: HostEnt):
   h.handleState(e.peer, { n, p: [Math.round(e.body.x * 100), Math.round(e.body.y * 100), Math.round(e.body.z * 100), 0, 0], f: 4, w: weapon, rc: e.rc, sh: [claim] });
 }
 
-test('the choices are the five new weapons, and the default is what the Arena always gave', () => {
-  assert.deepEqual([...PRIMARIES, ...SECONDARIES].sort(), [0, 1, PISTOL, SMG, MARKSMAN, LMG, BLADE].sort());
+test('the choices are the nine newer weapons, and the default is what the Arena always gave', () => {
+  assert.deepEqual([...PRIMARIES, ...SECONDARIES].sort((x, y) => x - y), [0, 1, PISTOL, SMG, MARKSMAN, LMG, BLADE, TRIAD, ANVIL, HUSH, SPINDLE].sort((x, y) => x - y));
   assert.deepEqual(DEFAULT_KIT, worldOf(0).loadout);
   assert.equal(validKit(SNIPER, 1), false, 'the sniper stays on its own map');
   assert.equal(validKit(0, 0), false, 'a secondary must come from the secondary list');
@@ -185,4 +185,24 @@ test('a blade still gets only one blow in a message', () => {
   h.handleCmd('a', { c: 'kit', p: SMG, s: BLADE });
   h.handleState('a', { n: 9, p: [2800, 0, 900, 0, 0], f: 4, w: BLADE, rc: a.rc, sh: [claimAt(a, b, BLADE, 1), claimAt(a, b, BLADE, 2)] });
   assert.equal(h.stats.shotsAccepted, 1);
+});
+
+test('the page that is the host gets its own chosen kit at its next spawn, like any other page', () => {
+  const r = new FakeRoom();
+  const a = r.join('Ada', false);
+  const b = r.join('Bea', false);
+  for (const m of [a, b]) m.session.playing = true;
+  r.run(3);
+  a.session.setKit([LMG, PISTOL]);
+  r.run(4);
+  const host = a.session.host!;
+  const ent = host.byPeer(a.id)!;
+  ent.hp = 1;
+  ent.protectUntil = 0;
+  (host as unknown as { damage(v: HostEnt, n: number, a: HostEnt, w: number, h: boolean, o: number[]): void }).damage(ent, 50, ent, 0, false, [0, 0, 0]);
+  r.run(5);
+  assert.ok(a.session.me.weapon === LMG, 'in hand at the spawn');
+  assert.ok(a.session.me.loadout[0] === LMG && a.session.me.loadout[1] === PISTOL, 'both guns are held');
+  const held = host.loadoutOf(ent);
+  assert.ok(held[0] === LMG && held[1] === PISTOL, 'and the host lets it fire them');
 });

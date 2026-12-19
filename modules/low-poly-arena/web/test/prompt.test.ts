@@ -56,7 +56,7 @@ test('a door says what it opens and costs', () => {
 test('away from everything the calm offers to start the wave and counts who is ready', () => {
   const { ask, sv } = setup();
   assert.equal(sv.phase, PHASE_PREP);
-  const p = ask(-1.2, -0.6, 0)!;
+  const p = ask(-6, 13, 0)!;
   assert.equal(p.action, 'Start the wave now');
   assert.equal(p.why, '0 of 1 ready');
 });

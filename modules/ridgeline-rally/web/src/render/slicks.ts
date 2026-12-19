@@ -28,6 +28,8 @@ function patchTexture(): CanvasTexture {
 export class SlickLayer {
   readonly group = new Group();
   private readonly meshes = new Map<number, Mesh>();
+  private readonly born = new Map<number, number>();
+  private time = 0;
   private readonly mat = new MeshBasicMaterial({ map: patchTexture(), transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   private readonly geo = new PlaneGeometry(SLICK_R * 2.3, SLICK_R * 2.3);
 
@@ -44,13 +46,25 @@ export class SlickLayer {
       m.position.set(s.x, this.groundAt(s.x, s.z) + 0.06, s.z);
       m.rotation.y = (s.id * 2.4) % 6.28;
       m.renderOrder = 2;
+      m.scale.setScalar(0.01);
       this.meshes.set(s.id, m);
+      this.born.set(s.id, this.time);
       this.group.add(m);
     }
     for (const [id, m] of this.meshes) {
       if (live.has(id)) continue;
       this.group.remove(m);
       this.meshes.delete(id);
+      this.born.delete(id);
+    }
+  }
+
+  // A fresh patch splashes out to its size instead of appearing.
+  tick(dt: number): void {
+    this.time += dt;
+    for (const [id, m] of this.meshes) {
+      const u = Math.min(1, (this.time - (this.born.get(id) ?? 0)) / 0.4);
+      if (u < 1 || m.scale.x < 1) m.scale.setScalar(Math.max(0.01, 1 - (1 - u) ** 3 * (1 + 0.6 * Math.cos(u * Math.PI * 1.5))));
     }
   }
 }

@@ -8,7 +8,9 @@ interface Entry { make: Maker; takes: number }
 
 const vary = (r: Rnd, v: number, by = 0.1): number => v * (1 + (r() - 0.5) * 2 * by);
 
-const gun = (secs: number, o: { crack: number; body: [number, number, number]; thump: [number, number, number]; tail: [number, number, number]; drive: number; peak: number; action: boolean }): Maker => (rate, r) => {
+interface GunSound { crack: number; body: [number, number, number]; thump: [number, number, number]; tail: [number, number, number]; drive: number; peak: number; action: boolean; more?: (s: Sheet, r: Rnd) => void }
+
+const gun = (secs: number, o: GunSound): Maker => (rate, r) => {
   const s = new Sheet(rate, secs, r);
   s.noise({ gain: 2.6, fade: 0.0035, from: 6500, type: 'high', rise: 0.0002 });
   s.noise({ gain: o.crack, fade: 0.014, from: vary(r, 3400), to: 1500, q: 0.7 });
@@ -16,8 +18,25 @@ const gun = (secs: number, o: { crack: number; body: [number, number, number]; t
   s.tone({ gain: o.thump[0], fade: o.thump[2], from: vary(r, o.thump[1], 0.05), to: o.thump[1] * 0.3, bend: 0.03 });
   s.noise({ gain: o.tail[0], fade: o.tail[2], from: o.tail[1], to: o.tail[1] * 0.35, type: 'low', at: 0.012, rise: 0.02 });
   if (o.action) s.struck(0.045, 0.22, [vary(r, 2300), 3650, 5100], 0.012, 1.4);
+  o.more?.(s, r);
   return s.finish(o.peak, o.drive);
 };
+
+// The spread of a blast: pellets tearing the air in front of the muzzle, and the room taking it back.
+const scatter = (s: Sheet, r: Rnd): void => {
+  s.noise({ gain: 1.4, fade: 0.09, from: vary(r, 3000), to: 900, q: 0.5, at: 0.004 });
+  s.grains(0.03, 0.4, 16, (at, k) => s.noise({ at, gain: 0.4 * (1 - k) * r(), fade: 0.006 + r() * 0.01, from: 1400 + r() * 2600, q: 1.2 }));
+};
+
+// A heavy round leaves a short metallic ring behind it.
+const ring = (s: Sheet, r: Rnd): void => void s.struck(0.03, 0.4, [vary(r, 640, 0.05), 1290, 2110], 0.28, 0.6);
+
+// A string let go, a bolt through the air and almost nothing else.
+const crossbow: Maker = (rate, r) => new Sheet(rate, 0.5, r)
+  .tone({ gain: 1.1, fade: 0.07, from: vary(r, 210, 0.06), to: 95, bend: 0.03 })
+  .struck(0, 0.5, [vary(r, 430, 0.05), 790, 1160], 0.12, 0.8)
+  .noise({ gain: 0.5, fade: 0.14, rise: 0.02, at: 0.01, from: vary(r, 3200), to: 1400, q: 1.2 })
+  .finish(0.85, 1.7);
 
 const step = (kind: Surface): Maker => (rate, r) => {
   const s = new Sheet(rate, kind === 'water' ? 0.42 : 0.3, r);
@@ -201,7 +220,7 @@ const ENTRIES: Record<string, Entry> = {
   zipLoop: { takes: 1, make: zipLoop },
   zipPass: { takes: 3, make: (rate, r) => new Sheet(rate, 0.5, r).noise({ gain: 0.8, fade: 0.14, rise: 0.08, from: vary(r, 2100), to: 1500, q: 2.4 }).tone({ gain: 0.2, fade: 0.14, from: vary(r, 640, 0.06), rise: 0.06 }).finish(0.5) },
   shot0: { takes: 4, make: gun(0.42, { crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true }) },
-  shot1: { takes: 3, make: gun(0.85, { crack: 1.5, body: [2.6, 800, 0.085], thump: [3.1, 104, 0.15], tail: [1.3, 1100, 0.22], drive: 2.3, peak: 1, action: false }) },
+  shot1: { takes: 3, make: gun(1.3, { crack: 2.4, body: [3.4, 700, 0.11], thump: [4.6, 88, 0.24], tail: [2.2, 850, 0.4], drive: 2.8, peak: 1, action: false, more: scatter }) },
   shot2: { takes: 3, make: gun(1.6, { crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false }) },
   shot3: { takes: 3, make: gun(0.5, { crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true }) },
   shot4: { takes: 4, make: gun(0.32, { crack: 1.2, body: [1.3, 1800, 0.026], thump: [0.9, 240, 0.03], tail: [0.35, 2600, 0.05], drive: 1.6, peak: 0.8, action: false }) },
@@ -209,6 +228,10 @@ const ENTRIES: Record<string, Entry> = {
   shot6: { takes: 3, make: gun(0.7, { crack: 1.7, body: [2.4, 700, 0.07], thump: [2.6, 98, 0.1], tail: [1, 1200, 0.15], drive: 2, peak: 0.95, action: false }) },
   shot7: { takes: 3, make: (rate, r) => new Sheet(rate, 0.34, r).noise({ gain: 0.9, fade: 0.1, rise: 0.045, from: vary(r, 2600), to: 6200, q: 1.4 }).struck(0.05, 0.3, [vary(r, 3100, 0.1), 4700], 0.04, 0.5).finish(0.7) },
   shot8: { takes: 3, make: gun(0.26, { crack: 1, body: [1, 2300, 0.02], thump: [0.7, 300, 0.022], tail: [0.2, 3000, 0.04], drive: 1.5, peak: 0.7, action: false }) },
+  shot11: { takes: 4, make: gun(0.34, { crack: 1.7, body: [1.5, 1450, 0.03], thump: [1.2, 205, 0.04], tail: [0.5, 2200, 0.07], drive: 1.7, peak: 0.82, action: false }) },
+  shot12: { takes: 3, make: gun(1.5, { crack: 2.8, body: [3, 600, 0.12], thump: [4, 82, 0.26], tail: [1.9, 780, 0.46], drive: 2.6, peak: 1, action: false, more: ring }) },
+  shot13: { takes: 3, make: crossbow },
+  shot14: { takes: 4, make: gun(0.2, { crack: 1.1, body: [1.2, 1300, 0.02], thump: [0.8, 175, 0.026], tail: [0.25, 2000, 0.04], drive: 1.7, peak: 0.85, action: false }) },
   radar: { takes: 1, make: (rate, r) => new Sheet(rate, 1.3, r).tone({ gain: 0.7, fade: 0.5, from: 1320, rise: 0.01 }).tone({ at: 0.32, gain: 0.5, fade: 0.5, from: 1760, rise: 0.01 }).tone({ at: 0.64, gain: 0.35, fade: 0.55, from: 2200, rise: 0.01 }).finish(0.7) },
   crate: { takes: 1, make: (rate, r) => new Sheet(rate, 0.8, r).tone({ gain: 1, fade: 0.14, from: 110, to: 38, bend: 0.08 }).noise({ gain: 0.8, fade: 0.1, from: 700, to: 200, type: 'low' }).struck(0.01, 0.3, [vary(r, 420, 0.1), 700], 0.05, 1).finish(0.85, 1.4) },
   servo: { takes: 1, make: (rate, r) => new Sheet(rate, 0.7, r).tone({ gain: 0.6, fade: 0.25, from: 260, to: 620, bend: 0.2, shape: 'tri' }).tone({ at: 0.22, gain: 0.5, fade: 0.3, from: 620, to: 340, bend: 0.2, shape: 'tri' }).struck(0.4, 0.4, [1800, 2900], 0.03, 1.2).finish(0.7) },

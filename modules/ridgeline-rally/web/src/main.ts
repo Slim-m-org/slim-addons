@@ -2,7 +2,7 @@ import { Sound } from './audio.ts';
 import { Stats, type CareerStore } from './career.ts';
 import { BYE_TEXT, COLORS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from './consts.ts';
 import { Input, type Action, type Nav } from './input.ts';
-import { DRIFT_T2, TOP_SPEED, type Controls } from './kart.ts';
+import { DRIFT_T3, TOP_SPEED, type Controls } from './kart.ts';
 import { Net, type NetStatus } from './net.ts';
 import { Prefs, DEFAULTS, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
@@ -11,27 +11,23 @@ import { Session, type Fx, type KartView } from './session.ts';
 import { createStore } from './store.js';
 import { TRACKS } from './trackdefs.ts';
 import { fmtTime, ordinal } from './util.ts';
-import { FLAG_DONE, ITEM_NAMES } from './wire.ts';
+import { blast, HIT_TEXT, launchFx } from './itemfx.ts';
+import { FLAG_DONE, ITEM_MINE, ITEM_NAMES, ITEM_QUAKE, ITEM_SLICK } from './wire.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus } from './ui/menus.ts';
 import { navigate } from './ui/nav.ts';
-import { isTouchDevice, TouchPad } from './ui/touch.ts';
+import { StuckHint } from './stuck.ts';
+import { NameTags } from './ui/tags.ts';
+import { isTouchDevice, touchFirst, TouchPad } from './ui/touch.ts';
+import { readParams } from './params.ts';
 import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { CSS } from './ui/styles.ts';
 import { el, hex } from './ui/dom.ts';
 
-interface Params { ticket: string; socket: string; solo: boolean; test: boolean }
-
-function readParams(): Params {
-  let raw = '';
-  try { raw = location.hash.slice(1); } catch { raw = ''; }
-  const q = new URLSearchParams(raw);
-  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* the page may not rewrite its URL */ }
-  const socket = q.get('s') ?? '';
-  return { ticket: (q.get('t') ?? '').slice(0, 512), socket: /^wss?:\/\//.test(socket) ? socket.slice(0, 1024) : '', solo: q.get('solo') === '1', test: q.get('test') === '1' };
-}
+const DUST = { cliff: 0xa59878, harbour: 0xb9bcc2, dunes: 0xdcbc82 };
 
 const params = readParams();
+if (params.theme === 'light') document.documentElement.classList.add('light');
 const style = document.createElement('style');
 style.textContent = SLIM_UI_CSS + CSS;
 document.head.appendChild(style);
@@ -63,7 +59,9 @@ try {
 }
 const hud = new Hud(uiRoot, () => session.useItem(), () => session.cycleWatch(1));
 const touchPad = new TouchPad(hud.root);
+const tags = new NameTags(hud.tags, (x, y, z) => scene.project(x, y, z));
 const touchDevice = isTouchDevice();
+const autoGas = touchFirst();
 touchPad.onReset = () => session.respawn();
 let screen: 'start' | 'lobby' = 'start';
 let needSnap = true;
@@ -72,8 +70,8 @@ let lastPhase = -1;
 let lastFrame = performance.now();
 let finishedShown = false;
 let tableHeld = false;
+const stuckHint = new StuckHint();
 let controls: Controls = { throttle: 0, steer: 0, drift: false };
-let tagPool = new Map<number, HTMLElement>();
 const fxAcc = new Map<number, number>();
 
 function setting<K extends keyof Settings>(key: K, value: Settings[K]): void {
@@ -110,18 +108,18 @@ const fx: Fx = {
     if (item > 0) session.notice(`Got ${ITEM_NAMES[item]}`);
   },
   use(slot, item, mine) {
-    if (mine) {
-      sound.use(item);
-      if (session.toast.startsWith('Got ')) session.toast = '';
-    }
+    launchFx(scene, sound, item, mine ? session.driver.k : session.poseOf(slot), mine);
+    if (mine && session.toast.startsWith('Got ')) session.toast = '';
   },
-  hit(slot, mine) {
+  hit(slot, mine, kind, x, z, by) {
+    if (kind !== ITEM_SLICK) blast(scene, sound, kind, x, z);
     if (!mine) return;
-    sound.hit();
-    scene.kick(1);
-    session.notice('Spun out');
+    sound.hit(kind);
+    scene.kick(kind === ITEM_MINE || kind === ITEM_QUAKE ? 1.2 : 1);
+    session.notice(HIT_TEXT[kind]?.(by) ?? 'Spun out');
     stats.spin();
   },
+  boom(kind, x, z) { blast(scene, sound, kind, x, z); },
   lap(lap, ms, best) {
     sound.lap(best);
     if (ms <= 0) {
@@ -146,7 +144,12 @@ const fx: Fx = {
     if (speed > 6) scene.fx.burst(k.x, k.y + 0.4, k.z, 0xffd27a, Math.min(14, Math.round(speed * 0.5)));
   },
   driftStart() { sound.driftStart(); },
-  turbo(level) { sound.turbo(level); scene.kick(0.3); stats.turbo(); },
+  turbo(level) {
+    sound.turbo(level);
+    scene.kick(0.3);
+    stats.turbo();
+    hud.boostPop(level);
+  },
   pad() { sound.pad(); scene.kick(0.3); },
   respawned() { sound.respawn(); needSnap = true; },
   shieldBlock() {
@@ -158,6 +161,7 @@ const fx: Fx = {
   bump() { sound.bump(); scene.kick(0.15); },
   phase(next, was) {
     if (next === PHASE_COUNTDOWN) {
+      stats.startRace();
       menus.close(menus.settings);
       hud.setTrack(session.track);
       hud.hideFinish();
@@ -207,6 +211,7 @@ const menus = new Menus(uiRoot, {
     else screen = 'lobby';
   },
   career: () => stats.total,
+  newBest: () => stats.newBest,
   records: (t) => stats.records(t),
   connection: () => {
     if (netStatus === 'online') return { text: `Connected. ${session.peers.size} in the room`, kind: 'ok' };
@@ -225,47 +230,10 @@ function demoViews(time: number): KartView[] {
     const q = t.at(s + 2, Math.sin(time * 0.4 + i * 2) * 3.5);
     out.push({
       slot: i, id: `demo${i}`, name: '', color: (i * 2 + 1) % MAX_RACERS, x: p.x, z: p.z, y: p.y, yaw: Math.atan2(q.x - p.x, q.z - p.z), pitch: 0, speed: 27, flags: 0, me: false, bot: true,
-      steer: 0, wheel: s / 0.4, spin: -1, drift: 0, driftLevel: 0, boost: false, shield: false, parked: false,
+      steer: 0, wheel: s / 0.4, spin: -1, drift: 0, driftLevel: 0, boost: false, comet: false, shield: false, parked: false,
     });
   }
   return out;
-}
-
-function placeTags(views: KartView[], on: boolean): void {
-  const live = new Set<number>();
-  if (on) {
-    const shown: Array<{ x: number; y: number }> = [];
-    const near: Array<{ v: KartView; p: ReturnType<Scene3D['project']> }> = [];
-    for (const v of views) {
-      if (v.me || !v.name) continue;
-      const p = scene.project(v.x, v.y + 2.6, v.z);
-      if (!p.behind && p.d <= 80) near.push({ v, p });
-    }
-    near.sort((a, b) => a.p.d - b.p.d);
-    for (const { v, p } of near) {
-      if (shown.some((o) => Math.abs(o.x - p.x) < 110 && Math.abs(o.y - p.y) < 26)) continue;
-      shown.push(p);
-      live.add(v.slot);
-      let t = tagPool.get(v.slot);
-      if (!t) {
-        t = el('div', 'ntag', '', hud.tags);
-        tagPool.set(v.slot, t);
-      }
-      const label = v.name.replace(' (bot)', '');
-      if (t.textContent !== label) t.textContent = label;
-      t.style.borderBottomColor = hex(COLORS[v.color % COLORS.length]);
-      t.style.opacity = String(Math.max(0.35, 1 - p.d / 90));
-      t.style.transform = `translate(${p.x.toFixed(0)}px,${p.y.toFixed(0)}px) translate(-50%,-100%)`;
-      t.style.left = '0';
-      t.style.top = '0';
-    }
-  }
-  for (const [slot, t] of tagPool) {
-    if (!live.has(slot)) {
-      t.remove();
-      tagPool.delete(slot);
-    }
-  }
 }
 
 function particles(views: KartView[], dt: number): void {
@@ -291,11 +259,12 @@ function particles(views: KartView[], dt: number): void {
     if (v.boost) {
       for (let k = rate(80); k > 0; k--) f.flame(v.x - sin * 1.9, v.y + 0.45, v.z - cos * 1.9, vx, vz);
     }
+    if (v.comet) for (let k = rate(70); k > 0; k--) f.comet(v.x - sin * 2.6, v.y + 0.6, v.z - cos * 2.2, vx, vz, k);
     if (v.spin >= 0) {
       for (let k = rate(30); k > 0; k--) f.smoke(v.x, v.y, v.z);
     }
     if (v.me && session.driver.k.offroad && v.speed > 8) {
-      for (let k = rate(40); k > 0; k--) f.dust(v.x - sin * 1.4, v.y, v.z - cos * 1.4, vx, vz, session.def.theme === 'harbour' ? 0xb9bcc2 : 0xa59878);
+      for (let k = rate(40); k > 0; k--) f.dust(v.x - sin * 1.4, v.y, v.z - cos * 1.4, vx, vz, DUST[session.def.theme]);
     }
   }
 }
@@ -316,6 +285,7 @@ function audio(views: KartView[], inRace: boolean, speedAbs: number): void {
 }
 
 function frame(): void {
+  requestAnimationFrame(frame);
   const now = performance.now();
   const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
@@ -324,13 +294,15 @@ function frame(): void {
   const inRace = phase === PHASE_COUNTDOWN || phase === PHASE_RACING;
   const modal = menus.modalOpen;
   input.menuMode = !inRace || !!modal;
-  input.touch = touchPad.used ? touchPad.state : null;
   const padOn = inRace && !modal && !session.spectating && (touchDevice || touchPad.used);
+  input.touch = padOn && ((phase === PHASE_RACING && autoGas) || touchPad.used) ? touchPad.state : null;
   touchPad.show(padOn);
   hud.root.classList.toggle('touch', padOn);
   controls = inRace && !modal ? input.controls(dt) : { throttle: 0, steer: 0, drift: false };
   session.input = controls;
   session.update(dt);
+  const stuck = stuckHint.update(dt, Math.hypot(session.driver.k.vx, session.driver.k.vz) * 3.6 * 1.15, controls.throttle > 0.5, phase === PHASE_RACING && !modal && !session.spectating && !finishedShown);
+  if (stuck) session.notice(padOn ? 'Stuck? Tap Reset' : 'Stuck? Press R');
 
   if (session.def.id !== sceneTrack) {
     sceneTrack = session.def.id;
@@ -351,6 +323,7 @@ function frame(): void {
   scene.tick(dt);
   scene.setKarts(views);
   scene.setSlicks(showStart || phase === PHASE_LOBBY ? [] : session.slicks);
+  scene.setPods(showStart || phase === PHASE_LOBBY ? [] : session.pods, Math.min(0.2, Math.max(0, (now - session.podsAt) / 1000)), session.mySlot);
   scene.setBoxes(showStart || phase === PHASE_LOBBY ? 0xffffffff : session.boxes);
   const me = views.find((v) => v.me);
   if (inRace || phase === PHASE_RESULTS) {
@@ -379,13 +352,22 @@ function frame(): void {
     const g = session.track.at(-14, 0);
     scene.orbit(g.x, g.y, g.z, 17, 5, now / 5200);
   }
-  placeTags(views, inRace);
+  tags.place(views, inRace);
   particles(views, dt);
   audio(views, racing, session.driver ? Math.hypot(session.driver.k.vx, session.driver.k.vz) : 0);
   if (stats.pending()) void stats.flush(now);
   menus.update();
   scene.render();
-  requestAnimationFrame(frame);
+}
+
+let warnAt = 0;
+
+function warnBeep(level: number): void {
+  if (level <= 0) return;
+  const now = performance.now();
+  if (now - warnAt < 900 - 650 * level) return;
+  warnAt = now;
+  sound.warn(level);
 }
 
 function updateHud(views: KartView[], standings: ReturnType<Session['standings']>, me: KartView | undefined, racing: boolean): void {
@@ -398,6 +380,8 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
   void tableHeld;
   tableHeld = tableOn;
   const spectating = session.spectating ? views.find((v) => v.slot === session.watchSlot)?.name ?? '' : null;
+  const threat = !watching && racing ? session.threat() : null;
+  warnBeep(threat?.level ?? 0);
   hud.update({
     speed: me ? Math.abs(me.speed) : 0,
     speedFrac: me ? Math.abs(me.speed) / TOP_SPEED : 0,
@@ -411,14 +395,15 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
     raceMs: racing ? Math.max(0, done && mine ? mine.finishMs : session.clockMs()) : 0,
     item: racing && !watching ? session.myItem() : 0,
     driftLevel: !watching && me && me.driftLevel > 0 ? me.driftLevel : 0,
-    driftFrac: watching || k.drift === 0 ? 0 : Math.min(1, k.driftT / DRIFT_T2),
+    driftFrac: watching || k.drift === 0 ? 0 : Math.min(1, k.driftT / DRIFT_T3),
     wrong: !watching && racing && session.driver.wrongWay && !done,
-    toast: session.toast,
+    toast: netStatus === 'reconnecting' && session.phase !== PHASE_LOBBY ? 'Reconnecting' : session.toast,
     standings: standings.map((s) => ({ ...s, place: s.place })),
-    dots: views.map((v) => ({ x: v.x, z: v.z, color: v.color, me: v.me, bot: v.bot })),
+    dots: views.map((v) => ({ x: v.x, z: v.z, color: v.color, me: v.me, bot: v.bot, slot: v.slot })),
     spectating,
     needFocus: !document.hasFocus() && !params.test,
     padHint: input.lastDevice === 'pad',
+    alert: threat,
   });
   void tableOn;
   void finishedShown;
@@ -468,10 +453,11 @@ function startNet(): void {
     onStatus: (s, d) => {
       netStatus = s;
       netDetail = d;
+      session.setLine(s === 'online');
     },
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
-  watchVisibility(document, { flushForYield: () => { void prefs.save(); }, resync: () => {} }, net);
+  watchVisibility(document, { flushForYield: () => { void prefs.save(); session.setHidden(true); }, resync: () => session.setHidden(false) }, net);
   const keep = (): void => {
     void prefs.save();
     void stats.flush(performance.now(), true);

@@ -2,27 +2,10 @@ import { CircleGeometry, Color, ConeGeometry, Group, IcosahedronGeometry, Mesh, 
 import { COLORS } from '../consts.ts';
 import type { KartView } from '../session.ts';
 import { MeshBuilder, shade } from './geo.ts';
+import { wheelGeometry } from './wheel.ts';
 
 const TIRE = 0x1b1d22;
 const HUB = 0xb9bfc9;
-
-function cylinderX(b: MeshBuilder, cx: number, cy: number, cz: number, r: number, len: number, sides: number, color: number, cap: number): void {
-  const ring = (x: number, col: number): number[] => Array.from({ length: sides }, (_, i) => {
-    const a = (i / sides) * Math.PI * 2;
-    return b.vert(cx + x, cy + Math.sin(a) * r, cz + Math.cos(a) * r, col);
-  });
-  const l = ring(-len / 2, color);
-  const rr = ring(len / 2, color);
-  for (let i = 0; i < sides; i++) b.quad(l[i], l[(i + 1) % sides], rr[(i + 1) % sides], rr[i]);
-  for (const sx of [-len / 2 - 0.001, len / 2 + 0.001]) {
-    const hub = b.vert(cx + sx, cy, cz, cap);
-    const cr = Array.from({ length: sides }, (_, i) => {
-      const a = (i / sides) * Math.PI * 2;
-      return b.vert(cx + sx, cy + Math.sin(a) * r * 0.62, cz + Math.cos(a) * r * 0.62, cap);
-    });
-    for (let i = 0; i < sides; i++) b.tri(hub, cr[i], cr[(i + 1) % sides]);
-  }
-}
 
 let shared: { body: BufferGeometry; trim: BufferGeometry; wheel: BufferGeometry; rearWheel: BufferGeometry; flame: BufferGeometry; shield: BufferGeometry; helmet: BufferGeometry; blob: BufferGeometry } | null = null;
 
@@ -45,24 +28,21 @@ function parts(): NonNullable<typeof shared> {
     trim.box(s * 0.42, 0.36, 1.84, 0.28, 0.14, 0.1, 0, 0xfff3b0, 0xfff3b0);
   }
   trim.box(0, 0.96, 0.05, 0.62, 0.34, 0.5, 0, 0xe9edf2, 0xf8fafc);
-  const wheel = new MeshBuilder();
-  cylinderX(wheel, 0, 0, 0, 0.38, 0.36, 10, TIRE, HUB);
-  const rear = new MeshBuilder();
-  cylinderX(rear, 0, 0, 0, 0.44, 0.46, 10, TIRE, HUB);
-  const flame = new ConeGeometry(0.28, 1.5, 6);
+  const flame = new ConeGeometry(0.22, 1.1, 6);
   flame.rotateX(-Math.PI / 2);
-  flame.translate(0, 0, -0.75);
+  flame.translate(0, 0, -0.55);
   const shield = new IcosahedronGeometry(1.95, 1);
   const helmet = new IcosahedronGeometry(0.34, 1);
   const blob = new CircleGeometry(1.55, 14);
   blob.rotateX(-Math.PI / 2);
-  shared = { body: body.build(), trim: trim.build(), wheel: wheel.build(), rearWheel: rear.build(), flame, shield, helmet, blob };
+  shared = { body: body.build(), trim: trim.build(), wheel: wheelGeometry(0.38, 0.36, 10, TIRE, HUB), rearWheel: wheelGeometry(0.44, 0.46, 10, TIRE, HUB), flame, shield, helmet, blob };
   return shared;
 }
 
 const MATS = {
   trim: new MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-  glow: new MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85 }),
+  glow: new MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.5, depthWrite: false }),
+  comet: new MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.9 }),
   shield: new MeshBasicMaterial({ color: 0x59d8ff, transparent: true, opacity: 0.28, depthWrite: false }),
   blob: new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
   suit: new MeshLambertMaterial({ color: 0xf0f2f6, flatShading: true }),
@@ -132,8 +112,9 @@ export class KartMesh {
     for (const w of this.wheels) w.rotation.x = v.wheel / 0.4;
     this.flame.visible = v.boost;
     if (v.boost) {
-      const s = 0.8 + Math.sin(time * 60 + v.slot) * 0.25;
-      this.flame.scale.set(s, s, 0.9 + Math.sin(time * 47) * 0.4);
+      const s = (0.8 + Math.sin(time * 60 + v.slot) * 0.25) * (v.comet ? 1.5 : 1);
+      this.flame.material = v.comet ? MATS.comet : MATS.glow;
+      this.flame.scale.set(s, s, (0.9 + Math.sin(time * 47) * 0.4) * (v.comet ? 1.8 : 1));
     }
     this.shield.visible = v.shield;
     if (v.shield) this.shield.scale.setScalar(1 + Math.sin(time * 6) * 0.04);

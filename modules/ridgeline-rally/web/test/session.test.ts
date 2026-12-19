@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from '../src/consts.ts';
 import { MAX_FRAME } from '../src/consts.ts';
 import { Room } from './room.ts';
+import type { Session } from '../src/session.ts';
+import { ITEM_FLARE, ITEM_SEEKER } from '../src/wire.ts';
 
 function lobby(n: number, bots = 0): Room {
   const room = new Room();
@@ -13,14 +15,14 @@ function lobby(n: number, bots = 0): Room {
   return room;
 }
 
-test('everyone sees the same lobby, and any of them can start the race', () => {
+test('everyone sees the same lobby, and only the host can start the race', () => {
   const room = lobby(3, 1);
   for (const s of room.sessions.values()) {
     assert.equal(s.meta?.people.length, 3);
     assert.equal(s.meta?.track, 1);
     assert.equal(s.phase, PHASE_LOBBY);
   }
-  room.sessions.get('p2')!.sendCmd({ c: 'go' });
+  room.sessions.get('p0')!.sendCmd({ c: 'go' });
   room.run(1);
   for (const s of room.sessions.values()) {
     assert.equal(s.phase, PHASE_COUNTDOWN);
@@ -31,7 +33,7 @@ test('everyone sees the same lobby, and any of them can start the race', () => {
 test('a full race with three people and bots ends with everyone finishing and back in the lobby', () => {
   const room = lobby(3, 2);
   for (const s of room.sessions.values()) s.autopilot = true;
-  room.sessions.get('p1')!.sendCmd({ c: 'go' });
+  room.sessions.get('p0')!.sendCmd({ c: 'go' });
   room.run(10, () => room.sessions.get('p0')!.phase === PHASE_RACING);
   assert.equal(room.sessions.get('p0')!.phase, PHASE_RACING);
   room.run(400, () => room.sessions.get('p2')!.phase === PHASE_RESULTS);
@@ -79,9 +81,9 @@ test('someone who arrives mid race watches and joins the next one', () => {
   assert.equal(late.spectating, true);
   assert.ok(late.views(1).length >= 3, 'the spectator sees the field');
   room.run(400, () => late.phase === PHASE_RESULTS);
-  room.sessions.get('p1')!.sendCmd({ c: 'again' });
+  room.sessions.get('p0')!.sendCmd({ c: 'again' });
   room.run(1);
-  room.sessions.get('p1')!.sendCmd({ c: 'go' });
+  room.sessions.get('p0')!.sendCmd({ c: 'go' });
   room.run(2);
   assert.ok(late.mySlot >= 0, 'on the grid next time');
 });
@@ -101,7 +103,7 @@ test('a player who drops and comes back keeps racing', () => {
   const send = (quiet as unknown as { net: { send: () => boolean } }).net;
   const original = send.send;
   send.send = () => true;
-  room.run(4);
+  room.run(5);
   assert.ok(racer.prog > at + 50, 'the host kept the kart going');
   send.send = original;
   room.run(3);
@@ -176,4 +178,101 @@ test('a page that resumes mid race does not replay the GO banner', () => {
   back.autopilot = true;
   room.run(4);
   assert.equal(gos, 0);
+});
+
+function raceOfTwo(): { room: Room; a: Session; b: Session } {
+  const room = new Room();
+  room.add('a', 'Ann');
+  room.add('b', 'Ben');
+  room.run(1);
+  room.sessions.get('a')!.sendCmd({ c: 'set', bots: 0, laps: 2, track: 0 });
+  room.run(1);
+  room.sessions.get('a')!.sendCmd({ c: 'go' });
+  room.run(10, () => room.sessions.get('b')!.phase === PHASE_RACING);
+  const a = room.sessions.get('a')!;
+  const b = room.sessions.get('b')!;
+  a.driver.place(300, 0);
+  b.driver.place(330, 0);
+  room.run(0.5);
+  return { room, a, b };
+}
+
+test('a flare fired by one player reaches the other page, which spins out; a shield turns it away', () => {
+  const { room, a, b } = raceOfTwo();
+  const race = a.race!;
+  race.racerOf('a')!.item = ITEM_FLARE;
+  room.run(0.5);
+  assert.equal(a.myItem(), ITEM_FLARE);
+  a.useItem();
+  room.sessions.get('b')!.sendCmd({ c: 'me', color: 1 });
+  room.run(1.5, () => b.driver.k.spinT > 0);
+  assert.ok(b.driver.k.spinT > 0, 'the page that was hit spins');
+  assert.equal(a.driver.k.spinT, 0);
+  room.run(4);
+  a.driver.place(330, 0);
+  b.driver.place(330, 0);
+  b.driver.k.x = a.driver.k.x + Math.sin(a.driver.k.yaw) * 30;
+  b.driver.k.z = a.driver.k.z + Math.cos(a.driver.k.yaw) * 30;
+  b.driver.k.shieldT = 6;
+  race.racerOf('a')!.item = ITEM_FLARE;
+  room.run(0.5);
+  a.useItem();
+  room.run(1.5, () => b.driver.k.shieldT === 0);
+  assert.equal(b.driver.k.shieldT, 0, 'the shield was used up');
+  assert.equal(b.driver.k.spinT, 0, 'and the flare did nothing else');
+});
+
+test('a player sees a warning while a seeker is locked on, and clears it when it is gone', () => {
+  const { room, a, b } = raceOfTwo();
+  a.race!.racerOf('a')!.item = ITEM_SEEKER;
+  room.run(0.5);
+  a.useItem();
+  room.run(0.3);
+  assert.equal(b.threat()?.text, 'Seeker locked on');
+  assert.equal(a.threat(), null);
+  room.run(6, () => b.driver.k.spinT > 0);
+  room.run(1);
+  assert.equal(b.threat(), null);
+});
+
+test('only the host changes settings or starts the race, and the next host takes over when it leaves', () => {
+  const room = lobby(3, 0);
+  const [host, guest, third] = ['p0', 'p1', 'p2'].map((id) => room.sessions.get(id)!);
+  guest.sendCmd({ c: 'set', laps: 5, track: 0 });
+  guest.sendCmd({ c: 'go' });
+  room.run(2);
+  assert.equal(host.meta?.laps, 2);
+  assert.equal(host.meta?.track, 1);
+  assert.equal(host.phase, PHASE_LOBBY);
+  room.remove('p0');
+  room.run(1);
+  assert.equal(guest.isHost, true);
+  guest.sendCmd({ c: 'set', laps: 5 });
+  room.run(2);
+  assert.equal(third.meta?.laps, 5);
+  third.sendCmd({ c: 'go' });
+  room.run(1);
+  assert.equal(third.phase, PHASE_LOBBY);
+  guest.sendCmd({ c: 'go' });
+  room.run(1);
+  assert.equal(third.phase, PHASE_COUNTDOWN);
+});
+
+test('a player the host has been driving for silence is listed as away', async () => {
+  const { computeStandings } = await import('../src/standings.ts');
+  const { Race } = await import('../src/race.ts');
+  const { FLAG_GHOST } = await import('../src/wire.ts');
+  const race = new Race(1);
+  race.setBots(0);
+  race.join('a', 'A');
+  race.join('b', 'B');
+  race.start();
+  const meta = race.meta();
+  const quiet = meta.racers.find((r) => r.id === 'b')!;
+  const frame = race.frame();
+  frame.karts.find((k) => k.slot === quiet.slot)!.flags |= FLAG_GHOST;
+  const recs = new Map(frame.karts.map((k) => [k.slot, k]));
+  const rows = computeStandings({ meta, recs, mySlot: meta.racers.find((r) => r.id === 'a')!.slot, phase: 2, driver: { prog: 0, lap: 0 } as never });
+  assert.equal(rows.find((r) => r.id === 'b')!.present, false);
+  assert.equal(rows.find((r) => r.id === 'a')!.present, true);
 });

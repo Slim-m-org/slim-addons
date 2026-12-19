@@ -1,4 +1,7 @@
+import { CONTROLS } from './controls.ts';
+import { flashGradient, whoOrder } from './hudparts.ts';
 import { Board } from './board.ts';
+import { CAMO_CSS } from './camostyles.ts';
 import { HitMarker, type HitShape } from './hitmarker.ts';
 import { SNIPER } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
@@ -29,27 +32,6 @@ function setText(e: HTMLElement, text: string): void {
   if (e.textContent !== text) e.textContent = text;
 }
 
-const CONTROLS: Array<[string, string]> = [
-  ['W A S D', 'Move'],
-  ['Mouse', 'Look and fire'],
-  ['Right button', 'Aim or scope'],
-  ['Shift', 'Sprint'],
-  ['Space', 'Jump, and climb ledges'],
-  ['Ctrl or C', 'Crouch, or slide from a sprint'],
-  ['1  2  Wheel', 'Weapon, or scope zoom'],
-  ['R', 'Reload'],
-  ['V, F, B or middle button', 'Melee with any weapon (V is use in Long Night)'],
-  ['Knife', 'Left cut, right thrust that kills'],
-  ['G', 'Grenade: hold to cook, let go to throw'],
-  ['X', 'Grab or let go of a zipline'],
-  ['V (Long Night)', 'Use: repair, revive, buy'],
-  ['3  4  5', 'Killstreak rewards'],
-  ['Tab', 'Scoreboard'],
-  ['F3', 'Performance readout'],
-  ['F4', 'Stress test'],
-  ['Esc', 'Menu, and leave the game'],
-  ['Y  N', 'Answer a vote'],
-];
 
 export class Ui {
   readonly root = el('div', 'app');
@@ -73,7 +55,7 @@ export class Ui {
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
   private readonly vitals = el('div', 'vitals', 'panel');
-  private readonly ammo = el('div', 'ammo', 'panel');
+  readonly ammo = el('div', 'ammo', 'panel');
   private readonly hpnum = el('div', 'hpnum');
   private readonly hpbar = el('div');
   private readonly ammonum = el('div', 'ammonum');
@@ -110,7 +92,7 @@ export class Ui {
     this.start = new StartScreen({ option: onOption, kit: onKit, suggest: onSuggest });
     this.vote = new VoteHud(onVote, (text) => this.showNotice(text));
     const style = document.createElement('style');
-    style.textContent = SLIM_UI_CSS + CSS + START_CSS + VOTE_CSS;
+    style.textContent = SLIM_UI_CSS + CSS + START_CSS + CAMO_CSS + VOTE_CSS;
     document.head.appendChild(style);
     if (theme === 'light') document.documentElement.classList.add('light');
     parent.appendChild(this.root);
@@ -161,7 +143,9 @@ export class Ui {
     const back = el('button', '', 'ui-btn', 'Back to the game');
     back.type = 'button';
     back.addEventListener('click', () => this.showControls(false));
-    this.keysPanel.append(el('h3', '', '', 'Controls'), keys, back);
+    const rejoin = el('p', '', '', 'If you close the page and come back, you get your seat, score, team and arms race level back, even when someone else has the same name. A hidden tab counts as away for votes until you return.');
+    rejoin.style.cssText = 'margin:0 0 16px;color:var(--muted);font-size:var(--fs-caption)';
+    this.keysPanel.append(el('h3', '', '', 'Controls'), keys, rejoin, back);
     this.keysPanel.addEventListener('keydown', (e) => e.key === 'Escape' && this.showControls(false));
     const side = el('div', '', 'side');
     side.append(el('h3', '', '', 'Players'), this.who);
@@ -169,6 +153,8 @@ export class Ui {
     sets.appendChild(el('h3', '', '', 'Settings'));
     this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
     this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
+    this.slider(sets, 'Touch look', 0.05, 'touchSens', onSettings);
+    sets.lastElementChild?.classList.add('touchonly');
     this.slider(sets, 'Field of view', 1, 'fov', onSettings);
     this.slider(sets, 'Effects', 0.01, 'volume', onSettings);
     this.slider(sets, 'Ambience', 0.01, 'ambience', onSettings);
@@ -272,6 +258,11 @@ export class Ui {
   }
 
   // The weapon choice, shown only where the mode and map hand out a choice.
+  // A section under the match choices, for parts that live in their own files.
+  addPick(section: HTMLElement): void {
+    this.cardBody.insertBefore(section, this.board.box);
+  }
+
   setKit(kit: Kit, shown: boolean): void {
     this.start.syncKit(kit, shown);
   }
@@ -314,8 +305,9 @@ export class Ui {
     return !this.overlay.classList.contains('hidden');
   }
 
-  setWho(rows: Array<{ name: string; bot: boolean; color: string; team?: number }>): void {
-    const key = rows.map((r) => r.name + r.bot + (r.team ?? -1)).join('|');
+  setWho(listed: Array<{ name: string; bot: boolean; color: string; team?: number; me?: boolean }>): void {
+    const rows = whoOrder(listed);
+    const key = rows.map((r) => r.name + r.bot + (r.team ?? -1) + (r.me ? '*' : '')).join('|');
     if (this.who.dataset.key === key) return;
     this.who.dataset.key = key;
     this.who.textContent = '';
@@ -327,7 +319,7 @@ export class Ui {
       const d = el('div');
       const sw = r.team !== undefined && r.team >= 0 ? teamMark(r.team) : el('i');
       if (!sw.style.background) sw.style.background = r.color;
-      d.append(sw, document.createTextNode(r.name));
+      d.append(sw, document.createTextNode(r.me ? `${r.name} (you)` : r.name));
       if (r.bot) d.appendChild(el('span', '', 'tag', 'BOT'));
       this.who.appendChild(d);
     }
@@ -368,7 +360,6 @@ export class Ui {
   }
 
   setAmmo(mag: number, reserve: number, name: string, reloadFrac: number): void {
-    this.ammo.classList.toggle('low', (mag >= 0 && mag <= 1) || (mag <= 8 && name.startsWith('VX')));
     this.ammonum.textContent = '';
     // A blade has no ammo, which comes in as -1.
     if (mag < 0) this.ammonum.append(document.createTextNode('-'));
@@ -428,9 +419,11 @@ export class Ui {
   ladder: readonly number[] = [];
 
   // The screen's edge flushes red, harder and for longer the more it hurt.
-  damageFlash(dmg = 20): void {
+  // The glow sits on the side the blow came from; with no direction it is the old all-round edge.
+  damageFlash(dmg = 20, bearing?: number): void {
     this.vig.classList.add('on');
     this.vig.style.opacity = String(Math.min(1, 0.45 + dmg / 55));
+    this.vig.style.background = bearing === undefined ? '' : flashGradient(bearing);
     window.clearTimeout(this.vigTimer);
     this.vigTimer = window.setTimeout(() => {
       this.vig.classList.remove('on');

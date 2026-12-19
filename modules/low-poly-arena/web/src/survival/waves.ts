@@ -7,7 +7,9 @@ export const FIRST_PREP_MS = 30000;
 export const BREAK_MS = 20000;
 // Once everybody is ready the break runs down to this.
 export const READY_SKIP_MS = 2500;
-export const START_POINTS = 500;
+export const START_POINTS = 800;
+// A lone player has nobody to share the first buy with.
+export const startPoints = (players: number): number => START_POINTS;
 export const BOSS_EVERY = 5;
 // Clear this wave and the sled comes; the night goes on without end for anybody who stays.
 export const WIN_WAVE = 10;
@@ -36,13 +38,23 @@ export const planCounts = (q: WavePlan): number[] => q.counts;
 export const planOf = (c: number[]): WavePlan => ({ counts: FOES.map((_, k) => c[k] ?? 0) });
 export const totalOf = (q: WavePlan): number => q.counts.reduce((a, n) => a + n, 0);
 
-export function planWave(wave: number, players: number): WavePlan {
+// A lit lamp draws more of them in.
+export const LAMP_CROWD = 1.15;
+export const LAMP_PAY = 1.25;
+
+// How big a night is for a small team: the town is wide, so one or two players get a thinner crowd than the straight per-player rule.
+export const crowdScale = (p: number): number => (p >= 4 ? 0.75 + 0.25 * p : [0, 0.7, 0.85, 1.3][p]);
+
+// Fewer people means fewer hands to cover each other, so foes hit a small team a little softer.
+export const smallTeamGuard = (p: number): number => (p >= 3 ? 1 : p === 2 ? 0.8 : 0.65);
+
+export function planWave(wave: number, players: number, lit = false): WavePlan {
   const p = Math.max(1, players);
   const sp = specialOf(wave);
   const boss = isBossWave(wave);
   const crowd = 0.5 + 0.5 * p;
   const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + 0.6 * (wave - 10);
-  const total = Math.round(base * (0.75 + 0.25 * p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1));
+  const total = Math.round(base * crowdScale(p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1) * (lit ? LAMP_CROWD : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
   if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));

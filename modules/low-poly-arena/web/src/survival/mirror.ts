@@ -2,10 +2,11 @@ import { EXTRAPOLATE_MS } from '../consts.ts';
 import type { LocalPlayer } from '../player.ts';
 import { lerp, lerpAngle } from '../util.ts';
 
-import { FOES, KIND_BOSS, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
+import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS } from './layout.ts';
-import { PHASE_OVER, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
+import { PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
 import { reloadShare, ownedList } from './shop.ts';
+import { CRAWL_GUN, CRAWL_PACE } from './crawl.ts';
 import { promptFor, type Prompt } from './prompt.ts';
 import type { UseState } from './use.ts';
 import { WEAPONS } from '../combat.ts';
@@ -105,11 +106,19 @@ export type SvEvent =
   | { k: 'over' }
   | { k: 'foe'; cast?: number; what: 'windup' | 'strike' | 'die' | 'climb' | 'cast' | 'drop'; kind: number; x: number; y: number; z: number }
   | { k: 'down'; slot: number }
-  | { k: 'up'; slot: number };
+  | { k: 'up'; slot: number }
+  | { k: 'clear'; wave: number }
+  | { k: 'earn'; amount: number }
+  | { k: 'break'; kind: number; x: number; y: number; z: number; stage: number };
 
 export type { Prompt };
 
 // What a page knows about the run from the frames: foes to draw, the shared state, and what has just happened.
+const BREAKS = [0.66, 0.33];
+const MIN_EARN = 10;
+// A hidden tab gets frames but never draws, so what waits to be drawn must not grow without end.
+const MAX_EVENTS = 96;
+
 export class SvMirror {
   frame: SvFrame | null = null;
   readonly players = new Map<number, SvPlayer>();
@@ -119,6 +128,7 @@ export class SvMirror {
   private lastOwned = -1;
   private events: SvEvent[] = [];
   private lastT = 0;
+  private readonly peak = new Map<number, number>();
   // This page's own slot, so the sounds that are only for you can tell.
   mine = -1;
 
@@ -158,6 +168,7 @@ export class SvMirror {
     }
     for (const [id, t] of this.tracks) if (!z.foes.some((f) => f.id === id) && t.samples.length && T - t.samples[t.samples.length - 1].t > 800) this.tracks.delete(id);
     this.diff(this.prev, z);
+    if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
   }
 
   private foeEvent(was: FoeRec, now: FoeRec): void {
@@ -175,6 +186,8 @@ export class SvMirror {
     }
     for (const d of b.drops) if (!a.drops.some((q) => q.type === d.type && Math.hypot(q.x - d.x, q.z - d.z) < 0.2)) this.events.push({ k: 'drop', x: d.x, z: d.z, type: d.type });
     if (b.phase === PHASE_OVER && a.phase !== PHASE_OVER) this.events.push({ k: 'over' });
+    if (b.phase === PHASE_PREP && a.phase !== PHASE_PREP && b.wave > 0) this.events.push({ k: 'clear', wave: b.wave });
+    this.armour(a, b);
     for (const o of OPENINGS) {
       const d = b.boards[o.id] - a.boards[o.id];
       if (d !== 0) this.events.push({ k: 'board', op: o.id, up: d > 0 });
@@ -188,11 +201,27 @@ export class SvMirror {
       const was = a.players.find((q) => q.slot === p.slot);
       if (was && was.st === 0 && p.st === 1) this.events.push({ k: 'down', slot: p.slot });
       if (was && was.st === 1 && p.st === 0) this.events.push({ k: 'up', slot: p.slot });
+      if (was && p.slot === this.mine && p.st === 0 && p.points - was.points >= MIN_EARN) this.events.push({ k: 'earn', amount: p.points - was.points });
       if (was && p.slot === this.mine && p.wl > was.wl) this.events.push({ k: 'forge' });
       else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick || p.lives > was.lives)) this.events.push({ k: 'bought' });
       if (was && p.slot === this.mine && p.lives < was.lives && p.st === 0) this.events.push({ k: 'wind' });
       if (was && p.slot === this.mine && p.cards !== was.cards) this.events.push({ k: 'card' });
     }
+  }
+
+  // A heavy foe loses a plate as it is worn down: once at two thirds of its health and once at a third.
+  private armour(a: SvFrame, b: SvFrame): void {
+    for (const f of b.foes) {
+      if (f.kind !== KIND_BRUTE && f.kind !== KIND_BOSS && f.kind !== KIND_BLISTER) continue;
+      const most = Math.max(this.peak.get(f.id) ?? 0, f.hp);
+      this.peak.set(f.id, most);
+      const was = a.foes.find((q) => q.id === f.id);
+      if (!was || f.state === ST_DYING) continue;
+      for (const [stage, share] of BREAKS.entries()) {
+        if (was.hp >= most * share && f.hp < most * share) this.events.push({ k: 'break', kind: f.kind, x: f.x, y: f.y + FOES[f.kind].height * 0.6, z: f.z, stage: stage + 1 });
+      }
+    }
+    for (const id of [...this.peak.keys()]) if (!b.foes.some((f) => f.id === id)) this.peak.delete(id);
   }
 
   drain(): SvEvent[] {
@@ -220,7 +249,9 @@ export class SvMirror {
     this.mine = slot;
     const p = this.players.get(slot);
     if (!p) return;
-    const list = ownedList(p.owned);
+    const down = p.st === 1;
+    me.crawl = down ? CRAWL_PACE : 1;
+    const list = down ? [CRAWL_GUN] : ownedList(p.owned);
     if (list.join() !== me.loadout.join()) {
       const added = list.find((w) => !me.loadout.includes(w));
       me.loadout = list;

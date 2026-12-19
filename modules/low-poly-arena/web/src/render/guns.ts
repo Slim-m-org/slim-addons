@@ -1,7 +1,8 @@
 import { Group, Mesh, type Material } from 'three';
 import { GeoBuilder } from './geo.ts';
 
-export interface GunMaterials { dull: Material; metal: Material; glow: Material }
+// `body` and `accent` are their own materials, named `gun-body` and `gun-accent`, so a camo can recolour them apart from the steel.
+export interface GunMaterials { dull: Material; metal: Material; glow: Material; body: Material; accent: Material }
 
 export interface Gun {
   group: Group;
@@ -16,6 +17,8 @@ export interface Gun {
   leftHand: [number, number, number];
   rightHand: [number, number, number];
   port: [number, number, number];
+  // A part that turns about the barrel as the gun spins up.
+  spin?: Group;
 }
 
 const BLACK = 0x30343b;
@@ -27,10 +30,18 @@ export class Kit {
   readonly dull = new GeoBuilder();
   readonly metal = new GeoBuilder();
   readonly glow = new GeoBuilder();
+  readonly body = new GeoBuilder();
+  readonly accent = new GeoBuilder();
 
   group(m: GunMaterials): Group {
     const g = new Group();
-    for (const [part, mat] of [[this.dull, m.dull], [this.metal, m.metal], [this.glow, m.glow]] as const) if (!part.empty) g.add(new Mesh(part.build(), mat));
+    const parts = [['dull', this.dull, m.dull], ['metal', this.metal, m.metal], ['glow', this.glow, m.glow], ['body', this.body, m.body], ['accent', this.accent, m.accent]] as const;
+    for (const [name, part, mat] of parts) {
+      if (part.empty) continue;
+      const mesh = new Mesh(part.build(), mat);
+      mesh.name = name;
+      g.add(mesh);
+    }
     return g;
   }
 }
@@ -43,18 +54,18 @@ export function rail(g: GeoBuilder, y: number, from: number, to: number): void {
 
 export function rifle(m: GunMaterials): Gun {
   const k = new Kit();
-  k.dull.block(-0.026, -0.042, -0.2, 0.026, 0.034, 0.1, 0x66717d, 0.008);
-  k.dull.block(-0.022, -0.066, -0.14, 0.022, -0.036, -0.045, 0x56606b, 0.006);
+  k.body.block(-0.026, -0.042, -0.2, 0.026, 0.034, 0.1, 0x66717d, 0.008);
+  k.body.block(-0.022, -0.066, -0.14, 0.022, -0.036, -0.045, 0x56606b, 0.006);
   k.metal.block(-0.0275, 0.0, -0.16, 0.0275, 0.02, -0.05, BLACK, 0.003);
-  k.dull.block(-0.029, -0.03, -0.5, 0.029, 0.032, -0.2, 0x7a8693, 0.012);
+  k.body.block(-0.029, -0.03, -0.5, 0.029, 0.032, -0.2, 0x7a8693, 0.012);
   for (let i = 0; i < 6; i++) k.dull.block(-0.0305, -0.008, -0.475 + i * 0.046, 0.0305, 0.012, -0.447 + i * 0.046, BLACK, 0.004);
-  k.dull.block(-0.0305, -0.029, -0.49, 0.0305, -0.021, -0.21, ORANGE, 0.003);
+  k.accent.block(-0.0305, -0.029, -0.49, 0.0305, -0.021, -0.21, ORANGE, 0.003);
   rail(k.metal, 0.033, -0.49, 0.09);
   k.metal.bar([0, 0.004, -0.5], [0, 0.004, -0.66], 0.0105, 0.0105, 10, STEEL);
   k.metal.bar([0, 0.004, -0.64], [0, 0.004, -0.725], 0.0165, 0.0165, 10, BLACK);
   for (const z of [-0.66, -0.685, -0.71]) k.metal.box(-0.0172, 0.0, z - 0.004, 0.0172, 0.008, z + 0.004, STEEL);
   k.metal.bar([0, 0.002, 0.1], [0, 0.002, 0.24], 0.0135, 0.0135, 8, GREY);
-  k.dull.block(-0.019, -0.062, 0.17, 0.019, 0.026, 0.3, 0x66717d, 0.01);
+  k.body.block(-0.019, -0.062, 0.17, 0.019, 0.026, 0.3, 0x66717d, 0.01);
   k.dull.block(-0.021, -0.072, 0.295, 0.021, 0.032, 0.318, BLACK, 0.006);
   k.dull.bar([0, -0.03, 0.035], [0, -0.135, 0.078], 0.023, 0.019, 7, BLACK);
   k.metal.bar([0, -0.068, -0.035], [0, -0.068, 0.028], 0.0035, 0.0035, 5, BLACK);
@@ -67,7 +78,7 @@ export function rifle(m: GunMaterials): Gun {
   const mag = new Kit();
   mag.dull.block(-0.0135, -0.11, -0.128, 0.0135, -0.045, -0.062, 0x343a41, 0.004);
   mag.dull.block(-0.0135, -0.172, -0.142, 0.0135, -0.104, -0.076, 0x343a41, 0.004);
-  mag.dull.block(-0.0155, -0.182, -0.146, 0.0155, -0.168, -0.072, ORANGE, 0.004);
+  mag.accent.block(-0.0155, -0.182, -0.146, 0.0155, -0.168, -0.072, ORANGE, 0.004);
   const bolt = new Kit();
   bolt.metal.block(0.024, 0.004, -0.06, 0.044, 0.014, -0.045, STEEL, 0.003);
   const group = k.group(m);
@@ -88,13 +99,13 @@ export function shotgun(m: GunMaterials): Gun {
   k.metal.block(-0.02, -0.034, -0.61, 0.02, 0.036, -0.58, BLACK, 0.005);
   k.metal.block(-0.005, 0.034, -0.7, 0.005, 0.039, -0.14, BLACK, 0.001);
   k.glow.bar([0, 0.044, -0.715], [0, 0.044, -0.7], 0.0035, 0.0035, 6, 0xffc24a);
-  k.dull.bar([0, -0.012, 0.08], [0, -0.062, 0.17], 0.027, 0.021, 8, wood);
-  k.dull.block(-0.018, -0.098, 0.15, 0.018, -0.018, 0.34, wood, 0.012);
+  k.body.bar([0, -0.012, 0.08], [0, -0.062, 0.17], 0.027, 0.021, 8, wood);
+  k.body.block(-0.018, -0.098, 0.15, 0.018, -0.018, 0.34, wood, 0.012);
   k.dull.block(-0.019, -0.104, 0.335, 0.019, -0.012, 0.355, BLACK, 0.005);
   k.metal.bar([0, -0.066, -0.03], [0, -0.066, 0.045], 0.0035, 0.0035, 5, BLACK);
-  for (let i = 0; i < 4; i++) k.dull.bar([-0.033, -0.026, -0.1 + i * 0.032], [-0.033, 0.026, -0.1 + i * 0.032], 0.0095, 0.0095, 8, 0xb8372c);
+  for (let i = 0; i < 4; i++) k.accent.bar([-0.033, -0.026, -0.1 + i * 0.032], [-0.033, 0.026, -0.1 + i * 0.032], 0.0095, 0.0095, 8, 0xb8372c);
   const pump = new Kit();
-  pump.dull.block(-0.025, -0.044, -0.46, 0.025, 0.004, -0.3, wood, 0.012);
+  pump.body.block(-0.025, -0.044, -0.46, 0.025, 0.004, -0.3, wood, 0.012);
   for (let i = 0; i < 5; i++) pump.dull.block(-0.0265, -0.04, -0.447 + i * 0.03, 0.0265, -0.002, -0.437 + i * 0.03, 0x54311a, 0.003);
   const group = k.group(m);
   const action = pump.group(m);
@@ -105,13 +116,13 @@ export function shotgun(m: GunMaterials): Gun {
 export function sniper(m: GunMaterials): Gun {
   const green = 0x5b6747;
   const k = new Kit();
-  k.dull.block(-0.026, -0.055, -0.34, 0.026, 0.012, 0.1, green, 0.011);
-  k.dull.block(-0.023, -0.05, -0.56, 0.023, 0.006, -0.34, green, 0.011);
-  k.dull.block(-0.02, -0.088, 0.16, 0.02, 0.022, 0.36, green, 0.011);
-  k.dull.block(-0.019, -0.04, 0.08, 0.019, 0.014, 0.18, green, 0.008);
-  k.dull.block(-0.0215, 0.018, 0.19, 0.0215, 0.042, 0.3, 0x2d3327, 0.007);
+  k.body.block(-0.026, -0.055, -0.34, 0.026, 0.012, 0.1, green, 0.011);
+  k.body.block(-0.023, -0.05, -0.56, 0.023, 0.006, -0.34, green, 0.011);
+  k.body.block(-0.02, -0.088, 0.16, 0.02, 0.022, 0.36, green, 0.011);
+  k.body.block(-0.019, -0.04, 0.08, 0.019, 0.014, 0.18, green, 0.008);
+  k.accent.block(-0.0215, 0.018, 0.19, 0.0215, 0.042, 0.3, 0x2d3327, 0.007);
   k.dull.block(-0.021, -0.092, 0.355, 0.021, 0.026, 0.378, BLACK, 0.006);
-  k.dull.bar([0, -0.04, 0.065], [0, -0.14, 0.1], 0.0225, 0.019, 7, 0x2d3327);
+  k.accent.bar([0, -0.04, 0.065], [0, -0.14, 0.1], 0.0225, 0.019, 7, 0x2d3327);
   k.metal.block(-0.021, 0.008, -0.2, 0.021, 0.036, 0.1, 0x4a5058, 0.006);
   k.metal.bar([0, 0.02, -0.2], [0, 0.02, -0.96], 0.0125, 0.0095, 12, 0x4a5058);
   k.metal.block(-0.0185, 0.006, -1.05, 0.0185, 0.034, -0.955, BLACK, 0.006);

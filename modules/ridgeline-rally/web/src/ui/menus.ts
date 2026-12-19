@@ -1,11 +1,11 @@
-import { isTouchDevice } from './touch.ts';
+import { isTouchDevice, touchFirst } from './touch.ts';
 import { BOT_FILL, COLOR_NAMES, COLORS, LAP_CHOICES, PHASE_LOBBY, PHASE_RESULTS, POINTS, RESULTS_AUTO_MS } from '../consts.ts';
 import type { Career, Ranked } from '../career.ts';
 import { DEFAULTS, RANGES, type Settings } from '../prefs.ts';
 import type { Session } from '../session.ts';
 import { Track } from '../track.ts';
 import { TRACKS } from '../trackdefs.ts';
-import { fmtTime, ordinal } from '../util.ts';
+import { fmtTime, ordinal, plural } from '../util.ts';
 import { ITEM_NAMES } from '../wire.ts';
 import { STUCK_TEXT, leaveApp } from '../leave.js';
 import { button, el, hex, icon, segmented, setText } from './dom.ts';
@@ -18,6 +18,8 @@ export interface MenuApi {
   sound: { click(): void; confirm(): void };
   enter(): void;
   career(): Career;
+  // The lap time that beat the player's own record in the last race, or -1.
+  newBest(): number;
   records(track: number): Promise<Ranked[]>;
   connection(): { text: string; kind: 'ok' | 'wait' | 'bad' };
 }
@@ -40,6 +42,17 @@ function leaveButton(): HTMLButtonElement {
   const b: HTMLButtonElement = button('Leave game', '', () => leaveApp(() => setText(b.querySelector('span')!, STUCK_TEXT)), 'back');
   return b;
 }
+
+const HOW_ITEMS: Array<[number, string, string, string]> = [
+  [1, 'A burst of speed. Use it on a straight.', 'boost', '#ffd24a'],
+  [2, 'A bubble for a few seconds. It soaks up one hit.', 'shield', '#59d8ff'],
+  [3, 'Drops an oil patch behind you. Whoever hits it spins out.', 'slick', '#c78bff'],
+  [4, 'A fast shot down your lane. It spins out the first kart it hits.', 'flare', '#ff8a1f'],
+  [5, 'Locks onto the kart ahead and follows the road. A warning shows when one is after you.', 'seeker', '#e86aa8'],
+  [6, 'Drops a mine behind you. It arms after a moment and blasts whoever drives close.', 'mine', '#ffb02e'],
+  [7, 'A shockwave that charges up, then spins out every kart close around you.', 'quake', '#c9a46a'],
+  [8, 'A longer, stronger boost than the plain one.', 'comet', '#9fd8ff'],
+];
 
 export class Menus {
   readonly start: HTMLElement;
@@ -82,6 +95,7 @@ export class Menus {
   }
 
   private recordsBox: HTMLElement;
+  private choosers: HTMLButtonElement[] = [];
 
   // ---- start ----
 
@@ -103,7 +117,7 @@ export class Menus {
     el('i', '', '', status);
     el('span', '', '', status);
     const hint = el('div', 'hint', '', foot);
-    if (isTouchDevice()) hint.textContent = 'Touch: tap to choose. In a race, on screen buttons steer, drift and use items; the gas is automatic.';
+    if (touchFirst()) hint.textContent = 'Touch: tap to choose. In a race, on screen buttons steer, drift and use items; the gas is automatic.';
     else hint.append('Arrows and ', Object.assign(el('kbd', '', 'Enter'), {}), ' to choose, or use the mouse or a controller');
     return { status, play };
   }
@@ -143,10 +157,11 @@ export class Menus {
     const bots = segmented(opt('Bots'), [{ label: 'Off', value: 0 }, { label: 'Fill to 4', value: 1 }, { label: 'Fill to 8', value: 2 }], () => s.meta?.bots ?? 1, (v) => { a.sound.click(); s.sendCmd({ c: 'set', bots: v }); });
     const level = segmented(opt('Bot level'), [{ label: 'Easy', value: 0 }, { label: 'Normal', value: 1 }, { label: 'Hard', value: 2 }], () => s.meta?.level ?? 1, (v) => { a.sound.click(); s.sendCmd({ c: 'set', level: v }); });
     this.refreshers.push(laps.refresh, bots.refresh, level.refresh);
+    this.choosers = [...laps.buttons, ...bots.buttons, ...level.buttons, ...this.cards];
     const cta = el('div', 'cta', '', main);
     this.startBtn = button('Start race', 'primary', () => { a.sound.confirm(); s.sendCmd({ c: 'go' }); }, 'play');
     cta.appendChild(this.startBtn);
-    this.startNote = el('div', 'hint', 'Anyone in the room can change the settings and start the race.', cta);
+    this.startNote = el('div', 'hint', 'The host chooses the settings and starts the race.', cta);
     cta.appendChild(button('Back', 'ghost', () => this.api.enter(), 'back'));
   }
 
@@ -200,8 +215,13 @@ export class Menus {
     }
     const total = Math.min(8, m.people.length + bots);
     setText(this.startBtn.querySelector('span') as HTMLElement, total > m.people.length ? `Start race  (${m.people.length} + ${total - m.people.length} bots)` : `Start race  (${m.people.length} ${m.people.length === 1 ? 'driver' : 'drivers'})`);
-    this.startBtn.disabled = m.phase !== PHASE_LOBBY;
-    setText(this.startNote, m.people.length === 1 && bots === 0 ? 'You are alone. Turn bots on, or wait for friends to join.' : 'Anyone in the room can change the settings and start the race.');
+    const host = s.isHost;
+    this.startBtn.disabled = m.phase !== PHASE_LOBBY || !host;
+    for (const b of this.choosers) b.disabled = !host;
+    this.lobby.classList.toggle('guest', !host);
+    const hostName = m.people.find((p) => p.id === s.hostId)?.name ?? 'The host';
+    const alone = m.people.length === 1 && bots === 0;
+    setText(this.startNote, host ? (alone ? 'You are alone. Turn bots on, or wait for friends to join.' : 'You are the host. You choose the settings and start the race.') : `${hostName} is choosing`);
   }
 
   // ---- results ----
@@ -209,7 +229,7 @@ export class Menus {
   private updateResults(): void {
     const s = this.api.session;
     const rows = s.standings();
-    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}${r.present}`).join() + s.races;
+    const key = rows.map((r) => `${r.slot}${r.place}${r.finishMs}${r.present}`).join() + s.races + s.isHost + s.hostId + this.api.newBest();
     const left = Math.max(0, Math.ceil((RESULTS_AUTO_MS - s.clockMs()) / 1000));
     if (key === this.resultsKey) {
       const note = this.results.querySelector('.auto');
@@ -221,7 +241,8 @@ export class Menus {
     const box = el('div', 'box panel', '', this.results);
     const me = rows.find((r) => r.me);
     el('h2', 'title', me && me.finishMs >= 0 ? (me.place === 1 ? 'You won' : `You finished ${ordinal(me.place)}`) : 'Race results', box);
-    el('div', 'sub', `${TRACKS[s.meta?.track ?? 0].name}, ${s.meta?.laps ?? 3} laps`, box);
+    el('div', 'sub', `${TRACKS[s.meta?.track ?? 0].name}, ${plural(s.meta?.laps ?? 3, 'lap')}`, box);
+    if (this.api.newBest() > 0) el('div', 'newbest', `New best lap  ${fmtTime(this.api.newBest())}`, box);
     const table = el('table', '', '', box);
     const head = el('tr', '', '', table);
     for (const h of ['', 'Driver', 'Time', 'Best lap', 'Pts']) el('th', '', h, head);
@@ -249,7 +270,10 @@ export class Menus {
     }
     const actions = el('div', 'actions', '', box);
     el('span', 'sub auto', `Back to the lobby in ${left}s`, actions);
-    actions.appendChild(button('Play again', 'primary', () => { this.api.sound.confirm(); s.sendCmd({ c: 'again' }); }, 'flag'));
+    const again = button('Play again', 'primary', () => { this.api.sound.confirm(); s.sendCmd({ c: 'again' }); }, 'flag');
+    again.disabled = !s.isHost;
+    actions.appendChild(again);
+    if (!s.isHost) el('div', 'hint choosing', `${s.meta?.people.find((p) => p.id === s.hostId)?.name ?? 'The host'} is choosing the next race`, box);
   }
 
   // ---- settings and help ----
@@ -299,12 +323,21 @@ export class Menus {
       keys.forEach((x) => c.appendChild(el('kbd', '', x)));
       el('span', '', text, k);
     };
-    line(['W', 'A', 'S', 'D'], 'Gas, steer and brake. The arrow keys work too.');
-    line(['Space'], 'Hold in a turn to drift. Let go to get a mini boost.');
-    line(['E'], 'Use your item. Ctrl and X work too.');
-    line(['R'], 'Put yourself back on the road.');
-    line(['Tab'], 'Hold to see the standings.');
-    line(['Pad'], 'Stick steers, RT gas, LT brake, A drifts, X item, Y reset.');
+    if (isTouchDevice()) {
+      line(['<', '>'], 'Steer. The gas is on by itself.');
+      line(['Drift'], 'Hold in a turn to drift. Let go to get a mini boost.');
+      line(['Brake'], 'Slow down, or back up when stopped.');
+      line(['Item'], 'Tap the item box to use what you hold.');
+      line(['Reset'], 'Put yourself back on the road.');
+    }
+    if (!touchFirst()) {
+      line(['W', 'A', 'S', 'D'], 'Gas, steer and brake. The arrow keys work too.');
+      line(['Space'], 'Hold in a turn to drift. Let go to get a mini boost.');
+      line(['E'], 'Use your item. Ctrl and X work too.');
+      line(['R'], 'Put yourself back on the road.');
+      line(['Tab'], 'Hold to see the standings.');
+      line(['Pad'], 'Stick steers, RT gas, LT brake, A drifts, X item, Y reset.');
+    }
     el('div', 'hint', 'Drift for about a second for a blue boost, about two for an orange one. Press gas just before Go for a perfect start. Grass slows you down, so stay on the road.', box);
     const items = el('div', 'items', '', box);
     const item = (n: number, name: string, text: string, ico: string, tint: string): void => {
@@ -315,9 +348,7 @@ export class Menus {
       b.append(i, ITEM_NAMES[n] || name);
       d.append(text);
     };
-    item(1, 'Boost', 'A burst of speed. Use it on a straight.', 'boost', '#ffd24a');
-    item(2, 'Shield', 'A bubble for a few seconds. It soaks up one slick.', 'shield', '#59d8ff');
-    item(3, 'Slick', 'Drops an oil patch behind you. Whoever hits it spins out.', 'slick', '#c78bff');
+    for (const [n, text, ico, tint] of HOW_ITEMS) item(n, ITEM_NAMES[n], text, ico, tint);
     const act = el('div', 'actions', '', box);
     const done = button('Got it', 'primary', () => this.close(this.how));
     done.dataset.back = '1';
@@ -329,7 +360,8 @@ export class Menus {
     this.recordsBox.textContent = '';
     el('h2', 'title', 'Records', this.recordsBox);
     const c = a.career();
-    el('div', 'sub', `${c.races} races, ${c.wins} wins, ${c.podiums} podiums, ${c.laps} laps, ${c.turbos} mini turbos`, this.recordsBox);
+    el('div', 'sub', `${plural(c.races, 'race')}, ${plural(c.wins, 'win')}, ${plural(c.podiums, 'podium')}, ${plural(c.laps, 'lap')}, ${plural(c.turbos, 'mini turbo')}`, this.recordsBox);
+    el('div', 'hint', 'Finish a lap in a race to set a time. Everyone in the space sees the best time on each track.', this.recordsBox);
     this.open(this.records);
     const rec = el('div', 'rec', '', this.recordsBox);
     const act = el('div', 'actions', '', this.recordsBox);

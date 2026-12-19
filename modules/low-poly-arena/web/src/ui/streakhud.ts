@@ -4,9 +4,12 @@ const SIZE = 148;
 const CSS = `
 #radar{width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
 #radar+b{margin-top:-6px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
-#streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch}
-#streaks .chip{min-width:112px;padding:5px 10px;text-align:center;font-size:12px;opacity:.55}
-#streaks .chip b{display:block;font-size:13px}
+#streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch;width:max-content;max-width:calc(100vw - 520px)}
+#streaks .chip{flex:0 0 auto;min-width:64px;white-space:nowrap;padding:5px 8px;text-align:center;font-size:12px;opacity:.55}
+#streaks .chip b{display:block;font-size:13px;line-height:1.2}
+@media(max-width:700px){#streaks{bottom:96px;max-width:calc(100vw - 24px)}}
+/* Beside the vitals there is room for the key and the count only; the name stays in the tooltip. */
+@media(max-width:1100px){#streaks .chip .chipname{display:none}#streaks .chip b{font-size:16px}}
 #streaks .chip small{color:var(--muted);font-size:11px}
 #streaks .chip.ready{opacity:1;border-color:var(--accent);box-shadow:0 0 12px rgba(88,180,216,.5)}
 #streaks .chip.ready small{color:var(--accent);font-weight:700}
@@ -48,7 +51,10 @@ export class StreakHud {
     this.ctx?.scale(dpr, dpr);
     for (let kind = 0; kind < EARN_AT.length; kind++) {
       const chip = div('', 'panel chip');
-      chip.append(document.createElement('b'), document.createElement('small'));
+      const head = document.createElement('b');
+      head.append(document.createElement('span'), document.createElement('span'));
+      (head.lastElementChild as HTMLElement).className = 'chipname';
+      chip.append(head, document.createElement('small'));
       this.chips.push(chip);
       this.streaks.appendChild(chip);
     }
@@ -73,7 +79,10 @@ export class StreakHud {
     this.chips.forEach((chip, kind) => {
       const on = (ready & (1 << kind)) !== 0;
       chip.classList.toggle('ready', on);
-      this.text(chip.firstElementChild as HTMLElement, `${3 + kind}  ${REWARD_NAMES[kind]}`);
+      const head = chip.firstElementChild as HTMLElement;
+      this.text(head.firstElementChild as HTMLElement, String(3 + kind));
+      this.text(head.lastElementChild as HTMLElement, ` ${REWARD_NAMES[kind]}`);
+      chip.title = REWARD_NAMES[kind];
       this.text(chip.lastElementChild as HTMLElement, on ? 'READY' : `${Math.min(count, EARN_AT[kind])} / ${EARN_AT[kind]} kills`);
     });
   }

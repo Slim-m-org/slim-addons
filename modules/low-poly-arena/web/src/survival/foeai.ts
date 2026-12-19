@@ -6,7 +6,9 @@ import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, 
 import { bossBrain, skirmish, stepCast } from './casting.ts';
 import { brutish, stepCharge, stepCrawler, stepStun } from './foebrain.ts';
 import { insideOf, OPENINGS, waitSpot } from './layout.ts';
-import { findRoute, nodeAt, type GateView, type StationNav } from './nav.ts';
+import type { Field } from './flow.ts';
+import { dist2, walkTo } from './foewalk.ts';
+import { nodeAt, type GateView, type StationNav } from './nav.ts';
 
 export interface Foe {
   id: number;
@@ -22,9 +24,15 @@ export interface Foe {
   op: number;
   rank: number;
   seq: number;
-  path: number[];
-  pathIdx: number;
+  aimX: number;
+  aimY: number;
+  aimZ: number;
+  aimCost: number;
+  aimGoal: number;
+  aimAge: number;
   replan: number;
+  // Seconds in which it ignores the others round it, after being stuck among them.
+  squeeze: number;
   target: number;
   phase: number;
   stuckAt: number;
@@ -60,6 +68,8 @@ export interface FoeCtx {
   world: World;
   nav: StationNav;
   gates: GateView;
+  // The field that leads to a spot for this foe: a spot outside an opening while it waits, a player once it is in.
+  fieldTo(f: Foe, x: number, z: number, y: number): Field;
   boards: number[];
   targets: Target[];
   foes: Foe[];
@@ -90,83 +100,13 @@ const TURN = 9;
 
 export function makeFoe(id: number, kind: number, x: number, z: number, hp: number, speed: number, op: number, seq: number): Foe {
   return {
-    id, kind, body: newBody(x, 0, z), yaw: 0, hp, max: hp, speed, state: ST_WALK, t: 0, op, rank: 0, seq, path: [], pathIdx: 0, replan: 0, target: -1, phase: 0,
+    id, kind, body: newBody(x, 0, z), yaw: 0, hp, max: hp, speed, state: ST_WALK, t: 0, op, rank: 0, seq, aimX: 0, aimY: 0, aimZ: 0, aimCost: 0, aimGoal: -1, aimAge: 0, replan: 0, squeeze: 0, target: -1, phase: 0,
     stuckAt: 0, stuckX: x, stuckZ: z, nudge: 0, from: [x, z], cast: 0, cd: 1.5, locked: false, calls: 0, lost: 0,
     vx: 0, vz: 0, vent: -1, aux: 0, flank: (id * 2.399) % TAU, was: ST_CHASE, chill: 0, guard: 0, by: [],
   };
 }
 
-export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
-
-// Heads for a spot along the nav graph, pushing off neighbours so that a crowd spreads out. Returns the distance left.
-export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, share: number, ty = f.body.y): number {
-  const b = f.body;
-  const level = Math.abs(ty - b.y) < REACH_UP;
-  const left = dist2(b.x, b.z, tx, tz);
-  f.replan -= dt;
-  if (f.replan <= 0 || f.path.length === 0) {
-    f.replan = 0.5 + c.rnd() * 0.4;
-    f.path = left > 1.6 || !level ? findRoute(c.nav, nodeAt(c.nav, b.x, b.z, b.y), nodeAt(c.nav, tx, tz, ty), c.gates) : [];
-    f.pathIdx = 0;
-  }
-  while (f.pathIdx < f.path.length) {
-    const n = c.nav.nodes[f.path[f.pathIdx]];
-    if (dist2(n.x, n.z, b.x, b.z) < 0.55 || (f.pathIdx === f.path.length - 1 && left < 1.6 && level)) f.pathIdx++;
-    else break;
-  }
-  let gx = tx;
-  let gz = tz;
-  if (f.pathIdx < f.path.length) {
-    const n = c.nav.nodes[f.path[f.pathIdx]];
-    gx = n.x;
-    gz = n.z;
-  }
-  let hx = gx - b.x;
-  let hz = gz - b.z;
-  const hl = Math.hypot(hx, hz) || 1;
-  hx /= hl;
-  hz /= hl;
-  for (const o of c.foes) {
-    if (o === f || o.state === ST_DYING) continue;
-    const d = dist2(b.x, b.z, o.body.x, o.body.z);
-    if (d < 1.1 && d > 0.001) {
-      const w = ((1.1 - d) / 1.1) * 1.6;
-      hx += ((b.x - o.body.x) / d) * w;
-      hz += ((b.z - o.body.z) / d) * w;
-    }
-  }
-  if (f.nudge > 0) {
-    f.nudge -= dt;
-    const k = f.id % 2 ? 1 : -1;
-    hx += -hz * k * 0.9;
-    hz += hx * k * 0.9;
-  }
-  steer(f, c.world, Math.atan2(-hx, -hz), share, dt);
-  f.stuckAt += dt;
-  if (f.stuckAt >= 1) {
-    const stuck = share > 0.05 && dist2(b.x, b.z, f.stuckX, f.stuckZ) < 0.18 && left > ARRIVE;
-    f.lost = stuck ? f.lost + 1 : 0;
-    if (stuck) {
-      f.replan = 0;
-      f.nudge = 0.6;
-    }
-    f.stuckAt = 0;
-    f.stuckX = b.x;
-    f.stuckZ = b.z;
-  }
-  return left;
-}
-
-function steer(f: Foe, world: World, want: number, share: number, dt: number): void {
-  const diff = wrapAngle(want - f.yaw);
-  f.yaw += Math.max(-TURN * dt, Math.min(TURN * dt, diff));
-  const align = Math.max(0, Math.cos(wrapAngle(want - f.yaw)));
-  const b = f.body;
-  const x = b.x;
-  const z = b.z;
-  stepBody(world, b, { fwd: share * align, side: 0, yaw: f.yaw, jump: false, sprint: false, crouch: false }, dt);
-  f.phase = (f.phase + Math.hypot(b.x - x, b.z - z) * 1.6) % TAU;
-}
+export { dist2, walkTo } from './foewalk.ts';
 
 export function faceTo(f: Foe, x: number, z: number, dt: number): void {
   f.yaw = f.yaw + wrapAngle(Math.atan2(-(x - f.body.x), -(z - f.body.z)) - f.yaw) * Math.min(1, dt * 14);
@@ -229,7 +169,6 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
     f.phase = (f.phase + dt * 5) % TAU;
     if (k >= 1) {
       Object.assign(b, newBody(ix, 0, iz));
-      f.path = [];
       setState(f, ST_CHASE);
     }
     return;
@@ -269,14 +208,22 @@ function tryClimb(f: Foe, c: FoeCtx): void {
   setState(f, ST_CLIMB);
 }
 
+// Whether there is a floor at this level within a step of the spot, so a foe is not sent to the far side of a wall or a crate.
+function standable(c: FoeCtx, x: number, z: number, y: number): boolean {
+  const n = c.nav.nodes[nodeAt(c.nav, x, z, y)];
+  return n !== undefined && Math.abs(n.y - y) < 1 && dist2(n.x, n.z, x, z) < 1.6;
+}
+
 function chase(f: Foe, dt: number, c: FoeCtx): void {
   const spec = FOES[f.kind];
   const b = f.body;
   const near = c.targets.map((t) => ({ t, d: dist2(b.x, b.z, t.x, t.z) })).sort((p, q) => p.d - q.d);
   if (near.length === 0) return;
-  const first = near[0];
+  // It keeps the one it was after unless somebody else is clearly nearer, so two players side by side do not make it turn back and forth.
+  const kept = near.find((n) => n.t.slot === f.target);
+  const first = kept && kept.d < near[0].d * 1.4 + 1 ? kept : near[0];
+  f.target = first.t.slot;
   if (first.d <= spec.reach && Math.abs(first.t.y - b.y) < REACH_UP && lineOfSight(c.world, b.x, b.y + 1, b.z, first.t.x, first.t.y + 1, first.t.z)) {
-    f.target = first.t.slot;
     setState(f, ST_WINDUP);
     return;
   }
@@ -285,6 +232,6 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   // Far off they head for a spot on their own side of the target, so a crowd arrives from every direction instead of in a line.
   const ring = orbit ? 2.5 : first.d > 4.5 ? 2.2 : 0;
   const a = f.flank + (orbit ? 0.6 : 0);
-  const left = walkTo(f, c, first.t.x + Math.cos(a) * ring, first.t.z + Math.sin(a) * ring, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
-  if (left < 0.01) f.path = [];
+  const spot = standable(c, first.t.x + Math.cos(a) * ring, first.t.z + Math.sin(a) * ring, first.t.y) ? ring : 0;
+  const left = walkTo(f, c, first.t.x + Math.cos(a) * spot, first.t.z + Math.sin(a) * spot, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
 }

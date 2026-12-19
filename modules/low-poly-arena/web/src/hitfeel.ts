@@ -2,6 +2,10 @@ import type { HitInfo } from './session.ts';
 import { HIT_GAIN } from './sound/mix.ts';
 import type { HitShape } from './ui/hitmarker.ts';
 
+// A blow this big, a blast or a heavy round, adds a low thud under the tick so it lands with weight.
+export const HEAVY_HIT = 50;
+const HEAVY_GAIN = 0.5;
+
 // A guess is kept this long for the host to confirm; after that it is forgotten and never shown as a hit.
 const GUESS_MS = 700;
 
@@ -48,6 +52,7 @@ export class HitFeel {
     s.marker(shape, false, markerPower(info.dmg ?? 25, kill));
     const cue = shape === 'body' ? 'hit' : shape;
     s.cue(cue, HIT_GAIN[cue], info.foe || kill ? 1 : cueRate(info.left));
+    if (!kill && !info.foe && (info.dmg ?? 0) >= HEAVY_HIT) s.cue('thwack', HEAVY_GAIN, 1);
     const near = this.guess && s.now() - this.guess.t < GUESS_MS && this.guess.foe === info.foe && (info.foe || this.guess.victim === info.victim) ? this.guess : null;
     this.guess = null;
     const at = near?.at ?? (info.foe || info.post ? null : s.chest(info.victim));

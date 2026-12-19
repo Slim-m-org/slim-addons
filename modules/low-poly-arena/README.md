@@ -14,16 +14,28 @@ The host's page can run bots, so there is something to play alone.
   There are eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
   Clear wave 10 and the garage opens: get everyone standing onto the sled pad to win, or stay on for an endless night.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
-- Arms Race: eight weapons in order, one kill each, with a blade kill to win.
+- Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
 - Killstreak rewards at 3, 5 and 8 kills in free for all and team deathmatch: radar, supply drop, guard sentry.
 - Two grenades per life, and lifetime stats with a leaderboard for the space.
-- A choice of main gun (rifle, SMG, marksman rifle, LMG) and sidearm (Scatter shotgun, pistol, blade) in free for all and team deathmatch.
+- A choice of main gun (rifle, SMG, Triad burst rifle, marksman rifle, Spindle, LMG) and sidearm (Scatter shotgun, pistol, Anvil revolver, Hush crossbow, blade) in free for all and team deathmatch.
+  Scatter kills with one blast inside about 6 m and loses badly past 12 m.
+  Triad fires three shot bursts, Anvil kills in two hits and kicks hard, Hush is silent and a head shot kills, Spindle starts slow and spins up the longer you hold it.
 - A quick melee with any weapon.
 - Shared choices: with more than one person in the game, a new map, mode or bot setting is put to a vote.
 - Bots in three skill levels, which use ramps and ziplines.
 - A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
 - Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
+- Weapon camos: twelve unlocked by lifetime kills (four bot kills count as one), and eight from one free crate a day, with the odds shown in the menu.
+  The camo you pick shows on your gun and on what other players see in your hands. Nothing is bought.
+  A crate is one per UTC day; the page keeps its own clock, so a clock turned forward opens another.
+- Coming back: the relay gives each person a stable member id, and the host keeps the seat of anyone who leaves (score, deaths, team, arms race level, up to eight seats until the next round).
+  Someone who reloads gets it back, even when two people share a name; the page tells them apart as "Name (2)".
+  An older relay without the id falls back to the name, only when exactly one seat with that name is away and nobody here has it.
+  Long Night's points and guns are not kept by member yet.
+- A new host asks the others for their game first and takes the newest (each host's epoch is one above the one it found), waiting up to 0.7 s and publishing and accepting nothing until then.
+  A hidden tab is reported to the host as away, which stops it counting for votes, and any command from it brings it back.
+  Each page's commands and states are limited per sender, and a returning host's grace period and match clock are carried over.
 - Everything is generated in code: the geometry, the colours, and the sounds (WebAudio). No third party art or audio.
 
 ## Controls
@@ -33,13 +45,13 @@ The host's page can run bots, so there is something to play alone.
 | Click | Start, and lock the mouse |
 | W A S D | Move |
 | Shift | Sprint |
-| Ctrl or C | Crouch, or slide from a sprint |
+| Ctrl or C | Crouch, or slide from a sprint. A slide, like a jump, needs a fresh press: holding the keys does not chain them |
 | Space | Jump, and climb ledges up to 1.3 m above your feet |
 | Mouse | Look |
 | Left button | Fire |
 | Right button or E | Aim, or look through the scope |
 | Wheel | Change weapon, or scope zoom |
-| R | Reload |
+| R | Reload; a shotgun loads one shell at a time and a shot stops the reload |
 | 1, 2 or Q | First weapon, second weapon, or the other one |
 | V, F, B or middle button | Quick melee with any weapon (not V in Long Night) |
 | G (hold) | Cook a grenade, let go to throw |

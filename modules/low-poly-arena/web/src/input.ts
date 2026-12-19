@@ -1,5 +1,7 @@
 import { DEFAULT_SENS, Gamepad, PadHints } from './gamepad.ts';
 import type { PlayerInput } from './player.ts';
+import { applyTouch } from './touch/merge.ts';
+import type { TouchPad } from './touch/pad.ts';
 import { DEG_PER_COUNT } from './view.ts';
 
 export interface InputHandlers {
@@ -41,6 +43,7 @@ export class Input {
   private lookPitch = 0;
   active = false;
   readonly pad = new Gamepad();
+  touch: TouchPad | null = null;
   private padHints: PadHints | null = null;
   private padScore = false;
 
@@ -166,6 +169,11 @@ export class Input {
     if (this.keys.has('ArrowDown')) dpitch -= 1.6 * dt;
     const k = this.keys;
     const g = this.pad.poll(dt);
+    const touched = this.touch?.poll() ?? null;
+    if (touched) {
+      dyaw += touched.dyaw;
+      dpitch += touched.dpitch;
+    }
     dyaw += g.dyaw;
     dpitch += g.dpitch;
     if (g.score !== this.padScore) {
@@ -178,7 +186,7 @@ export class Input {
     const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) || g.side;
     const padPick = g.streak >= 0 && this.h.picking();
     if (padPick) this.pick = g.streak + 1;
-    const switchToggle = this.weapon === -2 || g.switchToggle;
+    const switchToggle = this.weapon === -2 || g.switchToggle || (touched?.frame.swap ?? false);
     const input: PlayerInput = {
       fwd, side,
       jump: this.jumpQueued || k.has('Space') || g.jump,
@@ -194,6 +202,7 @@ export class Input {
       melee: this.melee || g.melee,
       pick: this.pick,
     };
+    if (touched) applyTouch(input, touched.frame);
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
@@ -202,7 +211,8 @@ export class Input {
     this.melee = false;
     this.pick = 0;
     this.weapon = -1;
-    const streak = this.streak >= 0 ? this.streak : padPick ? -1 : g.streak;
+    const tapped = touched && !this.h.picking() ? touched.frame.streak : -1;
+    const streak = this.streak >= 0 ? this.streak : tapped >= 0 ? tapped : padPick ? -1 : g.streak;
     this.streak = -1;
     return { input, dyaw, dpitch, switchToggle, wheel, streak };
   }

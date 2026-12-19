@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BOTS_OFF } from '../src/consts.ts';
+import { Host } from '../src/host.ts';
+import { instanceOf } from '../src/maps.ts';
+import { MODES } from '../src/modes.ts';
+import { svOf } from '../src/survival/game.ts';
+import { PHASE_ON, PHASE_OVER } from '../src/survival/pack.ts';
+import { SURVIVAL } from '../src/survival/rules.ts';
+import { WIN_WAVE } from '../src/survival/waves.ts';
+import { mulberry32 } from '../src/util.ts';
+import { Hand, run } from './survivalbot.ts';
+
+test('after the last wave the garage opens, the team walks to the sled pad and the night is won', () => {
+  const h = new Host(instanceOf(0), { rnd: mulberry32(11), bots: BOTS_OFF });
+  const hands = [new Hand(h, 'p0', 'P0'), new Hand(h, 'p1', 'P1')];
+  h.setMode(MODES.indexOf(SURVIVAL));
+  for (const hand of hands) hand.send(64);
+  const sv = svOf(h);
+  run(h, hands, 1);
+  sv.wave = WIN_WAVE;
+  sv.phase = PHASE_ON;
+  sv.queue = [];
+  sv.foes = [];
+  run(h, hands, 3);
+  assert.ok(sv.exitOpen, 'the sled shows up when the last wave is cleared');
+  assert.ok(!sv.won, 'it takes time on the pad');
+  run(h, hands, 240, () => sv.won);
+  const z = sv.frame();
+  assert.ok(sv.won, 'the team reached the pad and the night was won');
+  assert.equal(z.phase, PHASE_OVER);
+  assert.ok(z.won, 'the results say so');
+});
