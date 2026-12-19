@@ -132,6 +132,7 @@ export const unpackBoards = (v: number[]): number[] => OPENINGS.map((_, i) => ((
 const MAX_BOARD_INTS = 16;
 const parseBoards = (v: unknown): number[] => {
   const ints = list(v, MAX_BOARD_INTS).map((n) => int(n, 0, 0xffffff));
+  if (ints.length === boardInts()) return unpackBoards(ints);
   return Array.from({ length: Math.max(ints.length, 1) * PER_INT }, (_, i) => ((ints[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
 };
 // Fifteen bits for the weapons, then the five upgrades and the four ticks.
