@@ -78,6 +78,7 @@ ul.plain b{color:var(--text);font-weight:500}
 #knob{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:var(--text-2)}
 #tbtns{position:fixed;right:14px;bottom:14px;display:none;grid-template-columns:auto auto;gap:var(--s3);align-items:end;justify-items:end}
 body.touch.playing #tbtns{display:grid}
+body.out #tbtns{display:none!important}
 #tuse{grid-column:2;grid-row:1}
 #thop{grid-column:1;grid-row:2}
 #tdash{grid-column:2;grid-row:2}
