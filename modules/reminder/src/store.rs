@@ -14,6 +14,8 @@ pub const MAX_PER_CALLER: usize = 5;
 /// A stored value is this marker, the owner, the channel it was set in and the text, split by `SEP`.
 /// A reminder set before owners were kept is the bare text, with no owner and no channel.
 const MARK: &str = "v2";
+/// The same, with the count of failed posts between the channel and the text; written only once a post has failed.
+const MARK_COUNTED: &str = "v3";
 const SEP: char = '\u{1f}';
 
 pub struct Reminder {
@@ -22,21 +24,38 @@ pub struct Reminder {
     pub owner: String,
     pub channel: String,
     pub text: String,
+    /// Posts of this reminder that failed so far.
+    pub failures: u32,
 }
 
-fn encode(owner: &str, channel: &str, text: &str) -> String {
+fn encode(owner: &str, channel: &str, text: &str, failures: u32) -> String {
     let clean = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>();
-    format!("{MARK}{SEP}{}{SEP}{}{SEP}{text}", clean(owner), clean(channel))
+    if failures == 0 {
+        return format!("{MARK}{SEP}{}{SEP}{}{SEP}{text}", clean(owner), clean(channel));
+    }
+    format!("{MARK_COUNTED}{SEP}{}{SEP}{}{SEP}{failures}{SEP}{text}", clean(owner), clean(channel))
 }
 
 fn decode(id: &str, value: String) -> Reminder {
     let due_ms = due_of(id);
-    let mut parts = value.splitn(4, SEP);
-    match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some(MARK), Some(owner), Some(channel), Some(text)) => {
-            Reminder { id: id.to_string(), due_ms, owner: owner.to_string(), channel: channel.to_string(), text: text.to_string() }
+    let mut parts = value.splitn(5, SEP);
+    let made = |owner: &str, channel: &str, failures: u32, text: &str| Reminder {
+        id: id.to_string(),
+        due_ms,
+        owner: owner.to_string(),
+        channel: channel.to_string(),
+        text: text.to_string(),
+        failures,
+    };
+    match (parts.next(), parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(MARK_COUNTED), Some(owner), Some(channel), Some(failures), Some(text)) => {
+            made(owner, channel, failures.parse().unwrap_or(0), text)
         }
-        _ => Reminder { id: id.to_string(), due_ms, owner: String::new(), channel: String::new(), text: value },
+        (Some(MARK), Some(owner), Some(channel), Some(_), _) => {
+            let text = value.splitn(4, SEP).nth(3).unwrap_or_default();
+            made(owner, channel, 0, text)
+        }
+        _ => made("", "", 0, &value),
     }
 }
 
@@ -95,7 +114,7 @@ pub fn add<H: Host>(host: &H, new: &New) -> Result<Added, KvError> {
     if live.len() >= MAX_PENDING {
         return Ok(Added::SpaceFull);
     }
-    let (due_ms, text) = (new.due_ms, encode(new.owner, new.channel, new.text));
+    let (due_ms, text) = (new.due_ms, encode(new.owner, new.channel, new.text, 0));
     let salt = new.salt;
     let salt: String = salt.chars().filter(char::is_ascii_alphanumeric).take(6).collect();
     let id = format!("{due_ms:013}-{salt}");
@@ -106,4 +125,10 @@ pub fn add<H: Host>(host: &H, new: &New) -> Result<Added, KvError> {
 /// Deletes what each of `gone` stored.
 pub fn remove<H: Host>(host: &H, gone: &[String]) -> Result<(), KvError> {
     gone.iter().try_for_each(|id| host.delete(&key(id)))
+}
+
+/// Records one more failed post of `reminder`.
+pub fn note_failure<H: Host>(host: &H, reminder: &Reminder) -> Result<(), KvError> {
+    let value = encode(&reminder.owner, &reminder.channel, &reminder.text, reminder.failures + 1);
+    host.set(&key(&reminder.id), &value)
 }
