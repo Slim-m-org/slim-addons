@@ -6,7 +6,7 @@ import { FOES, KIND_NAMES } from '../src/survival/foes.ts';
 import { svOf } from '../src/survival/game.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { MODES } from '../src/modes.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand } from './survivalbot.ts';
 
 export interface SimResult { wave: number; secs: number; won: boolean; kills: number; hurt: number[]; doors: number; grid: number; owned: number }

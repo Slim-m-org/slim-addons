@@ -1,4 +1,4 @@
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface BodyNews { speed: number; sideways: number; onGround: boolean; sliding: boolean; climbing: boolean; sprinting: boolean; aim: number; walked: number }
 

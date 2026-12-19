@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from '../dev/server.mjs';
 import { AiDriver } from '../src/aidriver.ts';
-import { Net, type WsLike } from '../src/net.ts';
+import { Net, type WsLike } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from '../src/netconfig.ts';
 import { Session } from '../src/session.ts';
 
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const APP = new URL('../dist/app.html', import.meta.url).pathname;
 
@@ -35,7 +36,7 @@ test('twelve peers over real sockets stay inside the relay limits, with stress b
         onStatus: () => {},
         onSaved: () => {},
         onStored: () => {},
-      }, (url) => new WebSocket(url) as unknown as WsLike, () => Date.now());
+      }, (url) => new WebSocket(url) as unknown as WsLike, () => Date.now(), NET_CONFIG);
       net.connect();
       peers.push({ name, net, session, ai: new AiDriver(session, i + 5) });
       await new Promise((r) => setTimeout(r, 40));

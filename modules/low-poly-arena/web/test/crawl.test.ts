@@ -9,7 +9,7 @@ import { CRAWL_GUN, CRAWL_PACE } from '../src/survival/crawl.ts';
 import { DOWN_SECONDS, svOf } from '../src/survival/game.ts';
 import { SvMirror } from '../src/survival/mirror.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { advance, Hand } from './survivalbot.ts';
 
 function downed(): { h: Host; hands: Hand[]; sv: ReturnType<typeof svOf>; slot: number } {

@@ -1,5 +1,5 @@
 import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { buildHills } from './hills.ts';
 import type { Look } from './looks.ts';

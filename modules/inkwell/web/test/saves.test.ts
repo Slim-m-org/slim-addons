@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanSettings, DEFAULTS, Prefs, type Settings } from '../src/prefs.ts';
+import { cleanSettings, DEFAULTS, type Settings } from '../src/prefs.ts';
+import { Prefs } from '../../../../web-shared/src/prefs.ts';
 import { addCareer, cleanCareer, emptyCareer, rank, Stats, type SharedStore } from '../src/stats.ts';
 
 test('saved settings are clamped and unknown fields ignored', () => {
@@ -13,7 +14,7 @@ test('saved settings are clamped and unknown fields ignored', () => {
 function host() {
   const sent: Array<Partial<Settings>> = [];
   const applied: Array<Partial<Settings>> = [];
-  const prefs = new Prefs({ read: () => ({ ...DEFAULTS }), apply: (s) => applied.push(s), send: (v) => (sent.push(v), true) });
+  const prefs = new Prefs<Settings>({ read: () => ({ ...DEFAULTS }), apply: (s) => applied.push(s), send: (v) => (sent.push(v), true) }, cleanSettings);
   return { prefs, sent, applied };
 }
 

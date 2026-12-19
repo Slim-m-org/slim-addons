@@ -2,7 +2,7 @@ import { Bot } from './bot.ts';
 import * as C from './consts.ts';
 import { Engine } from './engine.ts';
 import type { EngineEvent } from './engine.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 // A bot quietly playing behind the menus, so the start screen is not a blank field.
 export class Demo {

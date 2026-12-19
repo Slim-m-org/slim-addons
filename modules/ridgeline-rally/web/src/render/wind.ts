@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 
 const COUNT = 56;
 const FAR = 46;

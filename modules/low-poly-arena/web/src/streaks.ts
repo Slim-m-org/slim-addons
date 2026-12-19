@@ -4,7 +4,8 @@ import type { Host, HostEnt } from './host.ts';
 import { overlapping } from './physics.ts';
 import { rayBox } from './rays.ts';
 import { MAX_CRATES, MAX_SENTRIES, type CrateRec, type SentryRec, type StreakFrame, type StreakRec } from './streakwire.ts';
-import { clamp, wrapAngle } from './util.ts';
+import { wrapAngle } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 
 export const RADAR = 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plural } from '../src/util.ts';
+import { plural } from '../../../../web-shared/src/util.ts';
 
 test('one is singular, everything else plural', () => {
   assert.equal(plural(1, 'lap'), '1 lap');

@@ -1,5 +1,5 @@
 import { BLAST_R, COLORS, PICK_NAMES } from './consts.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import { EV_ANCHOR, EV_BLAST, EV_BUMP, EV_BUOY, EV_DASH, EV_DODGE, EV_HOP, EV_LAND, EV_LAUNCH, EV_PAD, EV_PICK, EV_ROCK, EV_SINK } from './sim.ts';
 import type { Ev } from './sim.ts';
 

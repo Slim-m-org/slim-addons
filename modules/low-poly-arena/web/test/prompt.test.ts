@@ -4,7 +4,7 @@ import { BOTS_OFF } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { svOf } from '../src/survival/game.ts';
 import { CRATE_COST, DOORS, STATIONS } from '../src/survival/layout.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';

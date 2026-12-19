@@ -6,7 +6,7 @@ import {
 } from '../src/camo.ts';
 import { applyCamo, camoGeometry, shapeMaterials } from '../src/render/camo.ts';
 import { GUN_MAKERS } from '../src/render/guns2.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 test('the camo table has contiguous ids, ten or more career steps rising, and a full crate set', () => {
   CAMOS.forEach((c, i) => assert.equal(c.id, i + 1));

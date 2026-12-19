@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SENTRY_GUN, WEAPONS } from '../src/combat.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, HIT_GAIN, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN, THWACK_GAIN } from '../src/sound/mix.ts';
 import { render } from '../src/sound/bank.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { db, measure } from './meter.ts';
 
 const fx = db(DEFAULT_VOLUME);

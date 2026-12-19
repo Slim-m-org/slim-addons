@@ -8,7 +8,7 @@ import { navOf, worldOf, MAP_COUNT } from '../src/maps.ts';
 import { findPath, nearestNode, type NavNode } from '../src/nav.ts';
 import { newBody, overlapping, stepBody } from '../src/physics.ts';
 import { surfaceAt } from '../src/surfaces.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseCmd } from '../src/wire.ts';
 import { L1, L2, SLAB } from '../src/yard.ts';
 

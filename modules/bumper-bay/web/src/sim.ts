@@ -3,7 +3,8 @@ import type { Arena } from './arena.ts';
 import * as C from './consts.ts';
 import { blast, collect, dropPad, pickupTimer, spawnPickup } from './items.ts';
 import { MODE_HILL, MOD_BIG, MOD_GALE, MOD_RUSH, MOD_SLICK, MOD_TIDE } from './rules.ts';
-import { clamp, lerp, lerpAngle, mulberry32 } from './util.ts';
+import { lerpAngle } from './util.ts';
+import { clamp, lerp, mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export const EV_BUMP = 1;
 export const EV_DASH = 2;

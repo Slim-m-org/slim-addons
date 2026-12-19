@@ -9,7 +9,7 @@ import type { ViewEnt } from '../src/interp.ts';
 import { worldOf } from '../src/maps.ts';
 import { IDLE_INPUT, LocalPlayer } from '../src/player.ts';
 import { CharRenderer } from '../src/render/chars.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const view = (over: Partial<ViewEnt>): ViewEnt => ({
   slot: 0, name: 'A', bot: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0, phase: 0, alive: true, watching: false, scoped: false, crouch: false, ground: true,

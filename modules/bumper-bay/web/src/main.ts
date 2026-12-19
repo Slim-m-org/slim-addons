@@ -3,7 +3,8 @@ import * as C from './consts.ts';
 import { Demo } from './demo.ts';
 import { Fx } from './fx.ts';
 import { Input } from './input.ts';
-import { Net } from './net.ts';
+import { Net } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
 import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import { Renderer } from './render.ts';
 import { uniqueNames } from './members.ts';
@@ -130,7 +131,7 @@ function startNet(): void {
     onMsg: (from, d) => session.onMsg(from, d),
     onSaved: (d) => prefs.onSaved(d),
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   document.addEventListener('visibilitychange', () => {

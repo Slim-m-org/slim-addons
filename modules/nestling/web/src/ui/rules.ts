@@ -1,4 +1,4 @@
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { sheet, type Sheet } from './sheets.ts';
 
 const P = (t: string): HTMLElement => h('p', { text: t });

@@ -4,7 +4,7 @@ import { describeAbility, describeEnd } from '../rules/describe.ts';
 import { FOODS, HAB_NAME, SIZE_NAME, type BirdDef, type Cost, type Hab } from '../rules/types.ts';
 import { foodIcon, habOf, paintScene, sceneCanvas, withFoodIcons } from './art.ts';
 import { points } from '../util.ts';
-import { h } from './dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { TRIGGER_ICON } from './icons.ts';
 
 export function costChips(cost: Cost, big = false): HTMLElement {

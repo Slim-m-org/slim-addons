@@ -1,16 +1,19 @@
-import { Sound } from './audio.ts';
+import { CUES } from './audio.ts';
+import { Sound } from '../../../../web-shared/src/sound.ts';
 import { botAct } from './rules/bot.ts';
-import { Net, type NetStatus } from './net.ts';
-import { DEFAULTS, Prefs, type Settings } from './prefs.ts';
+import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from './netconfig.ts';
+import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
+import { Prefs } from '../../../../web-shared/src/prefs.ts';
 import { listSaves, loadSave, recoverTable, sat, Saver, type SharedLike } from './save.ts';
 import { Session } from './session.ts';
-import { SLIM_UI_CSS } from './slim-ui.css.js';
-import { createStore } from './store.js';
+import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
+import { createStore } from '../../../../web-shared/src/store.js';
 import { BIRD_INDEX } from './data/index.ts';
 import { themeOf } from './theme.ts';
 import { Tutorial, STEPS } from './tutorial.ts';
-import { mulberry32 } from './util.ts';
-import { h, setText, toggle } from './ui/dom.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
+import { h, setText, toggle } from '../../../../web-shared/src/dom.ts';
 import { LobbyScreen } from './ui/lobby.ts';
 import { PlayScreen } from './ui/play.ts';
 import { ResultsScreen } from './ui/results.ts';
@@ -46,7 +49,7 @@ document.head.append(style);
 document.documentElement.classList.toggle('light', params.theme === 'light');
 
 const settings: Settings = { ...DEFAULTS };
-const sound = new Sound();
+const sound = new Sound(CUES);
 let net: Net | null = null;
 let netStatus: NetStatus = 'connecting';
 let netDetail = '';
@@ -76,14 +79,14 @@ const session = new Session({
   saved: (t) => saver.changed(t),
 });
 
-const prefs = new Prefs({
+const prefs = new Prefs<Settings>({
   read: () => ({ ...settings }),
   apply: (saved) => {
     Object.assign(settings, saved);
     applySettings();
   },
   send: (value) => (net ? net.save(value) : false),
-});
+}, cleanSettings);
 
 function applySettings(): void {
   sound.set(settings.sfx, settings.music);
@@ -311,7 +314,7 @@ function startNet(): void {
       netStatus = s;
       netDetail = d;
     },
-  }, (url) => new WebSocket(url) as never, () => performance.now());
+  }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);

@@ -1,6 +1,6 @@
 import type { Act } from './rules/game.ts';
 import type { Level } from './rules/hardbot.ts';
-import { isFiniteInt } from './util.ts';
+import { isFiniteInt } from '../../../../web-shared/src/util.ts';
 import type { Frame } from './view.ts';
 
 export type ToHost =

@@ -1,4 +1,4 @@
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { botAct } from './bot.ts';
 import { apply, newGame, waitingOn, type Act } from './game.ts';
 import { breakdown, placing, type Breakdown } from './score.ts';

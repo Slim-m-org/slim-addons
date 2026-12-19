@@ -1,6 +1,7 @@
 import type { Award } from '../awards.ts';
 import { headline, placeOf } from '../standing.ts';
-import { avatar, h, setText } from './dom.ts';
+import { avatar } from './dom.ts';
+import { h, setText } from '../../../../../web-shared/src/dom.ts';
 import { Lightbox, thumbOf } from './gallery.ts';
 import type { Actions, View } from './types.ts';
 

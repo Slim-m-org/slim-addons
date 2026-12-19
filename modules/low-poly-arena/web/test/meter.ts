@@ -1,5 +1,5 @@
 import { render } from '../src/sound/bank.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export const RATE = 48000;
 

@@ -1,7 +1,8 @@
 import { BOOST_ITEM_S, giveBoost, SHIELD_S, spinOut, VERGE, type Kart } from './kart.ts';
 import type { Racer, RaceEvent } from './race.ts';
 import type { Near, Track } from './track.ts';
-import { clamp, wrapAngle } from './util.ts';
+import { wrapAngle } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 import {
   FLAG_COMET, FLAG_SHIELD, FLAG_SPIN, ITEM_BOOST, ITEM_COMET, ITEM_FLARE, ITEM_MINE, ITEM_QUAKE, ITEM_SEEKER, ITEM_SHIELD, ITEM_SLICK, ITEM_MAX, type PodRec,
 } from './wire.ts';

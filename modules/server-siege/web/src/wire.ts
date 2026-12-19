@@ -1,4 +1,4 @@
-import { clip } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import * as C from './consts.ts';
 import { ENEMY_COUNT, TOWER_COUNT } from './content.ts';
 import type { Checkpoint, Ev, Phase } from './sim-types.ts';
@@ -100,7 +100,7 @@ export function decodeState(o: unknown): StateMsg | null {
     if (!Array.isArray(row) || row.length !== 8) return null;
     const [id, slot, name, bot, away, kills, dealt, mk] = row as unknown[];
     if (typeof id !== 'string' || typeof name !== 'string' || !isNum(slot) || !isNum(kills) || !isNum(dealt)) return null;
-    members.push({ id: clip(id, 64), slot: Math.floor(slot), name: clip(name, 24), bot: bot === 1, away: away === 1, mk: typeof mk === 'string' ? clip(mk, 12) : '', kills, dealt });
+    members.push({ id: cut(id, 64), slot: Math.floor(slot), name: cut(name, 24), bot: bot === 1, away: away === 1, mk: typeof mk === 'string' ? cut(mk, 12) : '', kills, dealt });
   }
   const towers: TowerRow[] = [];
   for (let i = 0; i < r.tw.length; i += 9) {
@@ -229,5 +229,5 @@ export function decodeCmd(o: Record<string, unknown>): Cmd | null {
 
 export function cleanName(v: unknown): string {
   const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
-  return clip(s, 24) || 'Player';
+  return cut(s, 24) || 'Player';
 }

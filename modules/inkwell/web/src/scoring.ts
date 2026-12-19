@@ -1,5 +1,5 @@
 import { HINT_COST } from './consts.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 // The first correct guess earns the most; the last of the table still earns 40% of that, however many are playing.
 export const FIRST_POINTS = 300;

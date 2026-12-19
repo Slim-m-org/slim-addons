@@ -21,7 +21,8 @@ import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
 import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
-import { dirFrom, mulberry32, cleanName, lerp, lerpAngle, TAU, wrapAngle } from './util.ts';
+import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
+import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
   encode, PROTO, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,

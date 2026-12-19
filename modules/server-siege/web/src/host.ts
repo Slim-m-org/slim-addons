@@ -1,4 +1,4 @@
-import { clip } from './util.ts';
+import { cut } from '../../../../web-shared/src/util.ts';
 import { ALLIES, EXPERT, newMind, think } from './bots.ts';
 import type { Mind, Plan } from './bots.ts';
 import * as C from './consts.ts';
@@ -124,7 +124,7 @@ export class Host {
   private uniqueName(name: string, self: Member | undefined): string {
     const taken = new Set(this.members.filter((m) => m !== self).map((m) => m.name));
     if (!taken.has(name)) return name;
-    const base = clip(name, 21);
+    const base = cut(name, 21);
     for (let n = 2; n < 20; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
     return name;
   }

@@ -1,8 +1,8 @@
 import { pickupIcon } from './draw_items.ts';
 import * as C from './consts.ts';
 import { CROWN, ICON } from './icons.ts';
-import { SLIM_UI_CSS } from './slim-ui.css.js';
-import { STUCK_TEXT, leaveApp } from './leave.js';
+import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
+import { STUCK_TEXT, leaveApp } from '../../../../web-shared/src/leave.js';
 import { TEAM_BASE, isTeamWin } from './modes.ts';
 import { CSS } from './ui.css.ts';
 import { helpHtml, paintPickIcons } from './ui_help.ts';

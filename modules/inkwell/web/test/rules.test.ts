@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isClose, isMatch, nextHint, normalize, pattern } from '../src/guess.ts';
-import { byeText } from '../src/net.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { choices, WORDS } from '../src/words.ts';
 
 test('a guess matches whatever the case, accents, spaces or hyphens', () => {
@@ -57,8 +56,4 @@ test('three choices are offered, different, and skip used words', () => {
   }
   const easy = choices('easy', new Set(), mulberry32(3));
   for (const w of easy) assert.ok(WORDS.easy.includes(w));
-});
-
-test('a full room reads as a sentence', () => {
-  assert.match(byeText('room_full'), /full/);
 });

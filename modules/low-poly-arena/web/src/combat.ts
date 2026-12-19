@@ -1,6 +1,7 @@
 import { EYE_CROUCH, EYE_STAND, SPRINT } from './consts.ts';
 import { rayBox } from './rays.ts';
-import { dirFrom, mulberry32 } from './util.ts';
+import { dirFrom } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import type { World } from './world.ts';
 
 export interface WeaponDef {

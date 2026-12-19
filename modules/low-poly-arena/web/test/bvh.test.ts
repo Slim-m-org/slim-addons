@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { worldOf } from '../src/maps.ts';
 import { boxTris, buildBvh, packColor, padRows, traceBvh, worldTris } from '../src/render/bvh.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 type Vec = [number, number, number];
 

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host } from '../src/host.ts';
 import { claimAway, shortKey, uniqueNames } from '../src/members.ts';
-import { parsePeer } from '../src/net.ts';
+import { parsePeer } from '../../../../web-shared/src/net.ts';
+import { NET_CONFIG } from '../src/netconfig.ts';
 import { Session } from '../src/session.ts';
 import { BOTS_OFF, PH_COUNTDOWN, PH_PLAYING, decodeState, encodeState } from '../src/wire.ts';
 import type { Member } from '../src/wire.ts';
@@ -119,10 +120,10 @@ test('with no member and a present player of the same name, the newcomer gets a 
 });
 
 test('the member id is read as an optional string of at most 128 characters', () => {
-  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 'm1' })?.member, 'm1');
-  assert.equal(parsePeer({ id: 'a', name: 'Ada' })?.member, undefined);
-  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 'x'.repeat(129) })?.member, undefined);
-  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 7 })?.member, undefined);
+  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 'm1' }, NET_CONFIG)?.member, 'm1');
+  assert.equal(parsePeer({ id: 'a', name: 'Ada' }, NET_CONFIG)?.member, undefined);
+  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 'x'.repeat(129) }, NET_CONFIG)?.member, undefined);
+  assert.equal(parsePeer({ id: 'a', name: 'Ada', member: 7 }, NET_CONFIG)?.member, undefined);
 });
 
 test('the snapshot carries a short key, and a full room with seats away stays well inside a frame', () => {

@@ -2,7 +2,7 @@ import { Bot } from '../src/bot.ts';
 import { DEFAULT_HANDLING } from '../src/controls.ts';
 import type { EngineEvent } from '../src/engine.ts';
 import { Session } from '../src/session.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 export interface Seat { id: string; name: string; member?: string; session: Session; fx: EngineEvent[]; sent: number; bytes: number; auto: Bot | null; online: boolean; paused: boolean }
 

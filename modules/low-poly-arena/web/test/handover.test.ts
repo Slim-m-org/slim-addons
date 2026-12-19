@@ -8,7 +8,7 @@ import { svOf } from '../src/survival/game.ts';
 import { promptVisible } from '../src/survival/hudlayout.ts';
 import { parseSave, saveToWire } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { Hand } from './survivalbot.ts';
 
 function table(): Host {

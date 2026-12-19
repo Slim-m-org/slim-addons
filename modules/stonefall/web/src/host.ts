@@ -11,7 +11,7 @@ import { AwayClock, blankMember, freeSlot, returningSeat, uniqueName } from './r
 import { Silence } from './silence.ts';
 import { CoopBoard } from './coopboard.ts';
 import { TeamTally, coopWidth, laneSpan, pieceHolds } from './teamplay.ts';
-import { mulberry32 } from './util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import {
   DEFAULT_SETTINGS, PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END,
   cleanName, decodeBoard, settingsOf, decodeLock, encodeBoard, encodeRubble, encodeState,

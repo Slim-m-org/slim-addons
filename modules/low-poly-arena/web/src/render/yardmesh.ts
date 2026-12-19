@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import { mulberry32 } from '../util.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { Box, World } from '../world.ts';
 import { Y } from '../yard.ts';
 import { GeoBuilder } from './geo.ts';

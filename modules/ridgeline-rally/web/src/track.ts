@@ -1,4 +1,4 @@
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 // One control point of a track's centre line: position, road height and half the road width.
 export interface Ctl { x: number; z: number; y: number; w: number }

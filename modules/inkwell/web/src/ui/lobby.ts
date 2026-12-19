@@ -3,7 +3,8 @@ import { speedMax, table } from '../scoring.ts';
 import { THEMES } from '../words.ts';
 import { summary } from '../custom.ts';
 import type { Settings } from '../wire.ts';
-import { avatar, h, ICONS, setText, svg, syncList, toggle } from './dom.ts';
+import { avatar, ICONS } from './dom.ts';
+import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import type { Actions, View } from './types.ts';
 
 const INK_LABEL = { tight: 'Tight', normal: 'Normal', unlimited: 'Unlimited' } as const;

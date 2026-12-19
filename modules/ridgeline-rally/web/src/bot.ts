@@ -1,7 +1,8 @@
 import type { Controls, Kart } from './kart.ts';
 import { TOP_SPEED, forwardSpeed, speedOf } from './kart.ts';
 import type { Near, Track } from './track.ts';
-import { clamp, wrapAngle } from './util.ts';
+import { wrapAngle } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface BotCfg {
   // Share of the top speed this driver aims for.

@@ -4,7 +4,7 @@ import { BALLOT_MS, playable, RETRY_MS, type Plan } from '../src/ballot.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { worldOf } from '../src/maps.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseCmd, parseRoster } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 

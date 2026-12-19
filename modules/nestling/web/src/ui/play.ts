@@ -8,7 +8,7 @@ import type { PubView } from '../view.ts';
 import { boardEl, displayEl, legalHabs, pantryEl } from './board.ts';
 import { mineEl, oppsEl, scrollToActive } from './strip.ts';
 import { effectText, handCard } from './cards.ts';
-import { h, toggle } from './dom.ts';
+import { h, toggle } from '../../../../../web-shared/src/dom.ts';
 import { goalsEl, logEl, roundEl, seasonEl } from './info.ts';
 import { describeNote, stepMs, type Line } from './log.ts';
 import { fitLabel, waitingRow, watching } from './seating.ts';

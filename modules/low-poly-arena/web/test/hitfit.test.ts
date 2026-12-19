@@ -5,7 +5,7 @@ import { FoeRenderer } from '../src/render/foemesh.ts';
 import { hitFoe, HIT_PAD } from '../src/survival/foehit.ts';
 import { FOES, KIND_NAMES, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
 import type { FoeView } from '../src/survival/mirror.ts';
-import { mulberry32 } from '../src/util.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const STATES = [ST_WALK, ST_CHASE, ST_WINDUP, ST_STRIKE, ST_CLIMB, ST_TEAR, ST_STAGGER, ST_STUN, ST_CHARGE];
 // A shot may land this far from anything drawn, at the most, however the foe is moving.

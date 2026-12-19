@@ -1,0 +1,30 @@
+{
+  "inkwell": {
+    "lines": 300,
+    "sha256": "b01f24ac0b5e8516a5aaecda02ac95ad305f89dff7cc732e73d2900f37413c18"
+  },
+  "nestling": {
+    "lines": 300,
+    "sha256": "7c19b7d72b960d620c4ab8bf3f2fb9735f3e23bbfc89fb526785e9efa83e5237"
+  },
+  "low-poly-arena": {
+    "lines": 300,
+    "sha256": "928d6b6e09857edc818d486182318e89e57bedea432eb114690f7f5dc621bce5"
+  },
+  "ridgeline-rally": {
+    "lines": 294,
+    "sha256": "e6e215b8dbdd095351481c1f05d0105f9285e21aeabdc7a9884e15e4f8a62d8e"
+  },
+  "bumper-bay": {
+    "lines": 220,
+    "sha256": "38f55131c0d9bd684ccbffb832d3d100c97ab78982a2b5ddfa26f5dfec879330"
+  },
+  "server-siege": {
+    "lines": 220,
+    "sha256": "46ef0bd13e042453abaccf0ff85267bbb85a8cb14a975bcde301f746ed0e9fa3"
+  },
+  "stonefall": {
+    "lines": 233,
+    "sha256": "021204c7b22b5552c6db3541344d958e2d656b36994696bcbe79f8fa6302660f"
+  }
+}

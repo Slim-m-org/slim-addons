@@ -1,5 +1,5 @@
 import * as C from './consts.ts';
-import { clamp } from './util.ts';
+import { clamp } from '../../../../web-shared/src/util.ts';
 
 export interface Rock { x: number; y: number; r: number }
 
