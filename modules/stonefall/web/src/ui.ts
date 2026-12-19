@@ -189,7 +189,9 @@ export class Ui {
       showresults: () => this.h.hideResults(false),
     };
     simple[act]?.();
-    if (act !== 'close' && !t.closest('.ui-sheet')) t.blur?.();
+    // Space must go back to the game after a click, but someone stepping through players by keyboard stays on the arrow.
+    const stepping = e.detail === 0 && (act === 'wprev' || act === 'wnext');
+    if (act !== 'close' && !stepping && !t.closest('.ui-sheet')) t.blur?.();
   }
 
   private onInput(e: Event): void {
