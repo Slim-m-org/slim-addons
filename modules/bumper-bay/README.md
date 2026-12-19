@@ -12,7 +12,7 @@ The host's page can run bots, so there is always someone to bump.
 - The results screen has Play again, and returns to the lobby on its own after 60 seconds.
   Everyone but the host gets Ask for another instead; the results say who asked, and the host still starts the match.
 - Every round ends with the reason it went to its winner (last afloat, the clock, the raft), and a countdown names whoever is one round from the match.
-- Out of the water, or watching a round you joined late: click or tap a boat that is still afloat to back it.
+- Out of the water, or watching a round you joined late: click or tap a boat that is still afloat to back it, or step through them with Q or the controller dash button.
   A pennant in your colour sits over it, and your own pick gets a dashed ring.
   If it (or its team) wins, the round says "Called it" and the results add a Calls column and a Best caller line.
   Not on the raft, where boats come back.

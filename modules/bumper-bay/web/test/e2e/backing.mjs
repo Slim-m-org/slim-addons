@@ -75,6 +75,14 @@ try {
   check(await until(() => phone.eval(`/undo/.test(document.getElementById('againBtn').textContent)`)), 'the button says it can be undone');
   await ask();
   check(await until(() => host.eval(`!__bay.session.host.ready.has(${slots.bea})`)), 'a second tap undoes the ask');
+  const enter = async () => { for (const type of ['keyDown', 'keyUp']) await phone.send('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: String.fromCharCode(13) } : {}) }); };
+  await phone.eval("document.getElementById('againBtn').focus()");
+  await enter();
+  check(await until(() => host.eval(`__bay.session.host.ready.has(${slots.bea})`)), 'Enter asks from the keyboard');
+  await until(() => phone.eval("/undo/.test(document.getElementById('againBtn').textContent)"));
+  await enter();
+  check(await until(() => host.eval(`!__bay.session.host.ready.has(${slots.bea})`)), 'and a second Enter takes it back');
+  await until(() => phone.eval("!/undo/.test(document.getElementById('againBtn').textContent)"));
   await ask();
   await until(() => host.eval(`__bay.session.host.ready.has(${slots.bea})`));
   await host.eval(`document.getElementById('againBtn').click()`);

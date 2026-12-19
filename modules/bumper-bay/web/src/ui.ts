@@ -154,7 +154,8 @@ export class Ui {
       case 'shake': this.h.pref({ shake: Number(v) }); break;
       default:
     }
-    if (act !== 'close' && !t.closest('.modal')) (t as HTMLElement).blur?.();
+    // No boat is steered on the results sheet, so a second Enter there can take the ask back.
+    if (act !== 'close' && act !== 'ready' && !t.closest('.modal')) (t as HTMLElement).blur?.();
   }
 
   private onInput(e: Event): void {
