@@ -1,6 +1,7 @@
 import { cut } from '../../../../web-shared/src/util.ts';
 import * as C from './consts.ts';
 import { ENEMY_COUNT, TOWER_COUNT } from './content.ts';
+import { LEVELS } from './levels.ts';
 import type { Checkpoint, Ev, Phase } from './sim-types.ts';
 
 export const PH_LOBBY = 0;
@@ -93,14 +94,15 @@ export function decodeState(o: unknown): StateMsg | null {
   const r = o as Record<string, unknown>;
   if (r.m !== 'st' || !isNum(r.ep) || !isNum(r.v) || !isNum(r.ph) || !isNum(r.crew) || !isNum(r.seed)) return null;
   const cfg = r.cfg;
-  if (!Array.isArray(cfg) || cfg.length !== 4 || !cfg.every(isNum)) return null;
+  if (!Array.isArray(cfg) || cfg.length !== 4 || int(cfg[0], 0, LEVELS.length - 1) === null || int(cfg[1], 0, 2) === null || int(cfg[3], 0, C.MAX_SEATS - 1) === null) return null;
+  if (int(r.ph, PH_LOBBY, PH_RESULTS) === null) return null;
   if (!Array.isArray(r.mem) || r.mem.length > 12 || !Array.isArray(r.tw) || r.tw.length > C.MAX_SEATS * C.MAX_TOWERS * 9 || r.tw.length % 9 !== 0) return null;
   const members: Member[] = [];
   for (const row of r.mem) {
     if (!Array.isArray(row) || row.length !== 8) return null;
     const [id, slot, name, bot, away, kills, dealt, mk] = row as unknown[];
-    if (typeof id !== 'string' || typeof name !== 'string' || !isNum(slot) || !isNum(kills) || !isNum(dealt)) return null;
-    members.push({ id: cut(id, 64), slot: Math.floor(slot), name: cut(name, 24), bot: bot === 1, away: away === 1, mk: typeof mk === 'string' ? cut(mk, 12) : '', kills, dealt });
+    if (typeof id !== 'string' || typeof name !== 'string' || int(slot, -1, C.MAX_SEATS - 1) === null || !isNum(kills) || !isNum(dealt)) return null;
+    members.push({ id: cut(id, 64), slot: slot as number, name: cut(name, 24), bot: bot === 1, away: away === 1, mk: typeof mk === 'string' ? cut(mk, 12) : '', kills, dealt });
   }
   const towers: TowerRow[] = [];
   for (let i = 0; i < r.tw.length; i += 9) {
@@ -138,11 +140,12 @@ export function decodeSnap(o: unknown): Snap | null {
   if (r.m !== 's' || !isNum(r.ep) || !isNum(r.n) || !isNum(r.ph) || !isNum(r.w) || !isNum(r.ps) || !isNum(r.li) || !isNum(r.bt) || !isNum(r.sp) || !isNum(r.sd) || !isNum(r.rd)) return null;
   if (!Array.isArray(r.mo) || r.mo.length > C.MAX_SEATS || !r.mo.every(isNum)) return null;
   if (!Array.isArray(r.en) || r.en.length > C.MAX_ENEMIES * 5 || r.en.length % 5 !== 0 || !r.en.every(isNum)) return null;
+  if (int(r.ph, PH_LOBBY, PH_RESULTS) === null) return null;
   if (!Array.isArray(r.e) || r.e.length > 40 || !r.e.every((x) => Array.isArray(x) && x.length <= 40 && x.every(isNum))) return null;
   const phase = PHASES[r.ps];
   if (!phase) return null;
   const rows = r.en as number[];
-  for (let i = 0; i < rows.length; i += 5) if (rows[i + 1] < 0 || Math.floor(rows[i + 1] / 4) >= ENEMY_COUNT) return null;
+  for (let i = 0; i < rows.length; i += 5) if (!Number.isInteger(rows[i + 1]) || rows[i + 1] < 0 || Math.floor(rows[i + 1] / 4) >= ENEMY_COUNT) return null;
   return {
     ep: r.ep, n: r.n, ph: r.ph, phase, wave: r.w, lives: r.li, buildT: r.bt / 10, spawned: r.sp, speed: Math.min(3, Math.max(1, r.sd)), ready: r.rd,
     money: r.mo as number[], rows, events: r.e as Ev[],

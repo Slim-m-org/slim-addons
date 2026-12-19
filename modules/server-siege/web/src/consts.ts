@@ -14,9 +14,7 @@ export const MAX_ENEMIES = 150;
 // At most this many enemies on the road at once; the rest of a wave waits its turn.
 export const ROAD_CAP = 70;
 export const SPEEDS = [1, 2, 3] as const;
-export const GIVE_STEPS = [25, 100, 250] as const;
 export const RESULT_IDLE = 90;
 
 export const COLORS = ['#e07a5f', '#58b4d8', '#8fbf6a', '#d9a441'];
-export const COLOR_NAMES = ['Coral', 'Sky', 'Moss', 'Amber'];
 export const BOT_NAMES = ['Pixel', 'Nova', 'Byte'];

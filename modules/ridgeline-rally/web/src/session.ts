@@ -1,4 +1,4 @@
-import { COUNTDOWN_MS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, REPORT_HZ, SIM_DT } from './consts.ts';
+import { COUNTDOWN_MS, COUNT_LEAD_MS, COUNT_STEP_MS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, REPORT_HZ, SIM_DT } from './consts.ts';
 import { Driver } from './driver.ts';
 import { Track as Interp, type Pose } from './interp.ts';
 import { remotePoses } from './crowd.ts';
@@ -436,7 +436,7 @@ export class Session {
 
   private announceCount(): void {
     const clock = this.raceMs + (this.nowMs - this.clockAt);
-    const n = clock < 1200 ? 4 : clock < 2400 ? 3 : clock < 3600 ? 2 : 1;
+    const n = clock < COUNT_LEAD_MS ? 4 : clock < COUNT_LEAD_MS + COUNT_STEP_MS ? 3 : clock < COUNT_LEAD_MS + 2 * COUNT_STEP_MS ? 2 : 1;
     if (n !== this.lastCount) {
       this.lastCount = n;
       this.fx.count?.(n);

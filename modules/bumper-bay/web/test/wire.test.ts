@@ -117,3 +117,17 @@ test('names are trimmed, stripped of control characters and capped', () => {
   assert.equal(cleanName(42), 'Player');
   assert.equal(cleanName('x'.repeat(100)).length, 24);
 });
+
+test('a state with a phase, winner or rule setting the game does not have is refused', () => {
+  const good = JSON.parse(encodeState(state()));
+  const cfg = good.cfg as number[];
+  assert.equal(decodeState({ ...good, ph: 9 }), null);
+  assert.equal(decodeState({ ...good, ph: 1.5 }), null);
+  assert.equal(decodeState({ ...good, rw: 40 }), null);
+  assert.equal(decodeState({ ...good, win: -7 }), null);
+  assert.equal(decodeState({ ...good, rw: 102 }), null);
+  assert.equal(decodeState({ ...good, cfg: [5, ...cfg.slice(1)] }), null);
+  assert.equal(decodeState({ ...good, cfg: [cfg[0], 99, ...cfg.slice(2)] }), null);
+  assert.equal(decodeState({ ...good, cfg: [cfg[0], cfg[1], 4, ...cfg.slice(3)] }), null);
+  assert.ok(decodeState({ ...good, rw: 101, win: -1 }) !== null);
+});

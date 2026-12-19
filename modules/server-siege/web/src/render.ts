@@ -17,6 +17,7 @@ export interface Scene {
   selected: number;
   placing: Placing | null;
   hover: [number, number] | null;
+  cursor: [number, number] | null;
   lives: number;
   maxLives: number;
 }
@@ -294,6 +295,7 @@ export class Renderer {
     list.sort((a, b) => a.y - b.y);
     for (const l of list) l.draw();
     if (sc.hover && !p) this.cellMark(sc.hover[0], sc.hover[1]);
+    if (sc.cursor) this.cursorMark(sc.cursor[0], sc.cursor[1]);
     if (f) this.stacks(f.enemies);
   }
 
@@ -324,6 +326,21 @@ export class Renderer {
       c.fillText(text, sx, y + 1);
       c.textBaseline = 'alphabetic';
     }
+  }
+
+  // The keyboard cursor: a bold outline with corner ticks, so it reads on any ground.
+  private cursorMark(cx: number, cy: number): void {
+    this.sprite(cx + 0.5, cy + 0.5, () => {
+      const c = this.c;
+      c.lineJoin = 'round';
+      for (const [color, width] of [['#2b2a33', 0.14], ['#ffd45e', 0.07]] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.beginPath();
+        c.roundRect(-0.46, -0.46, 0.92, 0.92, 0.12);
+        c.stroke();
+      }
+    });
   }
 
   private cellMark(cx: number, cy: number): void {
