@@ -1,6 +1,6 @@
 import { Color } from 'three';
-import { LAMPS, STEAM } from '../survival/layout.ts';
-import { BALCONY_GAP, BAYS, HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, SHELF, SHELF_H, BALCONY_SILLS, BALCONY_SILL_H, BAR, BAR_H, type House } from '../survival/squaremap.ts';
+import { LAMPS } from '../survival/layout.ts';
+import { HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, SHELF, SHELF_H, BALCONY_SILLS, BALCONY_SILL_H, BAR, BAR_H, type House } from '../survival/squaremap.ts';
 import { SQ_WALL_H } from '../survival/square.ts';
 import type { GeoBuilder } from './geo.ts';
 import { sign, signWidth } from './squaresigns.ts';

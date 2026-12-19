@@ -176,7 +176,9 @@ export function putFoeBack(game: SurvivalGame, f: Foe): void {
   const nearest = (x: number, z: number): number => watchers.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
   const options = game.activeOpenings().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));
   const clear = options.filter(([x, z]) => nearest(x, z) >= PUT_BACK_CLEAR);
-  const pool = clear.length ? clear : [options.reduce((a, b) => (nearest(b[0], b[1]) > nearest(a[0], a[1]) ? b : a))];
+  const farthest = [...options].sort((a, b) => nearest(b[0], b[1]) - nearest(a[0], a[1])).slice(0, 1);
+  const pool = clear.length ? clear : farthest;
+  if (pool.length === 0) return;
   const [x, z, op] = pool[Math.floor(game.rnd() * pool.length)];
   Object.assign(f.body, newBody(x, 0, z));
   f.op = op;
