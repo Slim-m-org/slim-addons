@@ -176,7 +176,11 @@ fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
         return Ok(String::new());
     }
     let lines: Vec<String> = ready.iter().map(|r| format!("Reminder: {}", r.text)).collect();
-    host.post(&lines.join("\n")).map_err(post_failure)?;
+    if let Err(error) = host.post(&lines.join("\n")) {
+        cleared.extend(ready.iter().filter(|r| now_ms - r.due_ms >= GIVE_UP_MS).map(|r| r.id.clone()));
+        store::remove(host, &cleared).map_err(kv)?;
+        return Err(post_failure(error));
+    }
     cleared.extend(ready.iter().map(|r| r.id.clone()));
     store::remove(host, &cleared).map_err(kv)?;
     Ok(format!("Posted {} reminder{}.", ready.len(), if ready.len() == 1 { "" } else { "s" }))
@@ -401,6 +405,20 @@ mod tests {
         let err = run_at(&host, "due", "", NOW + 10 * 60_000).unwrap_err();
         assert!(err.contains("rate limit"), "{err}");
         assert_eq!(run_at(&host, "due", "", NOW + 15 * 60_000).unwrap(), "Posted 1 reminder.");
+    }
+
+    #[test]
+    fn a_reminder_with_no_channel_is_given_up_once_its_post_has_failed_for_an_hour() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "5m a", NOW).unwrap();
+        run_at(&host, "remind", "50m b", NOW).unwrap();
+        *host.post_mode.borrow_mut() = Some(PostError::Unavailable);
+        assert!(run_at(&host, "due", "", NOW + 30 * 60_000).is_err());
+        assert_eq!(host.map.borrow().len(), 2, "within the hour both are kept for the next tick");
+        *host.post_mode.borrow_mut() = Some(PostError::Unavailable);
+        assert!(run_at(&host, "due", "", NOW + 70 * 60_000).is_err());
+        let left = run_at(&host, "list", "", NOW + 70 * 60_000).unwrap();
+        assert!(left.contains(": b") && !left.contains(": a"), "a is over an hour late and goes, b is not: {left}");
     }
 
     #[test]
