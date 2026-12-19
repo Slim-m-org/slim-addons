@@ -6,7 +6,6 @@ export const STATE_HZ = 20;
 export const REPORT_HZ = 20;
 export const INTERP_DELAY_MS = 130;
 export const COUNTDOWN_MS = 4800;
-export const GO_FLASH_MS = 900;
 export const FINISH_GRACE_MS = 25000;
 export const RESULTS_AUTO_MS = 25000;
 export const GHOST_AFTER_MS = 2500;

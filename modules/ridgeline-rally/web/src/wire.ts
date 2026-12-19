@@ -12,7 +12,6 @@ export const FLAG_BOT = 64;
 export const FLAG_GHOST = 128;
 export const ITEM_SHIFT = 8;
 export const ITEM_BITS = 15;
-export const ITEM_MASK = ITEM_BITS << ITEM_SHIFT;
 export const FLAG_COMET = 4096;
 export const FLAGS_MAX = 8191;
 // Bits a player's own page reports; the host owns the rest.
