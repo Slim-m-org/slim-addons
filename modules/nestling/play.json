@@ -1,0 +1,21 @@
+{
+ "command": "cover",
+ "scenarios": [
+  {
+   "name": "launch draws the static cover with a caption",
+   "steps": [
+    {
+     "as": "a1",
+     "expect": {
+      "status": "Press Play to join the table",
+      "controls": [],
+      "taps_has": [],
+      "input": false,
+      "live": false,
+      "text_has": ["NESTLING"]
+     }
+    }
+   ]
+  }
+ ]
+}

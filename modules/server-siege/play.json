@@ -1,0 +1,21 @@
+{
+ "command": "cover",
+ "scenarios": [
+  {
+   "name": "launch draws the static cover with a caption",
+   "steps": [
+    {
+     "as": "a1",
+     "expect": {
+      "status": "Press Play to defend the server",
+      "controls": [],
+      "taps_has": [],
+      "input": false,
+      "live": false,
+      "text_has": ["SERVER", "SIEGE"]
+     }
+    }
+   ]
+  }
+ ]
+}
