@@ -111,7 +111,7 @@ function layMine(s: Sim, t: Tower): boolean {
   if (!spots.length) return false;
   const bunched = (p: { x: number; y: number }): number => s.enemies.filter((e) => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 1.8).length;
   const scored = spots.map((p) => ({ p, v: bunched(p) + s.rng() * 0.9 }));
-  const p = scored.reduce((a, b) => (b.v > a.v ? b : a)).p;
+  const p = scored.reduce((a, b) => (b.v > a.v ? b : a), scored[0]).p;
   const st = t.st;
   putMine(s, t, p.x, p.y);
   s.emit([EV_MINE, s.nextId - 1, q(p.x), q(p.y)]);

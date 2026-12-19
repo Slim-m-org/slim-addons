@@ -169,7 +169,7 @@ export function decodeMines(o: unknown): MineRow[] | null {
 export function memberKey(member: string | undefined): string {
   if (!member) return '';
   let h = 2166136261;
-  for (let i = 0; i < member.length; i++) h = Math.imul(h ^ member.charCodeAt(i), 16777619) >>> 0;
+  for (const c of member) h = Math.imul(h ^ (c.codePointAt(0) ?? 0), 16777619) >>> 0;
   return h.toString(36).padStart(7, '0');
 }
 
