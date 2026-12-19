@@ -113,6 +113,7 @@ export class Input {
       this.hooks.menu();
       return;
     }
+    if (on && (e.ctrlKey || e.metaKey || e.altKey)) return;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     if (this.hooks.blocked()) {
       if (!on) this.keyUp(e.code);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { headline, placeOf } from '../src/standing.ts';
+import { gameOutcome } from '../src/stats.ts';
 
 const p = (id: string, score: number): { id: string; name: string; score: number } => ({ id, name: id.toUpperCase(), score });
 
@@ -13,4 +14,12 @@ test('a level game is a tie, not a win', () => {
   assert.equal(headline([p('a', 600), p('b', 597)], 'a').text, 'You won');
   assert.equal(headline([p('a', 600), p('b', 597)], 'b').text, 'A won');
   assert.equal(headline([p('a', 5), p('b', 5), p('c', 5), p('d', 5)], 'z').text, 'A tie: A, B and 2 others');
+});
+
+test('a game counts only for someone who played it, and a win needs points', () => {
+  assert.deepEqual(gameOutcome([300, 100], 300, true), { counted: true, won: true });
+  assert.deepEqual(gameOutcome([300, 100], 100, true), { counted: true, won: false });
+  assert.deepEqual(gameOutcome([0, 0], 0, true), { counted: true, won: false });
+  assert.deepEqual(gameOutcome([300, 0], 0, false), { counted: false, won: false });
+  assert.deepEqual(gameOutcome([300, 0], undefined, true), { counted: false, won: false });
 });
