@@ -21,6 +21,8 @@ pub struct FakeHost {
     pub posted: RefCell<Vec<String>>,
     /// Posts whose text holds one of these are refused for good, as a text the host will not take is.
     pub refuse_text: RefCell<Vec<String>>,
+    /// Fail every `cas`, as a store that went away between a post and its bookkeeping does.
+    pub refuse_cas: Cell<bool>,
     posts_this_run: Cell<u32>,
 }
 
@@ -75,6 +77,17 @@ impl Host for FakeHost {
         self.enter()?;
         self.map.borrow_mut().remove(key);
         Ok(())
+    }
+
+    fn cas(&self, key: &str, expect: &str, value: &str) -> Result<bool, KvError> {
+        self.enter()?;
+        if self.refuse_cas.get() {
+            return Err(KvError::Other("kv.store is unavailable".to_string()));
+        }
+        if self.map.borrow().get(key).map(String::as_str) != Some(expect) {
+            return Ok(false);
+        }
+        self.set(key, value).map(|()| true)
     }
 
     fn keys(&self) -> Result<Vec<String>, KvError> {

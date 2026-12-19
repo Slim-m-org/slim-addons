@@ -10,6 +10,7 @@
 mod command;
 #[cfg(test)]
 mod fake;
+mod hidden;
 mod host;
 mod parse;
 mod store;

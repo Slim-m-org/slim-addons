@@ -26,6 +26,8 @@ pub struct Reminder {
     pub text: String,
     /// Posts of this reminder that failed so far.
     pub failures: u32,
+    /// The value as stored, so a later write can swap only if nothing changed it.
+    raw: String,
 }
 
 fn encode(owner: &str, channel: &str, text: &str, failures: u32) -> String {
@@ -46,6 +48,7 @@ fn decode(id: &str, value: String) -> Reminder {
         channel: channel.to_string(),
         text: text.to_string(),
         failures,
+        raw: value.clone(),
     };
     match (parts.next(), parts.next(), parts.next(), parts.next(), parts.next()) {
         (Some(MARK_COUNTED), Some(owner), Some(channel), Some(failures), Some(text)) => {
@@ -127,8 +130,8 @@ pub fn remove<H: Host>(host: &H, gone: &[String]) -> Result<(), KvError> {
     gone.iter().try_for_each(|id| host.delete(&key(id)))
 }
 
-/// Records one more failed post of `reminder`.
+/// Records one more failed post of `reminder`, unless it was cancelled or changed since it was read.
 pub fn note_failure<H: Host>(host: &H, reminder: &Reminder) -> Result<(), KvError> {
     let value = encode(&reminder.owner, &reminder.channel, &reminder.text, reminder.failures + 1);
-    host.set(&key(&reminder.id), &value)
+    host.cas(&key(&reminder.id), &reminder.raw, &value).map(|_| ())
 }
