@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as C from '../src/consts.ts';
+import { DEFAULT_KEYS } from '../src/input.ts';
+import { DEFAULT_PREFS, EMPTY_BEST, EMPTY_STATS } from '../src/prefs.ts';
+import { bannerText, boardView, confirmView, helpView, lobbyView, resultsView, settingsView, startView } from '../src/ui-views.ts';
+import type { UiModel } from '../src/ui-views.ts';
+import { DEFAULT_SETTINGS, PH_LOBBY, PH_MATCH_END } from '../src/wire.ts';
+import type { Member, StateMsg } from '../src/wire.ts';
+
+const member: Member = { id: 'me', slot: 0, name: 'Ada', bot: false, level: 0, wins: 0, alive: false, place: 0, score: 0, lines: 0, sent: 0, late: false, away: false, fin: 0, who: '' };
+const st = (mode: number): StateMsg => ({ ep: 1, ph: PH_LOBBY, rd: 0, seed: 1, mode, pt: 0, rw: -1, win: -1, settings: { ...DEFAULT_SETTINGS, mode }, members: [member], team: { score: 0, lines: 0, level: 0, width: 9, rise: 0 } });
+
+const model = (over: Partial<UiModel> = {}): UiModel => ({
+  screen: 'play', net: { status: 'online', detail: '' }, st: st(C.MODE_VERSUS), you: 'me', hostId: 'me', isHost: true, prefs: DEFAULT_PREFS, stats: EMPTY_STATS, best: EMPTY_BEST, muted: false, idleLeft: 0, rtt: 0, me: member,
+  playing: false, knocked: false, canRerun: false, targetName: '', canStart: true, hideResults: false, board: { tab: 0, rows: null, err: false }, rebind: null, rebindNote: '', keys: DEFAULT_KEYS, touch: false, keyboard: true, ...over,
+});
+
+test('the lobby puts the mode before the players and names it on the Start button', () => {
+  for (const mode of [C.MODE_VERSUS, C.MODE_COOP, C.MODE_RACE, C.MODE_TIMED]) {
+    const html = lobbyView(model({ st: st(mode) }));
+    assert.ok(html.indexOf('<h3>Mode</h3>') < html.indexOf('<h3>Players</h3>'));
+    assert.match(html, new RegExp(`data-act="start"[^>]*>Start ${C.MODE_NAMES[mode]}<`));
+  }
+});
+
+test('a guest sees which mode the host picked next to the waiting message', () => {
+  assert.match(lobbyView(model({ isHost: false, st: st(C.MODE_RACE) })), /Waiting for the host \(Race\)/);
+});
+
+test('help on a phone leads with touch controls and leaves the keys out until a keyboard is used', () => {
+  const phone = helpView(model({ touch: true, keyboard: false }));
+  assert.match(phone, /Buttons\./);
+  assert.ok(!phone.includes('ui-kbd'));
+  const both = helpView(model({ touch: true, keyboard: true }));
+  assert.ok(both.indexOf('Buttons.') < both.indexOf('ui-kbd'));
+  assert.ok(helpView(model({ touch: false })).includes('ui-kbd'));
+});
+
+test('settings on a phone hide the key list until a keyboard is used, and always have Reset keys', () => {
+  const phone = settingsView(model({ touch: true, keyboard: false }));
+  assert.ok(!phone.includes('class="keys"'));
+  assert.match(phone, /Touch repeat delay/);
+  assert.match(phone, /data-act="resetkeys"/);
+  assert.ok(settingsView(model({ touch: false })).includes('class="keys"'));
+});
+
+test('a refused or swapped key shows its note in settings', () => {
+  assert.match(settingsView(model({ rebindNote: 'Hold needs that key.' })), /Hold needs that key\./);
+});
+
+test('leaving a running round asks first, with a way to stay', () => {
+  const html = confirmView();
+  assert.match(html, /data-act="gomenu"/);
+  assert.match(html, /data-act="close"[^>]*>Keep playing/);
+});
+
+test('a name is escaped in the start screen, lobby, results and leaderboard', () => {
+  const evil = '<img src=x onerror=1>';
+  const bad = { ...member, name: evil };
+  const full = { ...st(C.MODE_VERSUS), ph: PH_MATCH_END, win: 0, members: [bad, { ...member, id: 'b', slot: 1, name: evil }] };
+  const rows = [{ name: evil, mine: true, best: { race: 20000, timed: 100, coop: 100, wins: 1, matches: 1 } }];
+  const html = [
+    startView(model({ screen: 'start', me: bad, st: full })),
+    lobbyView(model({ me: bad, st: { ...full, ph: PH_LOBBY } })),
+    resultsView(model({ me: bad, st: full })),
+    ...[0, 1, 2, 3].map((tab) => boardView(model({ board: { tab, rows, err: false } }))),
+    bannerText(model({ st: { ...full, ph: 3, rw: 0 } })).text,
+  ];
+  for (const h of html.slice(0, -1)) assert.ok(!h.includes('<img'), 'raw markup in a view');
+  assert.ok(html.slice(0, 3).some((h) => h.includes('&lt;img')), 'the name is shown, escaped');
+});
