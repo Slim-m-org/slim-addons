@@ -1,10 +1,13 @@
+import { stripSteer, WheelFinger } from '../touchsteer.ts';
 import { el } from './dom.ts';
 
-export interface TouchState { left: boolean; right: boolean; brake: boolean; drift: boolean }
+export interface TouchState { left: boolean; right: boolean; brake: boolean; drift: boolean; steer: number }
 
-// On screen buttons for a phone: steer on the left, drift and brake on the right; the item box is tapped. The gas is always on.
+// On screen controls for a phone: a wheel strip to steer on the left, drift and brake on the right; the item box is tapped. The gas is always on.
 export class TouchPad {
-  readonly state: TouchState = { left: false, right: false, brake: false, drift: false };
+  readonly state: TouchState = { left: false, right: false, brake: false, drift: false, steer: 0 };
+  private thumb: HTMLElement | null = null;
+  private readonly finger = new WheelFinger();
   readonly root: HTMLElement;
   used = false;
   onReset: () => void = () => {};
@@ -12,8 +15,7 @@ export class TouchPad {
   constructor(parent: HTMLElement) {
     this.root = el('div', 'touchpad', '', parent);
     const steer = el('div', 'tp-steer', '', this.root);
-    this.hold(el('button', 'tp tp-l', '<', steer), 'left', 'Steer left');
-    this.hold(el('button', 'tp tp-r', '>', steer), 'right', 'Steer right');
+    this.wheel(steer);
     const acts = el('div', 'tp-acts', '', this.root);
     this.hold(el('button', 'tp tp-b', 'Brake', acts), 'brake', 'Brake');
     this.hold(el('button', 'tp tp-d', 'Drift', acts), 'drift', 'Drift');
@@ -27,7 +29,46 @@ export class TouchPad {
     });
   }
 
-  private hold(b: HTMLButtonElement, key: keyof TouchState, label: string): void {
+  private wheel(parent: HTMLElement): void {
+    const strip = el('div', 'tp-wheel', '', parent);
+    strip.setAttribute('role', 'slider');
+    strip.setAttribute('aria-label', 'Steer');
+    el('i', 'tp-mid', '', strip);
+    const thumb = el('i', 'tp-thumb', '', strip);
+    this.thumb = thumb;
+    const aim = (e: PointerEvent): void => {
+      const q = strip.getBoundingClientRect();
+      this.setSteer(stripSteer(e.clientX, q.left, q.width), strip);
+    };
+    strip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!this.finger.take(e.pointerId)) return;
+      this.used = true;
+      strip.setPointerCapture(e.pointerId);
+      strip.classList.add('down');
+      aim(e);
+    });
+    strip.addEventListener('pointermove', (e) => {
+      if (this.finger.owns(e.pointerId)) aim(e);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      strip.addEventListener(ev, (e) => {
+        if (!this.finger.release((e as PointerEvent).pointerId)) return;
+        strip.classList.remove('down');
+        this.setSteer(0, strip);
+      });
+    }
+  }
+
+  private setSteer(v: number, strip: HTMLElement): void {
+    this.state.steer = v;
+    this.state.left = v < -0.2;
+    this.state.right = v > 0.2;
+    this.thumb?.style.setProperty('--x', String(v));
+    strip.setAttribute('aria-valuenow', v.toFixed(2));
+  }
+
+  private hold(b: HTMLButtonElement, key: 'brake' | 'drift', label: string): void {
     b.type = 'button';
     b.setAttribute('aria-label', label);
     const set = (on: boolean): void => {
@@ -49,6 +90,10 @@ export class TouchPad {
 
   reset(): void {
     this.state.left = this.state.right = this.state.brake = this.state.drift = false;
+    this.state.steer = 0;
+    this.finger.drop();
+    this.root.querySelector('.tp-wheel')?.classList.remove('down');
+    this.thumb?.style.setProperty('--x', '0');
   }
 }
 

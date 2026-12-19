@@ -35,7 +35,7 @@ export interface PodRec { id: number; kind: number; x: number; z: number; yaw: n
 export interface Report { x: number; z: number; yaw: number; vx: number; vz: number; flags: number }
 export interface KartRec { slot: number; x: number; z: number; yaw: number; vx: number; vz: number; flags: number; prog: number }
 export interface SlickRec { id: number; x: number; z: number }
-export interface StateMsg { phase: number; clock: number; karts: KartRec[]; slicks: SlickRec[]; pods: PodRec[]; boxes: number }
+export interface StateMsg { phase: number; clock: number; karts: KartRec[]; slicks: SlickRec[]; pods: PodRec[]; boxes: number; endsAt?: number }
 export interface RacerMeta { slot: number; id: string; name: string; bot: boolean; color: number; grid: number; lap: number; finishMs: number; place: number; best: number; last: number; present: boolean; member: string }
 export interface PersonMeta { id: string; name: string; color: number; member: string }
 export interface MetaMsg {
@@ -66,7 +66,7 @@ const SPEED = 120;
 export const encodeReport = (r: Report): string => JSON.stringify({ c: 'p', r: [r2(r.x), r2(r.z), r2(r.yaw), r2(r.vx), r2(r.vz), r.flags] });
 export const encodeState = (m: StateMsg): string =>
   JSON.stringify({
-    t: 'S', p: m.phase, c: Math.round(m.clock), b: m.boxes,
+    t: 'S', p: m.phase, c: Math.round(m.clock), b: m.boxes, ...(m.endsAt !== undefined && m.endsAt >= 0 ? { e: Math.round(m.endsAt) } : {}),
     k: m.karts.map((k) => [k.slot, r2(k.x), r2(k.z), r2(k.yaw), r2(k.vx), r2(k.vz), k.flags, Math.round(k.prog)]),
     s: m.slicks.map((s) => [s.id, r2(s.x), r2(s.z)]),
     d: m.pods.map((d) => [d.id, d.kind, r2(d.x), r2(d.z), r2(d.yaw), r2(d.age), d.target, d.owner]),
@@ -133,7 +133,7 @@ export function parseState(o: Record<string, unknown>): StateMsg | null {
       pods.push({ id: int(row[0], 0, 1e9), kind: int(row[1], 4, 7), x: num(row[2], -COORD, COORD), z: num(row[3], -COORD, COORD), yaw: num(row[4], -100, 100), age: num(row[5], 0, 1000), target: int(row[6], -1, 15, -1), owner: int(row[7], -1, 15, -1) });
     }
   }
-  return { phase: int(o.p, 0, 3), clock: num(o.c, 0, 1e9), karts, slicks, pods, boxes: int(o.b, 0, 0x7fffffff) };
+  return { phase: int(o.p, 0, 3), clock: num(o.c, 0, 1e9), karts, slicks, pods, boxes: int(o.b, 0, 0x7fffffff), endsAt: typeof o.e === 'number' ? num(o.e, 0, 1e9) : -1 };
 }
 
 export function parseMeta(o: Record<string, unknown>): MetaMsg | null {

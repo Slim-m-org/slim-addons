@@ -27,6 +27,10 @@ export interface UiModel {
   knocked: boolean;
   // Race and timed: a knocked out player may start their own run over while the clock allows.
   canRerun: boolean;
+  // Someone out of a round that goes on, or late for it: who they are watching, and whether they may practice.
+  watch: { name: string; line: string; many: boolean } | null;
+  practicing: boolean;
+  canPractice: boolean;
   targetName: string;
   canStart: boolean;
   hideResults: boolean;
@@ -135,6 +139,30 @@ const RESULT_COLS: Record<number, string> = {
   [C.MODE_COOP]: '<th>Rows</th><th>Score</th>',
 };
 
+export function watchView(w: NonNullable<UiModel['watch']>): string {
+  const off = w.many ? '' : ' disabled';
+  return `<button class="ui-btn" data-act="wprev" aria-label="Watch the previous player"${off}>${ICON.left}</button>
+    <div class="who"><b>Watching ${esc(w.name)}</b><span>${esc(w.line)}</span></div>
+    <button class="ui-btn" data-act="wnext" aria-label="Watch the next player"${off}>${ICON.right}</button>`;
+}
+
+export interface WatchBox {
+  innerHTML: string;
+  querySelector(sel: string): unknown;
+  querySelectorAll(sel: string): ArrayLike<{ disabled?: boolean; textContent: string | null }>;
+}
+
+// Builds the bar once and afterwards only changes text, so a focused arrow keeps its focus.
+export function syncWatch(box: WatchBox, w: NonNullable<UiModel['watch']>): void {
+  if (!box.querySelector('.who')) box.innerHTML = watchView(w);
+  const arrows = Array.from(box.querySelectorAll('button'));
+  for (const b of arrows) b.disabled = !w.many;
+  const [name, line] = Array.from(box.querySelectorAll('.who b, .who span'));
+  const title = `Watching ${w.name}`;
+  if (name.textContent !== title) name.textContent = title;
+  if (line.textContent !== w.line) line.textContent = w.line;
+}
+
 export function resultsView(m: UiModel): string {
   const st = m.st;
   if (!st) return '';
@@ -217,7 +245,7 @@ export function helpView(m: UiModel): string {
       <p>Stones fall into a nine wide quarry. Turn and slide them so a row fills edge to edge, and it clears. Let the stack reach the top and you are out. A red frame and a Nearly full tag mean your stack is close to the top.</p>
       ${controlsHelp(m, k)}
       <section><h3>Modes</h3>
-        <p><b>Versus.</b> Clear rows to send gravel to the others. Gravel lands when a stone locks without clearing. Clears cancel gravel waiting for you first. The bar beside your quarry and the Gravel note show how much is coming, who sent it and when it lands. After three minutes gravel rises under everyone. Tap a small quarry, or change target, to pick who gets it. Attackers sends it to whoever is aiming at you. Last one standing wins the round.</p>
+        <p><b>Versus.</b> Clear rows to send gravel to the others. Gravel lands when a stone locks without clearing. Clears cancel gravel waiting for you first. The bar beside your quarry and the Gravel note show how much is coming, who sent it and when it lands. After three minutes gravel rises under everyone. Tap a small quarry, or change target, to pick who gets it. Attackers sends it to whoever is aiming at you. Last one standing wins the round. Once you are out, the arrows beside the name follow another player, and Practice gives you a private quarry until the round ends. Nothing in it reaches the others.</p>
         <p><b>Co-op.</b> One wide quarry for the team, a lane each, shown by colour and name above the board. A gravel row rises on a clock, faster at higher levels, however fast you play.</p>
         <p><b>Race.</b> First to ${C.RACE_LINES} rows. Every board shows how many rows its player has left.</p>
         <p><b>Timed.</b> The best score in two minutes.</p></section>
@@ -261,6 +289,15 @@ export function closedView(m: UiModel): string {
     <footer><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button></footer></div>`;
 }
 
+// Who leads the match, as a sentence to tack on; empty until someone has won a round.
+export function standing(st: StateMsg): string {
+  const seated = st.members.filter((p) => !p.late);
+  if (st.mode !== C.MODE_VERSUS || !seated.some((p) => p.wins > 0)) return '';
+  const order = [...seated].sort((a, b) => b.wins - a.wins || a.slot - b.slot);
+  const shown = order.slice(0, 3).map((p) => `${p.name} ${p.wins}`).join(', ');
+  return `. ${shown}${order.length > 3 ? ` and ${order.length - 3} more` : ''}.`;
+}
+
 // One line for the top of the screen, or empty.
 export function bannerText(m: UiModel): { text: string; bad: boolean } {
   const st = m.st;
@@ -268,11 +305,12 @@ export function bannerText(m: UiModel): { text: string; bad: boolean } {
   if (!st || m.screen !== 'play' || st.ph === PH_LOBBY || st.ph === PH_MATCH_END) return { text: '', bad: false };
   if (st.ph === 3) {
     const w = st.members.find((p) => p.slot === st.rw);
-    return { text: w ? `${w.name} takes the round` : 'Nobody takes the round', bad: false };
+    return { text: `${w ? `${w.name} takes the round` : 'Nobody takes the round'}${standing(st)}`, bad: false };
   }
+  if (m.watch || m.practicing) return { text: '', bad: false };
   if (m.me?.late) return { text: 'You join from the next round. Tap a small quarry to follow it.', bad: false };
   if (m.knocked) return { text: m.touch ? 'You are out. Tap a small quarry to follow it.' : 'You are out. Left and right follow a player.', bad: false };
   if (st.mode === C.MODE_VERSUS && st.ph === 2 && st.pt >= C.SUDDEN_AT) return { text: 'Sudden death. Gravel keeps rising.', bad: true };
-  if (st.ph === 1 && st.mode === C.MODE_VERSUS) return { text: `Round ${st.rd}, first to ${st.settings.rounds}`, bad: false };
+  if (st.ph === 1 && st.mode === C.MODE_VERSUS) return { text: `Round ${st.rd}, first to ${st.settings.rounds}${standing(st)}`, bad: false };
   return { text: '', bad: false };
 }

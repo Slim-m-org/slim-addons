@@ -65,6 +65,11 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);height:
 #aim{position:fixed;left:var(--s3);top:var(--s3);z-index:10;display:flex;gap:var(--s2);align-items:center}
 #aim .ui-btn{background:var(--hud);min-height:32px;padding:0 var(--s3);font-size:var(--fs-caption)}
 #banner{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:12;max-width:min(520px,calc(100vw - 120px));text-align:center}
+#watch{position:fixed;left:50%;bottom:max(var(--s2),env(safe-area-inset-bottom));transform:translateX(-50%);z-index:10;width:min(440px,calc(100vw - 2*var(--s3)));height:52px;display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2)}
+#watch .ui-btn{flex:none;width:44px;min-height:44px;padding:0;background:var(--hud)}
+#watch .who{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.25}
+#watch .who b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:var(--fs-ui)}
+#watch .who span{color:var(--text-2);font-size:var(--fs-caption)}
 #chip{position:fixed;left:var(--s3);bottom:var(--s3);z-index:10;font-size:var(--fs-caption);color:var(--text-2);display:flex;gap:var(--s2);align-items:center;padding:var(--s1) var(--s3)}
 #pad{position:fixed;z-index:9;display:none;touch-action:none;gap:var(--s2)}
 body.touch #pad.on{display:grid}

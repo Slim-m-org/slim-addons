@@ -23,6 +23,13 @@ export function fmtTime(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(t).padStart(3, '0')}`;
 }
 
+// How far behind the winner, as the seconds a person says out loud.
+export function fmtGap(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  if (ms < 60000) return `+${(ms / 1000).toFixed(3)}`;
+  return `+${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}.${String(Math.floor(ms % 1000)).padStart(3, '0')}`;
+}
+
 export function cleanName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f<>]/g, '').trim() : '';
   return cut(s, 18).trim() || 'Driver';

@@ -4,14 +4,14 @@ import { Pads, waitingFor } from './pads.ts';
 import { newMind, thinkBot } from './bots.ts';
 import type { BotMind } from './bots.ts';
 import { arenaById } from './arena.ts';
-import { TEAM_BASE, assignTeams, clearTeams, isTeamWin, slotsOnTeam, verdict } from './modes.ts';
+import { TEAM_BASE, assignTeams, callers, clearTeams, isTeamWin, slotsOnTeam, verdict } from './modes.ts';
 import { ARENA_RANDOM, MODE_HILL, MODE_TEAMS, MOD_DRAW, MOD_RANDOM, graceFor } from './rules.ts';
 import { EV_BUMP, EV_SINK, Sim } from './sim.ts';
 import type { Boat, Ev, Input } from './sim.ts';
 import { clamp } from '../../../../web-shared/src/util.ts';
 import {
   BOTS_ALONE, BOTS_FILL, DEFAULT_SETTINGS, PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END,
-  cleanName, decodeCmd, decodeInput, encodeSnap, encodeState,
+  RR_NONE, cleanName, decodeCmd, decodeInput, encodeSnap, encodeState,
 } from './wire.ts';
 import type { Cmd, InputMsg, Member, Settings, Snap, StateMsg } from './wire.ts';
 
@@ -35,7 +35,12 @@ export class Host {
   phaseT = 0;
   rd = 0;
   rw = -1;
+  rr = RR_NONE;
   win = -1;
+  // Per seat, whom that seat backs from the water this round, or -1.
+  backs: number[] = new Array(C.MAX_PLAYERS).fill(-1);
+  // Seats asking for another match on the results screen.
+  ready = new Set<number>();
   n = 0;
   clock = 0;
   private pads = new Pads();
@@ -57,7 +62,7 @@ export class Host {
   }
 
   state(): StateMsg {
-    return { ep: this.ep, ph: this.ph, rd: this.rd, rw: this.rw, win: this.win, ar: this.cur.arena, md: this.cur.mod, settings: this.settings, members: this.members, away: this.away, wait: this.waiting };
+    return { ep: this.ep, ph: this.ph, rd: this.rd, rw: this.rw, win: this.win, ar: this.cur.arena, md: this.cur.mod, settings: this.settings, members: this.members, away: this.away, wait: this.waiting, rr: this.rr, bk: this.backs, rdy: [...this.ready] };
   }
 
   snap(): Snap {
@@ -133,6 +138,9 @@ export class Host {
   private dropMember(m: Member): void {
     this.members = this.members.filter((x) => x !== m);
     this.minds.delete(m.slot);
+    this.ready.delete(m.slot);
+    this.backs[m.slot] = -1;
+    this.backs = this.backs.map((b) => (b === m.slot ? -1 : b));
     if (!ACTIVE.includes(this.ph)) this.sim.boats[m.slot] = null;
     this.dirty = true;
   }
@@ -202,7 +210,24 @@ export class Host {
 
   // Starting, replaying and every lobby setting change the game under everyone, so only the host's page may do them.
   command(c: Cmd, from = this.selfId): void {
+    if (c.c === 'back' || c.c === 'ready') {
+      this.guestCommand(c, from);
+      return;
+    }
     if (from !== this.selfId) return;
+    const before = this.ph;
+    this.apply(c);
+    if (this.ph !== before) this.sendNow();
+  }
+
+  // A change of phase goes out at once, so a host that leaves before the next frame does not take the start with it.
+  private sendNow(): void {
+    this.dirty = false;
+    this.stAcc = 0;
+    this.deps.send('all', encodeState(this.state()));
+  }
+
+  private apply(c: Cmd): void {
     if (c.c === 'start' && this.ph === PH_LOBBY && this.members.length >= 2) this.startMatch();
     else if (c.c === 'again' && this.ph === PH_MATCH_END) this.startMatch();
     else if (c.c === 'lobby' && (this.ph === PH_MATCH_END || this.waiting)) this.toLobby();
@@ -217,6 +242,31 @@ export class Host {
       this.settled();
       if (this.ph === PH_LOBBY) this.showRules();
     }
+  }
+
+  // Backing a boat and asking for a rematch change nothing under anyone, so every seated page may.
+  private guestCommand(c: Extract<Cmd, { c: 'back' | 'ready' }>, from: string): void {
+    const me = this.byId(from);
+    if (!me || me.bot) return;
+    if (c.c === 'ready') {
+      if (this.ph !== PH_MATCH_END) return;
+      if (c.on) this.ready.add(me.slot);
+      else this.ready.delete(me.slot);
+      this.dirty = true;
+      return;
+    }
+    if (this.canBack(me, c.s) && this.backs[me.slot] !== c.s) {
+      this.backs[me.slot] = c.s;
+      this.dirty = true;
+    }
+  }
+
+  // Someone who is out (or watching a round they joined late) may back any other boat still afloat.
+  private canBack(me: Member, slot: number): boolean {
+    if (this.ph !== PH_PLAYING || this.settings.mode === MODE_HILL || slot === me.slot) return false;
+    const mine = this.sim.boats[me.slot];
+    if (!me.late && mine?.alive) return false;
+    return !!this.sim.boats[slot]?.alive;
   }
 
   // The lobby pond is the arena the match will use, so people can drive around it while they wait.
@@ -238,7 +288,8 @@ export class Host {
     this.win = -1;
     this.rd = 0;
     this.away = [];
-    for (const m of this.members) { m.late = false; m.wins = 0; m.ko = 0; m.falls = 0; }
+    this.clearPicks();
+    for (const m of this.members) { m.late = false; m.wins = 0; m.ko = 0; m.falls = 0; m.calls = 0; }
     this.fillBots();
     clearTeams(this.members);
     this.sim.lobby = true;
@@ -253,7 +304,7 @@ export class Host {
 
   startMatch(): void {
     this.away = [];
-    for (const m of this.members) { m.wins = 0; m.ko = 0; m.falls = 0; }
+    for (const m of this.members) { m.wins = 0; m.ko = 0; m.falls = 0; m.calls = 0; }
     this.rd = 0;
     this.win = -1;
     this.startRound();
@@ -268,6 +319,8 @@ export class Host {
     }
     this.rd++;
     this.rw = -1;
+    this.rr = RR_NONE;
+    this.clearPicks();
     this.sim.lobby = false;
     this.sim.hold = false;
     this.pickRules();
@@ -281,6 +334,11 @@ export class Host {
     this.ph = PH_COUNTDOWN;
     this.phaseT = 0;
     this.dirty = true;
+  }
+
+  private clearPicks(): void {
+    this.backs.fill(-1);
+    this.ready.clear();
   }
 
   // The calm and the grace of a round's opening; a host that takes over mid-opening must carry them on.
@@ -429,7 +487,12 @@ export class Host {
     const v = verdict(this.settings.mode, this.sim, this.members);
     if (!v.over) return;
     this.rw = v.winner;
+    this.rr = v.reason;
     this.score(v.winner);
+    for (const slot of callers(this.members, this.backs, v.winner)) {
+      const m = this.bySlot(slot);
+      if (m) m.calls = (m.calls ?? 0) + 1;
+    }
     this.ph = PH_ROUND_END;
     this.phaseT = 0;
     this.sim.hold = true;
@@ -452,9 +515,11 @@ export class Host {
     this.ph = st.ph;
     this.rd = st.rd;
     this.rw = st.rw;
+    this.rr = st.rr;
     this.win = st.win;
     this.phaseT = 0;
     for (const j of joiners) this.addHuman(j.id, j.name, j.member);
+    this.keepPicks(st);
     const sim = this.sim;
     this.cur = { arena: st.ar, mod: st.md };
     sim.arena = arenaById(st.ar);
@@ -478,12 +543,26 @@ export class Host {
       sim.hillGoal = snap.hillGoal;
       sim.nextId = Math.max(sim.nextId, 1 + Math.max(0, ...sim.pickups.map((k) => k.id), ...sim.pads.map((p) => p.id)));
     }
+    if (snap) this.sinkOrphans();
     if (!snap && this.ph !== PH_LOBBY) this.resumeWithoutSnap();
     else if (this.ph === PH_LOBBY) {
       if (!snap) sim.place(this.members.map((m) => m.slot));
       this.syncLobby();
     }
     this.dirty = true;
+  }
+
+  // Only seats still here keep a pick or an ask, and nobody keeps a pick on a boat that left.
+  private keepPicks(st: StateMsg): void {
+    const here = new Set(this.members.map((m) => m.slot));
+    this.backs = st.bk.map((to, seat) => (here.has(seat) && here.has(to) ? to : -1));
+    this.ready = new Set(st.rdy.filter((seat) => here.has(seat)));
+  }
+
+  // The old host's boat has nobody steering it, so it goes down like any other leaver's.
+  private sinkOrphans(): void {
+    if (!ACTIVE.includes(this.ph)) return;
+    for (const b of this.sim.boats) if (b && !this.bySlot(b.slot)) this.sinkBoat(b.slot);
   }
 
   // No snapshot yet: keep the wins and replay the round instead of wiping the match.

@@ -9,6 +9,7 @@ import { computeLayout, declutter } from './layout.ts';
 import type { Layout } from './layout.ts';
 import { drawHill, drawRaftMark, raftColor, raftHolder } from './draw_hill.ts';
 import { drawPad, drawPickup, pickupScale } from './draw_items.ts';
+import { backedBy } from './hud_notes.ts';
 import { Fx } from './fx.ts';
 import { drawHud } from './hud.ts';
 import type { HudScene } from './hud.ts';
@@ -201,10 +202,74 @@ export class Renderer {
       const tw = text.length * px * 0.62;
       const ty = y - b.z * this.cam.s * LIFT + rad * (mine ? 1.95 : 1.55) + px * 0.3;
       tags.push({ x: x - tw / 2, y: ty - px / 2, w: tw, h: px, keep: mine, text, mine, heavy: b.heavy });
-      if (b.heavy > 0) drawLabel(g, `${Math.ceil(b.heavy)}`, x, y - b.z * this.cam.s * LIFT - rad * 1.45, px * 0.85, '#d3dbea');
+      const top = y - b.z * this.cam.s * LIFT - rad * 1.45;
+      if (b.heavy > 0) drawLabel(g, `${Math.ceil(b.heavy)}`, x, top, px * 0.85, '#d3dbea');
+      this.flags(g, sc, b.slot, x, top - (b.heavy > 0 ? px : 0));
     }
     declutter(tags, px * 0.9);
     for (const t of tags) drawLabel(g, t.text, t.x + t.w / 2, t.y + px / 2, px, t.mine ? '#ffffff' : '#d8ecff', t.mine ? 1 : 0.92);
+  }
+
+  // A small pennant for each person who is backing this boat from the water.
+  private flags(g: CanvasRenderingContext2D, sc: Scene, slot: number, x: number, y: number): void {
+    const backs = sc.st?.bk;
+    if (!backs || sc.phase !== PH_PLAYING) return;
+    const who = backedBy(sc.members, backs, slot).slice(0, 4);
+    const h = Math.max(18, Math.min(28, this.cam.s * 1.05));
+    const gap = h * 0.85;
+    who.forEach((m, i) => {
+      const fx = x + (i - (who.length - 1) / 2) * gap;
+      const mine = m.slot === sc.me;
+      if (mine) this.pickRing(g, sc, slot, m.slot);
+      g.save();
+      g.lineJoin = 'round';
+      g.fillStyle = C.COLORS[m.slot] ?? '#fff';
+      g.beginPath();
+      g.moveTo(fx - h * 0.3, y + h * 0.15);
+      g.lineTo(fx - h * 0.3, y - h * 0.95);
+      g.lineTo(fx + h * 0.4, y - h * 0.62);
+      g.lineTo(fx - h * 0.3, y - h * 0.3);
+      g.strokeStyle = 'rgba(10,20,24,0.9)';
+      g.lineWidth = mine ? 5 : 3.4;
+      g.stroke();
+      if (mine) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); }
+      g.fill();
+      g.restore();
+    });
+  }
+
+  // A ring in your colour around the boat you back, so it is easy to find in a crowd.
+  private pickRing(g: CanvasRenderingContext2D, sc: Scene, slot: number, me: number): void {
+    const b = sc.frame?.boats.find((q) => q.slot === slot);
+    if (!b) return;
+    const [x, y] = this.worldToScreen(b.x, b.y);
+    const r = radiusOf(b, sc.mod) * this.cam.s * 1.35;
+    g.save();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(10,20,24,0.8)';
+    g.lineWidth = 6;
+    g.stroke();
+    g.strokeStyle = C.COLORS[me] ?? '#fff';
+    g.lineWidth = 3;
+    g.setLineDash([7, 6]);
+    g.lineDashOffset = this.fx.shakeScale > 0 ? -sc.t * 18 : 0;
+    g.stroke();
+    g.restore();
+  }
+
+  // The boat under a screen point that someone out may back, or -1.
+  boatAt(frame: Frame | null, me: number, mod: number, px: number, py: number): number {
+    let best = -1;
+    let bd = Infinity;
+    for (const b of frame?.boats ?? []) {
+      if (!b.alive || b.slot === me) continue;
+      const [x, y] = this.worldToScreen(b.x, b.y);
+      const d = Math.hypot(x - px, y - py);
+      const reach = Math.max(radiusOf(b, mod) * this.cam.s * 1.5, 30);
+      if (d < reach && d < bd) { bd = d; best = b.slot; }
+    }
+    return best;
   }
 
   // A short name by each pickup when it appears, or whenever your boat is close.

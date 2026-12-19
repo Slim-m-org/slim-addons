@@ -13,6 +13,10 @@ A drawing and guessing party game for two to twelve players, as a slim-m module 
   Only the host sends everyone back to the lobby; it happens by itself after a while.
 - The host can pick a word theme and add up to 24 words of their own, one of which is offered in the third slot while any is unused. Words do not repeat within a room until the bank runs out.
 - Late joiners watch the turn in progress and play from the next one.
+- Avatar colours follow table order, so up to twelve players each get their own, the same on every page.
+- While the drawer picks a word, everyone else sees who draws next and the last drawing with its word.
+- The lobby shows rounds and drawing time up front; hints, words, ink, theme and your own words sit under More options, and the points rules under How points work.
+- On a phone the guess box sits right under the drawing and the score strip fits four players.
 - Works with a mouse, a pen and touch. Sound is synthesised, with separate effects and music volume.
 
 The host's page runs the match and knows the word, so a modified page can cheat. It is meant for games among friends.

@@ -54,6 +54,13 @@ export function statRows(kind: number, a: number, b: number): Array<[string, str
   return rows;
 }
 
+// The line under the result that gives the next game a number to beat; before is the best wave from earlier games, 0 when there were none.
+export function bestLine(wave: number, before: number): string {
+  if (before <= 0) return '';
+  if (wave > before) return `New personal best: wave ${wave}, up from ${before}.`;
+  return wave === before ? `That ties your best, wave ${before}.` : `Your best is wave ${before}.`;
+}
+
 export const SHORT: string[] = [
   'Stink aura that ignores armor',
   'Lobs plush that linger',

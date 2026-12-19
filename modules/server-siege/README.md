@@ -20,6 +20,13 @@ Each further copy of the same tower costs 5 percent more.
 Each has two upgrade paths of three steps and can take five upgrades in all.
 Ground towers aim first, last, strongest or nearest. Selling returns 70 percent of what was paid.
 
+## Combos
+
+Two different tower kinds hitting the same enemy within 1.2 seconds set off a combo: a bonus hit of 2 percent of the enemy's health (0.4 percent for a boss), at most once every 3 seconds per enemy.
+It is credited to whoever landed the second hit.
+Combo timing is not carried over when the host leaves.
+`web/test/combo-compare.ts` prints crew results with combos off and on.
+
 ## Maps
 
 - Comment Section is one winding road with a wet patch that slows everything on it.

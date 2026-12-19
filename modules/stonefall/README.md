@@ -10,7 +10,7 @@ Stones, colours, frame, sounds and music are all original.
 - Co-op: up to four people share one wide quarry and each drops stones in their own lane. A gravel row rises on a clock that shortens with the level, so faster play is never punished, and a lane whose player is out no longer holds up a row.
 - Race: first to clear 40 rows.
 - Timed: the best score in two minutes.
-- Knocked out in a race or timed round, you can run it again while the clock allows. In versus and co-op you follow a living board with left and right.
+- Knocked out in a race or timed round, you can run it again while the clock allows. In versus you follow a living board with the arrows on the bar under it (or left and right), and Practice gives you a private quarry until the round ends; nothing in it reaches the others. Someone who joins late gets the same bar.
 - Bots at three strengths fill the table (Easy about a piece every two seconds, Medium forty rows in a minute or so, Hard in about forty seconds), and the lobby has a solo option (you and bots).
 
 ## Rules of the quarry

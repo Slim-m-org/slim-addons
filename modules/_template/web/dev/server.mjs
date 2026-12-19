@@ -398,7 +398,11 @@ export function startServer(opts = {}) {
     close: () => {
       for (const s of sockets) s.destroy();
       for (const r of rooms.values()) for (const p of r.peers.values()) { clearTimeout(p.dropTimer); clearTimeout(p.hostTimer); }
-      return new Promise((ok) => server.close(ok));
+      return new Promise((ok) => {
+        server.close(ok);
+        // A browser can leave a connection open that never sends a request, and close() would wait for it for ever.
+        server.closeAllConnections();
+      });
     },
   };
 }

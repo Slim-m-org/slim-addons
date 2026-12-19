@@ -57,7 +57,8 @@ try {
   await click(pages[0], '[data-act=fill][data-v="8"]');
   await sleep(1500);
   check(await pages[3].eval('__bay.state().members.length') === 8, 'six people and two bots fill the table of eight');
-  await click(pages[0], '[data-act=start]');
+  // The lobby is painted on the next frame, which a busy shared browser can delay, so wait for the button.
+  check(await waitFor(() => click(pages[0], '[data-act=start]'), 8000), 'the host can press Start');
   check(await waitFor(async () => (await pages[5].eval('__bay.state().ph')) === 2, 9000), 'the match starts for the page furthest down the line');
   for (const p of pages) await p.eval(AUTO);
   await pages[5].eval(WATCH);

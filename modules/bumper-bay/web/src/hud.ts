@@ -2,6 +2,7 @@ import { arenaById } from './arena.ts';
 import * as C from './consts.ts';
 import { drawLabel } from './draw.ts';
 import { pickupIcon } from './draw_items.ts';
+import { calledIt, matchPoint, outPrompt, reasonText } from './hud_notes.ts';
 import { drawText, ellipsize, fitPx, flow } from './hud_text.ts';
 import { roundRect, scoreStrip } from './hud_score.ts';
 import type { Layout, Rect } from './layout.ts';
@@ -106,11 +107,13 @@ function countdownLines(sc: HudScene): Line[] {
   const out: Line[] = [{ text: `Round ${st.rd}`, px: 18, color: pal().text, weight: 800 }];
   const team = sc.members.find((m) => m.slot === sc.me)?.team ?? -1;
   if (st.settings.mode === MODE_TEAMS && team >= 0) out.push({ text: `You are ${C.TEAM_SHORT[team]}`, px: 17, color: C.TEAM_COLORS[team], weight: 900 });
+  const point = matchPoint(st);
+  if (point) out.push({ text: `Match point: ${point}`, px: 16, color: '#ffd35c', weight: 900 });
+  if (sc.hint) out.push({ text: hintLine(sc.touch), px: 13, color: pal().text });
   const twist = MODIFIERS[st.md];
   const blurb = MODES[st.settings.mode]?.blurb ?? '';
   if (twist && st.md > 0) out.push({ text: `${twist.name}: ${twist.blurb}`, px: 13, color: '#e0a23a' });
   if (st.settings.mode !== 0) out.push({ text: blurb, px: 13, color: pal().dim });
-  if (sc.hint) out.push({ text: hintLine(sc.touch), px: 13, color: pal().text });
   return out;
 }
 
@@ -136,20 +139,21 @@ function roundEndLines(sc: HudScene): Line[] {
   const winner = st.rw >= 0 ? winnerName(sc.members, st.rw) : '';
   const verb = isTeamWin(st.rw) ? 'win' : 'wins';
   const out: Line[] = [{ text: winner ? `${winner} ${verb} the round` : 'Nobody wins that one', px: 20, color: roundColor(st.rw, sc.members), weight: 900 }];
-  if (winner) out.push({ text: st.settings.mode === MODE_HILL ? 'Held the raft the longest' : 'Last on the water', px: 14, color: pal().text });
+  const called = calledIt(st);
+  if (called) out.push({ text: called, px: 14, color: '#ffd35c', weight: 800 });
+  const why = reasonText(st.rr, isTeamWin(st.rw));
+  if (winner && why) out.push({ text: why, px: 14, color: pal().text });
   if (st.win >= 0) out.push({ text: `${winnerName(sc.members, st.win)} ${isTeamWin(st.win) ? 'win' : 'won'} the match`, px: 16, color: pal().text, weight: 800 });
   return out;
 }
 
-function outText(sc: HudScene): string {
-  return sc.st?.settings.mode === MODE_HILL ? 'You are back in a moment.' : 'You are out. Watch the rest of the round.';
-}
-
 function statusLines(sc: HudScene, frame: Frame | null): Line[] {
   const me = frame?.boats.find((b) => b.slot === sc.me);
-  if (sc.spectating) return [{ text: 'You are watching. You join the next round.', px: 13, color: pal().text }];
-  if (me && !me.alive && sc.phase === PH_PLAYING) return [{ text: outText(sc), px: 13, color: pal().text }];
-  return [];
+  const out = !!me && !me.alive && sc.phase === PH_PLAYING;
+  if (!sc.st || !(sc.spectating || out)) return [];
+  if (sc.phase !== PH_PLAYING) return [{ text: 'You are watching. You join the next round.', px: 13, color: pal().text }];
+  const afloat = frame?.boats.filter((b) => b.alive && b.slot !== sc.me).map((b) => b.slot) ?? [];
+  return [{ text: outPrompt(sc.st, sc.me, afloat, sc.touch, sc.spectating), px: 13, color: pal().text }];
 }
 
 function headLines(sc: HudScene, frame: Frame | null): Line[] {

@@ -1,9 +1,9 @@
-import { INK_CHOICES, ROUND_CHOICES, TIME_CHOICES } from '../consts.ts';
+import { HINT_COST, INK_CHOICES, ROUND_CHOICES, TIME_CHOICES } from '../consts.ts';
 import { speedMax, table } from '../scoring.ts';
 import { THEMES } from '../words.ts';
 import { summary } from '../custom.ts';
 import type { Settings } from '../wire.ts';
-import { avatar, ICONS } from './dom.ts';
+import { avatar, paintSeat, ICONS } from './dom.ts';
 import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import type { Actions, View } from './types.ts';
 
@@ -27,16 +27,17 @@ export class LobbyScreen {
 
   constructor(private readonly a: Actions) {
     this.start.addEventListener('click', () => a.start());
-    const people = h('div', { class: 'ui-panel' }, this.count, this.list, this.note, this.points);
+    const people = h('div', { class: 'ui-panel' }, this.count, this.list, this.note, h('details', { class: 'more' }, h('summary', { text: 'How points work' }), this.points));
     const setup = h('div', { class: 'ui-panel' },
       h('h2', { class: 'ui-heading', text: 'Game setup' }),
       this.seg('Rounds', 'rounds', ROUND_CHOICES.map((n) => ({ label: String(n), value: n }))),
       this.seg('Drawing time', 'drawSec', TIME_CHOICES.map((n) => ({ label: `${n}s`, value: n }))),
-      this.seg('Hints for guessers', 'hints', [{ label: 'On', value: true }, { label: 'Off', value: false }]),
-      this.seg('Words', 'words', [{ label: 'All', value: 'all' }, { label: 'Easy only', value: 'easy' }]),
-      this.seg('Ink on the sheet', 'ink', INK_CHOICES.map((v) => ({ label: INK_LABEL[v], value: v }))),
-      h('div', { class: 'ui-field' }, h('label', { class: 'ui-label', text: 'Theme' }), this.theme),
-      h('div', { class: 'ui-field' }, h('label', { class: 'ui-label', text: 'Words of your own' }), this.custom, this.customNote),
+      h('details', { class: 'more' }, h('summary', { text: 'More options' }),
+        this.seg('Hints for guessers', 'hints', [{ label: 'On', value: true }, { label: 'Off', value: false }]),
+        this.seg('Words', 'words', [{ label: 'All', value: 'all' }, { label: 'Easy only', value: 'easy' }]),
+        this.seg('Ink on the sheet', 'ink', INK_CHOICES.map((v) => ({ label: INK_LABEL[v], value: v }))),
+        h('div', { class: 'ui-field' }, h('label', { class: 'ui-label', text: 'Theme' }), this.theme),
+        h('div', { class: 'ui-field' }, h('label', { class: 'ui-label', text: 'Words of your own' }), this.custom, this.customNote)),
     );
     this.buildWords();
     const head = h('div', { class: 'lhead' }, h('h1', { class: 'ui-heading', text: 'Inkwell' }),
@@ -93,6 +94,7 @@ export class LobbyScreen {
     for (const p of players) {
       const row = this.rows.get(p.id);
       if (!row) continue;
+      paintSeat(row, p.id);
       const nm = row.querySelector('.grow') as HTMLElement;
       setText(nm, p.name);
       const tags = row.lastElementChild as HTMLElement;
@@ -122,7 +124,8 @@ export class LobbyScreen {
       this.customNote.style.display = s.isHost || cfg.custom.length ? '' : 'none';
     }
     const guessers = Math.max(1, players.length - 1);
-    setText(this.points, `Points for a correct guess with ${players.length} players: ${table(guessers).join(', ')} (plus up to ${speedMax(guessers)} for speed). A drawing everybody gets quickly is worth the drawer a little more than the best guess.`);
+    const places = table(guessers);
+    setText(this.points, `The first right guess earns ${places[0]}, later ones a little less, down to ${places.at(-1)}. Up to ${speedMax(guessers)} more for guessing fast. A hint costs ${HINT_COST}. The drawer earns more when more people get it.`);
     const enough = players.length >= 2;
     this.start.style.display = s.isHost ? '' : 'none';
     this.start.disabled = !enough;

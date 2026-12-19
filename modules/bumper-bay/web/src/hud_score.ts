@@ -109,6 +109,5 @@ export function scoreStrip(g: CanvasRenderingContext2D, l: Layout, sc: HudScene,
   const rd = sc.st?.rd ?? 0;
   if (rd <= 0 || !sc.st) return;
   const text = rulesText(rd, sc.st.settings.target, rules);
-  if (l.wide) flow(g, l.info, l.info.y, text, { px: 11, color: pal().dim, weight: 700, outline: false });
-  else drawText(g, ellipsize(g, text, l.info.w, 10, 700), l.info.x, l.info.y + 12, { px: 10, color: pal().dim, outline: false });
+  flow(g, l.info, l.info.y, text, { px: l.wide ? 11 : 10, color: pal().dim, weight: 700, outline: false });
 }

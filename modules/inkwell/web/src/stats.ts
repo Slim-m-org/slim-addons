@@ -36,6 +36,11 @@ export function gameOutcome(scores: readonly number[], mine: number | undefined,
   return { counted: true, won: best > 0 && mine === best };
 }
 
+// Watching a turn you joined in the middle of is not playing it.
+export function tookPart(phase: string, me: { watching: boolean } | undefined | null): boolean {
+  return !!me && !me.watching && (phase === 'choose' || phase === 'draw' || phase === 'reveal');
+}
+
 export interface SharedStore {
   update(key: string, change: (old: unknown) => Career): Promise<{ value: Career }>;
   list(q: { key: string }): Promise<Array<{ value: unknown; name: string; mine: boolean }>>;

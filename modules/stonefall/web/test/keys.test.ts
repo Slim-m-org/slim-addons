@@ -26,3 +26,36 @@ test('a browser shortcut does not play', () => {
 test('Ctrl bound to an action plays, and so do other keys while it is held', () => {
   assert.deepEqual(pressed({ ...DEFAULT_KEYS, ccw: ['ControlLeft'] }, ['ControlLeft', 'ArrowLeft'], true), ['ccw', 'left']);
 });
+
+test('Tab goes to the page while the player is out or practising, and still changes target otherwise', () => {
+  const run = (free: boolean): { acts: string[]; stopped: boolean } => {
+    const g = globalThis as unknown as { addEventListener: unknown; document?: unknown };
+    const before = g.addEventListener;
+    const on: Record<string, Key> = {};
+    const acts: string[] = [];
+    g.addEventListener = (name: string, f: Key) => { on[name] = f; };
+    g.document ??= { body: { classList: { add() {} } } };
+    try {
+      new Input({ press: (a: string, d: boolean) => { if (d) acts.push(a); }, gesture() {}, blocked: () => false, menu() {}, tap: () => false, board: () => null, tabFree: () => free } as never, { addEventListener() {} } as never);
+    } finally { g.addEventListener = before; }
+    let stopped = false;
+    on.keydown({ code: 'Tab', ctrlKey: false, altKey: false, metaKey: false, target: null, preventDefault() { stopped = true; } });
+    return { acts, stopped };
+  };
+  assert.deepEqual(run(false), { acts: ['target'], stopped: true });
+  assert.deepEqual(run(true), { acts: [], stopped: false });
+});
+
+test('Space and Enter on a focused button press the button, not the game', () => {
+  const g = globalThis as unknown as { addEventListener: unknown; document?: unknown };
+  const before = g.addEventListener;
+  const on: Record<string, Key> = {};
+  const acts: string[] = [];
+  g.addEventListener = (name: string, f: Key) => { on[name] = f; };
+  g.document ??= { body: { classList: { add() {} } } };
+  try {
+    new Input({ press: (a: string, d: boolean) => { if (d) acts.push(a); }, gesture() {}, blocked: () => false, menu() {}, tap: () => false, board: () => null } as never, { addEventListener() {} } as never);
+  } finally { g.addEventListener = before; }
+  for (const code of ['Space', 'Enter']) on.keydown({ code, ctrlKey: false, altKey: false, metaKey: false, target: { tagName: 'BUTTON' }, preventDefault() {} });
+  assert.deepEqual(acts, []);
+});

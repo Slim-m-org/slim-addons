@@ -32,6 +32,8 @@ export interface MainModel {
   // Co-op only: who owns which lane of the shared board, left to right.
   lanes: Array<{ slot: number; name: string; mine: boolean }>;
   tag: string;
+  // Replaces the placing text on a dead board, for a practice run.
+  over?: string;
 }
 
 export interface MiniModel {
@@ -127,7 +129,7 @@ export class Renderer {
     ctx.restore();
     this.laneNames(a, b);
     if (danger > 0) this.nearlyFull(b);
-    if (!a.alive && a.tag === '') this.knocked(b, a.place);
+    if (!a.alive && a.tag === '') this.knocked(b, a.place, a.over);
     if (m.countdown > 0) this.count(b, m.countdown);
     this.popups(b);
     ctx.restore();
@@ -278,14 +280,14 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private knocked(b: BoardBox, place: number): void {
+  private knocked(b: BoardBox, place: number, over?: string): void {
     const ctx = this.ctx;
     ctx.fillStyle = this.theme.page;
     ctx.globalAlpha = 0.55;
     ctx.fillRect(b.x, b.y, b.w, b.h);
     ctx.globalAlpha = 1;
     const size = Math.max(14, b.cell * 1.6);
-    text(ctx, place > 0 ? `You placed #${place}` : 'You are out', b.x + b.w / 2, b.y + b.h * 0.45, { size, color: this.theme.text, th: this.theme, align: 'center', weight: 600 });
+    text(ctx, over ?? (place > 0 ? `You placed #${place}` : 'You are out'), b.x + b.w / 2, b.y + b.h * 0.45, { size, color: this.theme.text, th: this.theme, align: 'center', weight: 600 });
   }
 
   private count(b: BoardBox, left: number): void {
