@@ -2,7 +2,7 @@ import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
@@ -182,6 +182,7 @@ export function putFoeBack(game: SurvivalGame, f: Foe): void {
   const [x, z, op] = pool[Math.floor(game.rnd() * pool.length)];
   Object.assign(f.body, newBody(x, 0, z));
   f.op = op;
+  bestSeen.delete(f);
   f.state = ST_WALK;
   f.t = 0;
   f.lost = 0;
@@ -189,15 +190,26 @@ export function putFoeBack(game: SurvivalGame, f: Foe): void {
 
 const PROGRESS_SECS = 25;
 const PROGRESS_GAIN = 1.5;
-const bestSeen = new WeakMap<Foe, { best: number; since: number }>();
+// A player who has moved this far starts the count again: a foe that is being kited is not lost.
+const PREY_MOVED = 2;
+const RANGED = new Set([KIND_CASTER, KIND_BOSS]);
+const ATTACKING = new Set([ST_WINDUP, ST_STRIKE, ST_CAST, ST_CHARGE]);
+const bestSeen = new WeakMap<Foe, { best: number; since: number; x: number; z: number }>();
 
-// A chasing foe that never gets nearer to anyone, however much it moves, is counted lost, so that the put-back finds it.
+// A chasing foe that never gets nearer to a player who stands still, however much it moves, is counted lost, so that the put-back finds it.
 export function watchProgress(game: SurvivalGame, f: Foe, dt: number): void {
-  if (f.state !== ST_CHASE) return;
-  const near = game.targets().reduce((m, t) => Math.min(m, Math.hypot(t.x - f.body.x, t.z - f.body.z) + Math.abs(t.y - f.body.y) * 2), Infinity);
-  const rec = bestSeen.get(f) ?? { best: near, since: 0 };
+  if (ATTACKING.has(f.state)) bestSeen.delete(f);
+  if (f.state !== ST_CHASE || RANGED.has(f.kind)) return;
+  let near = Infinity;
+  let prey = { x: 0, z: 0 };
+  for (const t of game.targets()) {
+    const d = Math.hypot(t.x - f.body.x, t.z - f.body.z) + Math.abs(t.y - f.body.y) * 2;
+    if (d < near) [near, prey] = [d, t];
+  }
+  const rec = bestSeen.get(f) ?? { best: near, since: 0, x: prey.x, z: prey.z };
   bestSeen.set(f, rec);
-  if (near < rec.best - PROGRESS_GAIN) Object.assign(rec, { best: near, since: 0 });
+  const moved = Math.hypot(prey.x - rec.x, prey.z - rec.z) > PREY_MOVED;
+  if (moved || near < rec.best - PROGRESS_GAIN) Object.assign(rec, { best: near, since: 0, x: prey.x, z: prey.z });
   else rec.since += dt;
   if (rec.since < PROGRESS_SECS) return;
   rec.since = 0;

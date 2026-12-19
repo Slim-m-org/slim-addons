@@ -64,6 +64,43 @@ test('an old page that joins during a Square run does not end it, and the roster
   assert.equal(roster(h).ol, 1);
 });
 
+test('the run after one an old page joined is played on Frostline, where it can join in', () => {
+  const h = table();
+  h.setMode(MODE);
+  oldPage(h, 'late');
+  (h as unknown as { newRound: () => void }).newRound();
+  assert.equal(h.world.id, FROSTLINE_MAP);
+  assert.equal(roster(h).pv, PROTO);
+});
+
+test('a run that went on under an old host, or a room that moved to another mode, is never rolled back', () => {
+  for (const moved of [false, true]) {
+    const room = new FakeRoom();
+    const a = room.join('Ada', false, undefined, 'm1');
+    const b = room.join('Bo', false, undefined, 'm2');
+    room.run(2);
+    room.choose({ mode: MODE });
+    room.run(4);
+    const host = a.session.host!;
+    svOf(host).wave = 4;
+    room.run(2);
+    (host as unknown as { mapChangedAt: number; modeChangedAt: number }).mapChangedAt = -1e9;
+    (host as unknown as { modeChangedAt: number }).modeChangedAt = -1e9;
+    if (moved) host.setMode(0);
+    else host.setMap(FROSTLINE_MAP);
+    room.run(2);
+    const real = host.buildRoster.bind(host);
+    host.buildRoster = (...x: [boolean?]): string => JSON.stringify({ ...JSON.parse(real(...x)), nh: undefined });
+    if (!moved) svOf(host).wave = 12;
+    room.run(3);
+    room.drop(a);
+    room.run(4);
+    const next = b.session.host!;
+    assert.equal(next.world.id, moved ? 0 : FROSTLINE_MAP);
+    if (!moved) assert.equal(svOf(next).wave, 12);
+  }
+});
+
 test('when the next host is a page that cannot play the Square the new pages keep the run and restore it', () => {
   const room = new FakeRoom();
   const a = room.join('Ada', false, undefined, 'm1');

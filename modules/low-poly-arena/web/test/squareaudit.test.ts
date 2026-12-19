@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overlapping } from '../src/physics.ts';
-import { activateLayout, FIELD_HALF, LAMPS, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
+import { activateLayout, areaAt, areaOpen, FIELD_HALF, LAMPS, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { SQUARE } from '../src/survival/square.ts';
 import { CART, CART_H, LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
@@ -23,6 +23,16 @@ test('nobody can leave the square, climb a wall or stand where it was not meant'
   const bad = spots.filter((s) => !byDesign(s) || out(s.x) || out(s.z));
   assert.equal(bad.length, 0, `${bad.length} spots, first at ${JSON.stringify(bad[0])}`);
 });
+
+// Seven doors, of which one opens its pair; each set is what a team may have paid for.
+for (const [name, doors] of [['none', 0], ['the west', 3], ['the depot', 12], ['the terrace', 48]] as const) {
+  test(`with ${name} of the gates paid for, nobody climbs into a part that is still shut`, () => {
+    const shut = buildStation({ id: SQUARE.id });
+    shut.live!.apply(doors, shut.live!.boards.map(() => 4));
+    const bad = reachableSpots(shut, 40000, SQUARE.hallSpawns).filter((s) => Math.abs(s.x) > 30.9 || Math.abs(s.z) > 18.9 || !areaOpen(areaAt(s.x, s.z), doors));
+    assert.equal(bad.length, 0, `${bad.length} spots, first at ${JSON.stringify(bad[0])}`);
+  });
+}
 
 test('every spot a player can stand on is within reach of a foe', () => {
   const reach = foeReach(SQUARE.hallSpawns[0]);

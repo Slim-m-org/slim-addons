@@ -9,6 +9,7 @@ import { Track, type ViewEnt } from './interp.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
 import { levelOf, modeOf } from './modes.ts';
+import { SQUARE_MAP } from './survival/layout.ts';
 import { TeamView } from './teamview.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
@@ -25,6 +26,8 @@ import type { World } from './world.ts';
 const MOVE_DT = SIM_DT / MOVE_STEPS;
 const KIT_RESEND_MS = 3000;
 const VERSION_NOTICE_MS = 8000;
+// After this long with an old page as host, people have moved on and the run stays lost.
+const KEEP_MS = 180000;
 
 export interface SessionFx extends NadeHooks {
   shot?(rec: ShotRec, mine: boolean): void;
@@ -279,7 +282,8 @@ export class Session {
     host.epoch = claim.epoch();
     this.host = host;
     for (const [id, member] of this.members) host.seats.note(id, member);
-    const kept = this.keep !== null && claim.best?.roster.nh !== 1 ? this.keep : null;
+    const fresh = this.keep !== null && this.time - this.keep.at < KEEP_MS;
+    const kept = fresh && claim.best?.roster.nh !== 1 ? this.keep : null;
     const best = kept ? { roster: { ...kept.roster, ep: claim.best?.roster.ep ?? kept.roster.ep }, recs: [] as EntRec[] } : claim.best;
     if (best) {
       if (kept) host.epoch = Math.min((best.roster.ep ?? 0) + 1, 0xffffff);
@@ -610,8 +614,9 @@ export class Session {
   }
 
   private rememberRun(r: RosterMsg): void {
-    if (r.nh === 1 && r.sv !== undefined && modeOf(r.o[2]).coop) this.keep = { roster: r, at: this.time };
-    if (r.ol === 1 && modeOf(r.o[2]).coop && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
+    // An old page can host any other map itself, so only a run on the Square is worth keeping for it.
+    if (r.nh === 1) this.keep = r.sv !== undefined && r.o[0] === SQUARE_MAP && modeOf(r.o[2]).coop ? { roster: r, at: this.time } : null;
+    if (r.ol === 1 && r.o[0] !== SQUARE_MAP && modeOf(r.o[2]).coop && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
       this.oldToldAt = this.time;
       this.fx.notice?.('Long Night is on Frostline Station because someone here has an older copy of the game. They need to reload the page to play Tramway Square.');
     }

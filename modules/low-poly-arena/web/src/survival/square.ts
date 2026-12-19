@@ -62,14 +62,14 @@ const TERRACE_Y = 1.8;
 const STATIONS: Station[] = [
   st(0, 'wall', 0, 18.45, 0, 800, 4, 'Wasp SMG'),
   st(1, 'ammo', -7.5, 18.45, 0, 250, 0, 'Ammo'),
-  st(2, 'wall', -13.85, -14.4, -W, 500, 1, 'Scatter'),
+  st(2, 'wall', -5.6, -9.35, Math.PI, 500, 1, 'Scatter'),
   st(3, 'bench', -6, 16.5, 0, UPGRADES[3].cost, 3, UPGRADES[3].name),
-  st(4, 'ammo', 13.85, -16.2, W, 250, 0, 'Ammo'),
+  st(4, 'ammo', 10.4, -9.35, Math.PI, 250, 0, 'Ammo'),
   st(5, 'crate', 13.85, 15.4, W, CRATE_COST, 0, 'Mystery crate'),
   st(6, 'lamp', 1.5, 0, W, LAMP_COST, 0, 'Lamp'),
   st(7, 'forge', -12.6, 15.75, -W, 0, 0, 'Whetstone'),
   st(8, 'trap', 9, 17, 0, TRAPS[0].cost, 0, TRAPS[0].name),
-  st(9, 'trap', 12.9, -11.4, W, TRAPS[1].cost, 1, TRAPS[1].name),
+  st(9, 'trap', 5.2, -9.35, Math.PI, TRAPS[1].cost, 1, TRAPS[1].name),
   st(10, 'wall', -3.75, -18.45, Math.PI, 1000, 5, 'Heron Marksman'),
   st(11, 'power', 3.75, -18.45, Math.PI, POWER_COST, 0, 'Generator'),
   st(12, 'bench', -9.75, -14.25, 0, UPGRADES[2].cost, 2, UPGRADES[2].name, TERRACE_Y),
@@ -85,7 +85,7 @@ const STATIONS: Station[] = [
   st(22, 'bench', 22.5, -15.45, Math.PI, UPGRADES[0].cost, 0, UPGRADES[0].name),
   st(23, 'wall', 22.5, 18.45, 0, 1200, 13, 'Hush Crossbow'),
   st(24, 'wall', 30.35, -6.75, W, 1500, 14, 'Spindle'),
-  st(25, 'trap', 13.85, -13.8, W, TRAPS[2].cost, 2, TRAPS[2].name),
+  st(25, 'trap', 14.65, 14.7, -W, TRAPS[2].cost, 2, TRAPS[2].name),
 ];
 
 // A crawler scales the outer wall, crosses its top and drops into the street on the far side.

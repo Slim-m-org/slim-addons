@@ -111,7 +111,11 @@ function walls(boxes: Box[]): void {
 }
 
 function gates(boxes: Box[]): void {
-  for (const d of DOORS) boxes.push({ ...doorGap(d), y0: 0, y1: GAP_H, color: KIND.door, gate: d.id });
+  for (const d of DOORS) {
+    boxes.push({ ...doorGap(d), y0: 0, y1: GAP_H, color: KIND.door, gate: d.id });
+    // A street gate has no lintel, so nothing drawn stops a player who climbs a prop beside it from going over the top.
+    if (doorSpan(d) > GAP_W) boxes.push({ ...doorGap(d), y0: GAP_H, y1: SQ_WALL_H, color: KIND.door, gate: d.id, hidden: true });
+  }
   for (const o of OPENINGS) {
     const g = openingGap(o);
     const thin = 0.16;

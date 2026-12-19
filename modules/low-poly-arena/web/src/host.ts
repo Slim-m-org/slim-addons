@@ -750,6 +750,11 @@ export class Host {
   }
 
   private newRound(): void {
+    // A run on the Square is not cut short for an old page that joined, but the next one is played where it can join in.
+    if (this.world.id === SQUARE_MAP && this.oldPageHere()) {
+      this.setMap(FROSTLINE_MAP, true);
+      return;
+    }
     if (this.phase === 1) this.rotateDuel();
     this.phase = 0;
     this.bombs.clear();

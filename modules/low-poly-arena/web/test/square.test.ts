@@ -219,6 +219,31 @@ test('a chasing foe that moves a lot but never gets nearer is counted lost, so t
   assert.ok(foe.lost >= LOST_SECONDS, `lost ${foe.lost}`);
 });
 
+test('a foe chasing a player who runs in circles is never taken for a lost one', () => {
+  const { sv, hand } = room();
+  const foe = sv.spawnFoe(0, 0, [0, 10], true)!;
+  foe.state = ST_CHASE;
+  for (let t = 0; t < 90; t += 0.05) {
+    const p = hand.ent.body;
+    [p.x, p.z] = [Math.cos(t * 0.8) * 4, 8 + Math.sin(t * 0.8) * 4];
+    foe.body.x = p.x + Math.sin(t * 0.8) * 3;
+    foe.body.z = p.z - Math.cos(t * 0.8) * 3;
+    watchProgress(sv, foe, 0.05);
+    assert.equal(foe.lost, 0, `lost after ${t.toFixed(0)} s`);
+  }
+});
+
+test('nothing behind a shut gate can be bought through the wall, and the cheapest gun is in the first square', () => {
+  activateLayout(SQUARE_MAP);
+  const shut = { boards: OPENINGS.map(() => 5), doors: 0, downed: [] };
+  for (let x = -14; x <= 14; x += 0.25) for (let z = -9.5; z <= 18.5; z += 0.25) {
+    const got = pickUse(x, z, 0, shut);
+    if (got?.kind === 'station') assert.equal(areaAt(STATIONS[got.id].x, STATIONS[got.id].z), 0, `station ${got.id} from ${x}, ${z}`);
+  }
+  const near = STATIONS.filter((s) => areaAt(s.x, s.z) === 0).map((s) => s.label);
+  for (const label of ['Scatter', 'Rail current']) assert.ok(near.includes(label), label);
+});
+
 test('every part of a street gate offers the buy, from either side, and the pair is bought through the first leaf', () => {
   activateLayout(SQUARE_MAP);
   const shut = { boards: OPENINGS.map(() => 5), doors: 0, downed: [] };

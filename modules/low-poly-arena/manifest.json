@@ -14,6 +14,7 @@
         "Every third wave the clock strikes and all the steam vents go off at once. Stay off the rings, or lead a crowd onto them.",
         "The gates are barricades across the whole street, and paying for one clears all of it.",
         "Two people buying the same gate at once no longer both pay.",
+        "Guns and levers can no longer be bought through a wall from a part you have not opened.",
         "The first Long Night map is now called Frostline Station and is still there to pick.",
         "If someone in the room has an older copy open, Long Night stays on Frostline Station until they reload, and it says so."
       ]
@@ -176,7 +177,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/low-poly-arena/0.9.0/app.html",
-      "sha256": "f5d18dce333bf8146c8a907a4b20823035048f7efe661ea743fb8d24bf1690c6"
+      "sha256": "9df84589de0458109f5e0dbd484441de0b0929f2d0fb1fd118b3001972aa01c5"
     }
   },
   "permissions": [

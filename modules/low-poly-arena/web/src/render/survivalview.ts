@@ -87,7 +87,7 @@ export class SurvivalView {
     const door = dress(new MeshLambertMaterial({ color: new Color(0x59646e) }), { grain: 0.3 });
     const timber = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.4 });
     for (const b of world.boxes) {
-      if (b.gate === undefined) continue;
+      if (b.gate === undefined || b.hidden) continue;
       const isDoor = b.gate < DOORS.length;
       const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0] as const;
       const street = isDoor && DOORS[b.gate].span !== undefined;
