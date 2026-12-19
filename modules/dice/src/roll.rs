@@ -3,6 +3,31 @@
 use crate::notation::{self, Notation};
 use crate::rng::SplitMix64;
 
+/// The most characters slim lets one message hold; a longer reply is refused whole.
+const MAX_MESSAGE_CHARS: usize = 4000;
+/// Room kept for the ", ... and 999 more" that ends a shortened list.
+const OMITTED_NOTE: usize = 24;
+
+/// The rolls joined with commas, cut short with a count of the rest when they would not fit in `budget` characters.
+fn list_within(rolls: &[u32], budget: usize) -> String {
+    let full = rolls.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    if full.chars().count() <= budget {
+        return full;
+    }
+    let budget = budget - OMITTED_NOTE;
+    let mut shown = String::new();
+    let mut count = 0;
+    for roll in rolls {
+        let next = if count == 0 { roll.to_string() } else { format!(", {roll}") };
+        if shown.chars().count() + next.chars().count() > budget {
+            break;
+        }
+        shown.push_str(&next);
+        count += 1;
+    }
+    format!("{shown}, ... and {} more", rolls.len() - count)
+}
+
 /// Rolls the dice notation in `input`, echoing the notation so a shared or
 /// posted result says what was rolled, e.g. `2d20+3 = 30\nRolls: 9, 18, modifier +3`.
 pub fn roll(input: &str, entropy: &str) -> Result<String, String> {
@@ -17,11 +42,6 @@ pub fn roll(input: &str, entropy: &str) -> Result<String, String> {
     let rolls_sum: i64 = rolls.iter().map(|&r| r as i64).sum();
     let total = rolls_sum + modifier as i64;
 
-    let rolls_text = rolls
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
 
     let notation_text = if modifier != 0 {
         format!("{count}d{sides}{modifier:+}")
@@ -29,16 +49,15 @@ pub fn roll(input: &str, entropy: &str) -> Result<String, String> {
         format!("{count}d{sides}")
     };
 
-    let mut out = format!("{notation_text} = {total}\nRolls: {rolls_text}");
-    if modifier != 0 {
-        out.push_str(&format!(", modifier {modifier:+}"));
-    }
-    Ok(out)
+    let tail = if modifier != 0 { format!(", modifier {modifier:+}") } else { String::new() };
+    let head = format!("{notation_text} = {total}\nRolls: ");
+    let budget = MAX_MESSAGE_CHARS - head.chars().count() - tail.chars().count();
+    Ok(format!("{head}{}{tail}", list_within(&rolls, budget)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::roll;
+    use super::{roll, MAX_MESSAGE_CHARS};
 
     fn rolls_of(out: &str) -> Vec<i64> {
         let line = out.lines().nth(1).unwrap().strip_prefix("Rolls: ").unwrap();
@@ -92,6 +111,14 @@ mod tests {
     fn a_roll_without_entropy_is_still_valid_notation_output() {
         let out = roll("2d6+1", "").unwrap();
         assert!(out.starts_with("2d6+1 = "), "{out}");
+    }
+
+    #[test]
+    fn the_biggest_roll_still_fits_in_one_message() {
+        let out = roll("1000d1000000+99", "seed").unwrap();
+        assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{} chars", out.chars().count());
+        assert!(out.starts_with("1000d1000000+99 = "));
+        assert!(out.contains("more"), "{out}");
     }
 
     #[test]
