@@ -3,18 +3,22 @@ import { GOALS, WEATHER } from '../data/season.ts';
 import { actionSize, defaultPay, welcomeCost } from '../rules/bonus.ts';
 import { enc } from '../rules/effects.ts';
 import type { Note } from '../rules/state.ts';
-import { FOODS, HABS, type Hab } from '../rules/types.ts';
+import { HABS } from '../rules/types.ts';
 import type { PubView } from '../view.ts';
 import { boardEl, displayEl, legalHabs, pantryEl } from './board.ts';
 import { mineEl, oppsEl, scrollToActive } from './strip.ts';
 import { effectText, handCard } from './cards.ts';
-import { h, toggle } from '../../../../../web-shared/src/dom.ts';
+import { h } from '../../../../../web-shared/src/dom.ts';
 import { goalsEl, logEl, roundEl, seasonEl } from './info.ts';
-import { describeNote, stepMs, type Line } from './log.ts';
-import { fitLabel, waitingRow, watching } from './seating.ts';
+import { fitLabel, nudgeButton, watching } from './seating.ts';
+import { guideEl, HOWTO } from './guide.ts';
+import { marksOn, whyNot } from './hints.ts';
+import { recentEl } from './recent.ts';
+import { StepPlayer } from './steps.ts';
 import { btn, foodChoiceEl, hintEl, keepEl, payEl, yesNoEl } from './prompts.ts';
 import { previewable } from './sheets.ts';
-import { boardOf, NO_MODE, stockOf, type Env, type Mode } from './types.ts';
+import { goalValue } from '../rules/score.ts';
+import { boardOf, NO_MODE, seatLike, stockOf, type Env, type Mode } from './types.ts';
 import { ACTION_ICON } from './icons.ts';
 
 function pipClass(i: number, round: number): string {
@@ -37,20 +41,20 @@ export class PlayScreen {
   readonly el = h('section', { class: 'screen play' });
   mode: Mode = { ...NO_MODE };
   viewSeat = -1;
-  lines: Line[] = [];
   private readonly top = h('div', { class: 'top' });
   private readonly mine = h('div', { class: 'minebox' });
   private readonly oppsBox = h('div', { class: 'oppsbox' });
   private readonly boardWrap = h('div', { class: 'boardwrap' });
   private readonly side = h('div', { class: 'side' });
   private readonly dock = h('div', { class: 'dock' });
+  private readonly recentBox = h('div', { class: 'recentbox' });
   private readonly wide = matchMedia(WIDE);
   private pulseUntil = 0;
   private reason = '';
   private lastKey = '';
-  private queue: Array<{ n: Note; v: PubView }> = [];
-  private playing = false;
-  motion = true;
+  private wasMine = false;
+  private tid = '';
+  readonly steps: StepPlayer = new StepPlayer({ screen: this.el, board: this.boardWrap, opponents: this.oppsBox, cue: (n) => this.env.cue(n), refresh: () => this.refreshLog() });
   onUpdated: () => void = () => undefined;
 
   constructor(private readonly env: Env, private readonly hooks: Hooks) {
@@ -93,6 +97,7 @@ export class PlayScreen {
   private key(e: KeyboardEvent): void {
     if (!this.el.classList.contains('on') || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.ui-overlay.on')) return;
+    if (e.key === 'Escape') this.steps.hideRecap();
     if (e.key === 'Escape' && this.mode.k !== 'none') this.setMode({ ...NO_MODE });
     const n = Number(e.key);
     if (n >= 1 && n <= 4 && this.canAct()) this.start(ACTIONS[n - 1].k);
@@ -123,15 +128,29 @@ export class PlayScreen {
     return this.me >= 0 ? this.me : v.active;
   }
 
+  // A new table starts with a clean feed and no one picked; an undone move leaves the feed.
+  private syncTable(v: PubView): void {
+    if (v.tid !== this.tid) {
+      this.tid = v.tid;
+      this.steps.reset();
+      this.viewSeat = -1;
+    } else this.steps.dropAfter(v.v);
+  }
+
   update(): void {
     const v = this.v;
     if (!v) return;
+    this.syncTable(v);
     const key = `${v.v}.${v.pend?.kind}.${v.pend?.seat}.${this.env.model.nudgeLine()}`;
     if (!this.canAct()) this.mode = { ...NO_MODE };
     if (key !== this.lastKey) {
       this.lastKey = key;
-      if (this.canAct()) this.announce();
+      if (this.canAct()) {
+        if (!this.wasMine) this.dock.scrollTop = 0;
+        this.announce();
+      }
     }
+    this.wasMine = this.canAct();
     const tray = this.dock.querySelector('.tray')?.scrollLeft ?? 0;
     for (const old of document.querySelectorAll('.hover-card')) old.remove();
     this.place();
@@ -164,10 +183,11 @@ export class PlayScreen {
     const g = GOALS.find((x) => x.id === v.goals[v.round]);
     const pips = h('span', { class: 'pips', attrs: { 'aria-label': `Round ${v.round + 1} of ${v.rounds}` } });
     for (let i = 0; i < v.rounds; i++) pips.append(h('i', { class: pipClass(i, v.round) }));
-    const chip = (cls: string, lead: string, name: string, text: string): HTMLElement =>
-      h('button', { class: `chip ${cls}`, attrs: { 'aria-label': `${lead} ${name}: ${text}` }, on: { click: () => this.hooks.rule(`${lead}: ${name}`, text) } },
+    const now = g ? ` Now: ${v.seats.map((s) => `${s.name} ${goalValue(g.id, seatLike(s))}`).join(', ')}.` : '';
+    const chip = (cls: string, lead: string, name: string, text: string, more = ''): HTMLElement =>
+      h('button', { class: `chip ${cls}`, attrs: { 'aria-label': `${lead} ${name}: ${text}` }, on: { click: () => this.hooks.rule(`${lead}: ${name}`, `${text}${more}`) } },
         h('span', { class: 'lead', text: lead }), h('b', { text: name }), h('span', { class: 'ui-dim', text }));
-    this.top.replaceChildren(pips, chip('weather', 'Weather', w?.name ?? '', w?.text ?? ''), chip('goal', 'Goal', g?.name ?? '', g?.text ?? ''),
+    this.top.replaceChildren(pips, chip('weather', 'Weather', w?.name ?? '', w?.text ?? ''), chip('goal', 'Goal', g?.name ?? '', g?.text ?? '', now),
       h('span', { class: 'grow' }),
       h('button', { class: 'ui-btn ui-btn--sm menubtn', attrs: { 'aria-label': 'Menu' }, on: { click: () => this.hooks.menu() } }, ACTION_ICON.menu(), h('span', { class: 'mtxt', text: 'Menu' })));
   }
@@ -189,12 +209,12 @@ export class PlayScreen {
       return;
     }
     const mkt = this.marketEl(v);
-    this.side.replaceChildren(this.oppsBox, mkt, roundEl(v, this.env.model.priv, this.me), logEl(this.lines));
+    this.side.replaceChildren(this.oppsBox, mkt, roundEl(v, this.env.model.priv, this.me), logEl(this.steps.lines));
   }
 
   infoPanels(): HTMLElement[] {
     const v = this.v;
-    return v ? [this.marketEl(v), seasonEl(v), goalsEl(v, this.env.model.priv, this.me), logEl(this.lines)] : [];
+    return v ? [this.marketEl(v), seasonEl(v), goalsEl(v, this.env.model.priv, this.me), logEl(this.steps.lines)] : [];
   }
 
   private buildBoard(v: PubView): void {
@@ -303,7 +323,7 @@ export class PlayScreen {
     if (p?.kind === 'card' && p.seat === this.me) return this.send({ t: 'c', v: this.env.model.priv?.hand.indexOf(c) ?? -1 });
     if (!this.canAct()) return this.env.cards.show(c, BIRDS[c].habs[0]);
     const legal = legalHabs(v, v.seats[this.me], c);
-    if (legal.length === 0) return this.say(`${BIRDS[c].name} cannot come yet: ${this.why(v, c)}.`);
+    if (legal.length === 0) return this.say(`${BIRDS[c].name} cannot come yet: ${whyNot(v, this.me, c)}.`);
     if (legal.length === 1) {
       const s = v.seats[this.me];
       const cost = welcomeCost(BIRDS[c], boardOf(s), v.mods, v.disc[this.me], HABS[legal[0]]);
@@ -313,12 +333,19 @@ export class PlayScreen {
 
   private buildDock(v: PubView): void {
     const kids: HTMLElement[] = [];
-    const turn = h('div', { class: `turn${this.canAct() ? ' yours' : ''}${Date.now() < this.pulseUntil && this.motion ? ' pulse' : ''}` });
+    const turn = h('div', { class: `turn${this.canAct() ? ' yours' : ''}${this.canAct() && Date.now() < this.pulseUntil && this.steps.motion ? ' pulse' : ''}` });
     turn.append(h('span', { class: 'msg', text: this.statusLine(v) }));
     const left = v.seats[this.me]?.turns ?? 0;
     if (this.canAct() && this.mode.k === 'none' && left > 0) turn.append(h('span', { class: 'left', text: `${left} ${left === 1 ? 'turn' : 'turns'} left` }));
     if (v.undo === this.me && this.me >= 0) turn.append(btn('Undo', () => this.env.model.undo(), false, 'ui-btn--sm'));
+    const nudge1 = this.me >= 0 ? nudgeButton(v, this.me, this.env.model) : null;
+    if (nudge1) turn.append(nudge1);
     kids.push(turn);
+    if (!this.wide.matches && this.mode.k === 'none' && this.me >= 0) {
+      this.recentBox.classList.toggle('yourturn', this.canAct());
+      this.refreshRecent();
+      kids.push(this.recentBox);
+    }
     if (this.reason) kids.push(h('div', { class: 'reason', attrs: { role: 'status' }, text: this.reason }));
     const needMarket = !this.wide.matches && this.canAct() && (this.mode.k === 'forage' || this.mode.k === 'study');
     const pendPantry = !this.wide.matches && v.pend?.kind === 'pantry' && v.pend.seat === this.me;
@@ -326,9 +353,10 @@ export class PlayScreen {
     const nudge = this.env.model.nudgeLine();
     if (nudge && this.canAct()) kids.push(h('div', { class: 'reason', attrs: { role: 'status' }, text: nudge }));
     if (this.me < 0) kids.push(...watching(v, this.env.model));
-    else kids.push(...waitingRow(v, this.me, this.env.model), ...this.prompts(v));
+    else kids.push(...this.prompts(v));
     const paying = this.mode.k === 'welcome' && this.mode.card >= 0;
     if (this.me >= 0 && !paying) kids.push(this.tray(v));
+    if (this.me >= 0 && v.phase === 'setup') kids.push(guideEl());
     this.dock.replaceChildren(...kids);
   }
 
@@ -363,7 +391,7 @@ export class PlayScreen {
     if (m.k === 'nest') return [this.confirmBar(`Place ${this.sizes(v).nest} eggs on birds with room`, m.picks.length, this.sizes(v).nest, () => this.send({ t: 'n', e: m.picks }), () => this.setMode({ ...m, picks: [] }))];
     if (m.k === 'study') return [this.confirmBar(`Take ${this.sizes(v).study} cards from the display or the deck`, m.picks.length, this.sizes(v).study, () => this.send({ t: 's', d: m.picks }))];
     if (m.k === 'welcome') return [this.welcomePrompt(v, m)];
-    return [this.actionsEl(v)];
+    return [this.actionsEl(v), ...(boardOf(v.seats[this.me]).flat().length === 0 ? [h('p', { class: 'howto ui-dim', text: HOWTO })] : [])];
   }
 
   // The bird whose ability is waiting on an answer, so the prompt says who is asking.
@@ -402,7 +430,7 @@ export class PlayScreen {
     ACTIONS.forEach((a, i) => {
       const off = info[a.k].off && this.env.hints;
       const b = h('button', { class: `act${off ? ' off' : ''}`, attrs: { 'data-act': a.k, 'aria-keyshortcuts': String(i + 1), 'aria-disabled': off ? 'true' : 'false' }, on: { click: () => (off ? this.say(`${a.name}: ${info[a.k].why}`) : this.start(a.k)) } },
-        ACTION_ICON[a.k](), h('span', { text: a.name }), h('small', { text: info[a.k].sub }));
+        ACTION_ICON[a.k](), h('span', {}, a.name, h('i', { class: 'keyhint', text: String(i + 1), attrs: { 'aria-hidden': 'true' } })), h('small', { text: info[a.k].sub }));
       row.append(b);
     });
     return row;
@@ -418,7 +446,7 @@ export class PlayScreen {
     const tray = h('div', { class: 'tray', attrs: { 'aria-label': 'Your hand' } });
     const hand = this.env.model.priv?.hand ?? [];
     if (hand.length === 0) tray.append(h('span', { class: 'empty', text: 'Your hand is empty. Study to draw cards.' }));
-    const can = this.canAct() && this.env.hints;
+    const can = marksOn(v, this.me, this.env.hints);
     const sel = this.mode.k === 'welcome' ? this.mode.card : -1;
     const s = v.seats[this.me];
     for (const c of hand) {
@@ -426,7 +454,7 @@ export class PlayScreen {
       const legal = legalHabs(v, s, c);
       if (can) {
         el.classList.add(legal.length ? 'ok' : 'no');
-        if (!legal.length) el.append(h('span', { class: 'why ui-dim', text: this.why(v, c) }));
+        if (!legal.length) el.append(h('span', { class: 'why ui-dim', text: whyNot(v, this.me, c) }));
       }
       if (c === sel) el.classList.add('sel');
       previewable(el, c, BIRDS[c].habs[0], this.env.cards);
@@ -436,64 +464,25 @@ export class PlayScreen {
     return tray;
   }
 
-  private why(v: PubView, c: number): string {
-    const s = v.seats[this.me];
-    const def = BIRDS[c];
-    const open = def.habs.filter((hab: Hab) => s.board[HABS.indexOf(hab)].length < 4);
-    if (open.length === 0) return 'its row is full';
-    const hab = open[0];
-    const cost = welcomeCost(def, boardOf(s), v.mods, v.disc[this.me], hab);
-    const need = FOODS.reduce((n, f, i) => n + Math.max(0, (cost[f] ?? 0) - s.food[i]), 0);
-    return need > 0 ? `needs ${need} more food` : 'needs more food';
-  }
-
-  // Plays a batch of notes out one step at a time, so a chain can be followed.
   enqueue(notes: Note[], v: PubView): void {
-    for (const n of notes) this.queue.push({ n, v });
-    if (!this.playing) void this.drain();
-  }
-
-  private async drain(): Promise<void> {
-    this.playing = true;
-    while (this.queue.length) {
-      const item = this.queue.shift();
-      if (!item) break;
-      const { line, float } = describeNote(item.n, item.v);
-      if (line) this.lines.push(line);
-      if (item.n[0] === 't') this.flash(Number(item.n[1]), Number(item.n[2]), Number(item.n[3]));
-      if (float) this.floatOn(float.seat, float.row, float.slot, float.text);
-      const cue = { t: 'chain', w: 'land', e: 'egg', f: 'food' }[String(item.n[0])];
-      if (cue) this.env.cue(cue);
-      this.refreshLog();
-      if (this.motion && !document.hidden) await new Promise((r) => setTimeout(r, stepMs(item.n)));
-    }
-    this.playing = false;
+    if (v.tid !== this.tid) this.syncTable(v);
+    this.steps.enqueue(notes, v);
   }
 
   private refreshLog(): void {
     const v = this.v;
-    if (v) this.buildSide(v);
+    if (!v) return;
+    this.buildSide(v);
+    this.refreshRecent();
   }
 
-  private tileAt(seat: number, row: number, slot: number): HTMLElement | null {
-    return this.boardWrap.querySelector<HTMLElement>(`.tile[data-seat="${seat}"][data-row="${row}"][data-slot="${slot}"]`);
-  }
-
-  private flash(seat: number, row: number, slot: number): void {
-    const el = this.tileAt(seat, row, slot) ?? this.oppsBox.querySelector<HTMLElement>(`.opp[data-opp="${seat}"]`);
-    if (!el) return;
-    el.classList.remove('fx');
-    void el.offsetWidth;
-    el.classList.add('fx');
-  }
-
-  private floatOn(seat: number, row: number, slot: number, text: string): void {
-    const el = this.tileAt(seat, row, slot);
-    if (!el) return;
-    el.append(h('span', { class: 'float', text }));
-  }
-
-  setActive(on: boolean): void {
-    toggle(this.el, 'on', on);
+  private refreshRecent(): void {
+    const box = recentEl(this.steps.lines, this.me, (seat) => {
+      this.viewSeat = seat;
+      this.update();
+    });
+    const keep = this.recentBox.contains(document.activeElement);
+    this.recentBox.replaceChildren(...(box ? [box] : []));
+    if (keep) this.recentBox.querySelector('button')?.focus();
   }
 }

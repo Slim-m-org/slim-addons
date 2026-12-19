@@ -91,7 +91,7 @@ const prefs = new Prefs<Settings>({
 function applySettings(): void {
   sound.set(settings.sfx, settings.music);
   document.body.classList.toggle('nomotion', !settings.motion);
-  play.motion = settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  play.steps.motion = settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (lastScreen === 'play') play.update();
 }
 
@@ -191,7 +191,7 @@ document.body.append(root);
 function startTutorial(): void {
   sound.unlock();
   tutorial = new Tutorial(() => refreshTutorial(), (n, v) => play.enqueue(n, v));
-  play.lines = [];
+  play.steps.lines = [];
   play.viewSeat = -1;
   play.mode = { ...NO_MODE };
   refreshTutorial();
@@ -199,7 +199,7 @@ function startTutorial(): void {
 
 function endTutorial(): void {
   tutorial = null;
-  play.lines = [];
+  play.steps.lines = [];
   tut.classList.remove('on');
 }
 
@@ -262,6 +262,7 @@ function render(): void {
     else if (which === 'play' && !tutorial) play.update();
     else if (which === 'results') results.update(session);
   }
+  if (which !== 'play') play.steps.hideRecap();
   if (which === 'results' && lastScreen !== 'results') sound.cue('end');
   lastScreen = which;
   if (which === 'lobby') refreshSaves(now);
@@ -325,7 +326,7 @@ function startNet(): void {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    for (const s of [rules, prefsSheet, info, ruleSheet]) s.close();
+    for (const s of [menu, rules, prefsSheet, info, ruleSheet]) s.close();
     cards.el.classList.remove('on');
   }
 });

@@ -11,12 +11,12 @@ export function watching(v: PubView, model: Model): HTMLElement[] {
   return [row];
 }
 
-// Someone else is slow to move: say so, and let the table nudge them.
-export function waitingRow(v: PubView, me: number, model: Model): HTMLElement[] {
+// Someone else is slow to move: let the table nudge them.
+export function nudgeButton(v: PubView, me: number, model: Model): HTMLElement | null {
   const pend = v.pend;
   const who = pend ? v.seats[pend.seat] : null;
-  if (!pend || !who || pend.seat === me || who.bot || who.away) return [];
-  return [hintEl(`Waiting for ${who.name}`, { label: 'Nudge', on: () => model.nudge() })];
+  if (!pend || !who || pend.seat === me || who.bot || who.away) return null;
+  return btn('Nudge', () => model.nudge(), false, 'ui-btn--sm');
 }
 
 // A habitat label shows its whole name or just its icon, never half a word.

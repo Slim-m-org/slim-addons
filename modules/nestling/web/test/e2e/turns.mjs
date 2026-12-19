@@ -1,5 +1,5 @@
 // Every kind of turn, played with real taps on a phone and clicks on a desktop, with a chain on the way.
-import { SHOTS, errorsOf, rig, screen, sleep, until, view } from './lib.mjs';
+import { SHOTS, errorsOf, rig, screen, sleep, until, view, pickTokens } from './lib.mjs';
 
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
@@ -34,8 +34,7 @@ try {
   console.log('start forage', p === b ? 'phone' : 'desk', JSON.stringify(await view(p)), await p.eval('document.querySelector(".dock")?.innerText'));
   const before = await ev(a, 'return g.seats.map((s) => Object.values(s.food).reduce((x, y) => x + y, 0));');
   await p[how(p)]('[data-act=forage]');
-  await p[how(p)]('.tok.pick', 0);
-  await p[how(p)]('.tok.pick', 1);
+  await pickTokens(p, p === b ? 'tap' : 'click');
   await p.shot(`${SHOTS}/forage-pick-${p === b ? 'phone' : 'desk'}.png`);
   await p[how(p)]('[data-go=confirm]');
   await sleep(400);
