@@ -1,10 +1,10 @@
 import { addRamp, indexBoxes, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
 import { AVENUE_X, BAND_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
-import { BOARDS, DOORS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, doorSpan, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { BOARDS, DOORS, LAMPS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, doorSpan, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
 import { KIND } from './town.ts';
 
 // New colours double as the kind of thing a box is, as they do in town.ts.
-export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0x817a6c, trim: 0x2f5a52, well: 0x6f7d86, brick: 0xa5654a, loft: 0x6e5a42, shelf: 0x7d7160 } as const;
+export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0x817a6c, loft: 0x6e5a42, shelf: 0x7d7160 } as const;
 
 export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -15.75, -11.25];
 export const TERRACE_H = 1.8;
@@ -26,14 +26,25 @@ export const HOUSES: House[] = [
 export const LOFT_Y = 2.4;
 export const LOFT_UNDER = 2.1;
 const GAP_H_UP = 1.9;
-export const LOFTS: Array<[number, number, number, number]> = [[-27.75, -25.5, -15.75, -7.5], [-27.75, -19.5, -15.75, -13.5], [-24.75, -21.75, -17.55, -15.75]];
+export const LOFTS: Array<[number, number, number, number]> = [[-27.75, -25.5, -15.75, -7.5], [-27.75, -19.5, -15.75, -13.5], [-24.75, -21.75, -17.55, -15.75], [-25.5, -19.5, -13.5, -11.4]];
 // The north wall opens at the gallery's height onto the balcony.
 export const BALCONY_GAP = { x: -23.25, w: 3 };
 // A bay window in each avenue wall, so the street bends instead of running straight.
-export const BAYS: Array<[number, number, number, number]> = [[-14.25, -12.75, 9, 13.5], [12.75, 14.25, 8.25, 11.25]];
+export const BAYS: Array<[number, number, number, number]> = [[-14.25, -12.75, 11.4, 13.5], [12.75, 14.25, 11.4, 13.5]];
+// A trim along the balcony's open edges, flush with the boards: a rail would have to be solid, and a solid rail can be climbed.
+export const BALCONY_SILL_H = 0.04;
+const SILL_T = 0.12;
+const bal = (): [number, number, number, number] => LOFTS[2];
+export const BALCONY_SILLS: Array<[number, number, number, number]> = [[bal()[0], bal()[1], bal()[2], bal()[2] + SILL_T], [bal()[0], bal()[0] + SILL_T, bal()[2], bal()[3]], [bal()[1] - SILL_T, bal()[1], bal()[2], bal()[3]]];
+// A low bar in the inn's north-east corner, short enough to step over.
+export const BAR: [number, number, number, number] = [-18.5, -17.8, -15.5, -13.3];
+export const BAR_H = 0.4;
+// The overturned cart with its barrels, and the tram line's poles: drawn solid, so they are; a player may climb onto the cart or a bowl.
+export const CART: [number, number, number, number] = [-4.4, -1.6, -18.1, -17.1];
+export const CART_H = 1.2;
+export const POLE_Z = [-17, -9.5, 15.5];
+export const POLE_R = 0.12;
 // A landslip in the east wing's south lane: a slope up to a shelf under the outer wall.
-// A stair wall along the north edge of the inn's stair, so nobody walks off its side onto the floor below.
-export const STAIR_WALL: [number, number, number, number] = [-25.5, -19.5, -11.4, -11.25];
 export const SHELF: [number, number, number, number] = [28.5, 30.75, 16.05, 18.6];
 export const SHELF_H = 1.2;
 
@@ -142,7 +153,11 @@ export function squareBoxes(): Box[] {
   for (const s of STALLS) boxes.push(rect(s, 0, STALL_H, SQ.stall));
   for (const r of BAYS) boxes.push(rect(r, 0, SQ_WALL_H - 0.6, KIND.wall));
   for (const r of LOFTS) boxes.push(rect(r, LOFT_UNDER, LOFT_Y, SQ.loft));
-  boxes.push(rect(STAIR_WALL, 0, 4.8, SQ.loft));
+  boxes.push(rect(BAR, 0, BAR_H, SQ.loft));
+  boxes.push(rect(CART, 0, CART_H, SQ.stall));
+  const poleX = (TRAM[0] + TRAM[1]) / 2;
+  for (const z of POLE_Z) boxes.push(rect([poleX - POLE_R, poleX + POLE_R, z - POLE_R, z + POLE_R], 0, 6.6, KIND.wall));
+  for (const l of LAMPS) if (l.fire && l.y < 1.2) boxes.push(rect([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], 0, l.y, KIND.wall));
   boxes.push(rect(SHELF, 0, SHELF_H, SQ.shelf));
   fieldWalls(boxes);
   return boxes;

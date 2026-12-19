@@ -8,7 +8,7 @@ import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts
 import { BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { FOES, growth, KIND_BOSS, KIND_CRAWLER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
-import { BOARDS, DOORS, GARAGE, LAMP_TURN, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, areaOpen, layoutId, spawnSpots } from './layout.ts';
+import { BOARDS, DOORS, GARAGE, LAMP_TURN, NO_STRIKE, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, areaOpen, layoutId, spawnSpots } from './layout.ts';
 import { FieldCache } from './flow.ts';
 import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
@@ -18,7 +18,7 @@ import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
 import { useBoards, useStation } from './gameuse.ts';
-import { putFoeBack, runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
+import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
 import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
@@ -26,7 +26,6 @@ import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WI
 const DEAD_MS = 1500;
 const REGEN_DELAY = 4;
 export const DOWN_SECONDS = 45;
-const LOST_SECONDS = 12;
 const IRON_TEAR = 1.7;
 
 // The whole of one run, on the host: waves, foes, boards, doors, and what each player has and has done.
@@ -37,8 +36,10 @@ export class SurvivalGame {
   readonly traps = new Traps();
   phase = PHASE_PREP;
   breakMs = FIRST_PREP_MS;
-  // Host time the clock strikes at, or -1; the square's bell on every third wave.
-  strikeAt = -1;
+  // Vent-clock time the bell strikes at, or NO_STRIKE; the square's bell on every third wave.
+  strikeAt = NO_STRIKE;
+  // What a handover adds to this host's own clock, so the vents and the bell carry on where the last host left them.
+  ventShift = 0;
   queue: number[] = [];
   foes: Foe[] = [];
   boards: number[] = OPENINGS.map(() => BOARDS);
@@ -76,7 +77,8 @@ export class SurvivalGame {
     this.traps.reset();
     this.phase = PHASE_PREP;
     this.breakMs = FIRST_PREP_MS;
-    this.strikeAt = -1;
+    this.strikeAt = NO_STRIKE;
+    this.ventShift = 0;
     this.queue = [];
     this.foes = [];
     this.boards = OPENINGS.map(() => BOARDS);
@@ -157,6 +159,10 @@ export class SurvivalGame {
     if (id === 7) p.lives = Math.min(MAX_LIVES, p.lives + 1);
   }
 
+  ventClock(): number {
+    return this.host.t + this.ventShift;
+  }
+
   useState(): UseState {
     const downed = [...this.players.values()].filter((p) => p.st === 1).map((p) => {
       const e = this.host.ents.get(p.slot);
@@ -179,10 +185,10 @@ export class SurvivalGame {
     this.stepPlayers(dt);
     this.stepWaves(dt);
     this.stepFoes(dt);
-    this.stepTraps(dt);
+    runTraps(this, dt);
     runBeam(this, dt);
     runSteam(this, dt);
-    this.stepExit(dt);
+    runExit(this, dt);
     if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) this.finish();
   }
 
@@ -230,6 +236,8 @@ export class SurvivalGame {
       }
       if (p.st === 2) continue;
       if (ent.hp < MAX_HP && p.lastHurt > REGEN_DELAY) ent.hp = Math.min(MAX_HP, ent.hp + 28 * dt);
+      // A gate the player before bought this tick is already open for the next.
+      Object.assign(state, { doors: this.doors, boards: this.boards });
       const target = pickUse(ent.body.x, ent.body.z, ent.body.y, state);
       const edge = p.use && !p.usePrev;
       p.usePrev = p.use;
@@ -345,7 +353,7 @@ export class SurvivalGame {
     this.wave++;
     this.phase = PHASE_ON;
     this.special = specialOf(this.wave);
-    this.strikeAt = layoutId() === SQUARE_MAP && this.wave % STRIKE_EVERY === 0 ? this.host.t + STRIKE_DELAY_MS : -1;
+    this.strikeAt = layoutId() === SQUARE_MAP && this.wave % STRIKE_EVERY === 0 ? this.ventClock() + STRIKE_DELAY_MS : NO_STRIKE;
     this.queue = queueOf(planWave(this.wave, this.players.size, this.grid === 2), this.rnd);
     this.spawnIn = 0.4;
     for (const p of this.players.values()) {
@@ -456,6 +464,7 @@ export class SurvivalGame {
     this.spreadQueues(waiting);
     for (const f of this.foes) {
       stepFoe(f, dt, ctx);
+      watchProgress(this, f, dt);
       if (f.lost >= LOST_SECONDS) putFoeBack(this, f);
     }
     this.foes = this.foes.filter((f) => f.state !== ST_DYING || f.t < DEAD_MS / 1000);
@@ -473,14 +482,6 @@ export class SurvivalGame {
         f.rank = load(best);
       }
     }
-  }
-
-  private stepTraps(dt: number): void {
-    runTraps(this, dt);
-  }
-
-  private stepExit(dt: number): void {
-    runExit(this, dt);
   }
 
   frame(): SvFrame {

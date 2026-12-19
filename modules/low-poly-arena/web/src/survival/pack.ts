@@ -1,7 +1,7 @@
 import { FORGE_BASE } from './shop.ts';
 import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
-import { DOORS, FIELD_HALF, OPENINGS, STRIKE_NONE, TRAPS } from './layout.ts';
+import { FIELD_HALF, OPENINGS, STRIKE_NONE, TRAPS } from './layout.ts';
 
 const KIND_COUNT = FOES.length;
 
@@ -127,6 +127,9 @@ export function unpackFoe(p: number, m: number): FoeRec {
 
 // Eight openings to a number, three bits each.
 const PER_INT = 8;
+// A page last on the other map still reads a roster whose gates are numbered for the layout that sent it.
+const MAX_DOOR_MASK = (1 << 16) - 1;
+
 const boardInts = (): number => Math.ceil(OPENINGS.length / PER_INT);
 export const packBoards = (b: number[]): number[] => Array.from({ length: boardInts() }, (_, k) => b.slice(k * PER_INT, (k + 1) * PER_INT).reduce((acc, n, i) => acc | (clampInt(n, 0, 7) << (3 * i)), 0));
 export const unpackBoards = (v: number[]): number[] => OPENINGS.map((_, i) => ((v[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
@@ -226,7 +229,7 @@ export function parseFrame(d: unknown): SvFrame {
   return {
     special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
-    boards: parseBoards(d.bd), doors: int(d.dr, 0, (1 << DOORS.length) - 1), foes, players: list(d.p, 12).map(parsePlayer),
+    boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), foes, players: list(d.p, 12).map(parsePlayer),
   };
 }
 
@@ -234,7 +237,7 @@ export function saveToWire(s: SvSave): unknown {
   return {
     sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: clampInt(s.wave, 0, 9999), ph: s.phase, tm: clampInt(s.breakMs, 0, 600000), k: clampInt(s.kills, 0, 999999), ea: clampInt(s.earned, 0, 99999999), bd: packBoards(s.boards), dr: s.doors, q: s.queue,
     p: s.players.map((p) => [...packPlayer(p), clampInt(p.earned, 0, 99999999)]),
-    ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike,
+    ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike, sc: s.steam,
     ...(s.stash && s.stash.length > 0 ? { sh: s.stash.map((e) => [cutKey(e.key), ...packPlayer(e.p), clampInt(e.p.earned, 0, 99999999)]) } : {}),
   };
 }
@@ -246,7 +249,7 @@ export function parseSave(d: unknown): SvSave {
   return {
     special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
-    boards: parseBoards(d.bd), doors: int(d.dr, 0, (1 << DOORS.length) - 1), queue: q.map((n) => int(n, 0, 999)),
+    boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), queue: q.map((n) => int(n, 0, 999)),
     players: list(d.p, 12).map((v) => {
       const a = list(v, 15);
       if (a.length !== 15) throw new Error('tuple');

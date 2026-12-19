@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overlapping } from '../src/physics.ts';
-import { activateLayout, FIELD_HALF, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
+import { activateLayout, FIELD_HALF, LAMPS, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { SQUARE } from '../src/survival/square.ts';
-import { LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
+import { CART, CART_H, LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
 import { foeReach, reachableSpots, type Spot } from './townaudit.ts';
 
 activateLayout(SQUARE.id);
@@ -13,7 +13,9 @@ const spots = reachableSpots(world, 40000, SQUARE.hallSpawns);
 const inside = (r: number[], x: number, z: number, pad = 0.5): boolean => x > r[0] - pad && x < r[1] + pad && z > r[2] - pad && z < r[3] + pad;
 
 // Floor, the terrace, the inn's first floor, the landslip shelf and the ramps up to them; nothing else may be stood on.
-const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (inside(SHELF, s.x, s.z) && s.y < SHELF_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
+// The cart and the fire bowls are solid props a player may climb onto.
+const propTop = (s: Spot): boolean => (inside(CART, s.x, s.z, 0.3) && s.y < CART_H + 0.2) || (LAMPS.some((l) => l.fire && l.y < 1.2 && inside([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], s.x, s.z, 0.6)) && s.y < 1.2);
+const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (inside(SHELF, s.x, s.z) && s.y < SHELF_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || propTop(s) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
 
 test('nobody can leave the square, climb a wall or stand where it was not meant', () => {
   assert.ok(spots.length > 3000, `${spots.length} spots found`);

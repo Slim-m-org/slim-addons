@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEAM } from '../src/survival/layout.ts';
+import { SQUARE_MAP, STEAM, activateLayout } from '../src/survival/layout.ts';
 import { race, type Scenario } from './footrace.ts';
 
 // Where a foe first appears on Tramway Square: out in the field past every side of the wall.
@@ -24,11 +24,12 @@ const SCENARIOS: Scenario[] = [
 const MAX_STUCK = 5;
 const MAX_DETOUR = 1.15;
 
-// The steam is its own test: here a foe that died on a grate would look like one that never arrived.
-const steam = [...STEAM];
-
 for (const s of SCENARIOS) {
   test(`on Tramway Square foes reach the target in ${s.name} without standing about`, () => {
+    activateLayout(SQUARE_MAP);
+    // The steam is its own test: here a foe that died on a grate would look like one that never arrived.
+    const steam = [...STEAM];
+    assert.ok(steam.length > 0, 'the Square has vents to take out');
     STEAM.length = 0;
     const r = race(s, 7, 90, true, 4);
     STEAM.push(...steam);

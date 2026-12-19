@@ -1,5 +1,5 @@
 import { AdditiveBlending, CylinderGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from 'three';
-import { STEAM, STRIKE_NONE, STRIKE_WIDEN, steamAt, strikeState } from '../survival/layout.ts';
+import { STEAM, STRIKE_NONE, STRIKE_ON_MS, STRIKE_WIDEN, steamAt, strikeState } from '../survival/layout.ts';
 
 const PUFFS = 6;
 const CYCLE_MS = 360000;
@@ -72,11 +72,14 @@ export class SteamFx {
       if (now === 'off') return;
       const phase = (this.clockMs / 1000 + s.offset) % s.every;
       const on = now === 'on';
-      v.ring.scale.setScalar(struck === 'on' ? STRIKE_WIDEN : 1);
+      const widen = struck === 'off' ? 1 : STRIKE_WIDEN;
+      v.ring.scale.setScalar(widen);
       v.ringMat.opacity = on ? 0.8 : 0.45 + 0.3 * Math.sin(this.clockMs / 60);
-      v.disc.scale.setScalar(struck === 'on' ? STRIKE_WIDEN : 1);
+      v.disc.scale.setScalar(widen);
       (v.disc.material as MeshBasicMaterial).opacity = on ? 0.16 : 0.07 + 0.05 * Math.sin(this.clockMs / 60);
-      const k = on ? Math.min(1, phase / 0.25) * Math.min(1, (s.on - phase) / 0.5 + 0.2) : 0;
+      const elapsed = struck === 'on' && this.strike !== null ? -this.strike : phase;
+      const length = struck === 'on' ? STRIKE_ON_MS : s.on;
+      const k = on ? Math.max(0, Math.min(1, elapsed / 250) * Math.min(1, (length - elapsed) / 500 + 0.2)) : 0;
       v.steamMat.opacity = 0.09 * k;
       v.puffMat.opacity = 0.07 * k;
       v.column.visible = on;

@@ -3,7 +3,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { FIELD_HALF, STATIONS, STEAM, VENTS, layoutId } from '../survival/layout.ts';
 import { SQUARE_ID, AVENUE_X, BAND_Z, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from '../survival/square.ts';
-import { HOUSES, RAMPS_SQ, SQ, STALLS, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
+import { HOUSES, POLE_Z, RAMPS_SQ, SQ, STALLS, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
 import { KIND } from '../survival/town.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
@@ -161,7 +161,7 @@ function clock(p: Parts): void {
 // Two catenary poles and a wire along the rail, so the tram reads as one that was running.
 function tramLine(p: Parts): void {
   const x = (TRAM[0] + TRAM[1]) / 2;
-  for (const z of [-17, -9.5, 15.5]) p.metal.bar([x, 0, z], [x, 6.6, z], 0.1, 0.07, 6, IRON);
+  for (const z of POLE_Z) p.metal.bar([x, 0, z], [x, 6.6, z], 0.1, 0.07, 6, IRON);
   p.metal.bar([x, 6.2, -17], [x, 6.2, 15.5], 0.018, 0.018, 4, 0x1c2024, false);
   for (const z of [-17, 15.5]) p.metal.block(x - 0.5, 6.5, z - 0.05, x + 0.5, 6.62, z + 0.05, IRON, 0.02);
 }

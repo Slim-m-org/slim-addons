@@ -16,7 +16,7 @@ import { Limiter } from './succession.ts';
 import { setTeamOfEnt, teamOfEnt } from './teams.ts';
 import { chooseKit } from './loadout.ts';
 import { acceptsMap, levelOf, mapOwner, modeOf, MODE_FFA, type GameMode } from './modes.ts';
-import { activateLayout } from './survival/layout.ts';
+import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
@@ -25,7 +25,7 @@ import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -65,6 +65,9 @@ export interface HostEnt {
   stance: Stance;
   phase: number;
   lastStateT: number;
+  // Whether the page has sent a state yet, and whether it said it can play the Square.
+  stated?: boolean;
+  sq?: boolean;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -168,6 +171,15 @@ export class Host {
 
   pushEvent(e: GameEvent): void {
     this.events.push(e);
+  }
+
+  // A seated or watching page that has spoken and does not know the Square, so Long Night has to stay on Frostline for it.
+  oldPageHere(): boolean {
+    return this.humans().some((e) => e.stated === true && e.sq !== true);
+  }
+
+  private playable(id: number): number {
+    return id === SQUARE_MAP && this.oldPageHere() ? FROSTLINE_MAP : id;
   }
 
   humans(): HostEnt[] {
@@ -343,7 +355,8 @@ export class Host {
     this.mode = mode;
     this.phase = 0;
     const misfit = acceptsMap(left, this.world.id) || (this.world.duel && this.rules.noDuel);
-    const wanted = onMap !== undefined && acceptsMap(this.rules, onMap) ? onMap : this.rules.map;
+    const asked = onMap !== undefined && acceptsMap(this.rules, onMap) ? onMap : this.rules.map;
+    const wanted = asked === undefined ? undefined : this.playable(asked);
     const map = wanted ?? (misfit ? 0 : undefined);
     if (map !== undefined && map !== this.world.id) this.setMap(map, true);
     else {
@@ -353,7 +366,8 @@ export class Host {
     this.rosterDirty = true;
   }
 
-  setMap(id: number, force = false): void {
+  setMap(want: number, force = false): void {
+    const id = this.playable(want);
     if (!force) this.later = null;
     if (id === this.world.id) return;
     const ready = this.mapChangedAt + MAP_COOLDOWN_MS;
@@ -526,6 +540,8 @@ export class Host {
     const ent = this.byPeer(peer);
     if (!ent) return;
     ent.away = false;
+    ent.stated = true;
+    ent.sq = msg.sq === 1;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
@@ -926,7 +942,7 @@ export class Host {
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: PROTO, k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.

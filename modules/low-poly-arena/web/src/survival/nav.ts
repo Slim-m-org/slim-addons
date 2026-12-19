@@ -101,7 +101,9 @@ export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
   const cz = Math.round(z / CELL_SIZE);
   let best = -1;
   let bd = Infinity;
-  for (let r = 0; r <= 2 && best < 0; r++) {
+  // The ring after the first hit is searched too, so a node on another floor in the next cell is not missed.
+  let hitAt = -1;
+  for (let r = 0; r <= 2 && (hitAt < 0 || r <= hitAt + 1); r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
         for (const i of nav.cell.get((cx + dx + 512) * 1024 + (cz + dz + 512)) ?? []) {
@@ -114,6 +116,7 @@ export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
         }
       }
     }
+    if (best >= 0 && hitAt < 0) hitAt = r;
   }
   return best >= 0 ? best : nearestNode(nav.nodes, x, y, z);
 }

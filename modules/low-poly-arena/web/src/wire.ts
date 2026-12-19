@@ -22,6 +22,8 @@ export interface StateMsg {
   // Grenades thrown since the last message, and whether the player hangs from a zipline.
   g?: GrenadeThrow[];
   z?: 0 | 1;
+  // This page can play Tramway Square; pages from before it was added leave this out.
+  sq?: 1;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
 }
@@ -29,7 +31,13 @@ export interface StateMsg {
 // Raised when pages of two versions could no longer follow each other.
 export const PROTO = 9;
 
-export const sameVersion = (roster: unknown): boolean => (roster as { pv?: unknown } | null)?.pv === PROTO;
+// A Square run says 10, which an old page reads as another version and says so; new pages take either.
+export const PROTO_SQUARE = 10;
+
+export const sameVersion = (roster: unknown): boolean => {
+  const pv = (roster as { pv?: unknown } | null)?.pv;
+  return pv === PROTO || pv === PROTO_SQUARE;
+};
 
 const pair = (v: unknown): [number, number] => {
   const a = tuple(v, 2);
@@ -97,6 +105,9 @@ export interface RosterMsg {
   o: [number, number, number];
   // Bot difficulty; left out when it is normal.
   dl?: number;
+  // Sent by a host that knows the Square, and whether a page that cannot play it is in the room.
+  nh?: 1;
+  ol?: 1;
   sv?: SvSave;
   // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
   tm?: number[];
@@ -207,6 +218,7 @@ export function parseState(d: unknown): StateMsg | null {
       sh,
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
+      ...(d.sq === 1 ? { sq: 1 as const } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
     };
   });
@@ -348,6 +360,8 @@ export function parseRoster(d: unknown): RosterMsg | null {
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
       ...(d.rt === undefined ? {} : { rt: arr(d.rt, MAX_SLOTS).map((v) => { const a = tuple(v, 2); return [int(a[0], 0, MAX_SLOTS - 1), int(a[1], 0, 60000)]; }) }),
       ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
+      ...(d.nh === 1 ? { nh: 1 as const } : {}),
+      ...(d.ol === 1 ? { ol: 1 as const } : {}),
       ...(d.rw === undefined ? {} : { rw: int(d.rw, -1, MAX_SLOTS - 1) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),

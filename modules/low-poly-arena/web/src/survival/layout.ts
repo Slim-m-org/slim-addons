@@ -90,6 +90,8 @@ export const STRIKE_WARN_MS = 3000;
 export const STRIKE_ON_MS = 4000;
 export const STRIKE_WIDEN = 1.6;
 export const STRIKE_NONE = 1000;
+// No strike is due; a plain -1 would be a time a restarted clock can reach.
+export const NO_STRIKE = Number.NEGATIVE_INFINITY;
 // `until` is how long before the strike it is, in milliseconds; it is negative once the strike has begun.
 export function strikeState(until: number): 'on' | 'warn' | 'off' {
   if (until <= 0 && until > -STRIKE_ON_MS) return 'on';
@@ -98,6 +100,13 @@ export function strikeState(until: number): 'on' | 'warn' | 'off' {
 
 // What carries the survivors off at the end of the night on this map.
 export const exitName = (): string => (current === SQUARE_MAP ? 'handcart' : 'sled');
+
+// Words that name the place being played, so no line talks about a station or a garage on the Square.
+export const exitGateName = (): string => (current === SQUARE_MAP ? 'tram depot gate' : 'garage gate');
+export const exitPlaceName = (): string => (current === SQUARE_MAP ? 'tram depot' : 'garage');
+export const placeName = (): string => (current === SQUARE_MAP ? 'square' : 'station');
+export const bossName = (): string => (current === SQUARE_MAP ? 'The Bellringer' : 'Old Winter');
+export const windLine = (): string => (current === SQUARE_MAP ? 'The wind drives them over the rooftops. Storm pay: 1.5x' : 'The storm drives them over the roof. Storm pay: 1.5x');
 
 export const areaAt = (x: number, z: number): number => areaAtNow(x, z);
 // A room is open when any door into it is.

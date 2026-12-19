@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import { LAMPS, STEAM } from '../survival/layout.ts';
-import { BALCONY_GAP, BAYS, HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, SHELF, SHELF_H, STAIR_WALL, type House } from '../survival/squaremap.ts';
+import { BALCONY_GAP, BAYS, HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, SHELF, SHELF_H, BALCONY_SILLS, BALCONY_SILL_H, BAR, BAR_H, type House } from '../survival/squaremap.ts';
 import { SQ_WALL_H } from '../survival/square.ts';
 import type { GeoBuilder } from './geo.ts';
 import { sign, signWidth } from './squaresigns.ts';
@@ -9,7 +9,7 @@ import type { Parts } from './stationmesh.ts';
 export const FRAME = 0x3b2f27;
 
 // Details are plain boxes: a bevel on every one would double the triangles of the street for no gain at this distance.
-export const blk = (g: GeoBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, _cut = 0, shade = 0): void => g.box(x0, y0, z0, x1, y1, z1, hex, shade);
+export const blk = (g: GeoBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, shade = 0): void => g.box(x0, y0, z0, x1, y1, z1, hex, shade);
 const IRON = 0x2e3338;
 const WARM = 0xffc477;
 const BRICK = 0x6d3b30;
@@ -41,8 +41,8 @@ export function frontageTop(p: Parts, b: Slab, rnd: () => number): void {
     const col = cellColor(alongX ? a : b.x0, alongX ? b.z0 : a);
     const put = (u0: number, u1: number, y0: number, y1: number, hex: number): void => {
       const t = 0.14;
-      if (alongX) blk(p.dull, u0, y0, b.z0 - t, u1, y1, b.z1 + t, hex, 0.03, (rnd() - 0.5) * 0.15);
-      else blk(p.dull, b.x0 - t, y0, u0, b.x1 + t, y1, u1, hex, 0.03, (rnd() - 0.5) * 0.15);
+      if (alongX) blk(p.dull, u0, y0, b.z0 - t, u1, y1, b.z1 + t, hex, (rnd() - 0.5) * 0.15);
+      else blk(p.dull, b.x0 - t, y0, u0, b.x1 + t, y1, u1, hex, (rnd() - 0.5) * 0.15);
     };
     const y = SQ_WALL_H;
     if (style === 0) {
@@ -69,7 +69,7 @@ export function rubble(p: Parts, x: number, z: number, w: number, d: number, rnd
     const px = x + (rnd() - 0.5) * w;
     const pz = z + (rnd() - 0.5) * d;
     const grey = new Color(0x8c8270).multiplyScalar(0.7 + rnd() * 0.5);
-    blk(p.dull, px - s, 0, pz - s, px + s, s * (0.6 + rnd()), pz + s, grey.getHex(), 0.03);
+    blk(p.dull, px - s, 0, pz - s, px + s, s * (0.6 + rnd()), pz + s, grey.getHex());
   }
 }
 
@@ -92,9 +92,9 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): vo
         const d1 = Math.max(o + 0.03, o + side * (0.03 + proud));
         if (alongX) {
           if (lit) p.glow.box(u0, v0, o + side * 0.005 - 0.01, u1, v1, o + side * 0.005 + 0.01, hex, 2.3);
-          else blk(p.dull, u0, v0, d0, u1, v1, d1, hex, 0.015);
+          else blk(p.dull, u0, v0, d0, u1, v1, d1, hex);
         } else if (lit) p.glow.box(o + side * 0.005 - 0.01, v0, u0, o + side * 0.005 + 0.01, v1, u1, hex, 2.3);
-        else blk(p.dull, d0, v0, u0, d1, v1, u1, hex, 0.015);
+        else blk(p.dull, d0, v0, u0, d1, v1, u1, hex);
       };
       slab(t - w - 0.1, t + w + 0.1, y0 - 0.1, y1 + 0.1, trim);
       if (kind <= 1) slab(t - w, t + w, y0, y1, WARM, true);
@@ -130,11 +130,11 @@ export function timber(p: Parts, b: Slab, hex: number): void {
     const lo = Math.min(o, o + side * 0.05);
     const hi = Math.max(o, o + side * 0.05);
     for (let u = from + 0.3; u < from + len - 0.2; u += 2.4) {
-      if (alongX) blk(p.dull, u, 0.3, lo, u + 0.16, b.y1 - 0.1, hi, hex, 0.01);
-      else blk(p.dull, lo, 0.3, u, hi, b.y1 - 0.1, u + 0.16, hex, 0.01);
+      if (alongX) blk(p.dull, u, 0.3, lo, u + 0.16, b.y1 - 0.1, hi, hex);
+      else blk(p.dull, lo, 0.3, u, hi, b.y1 - 0.1, u + 0.16, hex);
     }
-    if (alongX) blk(p.dull, from, 3.05, lo, from + len, 3.2, hi, hex, 0.01);
-    else blk(p.dull, lo, 3.05, from, hi, 3.2, from + len, hex, 0.01);
+    if (alongX) blk(p.dull, from, 3.05, lo, from + len, 3.2, hi, hex);
+    else blk(p.dull, lo, 3.05, from, hi, 3.2, from + len, hex);
   }
 }
 
@@ -145,11 +145,10 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
   const from = alongX ? b.x0 : b.z0;
   const mid = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
   const paper = [0xe8dcc0, 0xd96b4c, 0x8cb6c9, 0xe3c75b];
-  const face = (u: number, y0: number, y1: number, w: number, hex: number, d: number, side: number, lit = false): void => {
+  const face = (u: number, y0: number, y1: number, w: number, hex: number, d: number, side: number): void => {
     const o = mid + side * (0.17 + d);
-    if (alongX) blk(p.dull, u - w, y0, Math.min(o, o + side * 0.01), u + w, y1, Math.max(o, o + side * 0.01), hex, 0.005);
-    else blk(p.dull, Math.min(o, o + side * 0.01), y0, u - w, Math.max(o, o + side * 0.01), y1, u + w, hex, 0.005);
-    if (lit) void 0;
+    if (alongX) blk(p.dull, u - w, y0, Math.min(o, o + side * 0.01), u + w, y1, Math.max(o, o + side * 0.01), hex);
+    else blk(p.dull, Math.min(o, o + side * 0.01), y0, u - w, Math.max(o, o + side * 0.01), y1, u + w, hex);
   };
   for (let u = from + 1.0; u < from + len - 1.0; u += 1.6 + rnd() * 1.6) {
     const side = rnd() > 0.5 ? 1 : -1;
@@ -164,36 +163,26 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
 // The inn upstairs: boards on posts, a rail round the balcony and the stair's own rail, all as visible as the walls.
 export function inn(p: Parts): void {
   for (const l of LOFTS) {
-    blk(p.dull, l[0], LOFT_UNDER, l[2], l[1], LOFT_Y, l[3], 0x9a8060, 0.03);
+    blk(p.dull, l[0], LOFT_UNDER, l[2], l[1], LOFT_Y, l[3], 0x9a8060);
     for (let x = l[0]; x < l[1] - 0.1; x += 0.6) p.dull.quad([x, LOFT_Y + 0.005, l[2]], [x, LOFT_Y + 0.005, l[3]], [x + 0.03, LOFT_Y + 0.005, l[3]], [x + 0.03, LOFT_Y + 0.005, l[2]], new Color(0x3a2c1e));
   }
-  const bal = LOFTS[2];
-  for (const [x0, x1, z0, z1] of [[bal[0], bal[1], bal[2], bal[2] + 0.08], [bal[0], bal[0] + 0.08, bal[2], bal[3]], [bal[1] - 0.08, bal[1], bal[2], bal[3]]]) blk(p.dull, x0, LOFT_Y, z0, x1, LOFT_Y + 1.0, z1, 0x3b2418, 0.02);
-  for (const x of [bal[0], bal[1] - 0.12]) blk(p.dull, x, LOFT_UNDER - 1.5, bal[2], x + 0.12, LOFT_UNDER, bal[2] + 0.12, 0x3b2418, 0.02);
-  const first = LOFTS[1];
-  blk(p.dull, first[0], LOFT_Y, first[3] - 0.06, first[1], LOFT_Y + 0.9, first[3], 0x3b2418, 0.02);
-  for (const x of [-26.25, -21.75]) blk(p.dull, x, 0, -15.5, x + 0.2, LOFT_UNDER, -15.3, 0x3b2418, 0.02);
-  blk(p.dull, STAIR_WALL[0], 0, STAIR_WALL[2], STAIR_WALL[1], 4.8, STAIR_WALL[3], 0x8a6a48, 0.02);
-  for (let x = STAIR_WALL[0]; x < STAIR_WALL[1]; x += 1.5) blk(p.dull, x, 0, STAIR_WALL[2] - 0.05, x + 0.14, 4.85, STAIR_WALL[3] + 0.05, 0x2f2018, 0.01);
-  // Lanterns, a shelf of bottles and a bar along the stair wall, so the rooms are lit from inside and the wall is never bare.
-  for (const [x, y] of [[-24.6, 3.6], [-22.2, 3.6], [-24.6, 1.9], [-21.3, 1.9]]) {
-    p.glow.box(x - 0.12, y, STAIR_WALL[3] + 0.02, x + 0.12, y + 0.3, STAIR_WALL[3] + 0.2, 0xffb25c, 2.2);
-    p.glow.box(x - 0.12, y, STAIR_WALL[2] - 0.2, x + 0.12, y + 0.3, STAIR_WALL[2] - 0.02, 0xffb25c, 2.2);
-  }
-  blk(p.dull, -25.2, 1.1, STAIR_WALL[3] + 0.02, -20.1, 1.17, STAIR_WALL[3] + 0.45, 0x4a3422, 0.01);
-  for (let x = -25; x < -20.3; x += 0.45) blk(p.dull, x, 1.17, STAIR_WALL[3] + 0.1, x + 0.16, 1.5, STAIR_WALL[3] + 0.26, [0x3f7a4a, 0x8a3a2a, 0x7a6a2a][Math.floor((x + 25) / 0.45) % 3], 0.02);
-  blk(p.dull, -25.5, 0, -10.1, -20.0, 1.0, -9.5, 0x5a3c24, 0.02);
-  blk(p.dull, -25.5, 1.0, -10.2, -20.0, 1.08, -9.4, 0x8a6a48, 0.02);
+  for (const [x0, x1, z0, z1] of BALCONY_SILLS) blk(p.dull, x0, LOFT_Y, z0, x1, LOFT_Y + BALCONY_SILL_H, z1, 0x3b2418);
+  for (const x of [-26.25, -21.75]) blk(p.dull, x, 0, -15.5, x + 0.2, LOFT_UNDER, -15.3, 0x3b2418);
+  // Lanterns under the gallery's edge, a bottle shelf on the east wall and a low bar in front of it.
+  for (const x of [-25, -22.5, -20]) p.glow.box(x - 0.12, 1.75, -11.55, x + 0.12, 2.05, -11.35, 0xffb25c, 2.2);
+  blk(p.dull, -17.7, 1.1, -15.2, -17.25, 1.17, -13.1, 0x4a3422);
+  for (let z = -14.9; z < -13.1; z += 0.4) blk(p.dull, -17.65, 1.17, z, -17.4, 1.5, z + 0.16, [0x3f7a4a, 0x8a3a2a, 0x7a6a2a][Math.floor((z + 15) / 0.4) % 3]);
+  blk(p.dull, BAR[0], 0, BAR[2], BAR[1], BAR_H, BAR[3], 0x5a3c24);
 }
 
 export function landslip(p: Parts, rnd: () => number): void {
-  blk(p.dull, SHELF[0], 0, SHELF[2], SHELF[1], SHELF_H, SHELF[3], 0x7a6a52, 0.1);
-  blk(p.dull, SHELF[0] - 0.05, SHELF_H - 0.1, SHELF[2], SHELF[1], SHELF_H + 0.08, SHELF[3], 0x5d5444, 0.04);
+  blk(p.dull, SHELF[0], 0, SHELF[2], SHELF[1], SHELF_H, SHELF[3], 0x7a6a52);
+  blk(p.dull, SHELF[0] - 0.05, SHELF_H - 0.1, SHELF[2], SHELF[1], SHELF_H + 0.08, SHELF[3], 0x5d5444);
   rubble(p, 27.8, 17.25, 2, 3, rnd);
   for (let i = 0; i < 7; i++) {
     const x = 28 + rnd() * 2.5;
     const z = 16.2 + rnd() * 2;
-    blk(p.dull, x, SHELF_H, z, x + 0.3 + rnd() * 0.5, SHELF_H + 0.2 + rnd() * 0.4, z + 0.4 + rnd() * 0.4, 0x8a7d68, 0.04);
+    blk(p.dull, x, SHELF_H, z, x + 0.3 + rnd() * 0.5, SHELF_H + 0.2 + rnd() * 0.4, z + 0.4 + rnd() * 0.4, 0x8a7d68);
   }
 }
 
@@ -211,8 +200,8 @@ export function fires(p: Parts): void {
 
 // A burning stall: charred posts, a collapsed awning and flames licking out of it.
 export function burningStall(p: Parts, b: Slab): void {
-  blk(p.dull, b.x0, 0, b.z0, b.x1, 2.7, b.z1, 0x2a2220, 0.04);
-  blk(p.dull, b.x0 - 0.2, 2.5, b.z0 - 0.2, b.x1 + 0.2, 2.8, b.z0 + 0.5, 0x4a2418, 0.03);
+  blk(p.dull, b.x0, 0, b.z0, b.x1, 2.7, b.z1, 0x2a2220);
+  blk(p.dull, b.x0 - 0.2, 2.5, b.z0 - 0.2, b.x1 + 0.2, 2.8, b.z0 + 0.5, 0x4a2418);
   p.glow.box(b.x0 + 0.2, 2.7, b.z0 + 0.3, b.x1 - 0.2, 3.5, b.z1 - 0.3, 0xff7a2a, 2.6);
   p.glow.box(b.x0 + 0.5, 3.5, b.z0 + 0.7, b.x1 - 0.7, 4.3, b.z1 - 0.7, 0xffc060, 2.8);
   p.glow.box(b.x0 - 0.01, 0.6, b.z1 - 0.02, b.x0 + 0.9, 1.5, b.z1 + 0.02, 0xff8a3a, 2);
@@ -220,8 +209,8 @@ export function burningStall(p: Parts, b: Slab): void {
 
 // An overturned market cart in the north lane, and barrels beside it: scenery, kept to the wall's foot where nobody walks.
 export function cart(p: Parts, x: number, z: number): void {
-  blk(p.dull, x - 0.9, 0.5, z - 0.4, x + 0.9, 0.62, z + 0.4, 0x6f4b2c, 0.02);
-  blk(p.dull, x - 0.9, 0.62, z - 0.4, x - 0.8, 1.2, z + 0.4, 0x6f4b2c, 0.02);
+  blk(p.dull, x - 0.9, 0.5, z - 0.4, x + 0.9, 0.62, z + 0.4, 0x6f4b2c);
+  blk(p.dull, x - 0.9, 0.62, z - 0.4, x - 0.8, 1.2, z + 0.4, 0x6f4b2c);
   p.metal.bar([x + 1.0, 0.5, z - 0.5], [x + 1.0, 0.5, z + 0.5], 0.45, 0.45, 10, 0x3a2c1e, true);
   for (const dz of [-0.3, 0.4]) p.dull.bar([x + 1.7, 0, z + dz], [x + 1.7, 0.85, z + dz], 0.3, 0.3, 8, 0x6a4a2a);
 }
@@ -259,4 +248,3 @@ export function signs(p: Parts): void {
   sign(p, 'TRAM', 8.25, 2.35, 9.04, 'z', 1, 0.11, 0xfff0c0, 0x5a1f18);
 }
 
-export { BALCONY_GAP, BAYS, STEAM };

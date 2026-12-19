@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BOTS_OFF, MAX_HP } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
-import { ST_DYING } from '../src/survival/foes.ts';
+import { ST_CHASE, ST_DYING } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
-import { PUT_BACK_CLEAR, putFoeBack } from '../src/survival/gamesteps.ts';
-import { DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, spawnSpots, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
+import { LOST_SECONDS, PUT_BACK_CLEAR, putFoeBack, watchProgress } from '../src/survival/gamesteps.ts';
+import { bossName, exitGateName, placeName, windLine, DOORS, FROSTLINE_MAP, NO_STRIKE, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, spawnSpots, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
+import { overlapping } from '../src/physics.ts';
+import { buildStation } from '../src/survival/map.ts';
+import { pickUse } from '../src/survival/use.ts';
+import { BAR, CART } from '../src/survival/squaremap.ts';
+import { USE_RANGE, STATIONS, doorGap } from '../src/survival/layout.ts';
 import { advance, Hand } from './survivalbot.ts';
 import { FakeRoom } from './room.ts';
 
@@ -39,7 +45,7 @@ test('Long Night opens on Tramway Square and the other map is a choice away', ()
   h.t += 5000;
   h.setMap(3);
   assert.equal(h.world.id, 3);
-  assert.equal(h.mode, MODE, 'Gannet Hollow keeps the mode');
+  assert.equal(h.mode, MODE, 'Frostline Station keeps the mode');
   h.t += 5000;
   h.setMap(SQUARE_MAP);
   assert.equal(h.world.id, SQUARE_MAP);
@@ -140,8 +146,8 @@ test('the clock strikes on every third wave only, some seconds in', () => {
   for (const wave of [1, 2, 3, 4, 6]) {
     sv.wave = wave - 1;
     (sv as unknown as { startWave(): void }).startWave();
-    assert.equal(sv.strikeAt >= 0, wave % 3 === 0, `wave ${wave}`);
-    if (wave % 3 === 0) assert.equal(sv.strikeAt, h.t + STRIKE_DELAY_MS);
+    assert.equal(Number.isFinite(sv.strikeAt), wave % 3 === 0, `wave ${wave}`);
+    if (wave % 3 === 0) assert.equal(sv.strikeAt, sv.ventClock() + STRIKE_DELAY_MS);
   }
 });
 
@@ -151,11 +157,11 @@ test('when the clock strikes every vent erupts together, wider, and scalds a pla
   const e = hand.ent;
   const stand = (d: number): void => { e.body.x = s.x + d; e.body.z = s.z; e.hp = MAX_HP; hand.send(64); };
   until(h, 2, 'off');
-  sv.strikeAt = -1;
+  sv.strikeAt = NO_STRIKE;
   stand(s.r * 1.3);
   advance(h, 1.2);
   assert.equal(e.hp, MAX_HP, 'just outside a quiet vent is safe');
-  sv.strikeAt = h.t + 100;
+  sv.strikeAt = sv.ventClock() + 100;
   stand(s.r * 1.3);
   const near = sv.spawnFoe(0, 0, [s.x - s.r * 1.3, s.z], true)!;
   near.body.y = 0;
@@ -167,11 +173,11 @@ test('when the clock strikes every vent erupts together, wider, and scalds a pla
   assert.ok(STRIKE_WIDEN > 1);
 });
 
-test('the strike countdown rides the frame, survives parsing, and a new host keeps it', () => {
+test('the strike countdown rides the frame and survives parsing', () => {
   const { h, sv } = room();
   const frame = (): { strike: number } => parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h)))) as { strike: number };
   assert.equal(frame().strike, STRIKE_NONE);
-  sv.strikeAt = h.t + 5000;
+  sv.strikeAt = sv.ventClock() + 5000;
   const f = frame();
   assert.ok(f.strike > 45 && f.strike < 55, `${f.strike} tenths to go`);
 });
@@ -198,3 +204,124 @@ for (const map of [FROSTLINE_MAP, SQUARE_MAP]) {
     }
   });
 }
+
+test('a chasing foe that moves a lot but never gets nearer is counted lost, so the put-back finds it', () => {
+  const { sv, hand } = room();
+  hand.ent.body.x = 20;
+  hand.ent.body.z = -10;
+  const foe = sv.spawnFoe(0, 0, [-20, 10], true)!;
+  foe.state = ST_CHASE;
+  const bx = foe.body.x;
+  for (let t = 0; t < 30; t += 0.05) {
+    foe.body.x = bx + Math.sin(t * 3) * 2;
+    watchProgress(sv, foe, 0.05);
+  }
+  assert.ok(foe.lost >= LOST_SECONDS, `lost ${foe.lost}`);
+});
+
+test('every part of a street gate offers the buy, from either side, and the pair is bought through the first leaf', () => {
+  activateLayout(SQUARE_MAP);
+  const shut = { boards: OPENINGS.map(() => 5), doors: 0, downed: [] };
+  for (const [gate, side] of [[0, -1], [2, 1]] as const) {
+    const g = DOORS[gate];
+    for (const away of [-1.2, 1.2]) {
+      for (let z = g.z - 4.0; z <= g.z + 4.0; z += 0.55) {
+        const pick = pickUse(g.x + away, z, 0, shut);
+        assert.deepEqual(pick, { kind: 'door', id: gate }, `gate ${gate} at z ${z.toFixed(2)}, ${away} off the line (side ${side})`);
+      }
+    }
+  }
+});
+
+test('the four street gates are nine metres wide, solid shut, and gone once bought', () => {
+  activateLayout(SQUARE_MAP);
+  const spans = DOORS.filter((d) => d.span !== undefined);
+  assert.deepEqual(spans.map((d) => [d.id, d.span]), [[0, 9], [1, 9], [2, 9], [3, 9]]);
+  const w = buildStation({ id: SQUARE_MAP });
+  const solidAt = (x: number, z: number): boolean => overlapping(w, x, 0.01, z, 1.8);
+  for (const d of spans) for (let z = d.z - 3.9; z <= d.z + 3.9; z += 0.6) assert.ok(solidAt(d.x, z), `gate ${d.id} is open at z ${z.toFixed(1)} while shut`);
+  w.live!.apply((1 << DOORS.length) - 1, OPENINGS.map(() => 0));
+  for (const d of spans) for (let z = d.z - 3.9; z <= d.z + 3.9; z += 0.6) assert.ok(!solidAt(d.x, z), `gate ${d.id} still blocks at z ${z.toFixed(1)} once bought`);
+});
+
+test('no stand sits within reach of a street gate, so a gate prompt never competes with a stand', () => {
+  activateLayout(SQUARE_MAP);
+  for (const s of STATIONS) {
+    for (const d of DOORS.filter((o) => o.span !== undefined)) {
+      const g = doorGap(d);
+      const dist = Math.hypot(s.x - Math.max(g.x0, Math.min(s.x, g.x1)), s.z - Math.max(g.z0, Math.min(s.z, g.z1)));
+      assert.ok(dist > USE_RANGE + 0.8, `stand ${s.id} is ${dist.toFixed(2)} m from gate ${d.id}`);
+    }
+  }
+});
+
+test('the cart, the fire bowls, the tram poles and the bar are solid, as they are drawn', () => {
+  activateLayout(SQUARE_MAP);
+  const w = buildStation({ id: SQUARE_MAP, open: true });
+  const hit = (x: number, z: number, y = 0.1): boolean => overlapping(w, x, y, z, 0.5);
+  const mid = (r: number[]): [number, number] => [(r[0] + r[1]) / 2, (r[2] + r[3]) / 2];
+  assert.ok(hit(...mid(CART)), 'cart');
+  assert.ok(hit(...mid(BAR)), 'bar');
+  assert.ok(hit(11.5, 1.5), 'fire bowl');
+  assert.ok(hit(8.25, -9.5), 'tram pole');
+});
+
+test('two players pressing at one gate on the same tick pay once', () => {
+  for (const map of [SQUARE_MAP, FROSTLINE_MAP]) {
+    activateLayout(map);
+    const h = new Host(instanceOf(0), { rnd: mulberry32(5), bots: BOTS_OFF });
+    h.setMode(MODE);
+    h.setMap(map, true);
+    const a = new Hand(h, 'p0', 'A');
+    const b = new Hand(h, 'p1', 'B');
+    a.send(64);
+    b.send(64);
+    advance(h, 0.5);
+    const gate = DOORS.find((d) => d.auto !== true && d.cost > 0)!;
+    const sv = svOf(h);
+    for (const p of sv.players.values()) {
+      p.points = gate.cost + 50;
+      const e = h.ents.get(p.slot)!;
+      e.body.x = gate.x + 0.5;
+      e.body.z = gate.z;
+      e.body.y = 0;
+    }
+    a.use = true;
+    b.use = true;
+    a.send(64);
+    b.send(64);
+    advance(h, 0.1);
+    const left = [...sv.players.values()].map((p) => p.points).sort((x, y) => x - y);
+    assert.deepEqual(left, [50, gate.cost + 50], `map ${map}: one paid, one kept their points`);
+  }
+});
+
+test('a page last on either map reads a roster from the other, with every gate bought', () => {
+  for (const [from, to] of [[SQUARE_MAP, FROSTLINE_MAP], [FROSTLINE_MAP, SQUARE_MAP]]) {
+    activateLayout(from);
+    const h = new Host(instanceOf(0), { rnd: mulberry32(5), bots: BOTS_OFF });
+    h.setMode(MODE, from);
+    new Hand(h, 'p0', 'P').send(64);
+    advance(h, 0.5);
+    svOf(h).doors = (1 << DOORS.length) - 1;
+    const wire = JSON.parse(h.buildRoster());
+    const doors = svOf(h).doors;
+    activateLayout(to);
+    const r = parseRoster(wire);
+    assert.equal(r?.sv?.doors, doors, `map ${from} roster read on map ${to}`);
+    activateLayout(SQUARE_MAP);
+  }
+});
+
+test('the words on screen name the place being played', () => {
+  const source = (f: string): string => readFileSync(new URL(`../src/survival/${f}`, import.meta.url), 'utf8');
+  for (const f of ['hud.ts', 'client.ts', 'hudmarks.ts']) {
+    const code = source(f).replace(/\/\/.*$/gm, '');
+    assert.ok(!/garage gate|THE NIGHT TOOK THE STATION|waits at the garage|\$\{KIND_NAMES\[KIND_BOSS\]/.test(code), `${f} names a place or a boss that only one map has`);
+  }
+  activateLayout(SQUARE_MAP);
+  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('rooftops')], ['tram depot gate', 'square', 'The Bellringer', true]);
+  activateLayout(FROSTLINE_MAP);
+  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('storm')], ['garage gate', 'station', 'Old Winter', true]);
+  activateLayout(SQUARE_MAP);
+});

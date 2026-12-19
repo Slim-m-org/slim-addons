@@ -7,7 +7,7 @@ import { SQUARE_MAP, layoutId } from '../survival/layout.ts';
 import { dress } from './surface.ts';
 import { townsfolk } from './townsfolk.ts';
 
-// On the night map a foe is a shade darker with a cool light along its edge, so it stands out against lit walls and dark ground alike.
+// On the night map a foe is a shade brighter than its day colour, with a cool light along its edge, so it stands out against lit walls and dark ground alike.
 const NIGHT_BODY = new Color(1.3, 1.2, 0.95);
 const RIM_COLOR = 'vec3(0.8, 1.1, 0.3)';
 const PLAIN = new Color(1, 1, 1);

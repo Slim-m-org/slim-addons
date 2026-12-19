@@ -102,6 +102,9 @@ export class Session {
   private previousHost = '';
   private reportPending = false;
   private rosterRaw: unknown = null;
+  // The last co-op run a host that knows the Square reported, kept in case a page that does not become host and wipes it.
+  private keep: { roster: RosterMsg; at: number } | null = null;
+  private oldToldAt = -1e9;
   private readonly askLimit = new Limiter(3, 1);
   private kitSentAt = -1e9;
   queued = false;
@@ -276,10 +279,12 @@ export class Session {
     host.epoch = claim.epoch();
     this.host = host;
     for (const [id, member] of this.members) host.seats.note(id, member);
-    const best = claim.best;
+    const kept = this.keep !== null && claim.best?.roster.nh !== 1 ? this.keep : null;
+    const best = kept ? { roster: { ...kept.roster, ep: claim.best?.roster.ep ?? kept.roster.ep }, recs: [] as EntRec[] } : claim.best;
     if (best) {
-      const recs = claim.fromSelf ? this.lastRecs : new Map<number, EntRec>(best.recs.map((r) => [r.slot, r]));
-      const age = claim.fromSelf ? this.time - this.rosterAt : this.time - claim.startedAt;
+      if (kept) host.epoch = Math.min((best.roster.ep ?? 0) + 1, 0xffffff);
+      const recs = kept ? new Map<number, EntRec>() : claim.fromSelf ? this.lastRecs : new Map<number, EntRec>(best.recs.map((r) => [r.slot, r]));
+      const age = kept ? this.time - kept.at : claim.fromSelf ? this.time - this.rosterAt : this.time - claim.startedAt;
       host.adopt(best.roster, recs, this.peers, age, this.streaks, this.sv.lastFoes());
     } else for (const [id, name] of this.peers) host.addHuman(id, name);
     host.adoptNades(this.nades.inFlight(this.time));
@@ -566,6 +571,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
+      sq: 1,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
@@ -590,6 +596,7 @@ export class Session {
     if (r.o[2] !== this.mode) this.useMode(r.o[2]);
     this.roster = r;
     this.rosterAt = this.time;
+    this.rememberRun(r);
     this.roles.clear();
     for (const e of r.s) this.roles.set(e.slot, { kind: e.kind, ref: e.ref });
     this.teams.onRoster(r);
@@ -600,6 +607,14 @@ export class Session {
     this.stress = r.x === 1;
     this.match.phase = r.m[0];
     if (r.m[0] === 1 && r.rw !== undefined) this.showRoundWinner(r.rw, true);
+  }
+
+  private rememberRun(r: RosterMsg): void {
+    if (r.nh === 1 && r.sv !== undefined && modeOf(r.o[2]).coop) this.keep = { roster: r, at: this.time };
+    if (r.ol === 1 && modeOf(r.o[2]).coop && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
+      this.oldToldAt = this.time;
+      this.fx.notice?.('Long Night is on Frostline Station because someone here has an older copy of the game. They need to reload the page to play Tramway Square.');
+    }
   }
 
   private showRoundWinner(slot: number, ended: boolean): void {

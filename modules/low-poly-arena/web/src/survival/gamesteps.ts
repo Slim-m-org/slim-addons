@@ -2,7 +2,7 @@ import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, ST_WALK, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_BOSS, KIND_BRUTE, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
@@ -39,9 +39,10 @@ const pulses = new WeakMap<SurvivalGame, Map<number, number>>();
 
 // The cracked main: whoever stands over a venting grate is scalded, a crowd of foes more than a player.
 export function runSteam(game: SurvivalGame, dt: number): void {
-  const struck = game.strikeAt >= 0 && strikeState(game.strikeAt - game.host.t) === 'on';
+  const clock = game.ventClock();
+  const struck = strikeState(game.strikeAt - clock) === 'on';
   const radius = (s: (typeof STEAM)[number]): number => s.r * (struck ? STRIKE_WIDEN : 1);
-  const venting = (s: (typeof STEAM)[number]): boolean => struck || steamAt(s, game.host.t) === 'on';
+  const venting = (s: (typeof STEAM)[number]): boolean => struck || steamAt(s, clock) === 'on';
   let steamPulse = pulses.get(game);
   if (!steamPulse) pulses.set(game, (steamPulse = new Map()));
   for (const s of STEAM) {
@@ -64,7 +65,7 @@ export function runSteam(game: SurvivalGame, dt: number): void {
       continue;
     }
     steamPulse.set(p.slot, STEAM_PULSE);
-    const hit = STEAM.find((s) => Math.hypot(e.body.x - s.x, e.body.z - s.z) < s.r) ?? STEAM[0];
+    const hit = STEAM.find((s) => venting(s) && Math.hypot(e.body.x - s.x, e.body.z - s.z) < radius(s)) ?? STEAM[0];
     game.hurt(p.slot, hit.dps * STEAM_PULSE, { kind: -1, body: { x: hit.x, z: hit.z } });
   }
 }
@@ -147,7 +148,7 @@ export function runDrop(game: SurvivalGame, f: Foe): void {
 
 const STALE_PUT_BACK = 50;
 const STALE_GIVE_UP = 130;
-const LOST_SECONDS = 12;
+export const LOST_SECONDS = 12;
 
 // A wave nobody can finish is no wave: stragglers are put back outside after a while, and after a longer one they give up.
 export function runStalemate(game: SurvivalGame, dt: number, alive: number): void {
@@ -182,4 +183,21 @@ export function putFoeBack(game: SurvivalGame, f: Foe): void {
   f.state = ST_WALK;
   f.t = 0;
   f.lost = 0;
+}
+
+const PROGRESS_SECS = 25;
+const PROGRESS_GAIN = 1.5;
+const bestSeen = new WeakMap<Foe, { best: number; since: number }>();
+
+// A chasing foe that never gets nearer to anyone, however much it moves, is counted lost, so that the put-back finds it.
+export function watchProgress(game: SurvivalGame, f: Foe, dt: number): void {
+  if (f.state !== ST_CHASE) return;
+  const near = game.targets().reduce((m, t) => Math.min(m, Math.hypot(t.x - f.body.x, t.z - f.body.z) + Math.abs(t.y - f.body.y) * 2), Infinity);
+  const rec = bestSeen.get(f) ?? { best: near, since: 0 };
+  bestSeen.set(f, rec);
+  if (near < rec.best - PROGRESS_GAIN) Object.assign(rec, { best: near, since: 0 });
+  else rec.since += dt;
+  if (rec.since < PROGRESS_SECS) return;
+  rec.since = 0;
+  f.lost = Math.max(f.lost, LOST_SECONDS);
 }
