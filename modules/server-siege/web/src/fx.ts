@@ -39,7 +39,7 @@ export class Fx {
   mines = new Map<number, { x: number; y: number; t: number }>();
   acts = new Map<number, { t: number; power: number }>();
   banner: Banner | null = null;
-  notice: { text: string; t: number } | null = null;
+  notice: { text: string; t: number; good?: boolean } | null = null;
   shake = 0;
   shakeScale = 1;
   flash = 0;
@@ -265,7 +265,7 @@ export class Fx {
     for (const a of this.acts.values()) a.t += dt;
     for (const [id, a] of this.acts) if (a.t > 0.8) this.acts.delete(id);
     if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
-    if (this.notice) { this.notice.t += dt; if (this.notice.t > 1.8) this.notice = null; }
+    if (this.notice) { this.notice.t += dt; if (this.notice.t > (this.notice.good ? 4 : 1.8)) this.notice = null; }
     this.shake = Math.max(0, this.shake - dt * 22);
     this.flash = Math.max(0, this.flash - dt);
   }

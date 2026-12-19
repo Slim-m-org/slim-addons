@@ -61,7 +61,7 @@ test('a host who hides on the results screen keeps a seat for the next round', (
 });
 
 test('a connected old host keeps their seat when a spectator arrives', () => {
-  const { room, seats } = go(3);
+  const { room, seats } = go(4);
   room.handoff(seats[1].id);
   room.run(1);
   room.join('Ed', 7, 'm9');

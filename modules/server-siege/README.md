@@ -27,7 +27,10 @@ Ground towers aim first, last, strongest or nearest. Selling returns 70 percent 
 
 ## Seats, leaving and the host
 
-- The crew is fixed when the game starts. Someone who arrives later takes a bot's seat or the seat of an absent player, and otherwise watches.
+- Someone who arrives during a game takes a bot's seat, or the seat of a player who has been away for 20 seconds.
+- If there is neither and the crew is under four, a new seat opens for them in the next break between waves. They start with the crew's average worth in cash and towers, the break lasts at least 25 seconds, and every wave after it is sized for the bigger crew.
+- No seat is opened while another is being kept for an absent player. A newcomer whose page is hidden or still on the start screen gets no seat of any kind until they look at it and press Play.
+- With four seated, a newcomer watches.
 - A player who leaves keeps their towers. After a while a bot takes over their money.
 - If the host leaves, another page takes the game over from the last snapshot, including mines on the road. Not carried: zones in flight (grill patches, plushies), slows, stuns and burns, tower cooldowns, boss ability timers, the lane alternation on the forked map, and mines beyond 120. A player may see a patch vanish and enemies speed up for a moment.
 - Every page that becomes host, including one that comes back by resume, first asks the others for their game, waits up to about a second, takes the newest and continues above its epoch. A page that stops being host keeps its game so it can answer.
@@ -38,6 +41,7 @@ Ground towers aim first, last, strongest or nearest. Selling returns 70 percent 
 
 - `src/` is the wasm cover picture.
 - `web/src/` holds the rules (`sim*.ts`, `content.ts`, `waves.ts`, `levels.ts`, `bots.ts`, `host.ts`) apart from drawing and interface code, so `node --test` covers them without a browser.
+- `web/test/latelives.ts` compares crews that grew during the game with crews that started at that size.
 - `web/test/balance.ts` plays whole games with bot strategies and prints which plans win on which map and difficulty.
 
 ## Develop

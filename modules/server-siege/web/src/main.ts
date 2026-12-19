@@ -16,7 +16,8 @@ import type { Scene } from './render.ts';
 import { ARROW_KEYS, CONFIRM_KEYS, stepCursor } from './cursor.ts';
 import type { Cell } from './cursor.ts';
 import { Session } from './session.ts';
-import { tookSeat } from './seating.ts';
+import { joinNotice, pageAway, tookSeat } from './seating.ts';
+import type { CrewSeen } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
 import { COLORS } from './consts.ts';
 import { Ui } from './ui.ts';
@@ -50,6 +51,8 @@ let hover: [number, number] | null = null;
 let cursor: Cell | null = null;
 let towerAt = new Map<number, { x: number; y: number }>();
 let prevPh = -1;
+let played = false;
+let crewSeen: CrewSeen | null = null;
 
 const canvas = document.createElement('canvas');
 canvas.setAttribute('role', 'img');
@@ -134,9 +137,13 @@ function onKey(code: string): void {
   else if (tw && code === 'KeyT' && TOWERS[tw[2]].aimed) session.command({ c: 'tgt', id: tw[0], mode: (tw[7] + 1) % 4 });
 }
 
+function reportSeen(): void {
+  session.command({ c: 'vis', hidden: pageAway({ hidden: document.hidden, onMenu: screen !== 'play', played, seated: session.slot() >= 0 }) });
+}
+
 const ui = new Ui({
-  play: () => { screen = 'play'; audio.unlock(); audio.startMusic(); fx.clear(); reset(); uiDirty = true; },
-  menu: () => { screen = 'start'; reset(); uiDirty = true; },
+  play: () => { screen = 'play'; played = true; audio.unlock(); audio.startMusic(); fx.clear(); reset(); reportSeen(); uiDirty = true; },
+  menu: () => { screen = 'start'; reset(); reportSeen(); uiDirty = true; },
   command: (c) => session.command(c),
   pref: (p) => prefs.set(p),
   mute: () => { muted = !muted; audio.setMuted(muted); uiDirty = true; },
@@ -172,10 +179,10 @@ function startNet(): void {
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
   }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
-  if (document.hidden) session.command({ c: 'vis', hidden: true });
+  reportSeen();
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);
-    session.command({ c: 'vis', hidden: document.hidden });
+    reportSeen();
     if (document.hidden) prefs.flush();
   });
   globalThis.addEventListener('pagehide', () => prefs.flush());
@@ -187,6 +194,10 @@ function reactToPhase(f: Frame | null): void {
     const me = session.me();
     if (tookSeat(me)) prefs.addGame(f.phase === 'won', f.wave, me.kills);
   }
+  const st = session.state();
+  const joined = st && joinNotice(crewSeen, st, session.you);
+  if (joined) { fx.notice = { text: joined, t: 0, good: true }; uiDirty = true; }
+  crewSeen = st && ph === PH_PLAY ? { seed: st.seed, crew: st.crew } : null;
   if (ph !== prevPh) { reset(); uiDirty = true; }
   prevPh = ph;
 }
@@ -207,6 +218,7 @@ function model(frame: Frame | null): UiModel {
     cell,
     selected,
     notice: fx.notice?.text ?? '',
+    noticeGood: fx.notice?.good ?? false,
     rtt: net ? Math.round(net.rttMs) : 0,
   };
 }

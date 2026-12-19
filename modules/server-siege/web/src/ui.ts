@@ -33,6 +33,7 @@ export interface UiModel {
   cell: [number, number] | null;
   selected: number;
   notice: string;
+  noticeGood: boolean;
   rtt: number;
 }
 
@@ -233,6 +234,7 @@ export class Ui {
     const toast = this.el.toast;
     toast.classList.toggle('hidden', !m.notice);
     toast.textContent = m.notice;
+    toast.classList.toggle('ui-notice--bad', !m.noticeGood);
   }
 
   private layout(playing: boolean): void {
@@ -397,7 +399,8 @@ export class Ui {
       <ul><li>Pick a tower in the shop, then a free spot. You pay from your own money.</li>
       <li>Tap a tower to upgrade it. It has two paths of three steps, five steps in all, so pick a plan.</li>
       <li>Kills pay the owner most of the reward and share the rest. Waves pay everyone. Send money to a teammate with the buttons under their name.</li>
-      <li>Start the next wave early only when every human is ready. Speed is the slowest vote.</li></ul>
+      <li>Start the next wave early only when every human is ready. Speed is the slowest vote.</li>
+      <li>A friend who arrives late joins between waves with a fair share of money, and the waves grow to match.</li></ul>
       <h3>Meet the crowd</h3><div class="legend">${legend}</div>
       <h3>Keys</h3>
       <div class="kbd-row"><span>1 to 8</span><span>Pick a tower</span></div><div class="kbd-row"><span>Q, W</span><span>Upgrade path one, two</span></div><div class="kbd-row"><span>T</span><span>Change aim</span></div>
