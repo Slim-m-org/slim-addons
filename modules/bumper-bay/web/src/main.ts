@@ -89,6 +89,13 @@ const input = new Input({
   onHop: () => { if (screen === 'play') session.pressHop(); },
   onGesture: () => { audio.unlock(); },
   modalOpen: () => ui.modalOpen(),
+  onTap: (x, y) => {
+    const st = session.state();
+    if (screen !== 'play' || !st || st.ph !== PH_PLAYING || st.settings.mode === MODE_HILL) return;
+    const me = session.me();
+    const slot = me ? renderer.boatAt(session.frame(performance.now()), me.slot, st.md, x, y) : -1;
+    if (slot >= 0) { session.command({ c: 'back', s: slot }); audio.play('click'); }
+  },
 }, document.body);
 
 const ui = new Ui({
@@ -225,6 +232,9 @@ function tick(now: number): void {
   if (playing && frame && phase === PH_PLAYING && st?.settings.mode !== MODE_HILL) stingOnShrink(frame.simT);
   if (playing && frame && phase === PH_PLAYING) audio.setIntensity(1 - (frame.ring - C.R_END) / (C.R0 - C.R_END));
   const me = st?.members.find((m) => m.id === session.you);
+  const mine = frame?.boats.find((b) => b.slot === me?.slot);
+  input.spectating = playing && phase === PH_PLAYING && !!me && (me.late || !mine || !mine.alive);
+  document.body.classList.toggle('out', input.spectating);
   const rs = ui.reserve;
   renderer.setReserve(rs.left, rs.right, rs.bottom);
   fx.me = playing && me ? me.slot : -1;

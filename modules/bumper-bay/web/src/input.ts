@@ -7,6 +7,8 @@ export interface InputHooks {
   // Any first touch or key, to wake the audio.
   onGesture(): void;
   modalOpen(): boolean;
+  // A plain tap or click on the pond, for someone who is out.
+  onTap(x: number, y: number): void;
 }
 
 const STICK_R = 62;
@@ -19,6 +21,8 @@ const KEYS: Record<string, [number, number]> = {
 // Keyboard, controller and touch, folded into one steering vector and two button presses.
 export class Input {
   touch = false;
+  // Set while the player is out, so a touch is a tap on a boat and not a stick.
+  spectating = false;
   private down = new Set<string>();
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private padDash = false;
@@ -65,10 +69,12 @@ export class Input {
 
   private pointerDown(e: PointerEvent): void {
     this.hooks.onGesture();
+    const onUi = !!(e.target as HTMLElement).closest('button, .panel, .ui-overlay, .ui-sheet');
+    if (this.spectating && !onUi && !this.hooks.modalOpen() && (e.pointerType === 'touch' || e.button === 0)) this.hooks.onTap(e.clientX, e.clientY);
     if (e.pointerType !== 'touch') return;
     this.touch = true;
     document.body.classList.add('touch');
-    if ((e.target as HTMLElement).closest('button, .panel')) return;
+    if (onUi || this.spectating) return;
     if (this.stick || e.clientX > globalThis.innerWidth * 0.62) return;
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
     this.paintStick();

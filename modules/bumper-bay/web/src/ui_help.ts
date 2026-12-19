@@ -32,6 +32,7 @@ export function helpHtml(): string {
         <div class="keys">Controller</div><div>Left stick steers, A or the trigger dashes, B hops, X uses an item.</div>
         <div class="keys">Touch</div><div>Drag on the left to steer, tap Dash, Hop and Item on the right.</div>
       </div></div>
+      <div><h3>Out of the water?</h3><p class="hint">Click or tap a boat still afloat to back it. A pennant in your colour sits over it. If it wins the round, you called it, and the results count your calls.</p></div>
       <div><h3>Pickups</h3><div class="pk-list">${picks}</div></div>
       <div><h3>Modes</h3><ul class="plain">${list(MODES)}</ul></div>
       <div><h3>Arenas</h3><ul class="plain">${list(ARENAS)}</ul></div>

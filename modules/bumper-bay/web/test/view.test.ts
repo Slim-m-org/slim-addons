@@ -10,7 +10,7 @@ const snap = (n: number, t: number, x: number, ep = 1, extra: Partial<Snap> = {}
   b.vx = 10;
   return { ep, n, t, ph: PH_PLAYING, pt: t, simT: t, ring: 15, boats: [b], pickups: [], pads: [], hill: null, hillScore: [], hillGoal: 20, events: [], ...extra };
 };
-const st = (ep: number): StateMsg => ({ ep, ph: PH_PLAYING, rd: 1, rw: -1, win: -1, ar: 0, md: 0, settings: { ...DEFAULT_SETTINGS }, members: [], away: [], wait: '' });
+const st = (ep: number): StateMsg => ({ ep, ph: PH_PLAYING, rd: 1, rw: -1, win: -1, ar: 0, md: 0, settings: { ...DEFAULT_SETTINGS }, members: [], away: [], wait: '', rr: 0, bk: new Array(8).fill(-1), rdy: [] });
 
 test('playback sits a moment behind and lands between two snapshots', () => {
   const v = new View();

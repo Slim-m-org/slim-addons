@@ -143,6 +143,7 @@ export class Ui {
       case 'start': this.h.command({ c: 'start' }); break;
       case 'again': this.h.command({ c: 'again' }); break;
       case 'tolobby': this.h.command({ c: 'lobby' }); break;
+      case 'ready': this.h.command({ c: 'ready', on: v === '1' }); break;
       case 'bots': this.h.command({ c: 'set', bots: Number(v) }); break;
       case 'fill': this.h.command({ c: 'set', fill: Number(v) }); break;
       case 'target': this.h.command({ c: 'set', target: Number(v) }); break;
@@ -303,26 +304,39 @@ export class Ui {
     const champName = teamWin ? (C.TEAM_NAMES[st.win - TEAM_BASE] ?? 'A team') : champ?.name ?? 'Nobody';
     const champColor = teamWin ? C.TEAM_COLORS[st.win - TEAM_BASE] ?? '#ecedef' : C.COLORS[st.win] ?? '#fff';
     const won = (r: StateMsg['members'][number]): boolean => (teamWin ? r.team === st.win - TEAM_BASE : r.slot === st.win);
-    const body = rows.map((r) => `<tr class="${won(r) ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${teamTag(r.team)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
+    const anyCalls = st.members.some((x) => (x.calls ?? 0) > 0);
+    const body = rows.map((r) => `<tr class="${won(r) ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${teamTag(r.team)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td>${anyCalls ? `<td class="n">${r.calls ?? 0}</td>` : ''}</tr>`).join('');
     const s = m.stats;
     const host = m.you === m.hostId;
-    const best = (key: 'ko' | 'falls', label: string): string => {
-      const top = Math.max(0, ...st.members.map((x) => x[key]));
-      const who = st.members.filter((x) => x[key] === top);
+    const asked = st.rdy.includes(st.members.find((x) => x.id === m.you)?.slot ?? -1);
+    const best = (key: 'ko' | 'falls' | 'calls', label: string): string => {
+      const top = Math.max(0, ...st.members.map((x) => x[key] ?? 0));
+      const who = st.members.filter((x) => (x[key] ?? 0) === top);
       return top > 0 && who.length === 1 ? `<span style="color:${C.COLORS[who[0].slot] ?? '#fff'}">${label}: ${esc(who[0].name)} (${top})</span>` : '';
     };
-    const awards = [best('ko', 'Most KOs'), best('falls', 'Most falls')].join('');
+    const awards = [best('ko', 'Most KOs'), best('falls', 'Most falls'), best('calls', 'Best caller')].join('');
     this.put('results', `<div class="ui-sheet">
       ${CROWN}
       <p class="champ-name" style="color:${champColor}">${esc(champName)} ${teamWin ? 'win' : 'won'} the match</p>
       ${awards ? `<p class="awards">${awards}</p>` : ''}
-      <table class="ui-table"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
-      <div class="row"><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn" ${host ? '' : 'disabled'}>${ICON.play} Play again</button><button class="ui-btn" data-act="tolobby" ${host ? '' : 'disabled'}>Back to lobby</button></div>
-      ${host ? '' : '<p class="idle">Only the host starts the next match.</p>'}
+      <table class="ui-table"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th>${anyCalls ? '<th class="n">Calls</th>' : ''}</tr></thead><tbody>${body}</tbody></table>
+      <div class="row">${host ? `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn">${ICON.play} Play again</button>` : `<button class="ui-btn ui-btn--primary ui-btn--lg" data-act="ready" data-v="${asked ? 0 : 1}" id="againBtn" aria-pressed="${asked}">${ICON.play} ${asked ? 'Asked - tap to undo' : 'Ask for another'}</button>`}<button class="ui-btn" data-act="tolobby" ${host ? '' : 'disabled'}>Back to lobby</button></div>
+      ${this.rematchLine(st, m, host)}
       <p class="idle" id="idleTxt"></p>
     </div>`);
     const idle = document.getElementById('idleTxt');
     if (idle) idle.textContent = `Back to the lobby in ${m.idleLeft}s. You have won ${s.wins} of ${s.matches} matches here.`;
+  }
+
+  // Who wants another match, so the host knows and the others see they are not alone.
+  private rematchLine(st: StateMsg, m: UiModel, host: boolean): string {
+    const names = st.members.filter((x) => st.rdy.includes(x.slot)).map((x) => esc(x.name));
+    const guests = st.members.filter((x) => !x.bot && x.id !== m.hostId).length;
+    const all = guests > 0 && names.length >= guests;
+    const who = names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and ');
+    const lead = names.length ? `${who} want${names.length === 1 ? 's' : ''} another match.` : '';
+    if (host) return `<p class="idle">${all ? 'Everyone wants another match.' : lead}</p>`;
+    return `<p class="idle">${lead} Only the host starts the next match.</p>`;
   }
 
   private paintHelp(): void {
