@@ -20,6 +20,7 @@ import { navigate } from './ui/nav.ts';
 import { StuckHint } from './stuck.ts';
 import { NameTags } from './ui/tags.ts';
 import { endClock, endText } from './endclock.ts';
+import { hintKind } from './touchsteer.ts';
 import { isTouchDevice, touchFirst, TouchPad } from './ui/touch.ts';
 import { readParams } from './params.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
@@ -384,7 +385,7 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
   const spectating = session.spectating ? views.find((v) => v.slot === session.watchSlot)?.name ?? '' : null;
   const threat = !watching && racing ? session.threat() : null;
   warnBeep(threat?.level ?? 0);
-  const end = racing && !watching ? endClock(standings, session.clockMs()) : null;
+  const end = racing && !watching ? endClock(standings, session.clockMs(), session.endsAt) : null;
   const endNote = end ? { text: endText(end, !done), seconds: end.seconds } : null;
   hud.update({
     speed: me ? Math.abs(me.speed) : 0,
@@ -406,8 +407,7 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
     dots: views.map((v) => ({ x: v.x, z: v.z, color: v.color, me: v.me, bot: v.bot, slot: v.slot })),
     spectating,
     needFocus: !document.hasFocus() && !params.test,
-    padHint: input.lastDevice === 'pad',
-    touchHint: touchPad.root.classList.contains('on') && input.lastDevice !== 'pad',
+    hint: hintKind(touchPad.root.classList.contains('on'), touchFirst(), input.lastDevice === 'pad'),
     alert: threat,
     endText: endNote?.text ?? '',
     endUrgent: !!endNote && endNote.seconds <= 10 && !done,

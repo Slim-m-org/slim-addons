@@ -4,6 +4,7 @@ import { fmtTime, ordinal } from '../util.ts';
 import type { Standing } from '../session.ts';
 import type { Track } from '../track.ts';
 import type { Threat } from '../items.ts';
+import type { HintKind } from '../touchsteer.ts';
 import { ITEM_NAMES } from '../wire.ts';
 import { el, hex, icon, setText } from './dom.ts';
 import { Minimap, type Dot } from './minimap.ts';
@@ -28,8 +29,7 @@ export interface HudData {
   dots: Dot[];
   spectating: string | null;
   needFocus: boolean;
-  padHint: boolean;
-  touchHint: boolean;
+  hint: HintKind;
   alert: Threat | null;
   endText: string;
   endUrgent: boolean;
@@ -206,7 +206,7 @@ export class Hud {
     this.watch.classList.toggle('on', d.spectating !== null);
     if (d.spectating !== null) this.watch.textContent = `Watching ${d.spectating.replace(' (bot)', '')}.  Tap here or press left and right to switch driver.  You join the next race.`;
     this.focus.classList.toggle('on', d.needFocus);
-    const kind = d.touchHint ? 'touch' : d.padHint ? 'pad' : 'keys';
+    const kind = d.hint;
     if (this.hintKind !== kind) {
       this.hintKind = kind;
       this.hint.textContent = '';

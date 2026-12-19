@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { endClock, endText, type EndRow } from '../src/endclock.ts';
-import { FINISH_GRACE_MS } from '../src/consts.ts';
+import { FINISH_GRACE_MS, PHASE_RACING, PHASE_RESULTS } from '../src/consts.ts';
+import { Race } from '../src/race.ts';
+import { encodeState, parseState } from '../src/wire.ts';
 
 const row = (name: string, finishMs: number, over: Partial<EndRow> = {}): EndRow => ({ name, bot: false, finishMs, present: true, ...over });
 
@@ -43,4 +45,57 @@ test('the gap to the winner is written the way it is said', async () => {
   assert.equal(fmtGap(5200), '+5.200');
   assert.equal(fmtGap(75250), '+1:15.250');
   assert.equal(fmtGap(0), '');
+});
+
+// Ada finishes; the others either stand still while their pages report, or say nothing at all.
+function promisedAndActual(mode: 'still' | 'silent'): { promised: number; actual: number } {
+  const race = new Race(4);
+  race.setBots(0);
+  for (const [id, n] of [['a', 'Ada'], ['b', 'Bea'], ['c', 'Cy']]) race.join(id, n);
+  race.start();
+  const report = (id: string, moving: boolean): void => {
+    const r = race.racerOf(id)!;
+    race.report(id, { x: r.k.x, z: r.k.z, yaw: 0, vx: moving ? 20 : 0, vz: 0, flags: 0 });
+  };
+  let lastClock = 0;
+  const tick = (): void => {
+    race.step(16.7);
+    if (race.phase === PHASE_RACING) lastClock = race.clock;
+    report('a', true);
+    if (mode === 'still') { report('b', false); report('c', false); }
+  };
+  for (let i = 0; i < 600 && race.phase !== PHASE_RACING; i++) tick();
+  for (let i = 0; i < 240; i++) tick();
+  race.racerOf('a')!.finishMs = race.clock;
+  (race as unknown as { firstFinishAt: number }).firstFinishAt = race.clock;
+  tick();
+  const promised = race.endsAtMs();
+  for (let i = 0; i < 20000 && race.phase !== PHASE_RESULTS; i++) tick();
+  assert.equal(race.phase, PHASE_RESULTS);
+  return { promised, actual: lastClock };
+}
+
+test('the host promises the real end when the people left are standing still', () => {
+  const { promised, actual } = promisedAndActual('still');
+  assert.ok(Math.abs(promised - actual) < 1500, `promised ${promised} ended ${actual}`);
+  assert.ok(promised < 20000, 'earlier than the fixed grace would have said');
+});
+
+test('the host promises the real end when the people left have gone silent', () => {
+  const { promised, actual } = promisedAndActual('silent');
+  assert.ok(Math.abs(promised - actual) < 1500, `promised ${promised} ended ${actual}`);
+});
+
+test('the clock uses the host time, and still shows when nobody present is left to wait for', () => {
+  const c = endClock([row('Ada', 1000), row('Bea', -1, { present: false })], 5000, 12000);
+  assert.equal(c?.seconds, 7);
+  assert.equal(endText(c!, false), 'Race ends in 7s');
+});
+
+test('the end time travels in the state frame, and an older frame without it still parses', () => {
+  const base = { phase: 2, clock: 5, karts: [], slicks: [], pods: [], boxes: 1 };
+  assert.equal(parseState(JSON.parse(encodeState({ ...base, endsAt: 24000.4 })))?.endsAt, 24000);
+  const old = JSON.parse(encodeState(base));
+  assert.equal('e' in old, false);
+  assert.equal(parseState(old)?.endsAt, -1);
 });

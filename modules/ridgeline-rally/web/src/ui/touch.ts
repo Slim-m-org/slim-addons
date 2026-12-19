@@ -1,4 +1,4 @@
-import { stripSteer } from '../touchsteer.ts';
+import { stripSteer, WheelFinger } from '../touchsteer.ts';
 import { el } from './dom.ts';
 
 export interface TouchState { left: boolean; right: boolean; brake: boolean; drift: boolean; steer: number }
@@ -7,6 +7,7 @@ export interface TouchState { left: boolean; right: boolean; brake: boolean; dri
 export class TouchPad {
   readonly state: TouchState = { left: false, right: false, brake: false, drift: false, steer: 0 };
   private thumb: HTMLElement | null = null;
+  private readonly finger = new WheelFinger();
   readonly root: HTMLElement;
   used = false;
   onReset: () => void = () => {};
@@ -41,16 +42,18 @@ export class TouchPad {
     };
     strip.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (!this.finger.take(e.pointerId)) return;
       this.used = true;
       strip.setPointerCapture(e.pointerId);
       strip.classList.add('down');
       aim(e);
     });
     strip.addEventListener('pointermove', (e) => {
-      if (strip.hasPointerCapture(e.pointerId)) aim(e);
+      if (this.finger.owns(e.pointerId)) aim(e);
     });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      strip.addEventListener(ev, () => {
+      strip.addEventListener(ev, (e) => {
+        if (!this.finger.release((e as PointerEvent).pointerId)) return;
         strip.classList.remove('down');
         this.setSteer(0, strip);
       });
@@ -88,6 +91,8 @@ export class TouchPad {
   reset(): void {
     this.state.left = this.state.right = this.state.brake = this.state.drift = false;
     this.state.steer = 0;
+    this.finger.drop();
+    this.root.querySelector('.tp-wheel')?.classList.remove('down');
     this.thumb?.style.setProperty('--x', '0');
   }
 }
