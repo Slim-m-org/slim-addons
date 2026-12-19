@@ -1,6 +1,5 @@
 // Shared pen for the hand-drawn look: wobbly ink outlines and flat fills in unit space (one cell is 1).
 export const INK = '#2b2a33';
-export const PAPER = '#f3ead7';
 
 const hash = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -83,22 +82,6 @@ export function shadow(c: CanvasRenderingContext2D, x: number, y: number, rx: nu
   c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   c.fillStyle = 'rgba(30,25,40,0.22)';
   c.fill();
-}
-
-export const mix = (a: string, b: string, t: number): string => {
-  const pa = Number.parseInt(a.slice(1), 16);
-  const pb = Number.parseInt(b.slice(1), 16);
-  const ch = (s: number): number => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
-};
-
-export function withUnit(c: CanvasRenderingContext2D, x: number, y: number, cs: number, fn: () => void): void {
-  c.save();
-  c.translate(x, y);
-  c.scale(cs, cs);
-  pen(c);
-  fn();
-  c.restore();
 }
 
 // A plush cat or dog, big and darkly outlined so it still reads as one on a phone.
