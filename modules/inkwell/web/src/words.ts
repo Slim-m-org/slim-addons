@@ -1,54 +1,78 @@
 import { shuffle } from './util.ts';
+import { ANIMALS } from './words-animals.ts';
+import { FOOD } from './words-food.ts';
+import { HOME } from './words-home.ts';
+import { NATURE } from './words-nature.ts';
+import { PEOPLE } from './words-people.ts';
+import { PLACES } from './words-places.ts';
+import { PLAY } from './words-play.ts';
+import { SPACE } from './words-space.ts';
+import { STORY } from './words-story.ts';
+import { THINGS } from './words-things.ts';
+import { TRANSPORT } from './words-transport.ts';
+
+export type Level = 'easy' | 'medium' | 'hard';
+export const LEVELS: readonly Level[] = ['easy', 'medium', 'hard'];
 
 // Our own lists, family friendly. Easy words are one clear shape; hard ones are ideas or need several marks.
-const EASY = `apple banana carrot cherry pizza cake cookie egg bread cheese ice-cream lemon grapes strawberry pear
-sun moon star cloud rainbow tree flower grass leaf mountain river island volcano beach rain snow
-dog cat fish bird horse cow pig duck rabbit mouse frog snake turtle elephant giraffe monkey penguin owl butterfly spider bee whale shark
-house door window chair table bed lamp clock key book pencil scissors umbrella hat shoe sock glasses ring crown
-car bus bike boat train plane rocket balloon kite ball drum guitar bell cup bottle spoon fork bowl
-heart smile hand foot eye nose tooth ladder bridge fence flag candle gift box envelope
-broom bucket basket button comb brush towel pillow blanket mirror toaster kettle teapot sink soap
-corn tomato potato onion mushroom pumpkin broccoli peach orange coconut donut 
-sheep goat bear fox wolf deer lion tiger zebra camel koala panda ant snail worm crab starfish
- boat-sail sled pond bench swing slide wheel tire road sign rope anchor`;
+const BY_THEME = {
+  animals: ANIMALS,
+  food: FOOD,
+  home: HOME,
+  nature: NATURE,
+  people: PEOPLE,
+  places: PLACES,
+  play: PLAY,
+  science: SPACE,
+  story: STORY,
+  things: THINGS,
+  transport: TRANSPORT,
+} as const;
 
-const MEDIUM = `castle pirate dragon robot ghost wizard mermaid unicorn knight astronaut snowman scarecrow vampire dinosaur
-lighthouse windmill tent campfire tractor submarine helicopter skateboard roller-coaster ferris-wheel treehouse igloo cactus
-pineapple watermelon sandwich popcorn pancake spaghetti hamburger sushi pretzel cupcake lollipop taco
-telescope microscope compass lantern trophy backpack suitcase bicycle trumpet piano violin camera headphones
-octopus jellyfish crocodile kangaroo flamingo hedgehog peacock squirrel scorpion seahorse dolphin parrot
-snowflake waterfall tornado lightning sunrise desert jungle iceberg bonfire fireworks
-doctor farmer chef painter fisherman firefighter detective clown magician
-bathtub toothbrush hammock fountain scarf mitten staircase chimney sailboat parachute
-skyscraper drawbridge beehive honeycomb anthill birdhouse greenhouse barn
-marching-band orchestra conductor ballerina acrobat juggler skier surfer diver swimmer
-bakery pharmacy airport harbour subway taxi ambulance
-backyard-pool picnic barbecue bowling basketball tennis golf archery chess puzzle domino
-fossil volcano-eruption meteor comet planet satellite alien spaceship
-broken-heart rubber-duck hot-air-balloon baby-carriage wedding-cake`;
+export type Theme = keyof typeof BY_THEME;
+export const THEMES = Object.keys(BY_THEME) as Theme[];
 
-const HARD = `time-travel birthday-party library museum traffic-jam thunderstorm eclipse
-gravity echo shadow dream whisper secret hiccup tickle sunburn nightmare
-photographer lighthouse-keeper marathon treasure-map escape-room magic-trick
-recycling bookworm bedtime-story rainy-day sandcastle snowball-fight tug-of-war
-hide-and-seek stage-fright first-aid bird-watching road-trip cliffhanger
-pot-of-gold goldfish-bowl game-night paper-airplane message-in-a-bottle
-spaghetti-western time-capsule sleepwalking cloud-nine home-run`;
+export interface BankWord {
+  word: string;
+  theme: Theme;
+  level: Level;
+}
 
 const split = (s: string): string[] => s.split(/\s+/).filter(Boolean).map((w) => w.replaceAll('-', ' '));
 
-export const WORDS = { easy: split(EASY), medium: split(MEDIUM), hard: split(HARD) } as const;
+export const BANK: readonly BankWord[] = THEMES.flatMap((theme) =>
+  LEVELS.flatMap((level) => split(BY_THEME[theme][level]).map((word) => ({ word, theme, level }))),
+);
+
+const ofLevel = (level: Level): string[] => BANK.filter((b) => b.level === level).map((b) => b.word);
+
+export const WORDS = { easy: ofLevel('easy'), medium: ofLevel('medium'), hard: ofLevel('hard') } as const;
+
+const INDEX = new Map(BANK.map((b) => [b.word, b]));
+
+export const levelOf = (word: string): Level | undefined => INDEX.get(word)?.level;
+export const themeOf = (word: string): Theme | undefined => INDEX.get(word)?.theme;
 
 export type WordPool = 'all' | 'easy';
 
+export interface ChoiceOptions {
+  // The host's own words; one is offered in the third slot while any is unused.
+  custom?: readonly string[];
+  // Limits the bank to one theme.
+  theme?: Theme;
+}
+
 // One easy, one medium, one hard choice, so a drawer can pick what they can draw; used words are skipped.
-export function choices(pool: WordPool, used: ReadonlySet<string>, rnd: () => number, n = 3): string[] {
+export function choices(pool: WordPool, used: ReadonlySet<string>, rnd: () => number, n = 3, opts: ChoiceOptions = {}): string[] {
+  const inTheme = (level: Level): string[] =>
+    BANK.filter((b) => b.level === level && (!opts.theme || b.theme === opts.theme)).map((b) => b.word);
   const free = (list: readonly string[]): string[] => shuffle(list.filter((w) => !used.has(w)), rnd);
-  const e = free(WORDS.easy);
-  const m = pool === 'easy' ? free(WORDS.easy.slice().reverse()) : free(WORDS.medium);
-  const h = pool === 'easy' ? free(WORDS.easy) : free(WORDS.hard);
+  const e = free(inTheme('easy'));
+  const m = pool === 'easy' ? free(inTheme('easy').reverse()) : free(inTheme('medium'));
+  const h = pool === 'easy' ? free(inTheme('easy')) : free(inTheme('hard'));
+  const c = free(opts.custom ?? []);
   const out: string[] = [];
-  for (const list of [e, m, h]) {
+  for (const list of [e, m, c.length > 0 ? c : h]) {
     const w = list.find((x) => !out.includes(x));
     if (w) out.push(w);
   }

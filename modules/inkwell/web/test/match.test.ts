@@ -10,7 +10,7 @@ function table(n = 3): { room: FakeRoom; ms: Member[] } {
 }
 
 function scribble(m: Member, id = 1): void {
-  m.session.draw({ id, color: 1, width: 1, at: 0, pts: [10, 10, 200, 10, 200, 100] });
+  m.session.draw({ id, kind: 0, color: 1, width: 1, at: 0, pts: [10, 10, 200, 10, 200, 100] });
 }
 
 const phase = (r: FakeRoom): string => r.host.session.state?.phase ?? '';
@@ -55,7 +55,7 @@ test('a full turn: pick, draw, guess, reveal, score', () => {
   assert.match(room.host.session.state?.pattern ?? '', /^[_ ]+$/);
   scribble(d);
   room.settle();
-  for (const m of ms) if (m !== d) assert.equal(m.session.board.strokes.length, 1, m.name);
+  for (const m of ms) if (m !== d) assert.equal(m.session.board.items.length, 1, m.name);
   const guessers = ms.filter((m) => m !== d);
   guessers[0].session.guess('definitely wrong');
   room.settle();
@@ -134,18 +134,18 @@ test('only the drawer can draw, and strokes reach every page', () => {
   room.startTurnDrawing();
   const d = room.drawer();
   const other = ms.find((m) => m !== d && !m.session.isHost) as Member;
-  other.session.draw({ id: 5, color: 0, width: 0, at: 0, pts: [1, 1, 2, 2] });
+  other.session.draw({ id: 5, kind: 0, color: 0, width: 0, at: 0, pts: [1, 1, 2, 2] });
   room.settle();
-  assert.equal(room.host.session.board.strokes.length, 0);
+  assert.equal(room.host.session.board.items.length, 0);
   scribble(d);
   d.session.undo();
   room.settle();
-  for (const m of ms) assert.equal(m.session.board.strokes.length, 0, m.name);
+  for (const m of ms) assert.equal(m.session.board.items.length, 0, m.name);
   scribble(d, 2);
   room.settle();
   d.session.clear();
   room.settle();
-  for (const m of ms) assert.equal(m.session.board.strokes.length, 0);
+  for (const m of ms) assert.equal(m.session.board.items.length, 0);
 });
 
 test('a hint reveals one letter to the buyer only and costs points off the guess', () => {
@@ -161,8 +161,9 @@ test('a hint reveals one letter to the buyer only and costs points off the guess
   assert.equal(b.session.myHints.size, 0);
   const [i, ch] = [...a.session.myHints][0];
   assert.equal(word[i], ch);
-  a.session.guess(word);
   b.session.guess(word);
+  room.advance(500);
+  a.session.guess(word);
   room.settle();
   const score = (m: Member): number => room.host.session.state?.players.find((p) => p.id === m.id)?.score ?? 0;
   assert.ok(score(a) < score(b));
@@ -199,7 +200,7 @@ test('a late joiner watches this turn, sees the picture, and plays the next', ()
   room.settle();
   const late = room.join('Late');
   room.advance(800);
-  assert.equal(late.session.board.strokes.length, 1);
+  assert.equal(late.session.board.items.length, 1);
   assert.equal(late.session.me?.watching, true);
   late.session.guess(word);
   room.settle();
@@ -234,7 +235,7 @@ test('the host leaving mid-turn hands the match to someone, who carries on', () 
   const guesser = room.members.find((m) => m !== d && m !== room.host) as Member;
   assert.equal(room.host.session.state?.turn, before);
   assert.equal(phase(room), 'draw');
-  assert.equal(room.host.session.board.strokes.length, 1);
+  assert.equal(room.host.session.board.items.length, 1);
   guesser.session.guess(word);
   room.settle();
   assert.ok((room.host.session.state?.players.find((p) => p.id === guesser.id)?.score ?? 0) > 0);
@@ -267,12 +268,12 @@ test('frames stay under the relay limit, even for a busy picture', () => {
   for (let s = 0; s < 40; s++) {
     const pts: number[] = [];
     for (let i = 0; i < 100; i++) pts.push((i * 7 + s * 13) % 800, (i * 5 + s * 3) % 600);
-    d.session.draw({ id: s + 1, color: s % 12, width: 0, at: 0, pts });
+    d.session.draw({ id: s + 1, kind: 0, color: s % 12, width: 0, at: 0, pts });
     room.settle();
   }
   const late = room.join('Late');
   room.advance(3000);
-  assert.equal(late.session.board.strokes.length, d.session.board.strokes.length);
+  assert.equal(late.session.board.items.length, d.session.board.items.length);
   for (const m of room.members) assert.ok(m.maxFrame < MAX_FRAME, `${m.name} ${m.maxFrame}`);
 });
 
@@ -286,11 +287,11 @@ test('a page that missed strokes asks again and gets the whole picture', () => {
   room.settle();
   const other = ms.find((m) => m !== d && !m.session.isHost) as Member;
   other.session.board.reset();
-  d.session.draw({ id: 1, color: 1, width: 1, at: 3, pts: [300, 300] });
+  d.session.draw({ id: 1, kind: 0, color: 1, width: 1, at: 3, pts: [300, 300] });
   room.settle();
   room.advance(500);
-  assert.equal(other.session.board.strokes.length, 1);
-  assert.equal(other.session.board.strokes[0].pts.length, 8);
+  assert.equal(other.session.board.items.length, 1);
+  assert.equal(other.session.board.items[0].pts.length, 8);
 });
 
 test('a player who reloads gets their seat and score back under the new id', () => {
@@ -376,7 +377,7 @@ test('a guesser who solved the word is told it, and is told again after a reload
   assert.equal(back.session.myWord, word);
 });
 
-test('a guest can send everyone back to the lobby from the results', () => {
+test('only the host sends everyone back to the lobby from the results', () => {
   const { room, ms } = table();
   ms[0].session.setSettings({ rounds: 2 });
   ms[0].session.start();
@@ -390,6 +391,9 @@ test('a guest can send everyone back to the lobby from the results', () => {
   assert.equal(phase(room), 'results');
   const guest = ms.find((m) => m !== room.host) as Member;
   guest.session.again();
+  room.settle();
+  assert.equal(phase(room), 'results');
+  room.host.session.again();
   room.settle();
   assert.equal(phase(room), 'lobby');
 });
@@ -436,4 +440,26 @@ test('a guess that could not leave this page reports false so the text is kept',
   o.transport.send = () => false;
   assert.equal(guest.guess('anything'), false);
   assert.equal(ms[0].session.guess('host line'), true);
+});
+
+test('someone looking at the gallery keeps the room from going back to the lobby by itself', () => {
+  const { room, ms } = table();
+  ms[0].session.setSettings({ rounds: 2 });
+  ms[0].session.start();
+  room.settle();
+  for (let turns = 0; turns < 6; turns++) {
+    const word = room.startTurnDrawing();
+    for (const m of ms) if (m !== room.drawer()) m.session.guess(word);
+    room.advance(2600);
+    room.advance(6600);
+  }
+  assert.equal(phase(room), 'results');
+  const guest = ms.find((m) => m !== room.host) as Member;
+  room.advance(40000);
+  guest.session.hold();
+  room.settle();
+  room.advance(30000);
+  assert.equal(phase(room), 'results');
+  room.advance(40000);
+  assert.equal(phase(room), 'lobby');
 });

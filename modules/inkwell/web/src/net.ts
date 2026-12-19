@@ -39,7 +39,8 @@ function parsePeer(v: unknown): PeerInfo | null {
   const o = v as Record<string, unknown>;
   const id = str(o.id);
   if (!id) return null;
-  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player' };
+  const member = typeof o.member === 'string' && o.member.length > 0 && o.member.length <= 128 ? o.member : undefined;
+  return { id, name: typeof o.name === 'string' ? o.name.slice(0, 80) : 'Player', member };
 }
 
 const BYE_TEXT: Record<string, string> = {

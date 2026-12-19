@@ -12,9 +12,14 @@ import { ResultsScreen } from './ui/results.ts';
 import { StartScreen } from './ui/start.ts';
 import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { CSS } from './ui/styles.ts';
-import type { Actions, Shot, View } from './ui/types.ts';
+import type { Tool } from './ui/canvasview.ts';
+import type { Shot } from './ui/gallery.ts';
+import type { Actions, View } from './ui/types.ts';
+import { parseCustom } from './custom.ts';
+import { followTheme, themeOf } from './theme.ts';
+import { followViewport } from './viewport.ts';
 
-interface Params { ticket: string; socket: string; test: boolean }
+interface Params { ticket: string; socket: string; test: boolean; theme: 'light' | 'dark' }
 
 function readParams(): Params {
   let raw = '';
@@ -34,6 +39,7 @@ function readParams(): Params {
     ticket: (q.get('t') ?? '').slice(0, 512),
     socket: /^wss?:\/\//.test(socket) ? socket.slice(0, 1024) : '',
     test: q.get('test') === '1',
+    theme: themeOf(raw),
   };
 }
 
@@ -41,6 +47,7 @@ const params = readParams();
 const style = document.createElement('style');
 style.textContent = SLIM_UI_CSS + CSS;
 document.head.append(style);
+followTheme(document, params.theme, () => location.hash);
 
 const settings: Settings = { ...DEFAULTS };
 const sound = new Sound();
@@ -66,8 +73,8 @@ const prefs = new Prefs({
   apply: (saved) => {
     Object.assign(settings, saved);
     applySettings();
-    play.pickColor(settings.color, false);
-    play.pickWidth(settings.width, false);
+    Object.assign(play.brush, { color: settings.color, width: settings.width, custom: settings.custom });
+    play.toolbar.refresh();
   },
   send: (value) => (net ? net.save(value) : false),
 });
@@ -108,6 +115,12 @@ const actions: Actions = {
     session.hint();
   },
   undo: () => session.undo(),
+  redo: () => session.redo(),
+  customWords: (text) => {
+    const parsed = parseCustom(text);
+    session.setSettings({ custom: parsed.kept });
+    return parsed;
+  },
   clear: () => session.clear(),
   how: () => {
     sound.unlock();
@@ -123,15 +136,18 @@ const actions: Actions = {
 const start = new StartScreen(actions);
 const lobby = new LobbyScreen(actions);
 const play = new PlayScreen(actions, session.board, () => session);
-const results = new ResultsScreen(actions);
+const gallery: Shot[] = [];
+const results = new ResultsScreen(actions, () => gallery);
 play.onBrush = () => {
   settings.color = play.brush.color;
   settings.width = play.brush.width;
+  settings.custom = play.brush.custom;
   prefs.changed();
 };
 const banner = h('div', { class: 'ui-notice banner' });
 const root = h('div', { attrs: { id: 'app' } },
-  start.el, lobby.el, play.el, results.el, how.modal, prefsSheet.modal, banner);
+  start.el, lobby.el, play.el, results.el, how.modal, prefsSheet.modal, results.lightbox.el, banner);
+followViewport(root);
 document.body.append(root);
 
 function screenFor(): 'start' | 'lobby' | 'play' | 'results' {
@@ -142,7 +158,7 @@ function screenFor(): 'start' | 'lobby' | 'play' | 'results' {
   return 'play';
 }
 
-const gallery: Shot[] = [];
+let lastHold = 0;
 let lastScreen = '';
 let lastPhase = '';
 let lastTurn = -1;
@@ -156,12 +172,9 @@ function view(): View {
 let lastTurnShot = -1;
 
 function shootGallery(turn: number, word: string, by: string): void {
-  if (turn === lastTurnShot) return;
+  if (turn === lastTurnShot || session.board.items.length === 0) return;
   lastTurnShot = turn;
-  setTimeout(() => {
-    const url = play.canvas.snapshot();
-    gallery.push({ turn, word, by, url });
-  }, 150);
+  gallery.push({ turn, word, by, items: session.board.items.slice(), fills: play.canvas.snapshotFills() });
 }
 
 function track(): void {
@@ -178,6 +191,7 @@ function track(): void {
     career.stats.solved(me.gain, Math.round(elapsed / 100));
   }
   if (st.phase !== lastPhase) {
+    results.lightbox.close();
     if (st.phase === 'lobby') {
       gallery.length = 0;
       lastTurnShot = -1;
@@ -187,8 +201,8 @@ function track(): void {
       career.stats.drawn(me?.gain ?? 0, st.players.some((p) => p.id !== st.drawer && p.guessed));
     }
     if (st.phase === 'results') {
-      const top = st.players.slice().sort((a, b) => b.score - a.score)[0];
-      career.stats.gameOver(top?.id === session.selfId);
+      const best = Math.max(...st.players.map((p) => p.score));
+      career.stats.gameOver(me?.score === best);
       career.save(performance.now(), true);
     }
     if (st.phase === 'draw' && !session.isDrawer && matchMedia('(pointer: fine)').matches) play.focusInput();
@@ -216,7 +230,13 @@ function render(): void {
     career.refresh(performance.now());
   } else if (which === 'lobby') lobby.update(v);
   else if (which === 'play') play.update(v);
-  else results.update(v);
+  else {
+    results.update(v);
+    if (results.lightbox.isOpen && performance.now() - lastHold > 15000) {
+      lastHold = performance.now();
+      session.hold();
+    }
+  }
   const quiet = which !== 'start' && netStatus === 'online' && session.hostQuiet;
   const bad = netStatus === 'reconnecting' || (netStatus === 'closed' && which !== 'start');
   toggle(banner, 'on', bad || quiet);
@@ -271,23 +291,34 @@ function startNet(): void {
   window.addEventListener('pagehide', keep);
 }
 
+const TOOL_KEYS: Record<string, Tool> = { b: 'pen', p: 'pen', e: 'eraser', l: 'line', r: 'rect', o: 'ellipse', f: 'fill', g: 'fill' };
+
 document.addEventListener('keydown', (e) => {
-  const typing = (e.target as HTMLElement | null)?.tagName === 'INPUT';
+  const typing = (e.target as HTMLElement | null)?.tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range';
+  const key = e.key.toLowerCase();
   if (e.key === 'Escape') {
     how.close();
     prefsSheet.close();
+    results.lightbox.close();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) {
+  if ((e.ctrlKey || e.metaKey) && !typing && (key === 'z' || key === 'y')) {
     e.preventDefault();
-    session.undo();
+    if (key === 'y' || e.shiftKey) session.redo();
+    else session.undo();
     return;
   }
-  if (typing || !session.canDraw()) {
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || !session.canDraw()) {
     if (!typing && lastScreen === 'play' && e.key === 'Enter') play.focusInput();
     return;
   }
-  if (e.key >= '1' && e.key <= '3') play.pickWidth(Number(e.key) - 1);
+  const tb = play.toolbar;
+  if (TOOL_KEYS[key]) tb.setTool(TOOL_KEYS[key]);
+  else if (key === 's') tb.toggleSolid();
+  else if (key === '[') tb.stepWidth(-1);
+  else if (key === ']') tb.stepWidth(1);
+  else if (key >= '1' && key <= '9') tb.pickSwatch(Number(key) - 1);
+  else if (key === '0') tb.pickSwatch(9);
 });
 
 document.addEventListener('pointerdown', () => sound.unlock(), { once: true });
@@ -306,6 +337,8 @@ if (params.test) {
     dropSocket: () => (net as unknown as { ws: { close(): void } | null }).ws?.close(),
     screen: () => lastScreen,
     play,
+    results,
+    gallery,
     settings,
   };
 }

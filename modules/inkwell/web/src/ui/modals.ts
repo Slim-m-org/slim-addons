@@ -16,9 +16,10 @@ export function howToPlay(): ReturnType<typeof sheet> {
   return sheet('How to play',
     h('ol', {},
       h('li', {}, h('b', { text: 'Take turns drawing. ' }), 'Each turn one person picks a word and draws it. Everyone else types guesses.'),
-      h('li', {}, h('b', { text: 'Ink is limited. ' }), 'The drawer has a bar of ink that drains as they draw, thicker brushes drain it faster, and undo gives back only half.'),
-      h('li', {}, h('b', { text: 'Fast and clean scores more. ' }), 'A guess is worth more the sooner it comes and the more ink the drawer still has. The drawer earns for every guesser, and more for saving ink.'),
-      h('li', {}, h('b', { text: 'Buy a letter. ' }), 'Stuck? A hint reveals one letter for you only. It costs 60 points, taken from the points you earn if you solve it.'),
+      h('li', {}, h('b', { text: 'Draw with real tools. ' }), 'Pen, eraser, line, rectangle, ellipse and fill, in sizes and colours of your own. B, E, L, R, O and F pick a tool; Ctrl+Z undoes.'),
+      h('li', {}, h('b', { text: 'Ink is what is on the sheet. ' }), 'Erasing, undoing or clearing gives the ink back, so it limits how much you can draw at once, not how much you can try. The host can turn it off.'),
+      h('li', {}, h('b', { text: 'Order counts. ' }), 'The first correct guess earns the most and each later one a little less, scaled to how many are guessing, plus a bonus for speed, up to 300 when two play. The drawer earns in proportion to how well the guessers did, up to a little more than the best guess.'),
+      h('li', {}, h('b', { text: 'Buy a letter. ' }), 'Stuck? A hint reveals one letter for you only. It costs 40 points, taken from the points you earn if you solve it.'),
       h('li', {}, h('b', { text: 'Joined late? ' }), 'You watch the turn in progress and play from the next one.')),
     h('p', { text: 'The page is a game among friends: the host is trusted to run the match.' }));
 }

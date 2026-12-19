@@ -1,8 +1,9 @@
+import { BRUSH_WIDTHS, DEFAULT_WIDTH, PALETTE } from './consts.ts';
 import { clamp } from './util.ts';
 
-export interface Settings { sfx: number; music: number; motion: boolean; color: number; width: number }
+export interface Settings { sfx: number; music: number; motion: boolean; color: number; width: number; custom: number }
 
-export const DEFAULTS: Settings = { sfx: 0.8, music: 0.35, motion: true, color: 0, width: 1 };
+export const DEFAULTS: Settings = { sfx: 0.8, music: 0.35, motion: true, color: PALETTE[0], width: DEFAULT_WIDTH, custom: 0xff7a1a };
 
 const SAVE_AFTER_MS = 1000;
 const RETRY_AFTER_MS = 5000;
@@ -18,8 +19,10 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = clamp(v, 0, 1);
   }
   if (typeof o.motion === 'boolean') out.motion = o.motion;
-  if (typeof o.color === 'number' && Number.isInteger(o.color) && o.color >= 0 && o.color < 12) out.color = o.color;
-  if (typeof o.width === 'number' && Number.isInteger(o.width) && o.width >= 0 && o.width < 3) out.width = o.width;
+  // Pages before the palette grew saved a small index into the old twelve colours.
+  if (typeof o.color === 'number' && Number.isInteger(o.color) && o.color >= 0 && o.color <= 0xffffff) out.color = o.color < PALETTE.length ? PALETTE[o.color] : o.color;
+  if (typeof o.custom === 'number' && Number.isInteger(o.custom) && o.custom >= 0 && o.custom <= 0xffffff) out.custom = o.custom;
+  if (typeof o.width === 'number' && Number.isInteger(o.width) && o.width >= 0 && o.width < BRUSH_WIDTHS.length) out.width = o.width;
   return out;
 }
 

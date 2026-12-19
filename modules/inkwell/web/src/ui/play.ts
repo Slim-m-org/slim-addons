@@ -1,19 +1,21 @@
 import type { Board } from '../board.ts';
-import { BRUSH_WIDTHS, CHOOSE_MS, COLORS, HINT_COST, MAX_HINTS, REVEAL_MS } from '../consts.ts';
+import { CHOOSE_MS, HINT_COST, MAX_HINTS, REVEAL_MS } from '../consts.ts';
 import type { Session } from '../session.ts';
-import { WORDS } from '../words.ts';
+import { levelOf } from '../words.ts';
 import { CanvasView } from './canvasview.ts';
 import { avatar, h, ICONS, setText, svg, syncList, toggle } from './dom.ts';
+import { newBrush, Toolbar, type Brush } from './toolbar.ts';
 import type { Actions, View } from './types.ts';
 
-const difficulty = (w: string): string => (WORDS.easy.includes(w) ? 'easy' : WORDS.hard.includes(w) ? 'hard' : 'medium');
+const difficulty = (w: string): string => levelOf(w) ?? 'your word';
 
-export interface Brush { color: number; width: number }
+export type { Brush };
 
 export class PlayScreen {
   readonly el = h('section', { class: 'play' });
   readonly canvas: CanvasView;
-  readonly brush: Brush = { color: 0, width: 1 };
+  readonly brush: Brush = newBrush();
+  readonly toolbar: Toolbar;
   onBrush: () => void = () => undefined;
   private readonly round = h('div', { class: 'round' });
   private readonly wordLabel = h('div', { class: 'hint' });
@@ -24,63 +26,42 @@ export class PlayScreen {
   private readonly scoreRows = new Map<string, HTMLElement>();
   private readonly gains = new Map<string, number>();
   private readonly overChoose = h('div', { class: 'over' });
+  private trimKey = '';
   private readonly overReveal = h('div', { class: 'over reveal' });
   private readonly watch = h('div', { class: 'watch', text: 'Watching - you join next turn' });
-  private readonly toolbar = h('div', { class: 'ui-panel toolbar' });
-  private readonly swatches = h('div', { class: 'swatches' });
-  private readonly brushes = h('div', { class: 'brushes' });
-  private readonly inkFill = h('i');
-  private readonly inkBar = h('div', { class: 'bar' }, this.inkFill);
-  private readonly inkLabel = h('span', { text: 'Ink' });
-  private readonly inkPct = h('span');
-  private readonly undoBtn: HTMLButtonElement;
-  private readonly clearBtn: HTMLButtonElement;
   private readonly feed = h('div', { class: 'feed' });
   private readonly input = h('input', { attrs: { type: 'text', maxlength: '100', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Guess or chat' } });
   private readonly hintBtn = h('button', { class: 'ui-btn ui-btn--sm hintbtn' });
   private fed = 0;
   private overKey = '';
-  private swatchEls: HTMLButtonElement[] = [];
-  private brushEls: HTMLButtonElement[] = [];
 
   constructor(private readonly a: Actions, board: Board, session: () => Session) {
     this.canvas = new CanvasView(board, {
       canDraw: () => session().canDraw(),
+      tool: () => this.brush.tool,
       color: () => this.brush.color,
       width: () => this.brush.width,
-      send: (c) => session().draw(c) && board.inkLeft > 0,
-      refused: () => {
+      solid: () => this.brush.solid,
+      send: (c) => session().draw(c),
+      erase: (ids) => session().erase(ids),
+      rub: (g, r, p) => session().rub(g, r, p),
+      refused: (at) => {
         a.click();
-        this.flashInk();
+        this.canvas.flash(at, 'Out of ink');
+        this.toolbar.refresh(board);
       },
     });
-    this.undoBtn = h('button', { class: 'ui-btn ui-btn--icon', title: 'Undo (Ctrl+Z), refunds half the ink', attrs: { 'aria-label': 'Undo' }, on: { click: () => a.undo() } }, svg(ICONS.undo));
-    this.clearBtn = h('button', { class: 'ui-btn ui-btn--icon', title: 'Clear the sheet (the ink stays spent)', attrs: { 'aria-label': 'Clear' }, on: { click: () => a.clear() } }, svg(ICONS.trash));
-    COLORS.forEach((c, i) => {
-      const b = h('button', { class: 'sw', title: `Colour ${i + 1}`, attrs: { 'aria-label': `Colour ${i + 1}` }, style: { background: c }, on: { click: () => this.pickColor(i) } });
-      this.swatchEls.push(b);
-      this.swatches.append(b);
-    });
-    BRUSH_WIDTHS.forEach((w, i) => {
-      const dot = h('i', { style: { width: `${6 + i * 5}px`, height: `${6 + i * 5}px` } });
-      const b = h('button', { class: 'br', title: `Brush ${i + 1}`, attrs: { 'aria-label': `Brush size ${i + 1}` }, on: { click: () => this.pickWidth(i) } }, dot);
-      this.brushEls.push(b);
-      this.brushes.append(b);
-    });
-    this.toolbar.append(this.swatches, this.brushes, this.undoBtn, this.clearBtn,
-      h('div', { class: 'ink' }, h('div', { class: 'lab' }, this.inkLabel, this.inkPct), this.inkBar));
-    this.canvas.paper.append(this.overChoose, this.overReveal, this.watch);
+    this.toolbar = new Toolbar(this.brush, { undo: () => a.undo(), redo: () => a.redo(), clear: () => a.clear(), changed: () => this.onBrush() });
+    this.canvas.paper.append(this.overChoose, this.watch);
     this.buildChat();
     const gear = h('button', { class: 'ui-btn ui-btn--icon', title: 'Settings', attrs: { 'aria-label': 'Settings' }, on: { click: () => a.settings() } }, svg(ICONS.gear));
     const top = h('div', { class: 'ui-panel top' }, this.round, h('div', { class: 'wordbox' }, this.wordLabel, this.word), this.timer, gear);
     const scores = h('div', { class: 'ui-panel panel scores' }, h('h2', { class: 'ui-label', text: 'Scores' }), this.scoreList);
-    const stage = h('div', { class: 'stage' }, this.canvas.root, this.toolbar);
-    const chat = h('div', { class: 'ui-panel panel chat' }, h('h2', { class: 'ui-label', text: 'Guesses' }), this.feed, this.hintBtn, h('div', { class: 'compose' }, this.input,
+    const stage = h('div', { class: 'stage' }, this.canvas.root, this.toolbar.el);
+    const chat = h('div', { class: 'ui-panel panel chat' }, h('h2', { class: 'ui-label', text: 'Guesses' }), this.feed, this.overReveal, this.hintBtn, h('div', { class: 'compose' }, this.input,
       h('button', { class: 'ui-btn ui-btn--icon', title: 'Send', attrs: { 'aria-label': 'Send' }, on: { click: () => this.submit() } }, svg(ICONS.send))));
     top.style.gridArea = 'top';
     this.el.append(top, scores, stage, chat);
-    this.pickColor(0, false);
-    this.pickWidth(1, false);
   }
 
   private buildChat(): void {
@@ -99,22 +80,6 @@ export class PlayScreen {
 
   focusInput(): void {
     this.input.focus();
-  }
-
-  pickColor(i: number, notify = true): void {
-    this.brush.color = i;
-    this.swatchEls.forEach((b, k) => toggle(b, 'on', k === i));
-    if (notify) this.onBrush();
-  }
-
-  pickWidth(i: number, notify = true): void {
-    this.brush.width = i;
-    this.brushEls.forEach((b, k) => toggle(b, 'on', k === i));
-    if (notify) this.onBrush();
-  }
-
-  private flashInk(): void {
-    this.inkBar.classList.add('low');
   }
 
   update(v: View): void {
@@ -230,7 +195,7 @@ export class PlayScreen {
       if (s.isDrawer) {
         this.overChoose.replaceChildren(h('h3', { text: 'Pick a word to draw' }),
           h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'ui-choice choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w) }), w))),
-          h('div', { class: 'ui-muted', text: 'Ink is limited, so keep it simple.' }));
+          h('div', { class: 'ui-muted', text: s.board.limit === Infinity ? 'Draw it any way you like.' : 'Erasing and undo give your ink back.' }));
       } else {
         this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 48), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }));
       }
@@ -247,16 +212,20 @@ export class PlayScreen {
   private tools(s: Session, drawing: boolean): void {
     const st = s.state;
     if (!st) return;
-    const frac = s.board.inkFraction;
-    this.inkFill.style.width = `${Math.round(frac * 100)}%`;
-    toggle(this.inkBar, 'low', frac < 0.2);
-    setText(this.inkPct, `${Math.round(frac * 100)}%`);
-    setText(this.inkLabel, drawing ? (s.board.inkLeft <= 0 ? 'Out of ink' : `Ink +${Math.round(140 * frac)} bonus`) : 'Ink left');
-    const showTools = drawing;
-    for (const el of [this.swatches, this.brushes, this.undoBtn, this.clearBtn]) el.style.display = showTools ? '' : 'none';
-    this.toolbar.style.display = st.phase === 'draw' || st.phase === 'reveal' ? '' : 'none';
-    this.undoBtn.disabled = s.board.strokes.length === 0;
-    this.clearBtn.disabled = s.board.strokes.length === 0;
+    const tools = st.drawer === s.selfId && (st.phase === 'choose' || st.phase === 'draw');
+    this.toolbar.el.style.display = tools ? '' : 'none';
+    toggle(this.el, 'mine', tools);
+    this.toolbar.refresh(s.board, drawing);
+    this.canvas.refit();
+  }
+
+  // A line cut by the top edge of the feed is hidden, so every line shown is whole.
+  private trimFeed(): void {
+    const h0 = this.feed.clientHeight;
+    const key = `${h0}|${this.feed.children.length}|${Math.round(this.feed.scrollTop)}`;
+    if (key === this.trimKey) return;
+    this.trimKey = key;
+    for (const c of this.feed.children) (c as HTMLElement).style.visibility = (c as HTMLElement).offsetTop - this.feed.offsetTop - this.feed.scrollTop < -0.5 ? 'hidden' : '';
   }
 
   private chatPane(s: Session): void {
@@ -275,6 +244,8 @@ export class PlayScreen {
       this.hintBtn.disabled = used >= MAX_HINTS;
       this.hintBtn.replaceChildren(svg(ICONS.bulb), used >= MAX_HINTS ? 'No more hints' : `Buy a letter (-${HINT_COST} if you solve it)`);
     }
+    this.feed.style.visibility = this.feed.clientHeight < 44 ? 'hidden' : '';
+    this.trimFeed();
     const fresh = s.chatSeq - this.fed;
     if (fresh <= 0) return;
     const lines = s.chat.slice(Math.max(0, s.chat.length - fresh));
@@ -288,6 +259,7 @@ export class PlayScreen {
       else if (l.kind === 'say' || l.kind === 'secret') row.append(h('b', { text: `${who} ` }), l.text);
       else row.textContent = l.text;
       this.feed.append(row);
+      if (s.isDrawer && l.kind === 'say' && this.el.classList.contains('nofeed') && st.phase === 'draw') this.canvas.note(`${who}: ${l.text}`);
     }
     while (this.feed.children.length > 120) this.feed.firstElementChild?.remove();
     if (stick) this.feed.scrollTop = this.feed.scrollHeight;

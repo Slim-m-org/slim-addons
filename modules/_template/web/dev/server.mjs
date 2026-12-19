@@ -146,11 +146,14 @@ export function startServer(opts = {}) {
     p.dropTimer = setTimeout(() => removePeer(p), RESUME_MS);
   }
 
+  // `member` stays the same for one person at every visit, as the real relay's does; `id` never does.
+  const named = (p) => ({ id: p.id, name: p.name, member: createHash('sha256').update(`member:${p.user}`).digest('hex') });
+
   function welcome(p) {
     const r = p.room;
     sendTo(p, {
       t: 'welcome', v: 1, you: p.id, host: r.hostId, room: r.id, max_players: maxPlayers,
-      peers: [...r.peers.values()].map((x) => ({ id: x.id, name: x.name })), resume: p.resume,
+      peers: [...r.peers.values()].map(named), resume: p.resume,
       ...(store ? { store: store.limits() } : {}),
     });
   }
@@ -187,7 +190,7 @@ export function startServer(opts = {}) {
     r.peers.set(p.id, p);
     if (!r.hostId || !r.peers.has(r.hostId)) r.hostId = p.id;
     welcome(p);
-    broadcast(r, { t: 'join', peer: { id: p.id, name: p.name } }, p);
+    broadcast(r, { t: 'join', peer: named(p) }, p);
     relieve(r);
   }
 

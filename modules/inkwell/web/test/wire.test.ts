@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanSettings, cleanState, encodeChunk, packState, parseFromHost, parseToHost } from '../src/wire.ts';
 
-const state = { phase: 'draw', round: 1, turn: 2, drawer: 'a', players: [{ id: 'a', name: 'Ada', score: 10, gain: 0, why: '', guessed: false, here: true, watching: false, hints: 0 }], queue: ['b'], settings: { rounds: 3, drawSec: 60, hints: true, words: 'all' }, left: 5000, pattern: '___', note: '', host: 'a' };
+const state = { phase: 'draw', round: 1, turn: 2, drawer: 'a', players: [{ id: 'a', name: 'Ada', score: 10, gain: 0, why: '', guessed: false, here: true, watching: false, hints: 0, key: 'abc123' }], queue: ['b'], settings: { rounds: 3, drawSec: 60, hints: true, words: 'all', ink: 'normal', theme: 'any', custom: [] }, left: 5000, pattern: '___', note: '', host: 'a', results: { awards: [], split: [] } };
 
 test('a state survives a round trip and junk is dropped', () => {
   assert.deepEqual(cleanState(JSON.parse(JSON.stringify(state))), state);
@@ -24,8 +24,18 @@ test('names from other pages are cleaned and cut', () => {
 });
 
 test('settings fall back to defaults for anything out of range', () => {
-  assert.deepEqual(cleanSettings({ rounds: 99, drawSec: 7, hints: 'x', words: 'what' }), { rounds: 3, drawSec: 60, hints: true, words: 'all' });
-  assert.deepEqual(cleanSettings({ rounds: 5, drawSec: 120, hints: false, words: 'easy' }), { rounds: 5, drawSec: 120, hints: false, words: 'easy' });
+  assert.deepEqual(cleanSettings({ rounds: 99, drawSec: 7, hints: 'x', words: 'what' }), { rounds: 3, drawSec: 60, hints: true, words: 'all', ink: 'normal', theme: 'any', custom: [] });
+  assert.deepEqual(cleanSettings({ rounds: 5, drawSec: 120, hints: false, words: 'easy', ink: 'unlimited', theme: 'food', custom: ['zig zag'] }), { rounds: 5, drawSec: 120, hints: false, words: 'easy', ink: 'unlimited', theme: 'food', custom: ['zig zag'] });
+  assert.equal(cleanSettings({ ink: 'endless', theme: '<b>' }).ink, 'normal');
+  assert.equal(cleanSettings({ theme: '<b>' }).theme, 'any');
+});
+
+test('custom words from a page are kept only when they are plain words', () => {
+  const custom = cleanSettings({ custom: ['ok word', '<img src=x>', 'Caps', 'x'.repeat(40), 5, 'ok word', ...Array.from({ length: 40 }, (_, i) => `w${'a'.repeat(i % 5 + 1)}`)] }).custom;
+  assert.ok(custom.includes('ok word'));
+  assert.equal(custom.filter((w) => w === 'ok word').length, 1);
+  assert.ok(custom.every((w) => /^[\p{L}\p{N}]+( [\p{L}\p{N}]+)*$/u.test(w)));
+  assert.ok(custom.length <= 24);
 });
 
 test('messages to the host are checked field by field', () => {
@@ -41,7 +51,7 @@ test('messages to the host are checked field by field', () => {
 });
 
 test('a stroke chunk round trips through the wire encoding', () => {
-  const c = { id: 7, color: 3, width: 2, at: 4, pts: [1, 2, 3, 4] };
+  const c = { id: 7, kind: 0, color: 3, width: 2, at: 4, pts: [1, 2, 3, 4] };
   const back = parseFromHost(JSON.parse(encodeChunk(c)));
   assert.deepEqual(back, { t: 's', ...c });
   const replay = parseFromHost(JSON.parse(encodeChunk(c, true)));

@@ -29,7 +29,7 @@ test('a full roster of long multibyte names fits one relay frame', () => {
 test('a state with a roster over the cap is refused', () => {
   const { g } = rig();
   const s = g.state(0);
-  const p = { id: 'x', name: 'x', score: 0, gain: 0, why: '', guessed: false, here: true, watching: false, hints: 0 };
+  const p = { id: 'x', name: 'x', score: 0, gain: 0, why: '', guessed: false, here: true, watching: false, hints: 0, key: '' };
   s.players = Array.from({ length: MAX_PLAYERS + 1 }, () => p);
   assert.equal(cleanState(JSON.parse(JSON.stringify(packState(s)))), null);
 });
@@ -72,4 +72,39 @@ test('hints bought before a handoff are still counted by the new host', () => {
   const st = g.state(200);
   const next = Game.adopt(st, { all: () => {}, to: () => {} }, new Board(), mulberry32(5), 'x', 1000);
   assert.equal(next.players.find((p) => p.id === buyer)?.hints.length, 1);
+});
+
+test('a word is not offered again in the next game of the same room, and the results say how points were earned', () => {
+  const { g } = rig();
+  for (const id of ['a', 'b', 'c']) g.join(id, id);
+  g.setSettings({ rounds: 1 });
+  const seen: string[] = [];
+  let now = 0;
+  for (let game = 0; game < 2; game++) {
+    g.start(now);
+    for (let t = 0; t < 3; t++) {
+      g.pick(g.drawer, 0, now);
+      seen.push(g.word);
+      for (const p of g.players) if (p.id !== g.drawer) g.guess(p.id, g.word, now + 1000);
+      now += 20000;
+      g.tick(now);
+      now += 7000;
+      g.tick(now);
+    }
+    assert.equal(g.phase, 'results');
+    const res = g.state(now).results;
+    assert.equal(res.split.length, 3);
+    for (const [id, guess, draw] of res.split) assert.equal(guess + draw, g.players.find((p) => p.id === id)?.score);
+    g.backToLobby();
+  }
+  assert.equal(new Set(seen).size, seen.length, seen.join());
+});
+
+test('custom words are offered and travel in the state for a new host', () => {
+  const { g } = rig();
+  for (const id of ['a', 'b']) g.join(id, id);
+  g.setSettings({ custom: ['moon pie'] });
+  g.start(0);
+  assert.ok(g.options.includes('moon pie'));
+  assert.deepEqual(g.state(0).settings.custom, ['moon pie']);
 });
