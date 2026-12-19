@@ -68,6 +68,18 @@ export function mainOf(s: Session, me: Member | undefined): MainModel | null {
   };
 }
 
+// The private practice run of someone who is out: no rivals, no gravel, plain score and rows.
+export function practiceOf(s: Session, me: Member | undefined): MainModel | null {
+  const run = s.practice;
+  if (!run || !me) return null;
+  const e = run.engine;
+  const over = run.finished ? 'Run complete' : 'Run over';
+  return {
+    grid: e.grid, cols: e.grid.w, piece: e.cur && e.alive && !run.finished ? e.cur : null, fall: e.fallFrac, ghostY: e.ghostY(), hold: e.holdKind, holdUsed: e.holdUsed,
+    next: e.preview(), pending: 0, danger: e.danger, alive: e.alive && !run.finished, stats: statsOf(e, null, null), place: 0, incoming: null, name: me.name, slot: me.slot, others: [], lanes: [], tag: '', over,
+  };
+}
+
 // A followed board built from what its player last sent.
 export function watchedOf(b: BoardMsg, m: Member, cache: { grid: Grid }): MainModel {
   cache.grid.cells.fill(0);
@@ -88,10 +100,10 @@ export function minisOf(s: Session, st: StateMsg, skip: string, aimed: string): 
 const READABLE_CELL = 8;
 
 // How many rivals a touch screen shows: as many as stay readable, never fewer than two.
-export function shownCount(w: number, h: number, n: number, cols: number, touch: boolean): number {
+export function shownCount(w: number, h: number, n: number, cols: number, touch: boolean, pad = touch): number {
   if (!touch || n <= 2) return n;
   for (let k = n; k > 2; k--) {
-    const l = computeLayout({ w, h, opponents: k, cols, touch });
+    const l = computeLayout({ w, h, opponents: k, cols, touch: pad });
     if (l.minis.length === k && l.minis[0].cell >= READABLE_CELL) return k;
   }
   return 2;

@@ -42,6 +42,11 @@ export class Session {
   coopGrid: Grid | null = null;
   focus = '';
   chosen = '';
+  // A private run for someone knocked out or late: nothing it does reaches the others.
+  practice: LocalPlay | null = null;
+  private practiceRd = -1;
+  private practiceRuns = 0;
+  private practiceWait = 0;
   private localRd = -1;
   private back: BoardMsg | null = null;
   private rerunAt = -1;
@@ -194,6 +199,64 @@ export class Session {
   // Out of the round: left and right follow another player's board.
   get out(): boolean { return !!this.local && !this.local.engine.alive && this.phase() === PH_PLAYING; }
 
+  // New handling applies to the real run and any practice run at once.
+  setHandling(h: Handling): void {
+    this.local?.setHandling(h);
+    this.practice?.setHandling(h);
+  }
+
+  // Watching the others: knocked out of a round that goes on, or seated late for it.
+  get spectating(): boolean {
+    const st = this.state();
+    if (!st || st.ph !== PH_PLAYING || st.mode === C.MODE_COOP) return false;
+    return this.out || (!this.local && !!this.me()?.late);
+  }
+
+  // Race and timed keep their own rerun; everyone else watching may practice instead.
+  get canPractice(): boolean { return this.spectating && !this.canRerun; }
+
+  get watching(): boolean { return this.spectating && !this.practice; }
+
+  startPractice(): void {
+    const st = this.state();
+    if (!st || !this.canPractice || this.practice) return;
+    this.practiceRd = st.rd;
+    this.practiceWait = 0;
+    this.freshPractice(st);
+  }
+
+  stopPractice(): void {
+    this.practice?.stop();
+    this.practice = null;
+  }
+
+  private freshPractice(st: StateMsg): void {
+    this.practiceRuns++;
+    const setup = { self: this.you, rd: st.rd, seed: st.seed + this.practiceRuns * 7919, mode: C.MODE_RACE, slot: 0, lane: 0, lanes: 1, width: C.COLS, grid: null };
+    const run = new LocalPlay(setup, this.quietLink(), this.deps.handling(), C.TARGET_RANDOM);
+    run.go();
+    this.practice = run;
+  }
+
+  private quietLink(): PlayLink {
+    return { board() {}, attack() {}, lock() {}, events: (list) => this.deps.events(list), rivals: () => [], blocked: () => false, idleCols: () => null, coop() {} };
+  }
+
+  private updatePractice(dt: number, st: StateMsg): void {
+    const run = this.practice;
+    if (!run) return;
+    if (!this.canPractice || st.rd !== this.practiceRd) {
+      this.stopPractice();
+      return;
+    }
+    run.update(dt, 1);
+    if (run.engine.alive && !run.finished) return;
+    this.practiceWait += dt;
+    if (this.practiceWait < 1.6) return;
+    this.practiceWait = 0;
+    this.freshPractice(st);
+  }
+
   follow(dir: number): void {
     const alive = (this.state()?.members ?? []).filter((m) => m.alive && !m.late && m.id !== this.you && !m.away);
     if (alive.length === 0) return;
@@ -202,7 +265,11 @@ export class Session {
   }
 
   press(a: Action, down: boolean, touch = false): void {
-    if (this.out && (a === 'left' || a === 'right')) {
+    if (this.practice) {
+      this.practice.press(a, down, touch);
+      return;
+    }
+    if (this.spectating && (a === 'left' || a === 'right')) {
       if (down) this.follow(a === 'left' ? -1 : 1);
       return;
     }
@@ -252,6 +319,7 @@ export class Session {
     const st = this.state();
     if (!st) return;
     this.sync(st);
+    this.updatePractice(dt, st);
     const local = this.local;
     if (!local) return;
     const shared = this.coop?.lines ?? st.team.lines;
@@ -260,6 +328,7 @@ export class Session {
 
   private sync(st: StateMsg): void {
     if (st.ph === PH_LOBBY) {
+      this.stopPractice();
       this.local = null;
       this.localRd = -1;
       this.coopGrid = null;
