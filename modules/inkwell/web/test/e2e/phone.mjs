@@ -32,6 +32,9 @@ try {
   await rest[0].shot(`${SHOTS}/phone-guess.png`);
   const strip = await rest[0].eval('(() => { const s = document.querySelector(".scores"); return [s.scrollWidth <= s.clientWidth + 1, getComputedStyle(s).maskImage]; })()');
   check(strip[0] && strip[1] === 'none', `four scores fit without a fade (${strip})`);
+  const hit = await rest[0].eval('(() => { const row = document.querySelector(".sc.drawing"); const t = row.querySelector(".pts"); t.textContent = "1840 pts"; const g = document.createRange(); g.selectNodeContents(t); const a = g.getBoundingClientRect(), b = row.querySelector(".mark").getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })()');
+  check(!hit, 'the pencil does not cover a four-digit score');
+  await rest[0].shot(`${SHOTS}/phone-strip.png`);
   const word = await d.eval('window.__inkwell.session.myWord');
   for (const p of rest) { await say(p, word); await sleep(300); }
   await until(async () => (await state(d))?.phase === 'choose', 20000);

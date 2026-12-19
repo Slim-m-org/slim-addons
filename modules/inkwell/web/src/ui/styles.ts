@@ -217,13 +217,14 @@ body{overflow:hidden;user-select:none;-webkit-user-select:none}
   .sc{padding:3px 5px 3px 3px;gap:4px;flex:none}
   .sc .ui-avatar{width:22px!important;height:22px!important;font-size:11px!important}
   .sc .nm{font-size:var(--fs-micro);max-width:84px}.sc .pts{font-size:var(--fs-micro)}
-  .sc .mark{width:12px}
+  .sc .mark{position:absolute;left:17px;top:0;width:14px;height:14px;border-radius:50%;background:var(--surface-hover);align-items:center}
+  .sc .mark:empty{display:none}
+  .sc .mark svg{width:10px;height:10px}
   .scores>div:not(.many) .sc{flex:1 1 0;min-width:0}
   .scores>div:not(.many) .sc .nm{max-width:none}
   .over .lastshot img{height:72px}
   .scores .many .sc .nm,.scores .many .sc .meta{display:none}
-  .scores .many .sc .mark{position:absolute;right:-2px;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--surface-hover)}
-  .scores .many .sc .mark:empty{display:none}
+  .scores .many .sc .mark{left:auto;right:-2px;top:-3px}
   .scores .many .sc.peek{z-index:5;background:var(--surface-hover)}
   .scores .many .sc.peek .meta{display:block}
   .scores .many .sc.peek .nm{display:block;max-width:110px}
