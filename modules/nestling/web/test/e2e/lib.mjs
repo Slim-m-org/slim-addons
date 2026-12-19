@@ -65,3 +65,8 @@ export async function startAndKeep(p) {
   }
   await p.clickSel('[data-keep="0"]');
 }
+
+// Some weather lets Forage take a third token, so keep picking until the game accepts it.
+export async function pickTokens(p, how = 'click') {
+  for (let i = 0; i < 4 && (await p.eval("document.querySelector('[data-go=confirm]').disabled")); i++) await press(p, '.tok.pick', i, how);
+}

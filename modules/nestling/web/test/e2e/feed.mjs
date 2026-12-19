@@ -1,5 +1,5 @@
 // The guide at setup, the keyboard guards, the just-now strip on a phone and the round recap, in a real page.
-import { SHOTS, errorsOf, rig, screen, sleep, until, view } from './lib.mjs';
+import { SHOTS, errorsOf, rig, screen, sleep, until, view, pickTokens, press } from './lib.mjs';
 
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
@@ -24,8 +24,10 @@ try {
   const other = first === a ? b : a;
   check(await has(first, '.howto'), 'the first turn says what each action does');
   // one forage by the first player, then the other sees what happened
-  if (first === a) { await a.clickSel('[data-act=forage]'); await a.clickSel('.tok.pick', 0); await a.clickSel('.tok.pick', 1); await a.clickSel('[data-go=confirm]'); }
-  else { await b.tapSel('[data-act=forage]'); await b.tapSel('.tok.pick', 0); await b.tapSel('.tok.pick', 1); await b.tapSel('[data-go=confirm]'); }
+  const how = first === a ? 'click' : 'tap';
+  await press(first, '[data-act=forage]', 0, how);
+  await pickTokens(first, how);
+  await press(first, '[data-go=confirm]', 0, how);
   await until(async () => (await view(a))?.pend?.seat === (first === a ? 1 : 0), 8000);
   await sleep(1500);
   const text = await other.eval("(document.querySelector('.recent') ?? document.querySelector('.log'))?.textContent ?? ''");
