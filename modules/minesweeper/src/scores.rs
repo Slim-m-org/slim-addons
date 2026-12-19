@@ -47,21 +47,19 @@ impl<'a, H: Host> Scores<'a, H> {
     pub fn record(&self, level: &str, player: &str, ms: i64, seed: u64, now_ms: i64) -> Result<bool, String> {
         let key = format!("{level}|{player}");
         let held = self.data("get", "best", json!({"where": [eq("k", &key)]}))?;
-        let row = &held["rows"][0];
         let seed = seed as i64;
-        if row.is_null() {
+        if held["rows"][0].is_null() {
             let values = json!({"k": key, "lvl": level, "player": player, "ms": ms, "seed": seed, "won_at": now_ms});
-            return match self.data("insert", "best", json!({"values": values})) {
-                Err(e) if e.contains("already holds") => Ok(false),
-                other => other.map(|_| true),
-            };
+            match self.data("insert", "best", json!({"values": values})) {
+                Err(e) if e.contains("already holds") => {}
+                other => return other.map(|_| true),
+            }
         }
-        if row["ms"].as_i64().is_some_and(|best| ms < best) {
-            let values = json!({"ms": ms, "seed": seed, "won_at": now_ms});
-            self.data("update", "best", json!({"values": values, "where": [eq("k", &key)]}))?;
-            return Ok(true);
-        }
-        Ok(false)
+        // One conditional write, so a run that raced this one in cannot make a slower time win.
+        let values = json!({"ms": ms, "seed": seed, "won_at": now_ms});
+        let filter = json!([eq("k", &key), {"col": "ms", "op": "gt", "val": ms}]);
+        let reply = self.data("update", "best", json!({"values": values, "where": filter}))?;
+        Ok(reply["changed"].as_i64().unwrap_or(0) > 0)
     }
 
     /// The fastest times on `level`, best first.
@@ -152,6 +150,27 @@ mod tests {
         scores.record("beginner", "bob", 70_000, 1, 1).unwrap();
         assert_eq!(host.best.borrow().len(), 3);
         assert_eq!(host.best_ms("expert", "ann"), Some(400_000));
+    }
+
+    fn racing_row(ms: i64) -> serde_json::Map<String, Value> {
+        let row = json!({"k": "beginner|ann", "lvl": "beginner", "player": "ann", "ms": ms, "seed": 1, "won_at": 1});
+        row.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn losing_the_insert_race_to_a_slower_time_still_keeps_the_faster_one() {
+        let host = FakeHost::default();
+        *host.racer.borrow_mut() = Some(racing_row(90_000));
+        assert!(Scores::new(&host).record("beginner", "ann", 60_000, 1, 2).unwrap());
+        assert_eq!(host.best_ms("beginner", "ann"), Some(60_000));
+    }
+
+    #[test]
+    fn losing_the_insert_race_to_a_faster_time_keeps_that_one() {
+        let host = FakeHost::default();
+        *host.racer.borrow_mut() = Some(racing_row(50_000));
+        assert!(!Scores::new(&host).record("beginner", "ann", 60_000, 1, 2).unwrap());
+        assert_eq!(host.best_ms("beginner", "ann"), Some(50_000));
     }
 
     #[test]

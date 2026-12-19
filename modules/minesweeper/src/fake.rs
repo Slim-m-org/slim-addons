@@ -17,6 +17,8 @@ pub struct FakeHost {
     pub calls: Cell<u32>,
     /// Refuse every call once armed, as a host that has not approved `data.store` does.
     pub refuse: Cell<bool>,
+    /// A `best` row another run writes just before the next insert, as a racing run would.
+    pub racer: RefCell<Option<Row>>,
 }
 
 impl FakeHost {
@@ -38,6 +40,7 @@ fn matches(row: &Row, filters: &Value) -> bool {
                 "eq" => cell == val,
                 "in" => val.as_array().unwrap().contains(cell),
                 "lt" => cell.as_i64() < val.as_i64(),
+                "gt" => cell.as_i64() > val.as_i64(),
                 other => panic!("the fake does not do {other}"),
             }
         })
@@ -64,6 +67,9 @@ impl Host for FakeHost {
         let mut changed = 0;
         match request["op"].as_str().unwrap() {
             "insert" => {
+                if let Some(racer) = self.racer.borrow_mut().take() {
+                    rows.push(racer);
+                }
                 let values = request["values"].as_object().unwrap().clone();
                 if rows.iter().any(|r| r[unique] == values[unique]) {
                     return Err("a unique column already holds that value".to_owned());
