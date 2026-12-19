@@ -105,6 +105,7 @@ export class Host {
   readonly ents = new Map<number, HostEnt>();
   phase: 0 | 1 = 0;
   round = 1;
+  roundWinner = -1;
   clockMs: number;
   stress = false;
   bots: number;
@@ -713,7 +714,8 @@ export class Host {
     let top = winner ?? (tied ? undefined : sorted[0]);
     if (this.rules.coop) top = undefined;
     else if (this.rules.winnerOf) top = this.rules.winnerOf(this, winner);
-    this.events.push({ k: 'round', phase: 1, winner: top ? top.slot : -1 });
+    this.roundWinner = top ? top.slot : -1;
+    this.events.push({ k: 'round', phase: 1, winner: this.roundWinner });
   }
 
   // Lets the killstreak sentries use the same shot rules as a player.
@@ -743,6 +745,7 @@ export class Host {
       e.deaths = 0;
       if (!e.waiting && !e.queued) this.spawn(e);
     }
+    this.roundWinner = -1;
     this.events.push({ k: 'round', phase: 0, winner: -1 });
   }
 
@@ -919,7 +922,7 @@ export class Host {
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: PROTO, k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: PROTO, k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -934,6 +937,7 @@ export class Host {
     this.phase = roster.m[0] as 0 | 1;
     this.clockMs = Math.min(this.phase === 0 ? this.world.matchMs : INTERMISSION_MS, Math.max(1000, roster.m[1] - elapsedMs));
     this.round = Math.min(Math.max(1, roster.m[2]), ROUND_MAX);
+    this.roundWinner = this.phase === 1 ? (roster.rw ?? -1) : -1;
     this.stress = roster.x === 1;
     roster.pt.forEach((remaining, i) => {
       if (i < this.pkAvail.length) {

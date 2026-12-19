@@ -101,6 +101,8 @@ export interface RosterMsg {
   // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
   tm?: number[];
   ts?: number[];
+  // Who won the round that is being shown (-1 for none), while the end screen is up.
+  rw?: number;
   // The vote on what to play next, while there is one.
   bl?: BallotMsg;
   // Each roster entry's weapon camo, in the roster's order; left out when nobody has one.
@@ -346,6 +348,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       o: [int(o[0], 0, MAX_MAP), int(o[1], 0, 2), int(o[2], 0, MAX_MODE)],
       ...(d.rt === undefined ? {} : { rt: arr(d.rt, MAX_SLOTS).map((v) => { const a = tuple(v, 2); return [int(a[0], 0, MAX_SLOTS - 1), int(a[1], 0, 60000)]; }) }),
       ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
+      ...(d.rw === undefined ? {} : { rw: int(d.rw, -1, MAX_SLOTS - 1) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
       ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
