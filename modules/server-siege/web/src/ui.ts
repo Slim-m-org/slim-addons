@@ -401,7 +401,7 @@ export class Ui {
       <h3>Meet the crowd</h3><div class="legend">${legend}</div>
       <h3>Keys</h3>
       <div class="kbd-row"><span>1 to 8</span><span>Pick a tower</span></div><div class="kbd-row"><span>Q, W</span><span>Upgrade path one, two</span></div><div class="kbd-row"><span>T</span><span>Change aim</span></div>
-      <div class="kbd-row"><span>Space</span><span>Ready for the next wave</span></div><div class="kbd-row"><span>F</span><span>Game speed</span></div><div class="kbd-row"><span>Arrows, Enter</span><span>Move the map cursor, place or select (Space too)</span></div><div class="kbd-row"><span>Esc</span><span>Cancel</span></div>
+      <div class="kbd-row"><span>Space</span><span>Ready for the next wave</span></div><div class="kbd-row"><span>F</span><span>Game speed</span></div><div class="kbd-row"><span>Arrows, Enter</span><span>Move the map cursor, place or select. Space does too until you press Esc</span></div><div class="kbd-row"><span>Esc</span><span>Cancel</span></div>
       <div class="row" style="margin-top:12px"><button class="ui-btn ui-btn--primary" data-act="close">Close</button></div></div>`);
   }
 

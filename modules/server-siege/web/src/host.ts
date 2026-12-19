@@ -65,7 +65,7 @@ export class Host {
   private botSeq = 0;
   private clock = 0;
   private minesAt = 0;
-  private lastMines = '';
+  private lastMines: string | null = null;
 
   constructor(readonly selfId: string, private readonly deps: HostDeps, public ep = 1) {
     this.seed = deps.seed ?? (Date.now() & 0xffffff);
@@ -149,7 +149,7 @@ export class Host {
     this.dirty = true;
     // A page that just arrived has not seen the mines, and they are only sent when they change.
     this.minesAt = 0;
-    this.lastMines = '';
+    this.lastMines = null;
     this.seatSpectators();
   }
 

@@ -42,7 +42,7 @@ export class Input {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
       h.gesture();
       if (h.blocked() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (t?.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
+      if (t?.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) return;
       h.key(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
