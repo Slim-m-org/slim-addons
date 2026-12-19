@@ -99,6 +99,7 @@ export class PrefsStore {
   best: Best = { ...EMPTY_BEST };
   loaded = false;
   private dirty = false;
+  private statsDirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private api: StoreApi | null = null;
 
@@ -109,7 +110,7 @@ export class PrefsStore {
     try {
       const [p, s, b] = await Promise.all([api.get('prefs'), api.get('stats'), api.get('best')]);
       if (!this.dirty) this.prefs = { ...this.prefs, ...cleanPrefs(p.value) };
-      this.stats = cleanStats(s.value);
+      if (!this.statsDirty) this.stats = cleanStats(s.value);
       this.best = cleanBest(b.value);
     } catch {
       this.api = null;
@@ -128,6 +129,7 @@ export class PrefsStore {
     const s = { ...this.stats };
     for (const k of Object.keys(delta) as Array<keyof Stats>) s[k] += delta[k] ?? 0;
     this.stats = s;
+    this.statsDirty = true;
     this.touch();
   }
 
@@ -165,10 +167,12 @@ export class PrefsStore {
   async flush(): Promise<void> {
     if (!this.dirty || !this.loaded || !this.api) return;
     this.dirty = false;
+    this.statsDirty = false;
     try {
       await Promise.all([this.api.set('prefs', this.prefs), this.api.set('stats', this.stats)]);
     } catch {
       this.dirty = true;
+      this.statsDirty = true;
     }
   }
 }

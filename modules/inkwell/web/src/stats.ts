@@ -29,6 +29,13 @@ export function addCareer(old: Career, more: Career): Career {
   return out;
 }
 
+// A game counts only for someone who was at the table while it was played, and a win needs points: nobody wins a game of zeros.
+export function gameOutcome(scores: readonly number[], mine: number | undefined, played: boolean): { counted: boolean; won: boolean } {
+  if (!played || mine === undefined) return { counted: false, won: false };
+  const best = Math.max(...scores);
+  return { counted: true, won: best > 0 && mine === best };
+}
+
 export interface SharedStore {
   update(key: string, change: (old: unknown) => Career): Promise<{ value: Career }>;
   list(q: { key: string }): Promise<Array<{ value: unknown; name: string; mine: boolean }>>;

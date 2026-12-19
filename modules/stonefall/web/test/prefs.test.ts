@@ -88,3 +88,12 @@ test('a fast real race stays on the board, and whole-number nonsense does not', 
   assert.equal(plausible({ ...base, race: 14000 }).race, 14000, 'a very quick real run');
   for (const bad of [1, 11999, 3600001, 1e15]) assert.equal(cleanBest({ ...base, race: bad }).race === 0 ? 0 : plausible(cleanBest({ ...base, race: bad })).race, 0, String(bad));
 });
+
+test('a reconnect before the save went out keeps the totals just counted', async () => {
+  const { api } = fake({ stats: { rounds: 4 } });
+  const p = new PrefsStore(() => undefined);
+  await p.attach(api);
+  p.addStats({ rounds: 1 });
+  await p.attach(api);
+  assert.equal(p.stats.rounds, 5);
+});

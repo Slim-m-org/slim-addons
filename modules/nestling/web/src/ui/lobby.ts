@@ -1,4 +1,4 @@
-import { MAX_SAVES, MAX_SEATS } from '../consts.ts';
+import { MAX_SAVES, MAX_SEATS, MIN_SEATS } from '../consts.ts';
 import type { SavedTable } from '../save.ts';
 import type { Session } from '../session.ts';
 import type { Lobby } from '../wire.ts';
@@ -73,7 +73,7 @@ export class LobbyScreen {
   }
 
   private startBtn(n: number): HTMLElement {
-    const b = h('button', { class: 'ui-btn ui-btn--primary ui-btn--lg', text: n < 2 ? 'Start with a bot' : 'Start the game', attrs: { 'data-go': 'start' }, on: { click: () => this.a.start() } });
+    const b = h('button', { class: 'ui-btn ui-btn--primary ui-btn--lg', text: n < MIN_SEATS ? 'Start with a bot' : 'Start the game', attrs: { 'data-go': 'start' }, on: { click: () => this.a.start() } });
     return b;
   }
 

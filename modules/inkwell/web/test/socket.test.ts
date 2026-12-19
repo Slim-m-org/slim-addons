@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { startServer } from '../dev/server.mjs';
 import { Net, type WsLike } from '../../../../web-shared/src/net.ts';
@@ -7,6 +8,8 @@ import { Session } from '../src/session.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const APP = new URL('../dist/app.html', import.meta.url).pathname;
+
+if (!existsSync(APP)) throw new Error(`${APP} is missing: run "npm run build" in modules/inkwell/web first`);
 
 interface Peer { name: string; net: Net; session: Session }
 

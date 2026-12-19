@@ -1,6 +1,6 @@
 import type { Seat } from '../rules/state.ts';
 import type { Act } from '../rules/game.ts';
-import type { BirdOn, Mods, Stock } from '../rules/types.ts';
+import type { BirdOn, Stock } from '../rules/types.ts';
 import type { PrivView, PubView, SeatView } from '../view.ts';
 import type { CardSheet } from './sheets.ts';
 
@@ -35,7 +35,6 @@ export interface Env {
 }
 
 export const boardOf = (s: SeatView): BirdOn[][] => s.board.map((row) => row.map(([c, eggs]) => ({ c, eggs })));
-export const modsOf = (v: PubView): Mods => v.mods;
 export const stockOf = (f: number[]): Stock => ({ seed: f[0], berry: f[1], grub: f[2], fish: f[3] });
 
 // Scoring reads only the board, food and goal of a seat, which a public view has.

@@ -44,5 +44,3 @@ export const PRIVATE: readonly PrivDef[] = [
   { id: 'full', name: 'Warm Nests', text: 'Birds with a full nest', tiers: [[4, 2], [6, 5], [7, 8]], full: [[8, 2], [11, 5], [13, 8]] },
   { id: 'big', name: 'Prized Collection', text: 'Birds worth 4 or more points', tiers: [[1, 2], [2, 4], [3, 7], [4, 10]], full: [[2, 3], [4, 6], [6, 9]] },
 ];
-
-export const WEATHER_INDEX = new Map(WEATHER.map((w, i) => [w.id, i]));
