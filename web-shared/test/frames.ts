@@ -76,7 +76,7 @@ function build(make: Make, handlers: HandlerName[], filterFrames: boolean, log: 
   for (const name of handlers) h[name] = optional[name];
   const net = make(h, (url) => { const w = new Ws(log, sockets.length); sockets.push(w); log.push(`open ${url}`); return w; }, () => now);
   const step = (ms: number): void => { now += ms; mock.timers.tick(ms); };
-  return { net, sockets, step, setNow: (n: number) => { now = n; } };
+  return { net, sockets, step, setNow: (n: number) => { now = n; }, skip: (ms: number) => { now += ms; } };
 }
 
 function stats(net: FakeNet, log: string[]): void {
@@ -100,7 +100,7 @@ const PEERS = [
 
 function phaseMain(make: Make, usage: Usage, log: string[]): void {
   log.push('== main');
-  const { net, sockets, step } = build(make, usage.handlers, usage.filterFrames, log);
+  const { net, sockets, step, skip } = build(make, usage.handlers, usage.filterFrames, log);
   net.connect();
   const a = sockets[0];
   a.onopen?.();
@@ -176,7 +176,9 @@ function phaseMain(make: Make, usage: Usage, log: string[]): void {
   b.close();
   step(1000);
   sockets[2].onopen?.();
-  step(30000);
+  // The clock moves but no timer runs, so the silent resumed socket is not given up on by the answer timeout.
+  step(9000);
+  skip(21000);
   a.close();
   sockets[2].close();
   step(1000);

@@ -21,7 +21,6 @@ function flight(a: Acc, k: number, r: Ramp): void {
 }
 
 export const GANTRY_Y = 5.6;
-export const DECK_Y = 3.2;
 // The corner towers: a platform on a block with rooms under it, a flight up along the outer wall, and crates to climb by hand.
 const SLAB_BOTTOM = GANTRY_Y - 0.5;
 const DOOR_H = 2.4;

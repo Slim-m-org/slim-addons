@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host, type HostEnt } from '../src/host.ts';
 import { memberKey } from '../src/seats.ts';
-import { teamOfEnt } from '../src/teams.ts';
+import { PLAYING_BIT, setTeamOfEnt, teamOfEnt } from '../src/teams.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { FakeRoom, world } from './room.ts';
 
@@ -199,4 +199,24 @@ test('a frame that throws while read does not escape the session', () => {
   room.run(2);
   const bomb = { t: 'w', get e() { throw new Error('boom'); } };
   assert.doesNotThrow(() => a.session.onMsg(room.hostId, bomb));
+});
+
+test('a person who comes back to a team game keeps their team when they press Play', () => {
+  for (let seed = 1; seed < 20; seed++) {
+    let s = seed;
+    const h = new Host(world, { rnd: () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296), bots: 0 });
+    h.setMode(TDM);
+    const play = (peer: string, member: string): void => {
+      join(h, peer, peer, member);
+      h.handleState(peer, { n: 1, p: [0, 0, 0, 0, 0], f: PLAYING_BIT, w: 0, rc: h.byPeer(peer)!.rc, sh: [] });
+    };
+    play('a', 'ma');
+    play('b', 'mb');
+    play('c', 'mc');
+    for (const [peer, team] of [['a', 0], ['b', 0], ['c', 1]] as const) setTeamOfEnt(h.byPeer(peer)!, team);
+    score(h.byPeer('a')!, 3);
+    h.removeHuman('a');
+    play('a2', 'ma');
+    assert.ok(teamOfEnt(h.byPeer('a2')!) === 0, `seed ${seed}`);
+  }
 });

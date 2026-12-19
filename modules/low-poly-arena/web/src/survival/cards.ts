@@ -13,7 +13,6 @@ export const CARDS: CardDef[] = [
   { id: 7, name: 'Second Skin', gain: 'One more Last Stand', cost: 'earn 20% fewer points' },
 ];
 
-export const CARD_COUNT = CARDS.length;
 export const OFFER_EVERY = 2;
 export const MAX_LIVES = 3;
 

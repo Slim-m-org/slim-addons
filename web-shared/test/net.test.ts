@@ -120,6 +120,39 @@ test('a dropped connection resumes with the token, and gives up after the window
   s.net.close();
 });
 
+test('a resumed socket that never answers is closed and retried, then given up on', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  assert.equal(s.sockets.length, 2);
+  s.sockets[1].open();
+  s.tick(10000);
+  s.tick(1000);
+  assert.equal(s.sockets.length, 3, 'a new socket was tried');
+  for (let i = 0; i < 60 && s.net.status === 'reconnecting'; i++) s.tick(5000);
+  assert.equal(s.net.status, 'closed');
+  s.net.close();
+});
+
+test('a resumed socket that answers in time is left alone', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  s.sockets[1].open();
+  s.tick(5000);
+  s.sockets[1].feed(welcome);
+  s.tick(30000);
+  assert.equal(s.sockets.length, 2);
+  assert.equal(s.net.status, 'online');
+  s.net.close();
+});
+
 test('failing before the first welcome is a plain failure, not a reconnect', (t) => {
   const s = setup(t);
   s.net.connect();

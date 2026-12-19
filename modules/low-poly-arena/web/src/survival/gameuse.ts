@@ -2,7 +2,7 @@ import { WEAPONS } from '../combat.ts';
 import type { HostEnt } from '../host.ts';
 import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
-import { CRATE_COST, DOORS, LAMP_COST, POWER_COST, STATIONS, TRAPS, needsPower } from './layout.ts';
+import { CRATE_COST, DOORS, LAMP_COST, POWER_COST, STATIONS, needsPower } from './layout.ts';
 import { buyDoor, buyStation, refill, repairGap, type Pl } from './shop.ts';
 import type { UseTarget } from './use.ts';
 import { REPAIR_POINTS } from './waves.ts';
@@ -70,4 +70,3 @@ export function useBoards(game: SurvivalGame, p: Pl, op: number, dt: number): vo
   game.applyWorld();
 }
 
-export const trapName = (item: number): string => TRAPS[item].name;

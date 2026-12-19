@@ -1,7 +1,6 @@
 export const SIM_DT = 1 / 60;
 // Your own body moves in finer steps than the rest, so a key press shows within a few milliseconds.
 export const MOVE_STEPS = 4;
-export const SNAP_HZ = 20;
 export const STATE_HZ = 20;
 export const MAX_SLOTS = 48;
 export const MAX_HUMANS = 12;

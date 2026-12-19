@@ -14,7 +14,7 @@ import { FieldCache } from './flow.ts';
 import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
 import { PHASE_ON, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
-import { newPlayer, startLives, type Pl } from './shop.ts';
+import { newPlayer, reviveSeconds, startLives, type Pl } from './shop.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
@@ -240,7 +240,7 @@ export class SurvivalGame {
         const other = this.players.get(target.slot);
         if (!other) continue;
         helped.add(other.slot);
-        other.prog += dt / (this.reviveTime(p));
+        other.prog += dt / reviveSeconds(p);
         if (other.prog >= 1) this.revive(other, p);
       } else if (target.kind === 'door') {
         if (edge) useStation(this, p, ent, target);
@@ -249,10 +249,6 @@ export class SurvivalGame {
       } else if (target.kind === 'board') useBoards(this, p, target.id, dt);
     }
     for (const p of this.players.values()) if (p.st === 1 && !helped.has(p.slot)) p.prog = Math.max(0, p.prog - dt * 0.5);
-  }
-
-  private reviveTime(p: Pl): number {
-    return ((p.upg & 8) !== 0 ? 1.5 : 3) * (hasCard(p.cards, 3) ? 0.5 : 1);
   }
 
   repairHeld(op: number): boolean {

@@ -48,7 +48,13 @@ function balance(host: Host, anyone: boolean): boolean {
   }
 }
 
-export const setTeamOfEnt = (ent: HostEnt, team: number): void => void teams.set(ent, team);
+// Somebody given back their old team keeps it when they press Play.
+const returned = new WeakSet<HostEnt>();
+
+export const setTeamOfEnt = (ent: HostEnt, team: number): void => {
+  teams.set(ent, team);
+  returned.add(ent);
+};
 
 export const teamOfEnt = (ent: HostEnt): number => teams.get(ent) ?? -1;
 
@@ -63,7 +69,7 @@ export const TEAM_DEATHMATCH: GameMode = {
   teamOf: (_host, ent) => teamOfEnt(ent),
   joined: (host, ent) => place(host, ent),
   onState: (host, ent, msg) => {
-    if (ent.waiting && (msg.f & PLAYING_BIT) !== 0) place(host, ent);
+    if (ent.waiting && (msg.f & PLAYING_BIT) !== 0 && !returned.has(ent)) place(host, ent);
   },
   onRoundStart: (host) => {
     tally(host).score = [0, 0];

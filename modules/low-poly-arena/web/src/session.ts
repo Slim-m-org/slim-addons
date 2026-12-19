@@ -112,6 +112,8 @@ export class Session {
   hostGeneration = 0;
   // Who won the round that just ended, as the host named them.
   roundWinner = '';
+  // The round ended with nobody ahead, outside the team and co-op modes.
+  roundDraw = false;
   streaks: StreakFrame = EMPTY_STREAKS;
   streaksAt = 0;
   private streaksBefore: StreakFrame = EMPTY_STREAKS;
@@ -287,7 +289,7 @@ export class Session {
 
   private answerQuery(to: string, n: number): void {
     const send = (d: object): void => void this.opts.transport.send(to, encode({ t: 'a', n, ...d }));
-    const raw: unknown = this.host ? JSON.parse(this.host.buildRoster()) : this.rosterRaw;
+    const raw: unknown = this.host ? JSON.parse(this.host.buildRoster(false)) : this.rosterRaw;
     if (!raw) return send({});
     const recs = this.host ? this.host.records() : [...this.lastRecs.values()];
     send({ e: recs.map(recToWire) });
@@ -728,6 +730,7 @@ export class Session {
         this.fx.streak?.(e.kind, e.phase, this.nameOf(e.slot), e.slot === this.mySlot);
       } else if (e.k === 'round') {
         this.roundWinner = e.winner >= 0 ? this.nameOf(e.winner) : '';
+        this.roundDraw = e.phase === 1 && e.winner < 0 && !modeOf(this.mode).coop;
         this.fx.round?.(e.phase, this.roundWinner, this.teams.won(this.mySlot) ?? e.winner === this.mySlot);
       }
     }
