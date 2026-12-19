@@ -50,9 +50,6 @@ export function ranking(mode: number, members: Member[]): Member[] {
   return [...seats].sort((a, b) => b.score - a.score);
 }
 
-// A place for a player who just went out: last standing is first.
-export const placeOnExit = (aliveBefore: number): number => aliveBefore;
-
 // Seats on a shared board of a given width (four plus five a seat).
 export const seatsOnBoard = (width: number): number => Math.max(1, Math.round((width - 4) / 5));
 
