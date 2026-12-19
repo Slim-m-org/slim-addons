@@ -20,6 +20,8 @@ pub struct FakeHost {
     pub posts: RefCell<Vec<String>>,
     /// Refuse every `data.store` call, as a host that never approved it does.
     pub refuse_data: Cell<bool>,
+    /// Refuse every `message.post`, as a host does past its rate limit.
+    pub refuse_post: Cell<bool>,
 }
 
 impl Default for FakeHost {
@@ -46,6 +48,7 @@ impl Default for FakeHost {
             log: RefCell::new(Vec::new()),
             posts: RefCell::new(Vec::new()),
             refuse_data: Cell::new(false),
+            refuse_post: Cell::new(false),
         }
     }
 }
@@ -218,6 +221,9 @@ impl Host for FakeHost {
                 Ok(json!({"ok": true, "rows": rows, "next": after + rows.len()}))
             }
             Some("message.post") => {
+                if self.refuse_post.get() {
+                    return Err("message.post rate limit reached".into());
+                }
                 let mut posts = self.posts.borrow_mut();
                 if posts.len() >= 3 {
                     return Err("message.post budget spent".into());

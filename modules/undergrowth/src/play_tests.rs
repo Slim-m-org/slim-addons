@@ -192,6 +192,34 @@ fn a_season_ends_once_records_everyone_and_asks_for_one_herald() {
 }
 
 #[test]
+fn a_refused_almanac_or_herald_post_answers_ok_so_the_hosts_breaker_stays_shut() {
+    let host = FakeHost::default();
+    host.refuse_post.set(true);
+    let day = 86_400_000;
+    call(&host, "@event", "bot", &message("m2", "u1", "hi"), T0, json!({}));
+    let almanac = call(&host, "almanac", "bot", "", T0 + 1000, json!({}));
+    assert_eq!(almanac["ok"], true, "{almanac}");
+    assert!(almanac["output"].as_str().unwrap().contains("refused"), "{almanac}");
+    let fast = json!({"season_ticks": 200, "tick_ms": 150});
+    let mut s = scene(&call(&host, "undergrowth", "alice", "", T0 + day, fast.clone()));
+    let mut now = T0 + day;
+    let input = |action: &str, s: &Value| json!({"action": action, "state": state(s)}).to_string();
+    now += 10;
+    s = scene(&call(&host, "undergrowth", "bob", &input("join", &s), now, fast.clone()));
+    let mut game_id = None;
+    while !decoded(&s).0.over {
+        now += 6_000;
+        let reply = call(&host, "undergrowth", "alice", &input("refresh", &s), now, fast.clone());
+        if let Some(t) = reply.get("run_after") {
+            game_id = t["input"].as_str().map(str::to_owned);
+        }
+        s = scene(&reply);
+    }
+    let herald = call(&host, "herald", "bot", &game_id.unwrap(), now + 10_000, json!({}));
+    assert_eq!(herald["ok"], true, "{herald}");
+}
+
+#[test]
 fn my_colony_is_private_and_a_burst_from_it_lands_on_the_board_once() {
     let host = FakeHost::default();
     let s0 = launch(&host);
