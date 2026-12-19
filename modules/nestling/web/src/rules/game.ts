@@ -175,7 +175,8 @@ function actStudy(g: Game, a: Extract<Act, { t: 's' }>): string | null {
   const n = actionSize('study', s.board, mods(g));
   const fromDisplay = a.d.filter((d) => d >= 0);
   if (a.d.length !== Math.min(n, g.deck.length + g.display.length)) return 'bad study';
-  if (!validPick(fromDisplay, g.display.length) || a.d.some((d) => d < -1)) return 'bad pick';
+  const blind = a.d.length - fromDisplay.length;
+  if (!validPick(fromDisplay, g.display.length) || a.d.some((d) => d < -1) || blind > g.deck.length + g.discard.length) return 'bad pick';
   beginAction(g);
   for (const d of a.d) if (d < 0) drawCards(g, g.active, 1);
   for (const d of [...fromDisplay].sort((x, y) => y - x)) s.hand.push(g.display.splice(d, 1)[0]);
@@ -253,6 +254,7 @@ export function apply(g: Game, a: Act, by: number): string | null {
   if (a.t === 'k') {
     if (p.kind !== 'keep' || by !== a.s) return 'not your choice';
   } else if (p.seat !== by) return 'not your turn';
+  const prevBy = g.lastBy;
   g.v++;
   g.lastBy = by;
   let err: string | null;
@@ -265,6 +267,7 @@ export function apply(g: Game, a: Act, by: number): string | null {
   else err = actWelcome(g, a);
   if (err) {
     g.v--;
+    g.lastBy = prevBy;
     return err;
   }
   settle(g);

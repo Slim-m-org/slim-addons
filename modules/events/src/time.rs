@@ -67,7 +67,7 @@ pub fn parse_when(text: &str, now_ms: i64) -> Result<(i64, i32), String> {
     let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
     let (at, zone) = match words.first().map(String::as_str) {
         None => return Err(USAGE.to_owned()),
-        Some("in") => (now_ms + parse_span(&words[1..].concat())?, 0),
+        Some("in") => (now_ms.saturating_add(parse_span(&words[1..].concat())?), 0),
         Some(_) => parse_absolute(&words, now_ms)?,
     };
     if at <= now_ms {
@@ -131,8 +131,11 @@ fn parse_absolute(words: &[String], now_ms: i64) -> Result<(i64, i32), String> {
 fn parse_date(word: &str) -> Result<i64, String> {
     let parts: Vec<i64> = word.split('-').filter_map(|p| p.parse().ok()).collect();
     let [y, m, d] = parts[..] else { return Err(USAGE.to_owned()) };
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(1970..=9999).contains(&y) {
+        return Err(format!("{word} is not a date"));
+    }
     let days = days_from_civil(y, m, d);
-    if !(1..=12).contains(&m) || civil_from_days(days) != (y, m, d) || !(1970..=9999).contains(&y) {
+    if civil_from_days(days) != (y, m, d) {
         return Err(format!("{word} is not a date"));
     }
     Ok(days)
@@ -181,6 +184,13 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 1_764_000_000_000; // 2025-11-24 16:00 UTC
+
+    #[test]
+    fn a_span_or_date_far_past_the_limit_is_refused_for_being_too_far_ahead_or_not_a_date() {
+        let ahead = parse_when("in 9999999999999d", NOW).unwrap_err();
+        assert!(ahead.contains("a year ahead"), "{ahead}");
+        assert!(parse_when("9223372036854775807-01-01 10:00", NOW).unwrap_err().contains("not a date"));
+    }
 
     #[test]
     fn civil_dates_round_trip_across_leap_years() {

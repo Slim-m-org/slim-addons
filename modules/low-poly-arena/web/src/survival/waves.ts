@@ -34,7 +34,6 @@ const REPEAT = new Map<number, number>([[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACK
 // The first ten waves are fixed; after that the same three rule changes come round again, and every fifth wave is a boss.
 export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? FIRST_TEN : REPEAT).get(wave <= WIN_WAVE ? wave : wave % BOSS_EVERY) ?? SPECIAL_NONE;
 
-export const planCounts = (q: WavePlan): number[] => q.counts;
 export const planOf = (c: number[]): WavePlan => ({ counts: FOES.map((_, k) => c[k] ?? 0) });
 export const totalOf = (q: WavePlan): number => q.counts.reduce((a, n) => a + n, 0);
 

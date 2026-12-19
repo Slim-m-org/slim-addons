@@ -410,3 +410,58 @@ test('a hostile last roster and records cannot break the next host or the client
   assert.ok(h2.round >= 1 && h2.round <= 99999, 'the round wraps instead of passing the parser limit');
   assert.ok(parseWorld(JSON.parse(h2.buildSnapshot()[0])));
 });
+
+function roundEvent(h: Host): { winner: number } | undefined {
+  for (const f of h.buildSnapshot()) {
+    const ev = parseWorld(JSON.parse(f))!.ev.find((e) => e.k === 'round' && e.phase === 1);
+    if (ev && ev.k === 'round') return { winner: ev.winner };
+  }
+  return undefined;
+}
+
+test('a clock that runs out on a full tie names nobody', () => {
+  const h = bare();
+  h.endRound();
+  assert.equal(roundEvent(h)?.winner, -1);
+});
+
+test('a clock that runs out with one more kill names that player', () => {
+  const h = bare();
+  const b = h.byPeer('b')!;
+  b.kills = 1;
+  h.endRound();
+  assert.equal(roundEvent(h)?.winner, b.slot);
+});
+
+test('a tie on kills is broken by fewer deaths', () => {
+  const h = bare();
+  const a = h.byPeer('a')!;
+  h.byPeer('b')!.deaths = 1;
+  h.endRound();
+  assert.equal(roundEvent(h)?.winner, a.slot);
+});
+
+test('a page shows a round that ended level as a draw', async () => {
+  const { FakeRoom } = await import('./room.ts');
+  const room = new FakeRoom();
+  const a = room.join('Ada', false);
+  const b = room.join('Bea', false);
+  a.session.playing = b.session.playing = true;
+  room.run(2);
+  const host = room.host().session.host!;
+  host.endRound();
+  room.run(0.5);
+  assert.ok(a.session.roundDraw && b.session.roundDraw);
+});
+
+test('answering a new host\'s question leaves the roster due for broadcast', async () => {
+  const { FakeRoom } = await import('./room.ts');
+  const room = new FakeRoom();
+  const a = room.join('Ada', false);
+  room.run(2);
+  const host = a.session.host!;
+  host.buildRoster();
+  host.dirtyRoster();
+  (a.session as unknown as { answerQuery(to: string, n: number): void }).answerQuery('p9', 1);
+  assert.ok(host.rosterDue());
+});

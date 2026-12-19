@@ -28,13 +28,16 @@ fn call<H: Host>(host: &H, op: &str, rest: Value) -> Result<Value, String> {
 }
 
 /// The board to play on. Returns whether it can be scored: a preset board is trusted when it is
-/// fresh or this module holds its record; a state with progress and no record is played unscored.
+/// fresh or this module holds its record; a state with progress and no record, or already marked unscored, is played unscored.
 pub fn load<H: Host>(host: &H, echoed: Board) -> (Board, bool) {
     if echoed.level.preset_name().is_none() {
         return (echoed, false);
     }
     if !progressed(&echoed) {
         return (fresh(echoed), true);
+    }
+    if echoed.unverifiable {
+        return (echoed, false);
     }
     let held = call(host, "get", json!({"where": [{"col": "k", "op": "eq", "val": key(&echoed)}]}));
     let stored = held.ok().and_then(|reply| reply["rows"][0]["state"].as_str().map(Board::from_state));
@@ -65,15 +68,15 @@ fn fresh(mut board: Board) -> Board {
 }
 
 /// Keeps `board` as the record for its key once a dig has started it; a no-op for a board that
-/// `load` could not trust, so a forged state never becomes a record.
-pub fn save<H: Host>(host: &H, board: &Board, trusted: bool, now_ms: i64) {
+/// `load` could not trust, so a forged state never becomes a record. False when the record could not be written.
+pub fn save<H: Host>(host: &H, board: &Board, trusted: bool, now_ms: i64) -> bool {
     if !trusted || !progressed(board) || board.level.preset_name().is_none() {
-        return;
+        return true;
     }
     let first = board.moves.iter().filter(|m| matches!(m, Move::Dig(_))).count() <= 1;
     if first {
         let _ = call(host, "delete", json!({"where": [{"col": "at", "op": "lt", "val": now_ms - KEEP_MS}]}));
     }
     let values = json!({"k": key(board), "state": board.state(), "at": now_ms});
-    let _ = call(host, "upsert", json!({"values": values, "on": "k"}));
+    call(host, "upsert", json!({"values": values, "on": "k"})).is_ok()
 }

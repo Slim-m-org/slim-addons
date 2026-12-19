@@ -108,7 +108,8 @@ fn win_card(board: &Board, now_ms: i64, width: f64, height: f64) -> Vec<Value> {
 
 fn status(board: &Board, now_ms: i64) -> String {
     let time = board.elapsed_ms(now_ms).map(clock);
-    let with_time = |text: String| time.clone().map_or_else(|| text.clone(), |t| format!("{text} - {t}"));
+    let unscored = if board.unverifiable && board.level.preset_name().is_some() { " - not scored" } else { "" };
+    let with_time = |text: String| time.clone().map_or_else(|| format!("{text}{unscored}"), |t| format!("{text} - {t}{unscored}"));
     if board.dead {
         with_time("boom - new game to try again".to_owned())
     } else if board.won() {

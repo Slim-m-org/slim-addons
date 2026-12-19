@@ -88,3 +88,42 @@ test('a fast real race stays on the board, and whole-number nonsense does not', 
   assert.equal(plausible({ ...base, race: 14000 }).race, 14000, 'a very quick real run');
   for (const bad of [1, 11999, 3600001, 1e15]) assert.equal(cleanBest({ ...base, race: bad }).race === 0 ? 0 : plausible(cleanBest({ ...base, race: bad })).race, 0, String(bad));
 });
+
+test('a reconnect before the save went out keeps the totals just counted', async () => {
+  const { api } = fake({ stats: { rounds: 4 } });
+  const p = new PrefsStore(() => undefined);
+  await p.attach(api);
+  p.addStats({ rounds: 1 });
+  await p.attach(api);
+  assert.equal(p.stats.rounds, 5);
+});
+
+test('a match counted before the saved totals arrived is added to them, never written over them', async () => {
+  const { api, saved } = fake({ stats: { matches: 200, lines: 9000 } });
+  const broken: StoreApi = { ...api, get: async () => { throw new Error('unavailable'); } };
+  const p = new PrefsStore(() => undefined);
+  await p.attach(broken);
+  p.addStats({ matches: 1, lines: 20 });
+  await p.attach(api);
+  await p.flush();
+  assert.deepEqual([p.stats.matches, p.stats.lines], [201, 9020]);
+  assert.equal((saved.stats as { matches: number }).matches, 201);
+  await p.attach(api);
+  assert.equal(p.stats.matches, 201, 'and it is added only once');
+});
+
+test('totals whose save failed are still added to what the server has later', async () => {
+  const { api, saved } = fake({ stats: { matches: 5 } });
+  let down = false;
+  const p = new PrefsStore(() => undefined);
+  const shaky: StoreApi = { ...api, set: async (k, v) => { if (down) throw new Error('offline'); return api.set(k, v); } };
+  await p.attach(shaky);
+  down = true;
+  p.addStats({ matches: 1 });
+  await p.flush();
+  down = false;
+  saved.stats = { matches: 9 };
+  await p.attach(shaky);
+  await p.flush();
+  assert.equal((saved.stats as { matches: number }).matches, 10);
+});

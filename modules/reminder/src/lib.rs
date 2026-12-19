@@ -10,6 +10,8 @@
 mod command;
 #[cfg(test)]
 mod fake;
+#[path = "../../../rust-shared/hidden.rs"]
+mod hidden;
 mod host;
 mod parse;
 mod store;

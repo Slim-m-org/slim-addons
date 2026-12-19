@@ -22,6 +22,7 @@ import { cleanBest, plausible } from './prefs.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui-views.ts';
+import { playedMatch } from './rounds.ts';
 import { PhaseClock, layoutFor, mainOf, minisOf, pickRivals, shifted, shownCount, watchedOf } from './view.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 
@@ -285,7 +286,7 @@ function phaseChanged(ph: number, st: NonNullable<ReturnType<Session['state']>>)
 
 function recordMatch(st: NonNullable<ReturnType<Session['state']>>): void {
   const me = session.me();
-  if (!me || me.late || recordedRd === st.rd) return;
+  if (!playedMatch(me, session.local !== null) || !me || recordedRd === st.rd) return;
   recordedRd = st.rd;
   boardTab = TAB_OF_MODE[st.mode] ?? 0;
   const won = st.win === me.slot;

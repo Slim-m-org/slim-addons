@@ -11,8 +11,8 @@ try {
   for (const p of pages) await p.eval('window.__inkwell.enter()');
   await sleep(500);
   await pages[0].shot(`${SHOTS}/r6-lobby-800x500.png`);
-  const vis = await pages[0].eval('(() => { const b = document.querySelector(".startrow button, .startrow"); const r = b.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()');
-  console.log('startrow', JSON.stringify(vis));
+  const vis = await pages[0].eval('(() => { const b = document.querySelector(".lfoot button"); const r = b.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()');
+  console.log("start button", JSON.stringify(vis));
   if (vis[1] > vis[2] + 1) { failed = true; console.log('FAIL start not in view'); }
   const host = pages.find(async () => true);
   for (const p of pages) if (await p.eval('window.__inkwell.session.isHost')) await p.eval('window.__inkwell.actions.start()');

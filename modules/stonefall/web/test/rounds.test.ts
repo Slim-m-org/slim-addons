@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as C from '../src/consts.ts';
-import { levelAt, ranking, suddenRows, verdict } from '../src/rounds.ts';
+import { levelAt, playedMatch, ranking, suddenRows, verdict } from '../src/rounds.ts';
 import type { Member } from '../src/wire.ts';
 
 const m = (slot: number, over: Partial<Member> = {}): Member => ({ id: `p${slot}`, slot, name: `P${slot}`, bot: false, level: 0, wins: 0, alive: true, place: 0, score: 0, lines: 0, sent: 0, late: false, away: false, fin: 0, who: '', ...over });
@@ -66,4 +66,11 @@ test('sudden death grows with the time past the limit', () => {
   assert.equal(suddenRows(C.SUDDEN_AT), 1);
   assert.equal(suddenRows(C.SUDDEN_AT + 95), 4);
   assert.equal(suddenRows(10), 1);
+});
+
+test('a match counts only for a seated player whose own quarry ran', () => {
+  assert.equal(playedMatch(m(0), true), true);
+  assert.equal(playedMatch(m(0), false), false, 'joined at the results screen');
+  assert.equal(playedMatch(m(1, { late: true }), true), false);
+  assert.equal(playedMatch(undefined, true), false);
 });

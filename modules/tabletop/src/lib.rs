@@ -7,6 +7,8 @@
 //! imports is `slim.host_call`, for `kv.store`. It never traps on bad input; it
 //! always answers with `{"ok":true,"output":...}` or `{"ok":false,"error":...}`.
 
+#[path = "../../../rust-shared/hidden.rs"]
+mod hidden;
 mod initiative;
 mod kv;
 mod notation;

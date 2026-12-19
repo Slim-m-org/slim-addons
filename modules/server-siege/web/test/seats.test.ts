@@ -5,6 +5,7 @@ import { putMine } from '../src/sim-towers.ts';
 import type { Seat } from './room.ts';
 
 const slotOf = (s: Seat, id: string) => s.session.state()!.members.find((m) => m.id === id)?.slot ?? -9;
+const minesOf = (s: Seat) => (s.session as unknown as { mines: unknown[] }).mines.length;
 const members = (s: Seat) => s.session.state()!.members;
 const NEAR: [number, number] = [4, 2];
 
@@ -152,4 +153,37 @@ test('a visible old host reports so on the handover, even when the report is ahe
   room.handoff(seats[1].id);
   room.run(8);
   assert.equal(seats[1].session.host!.isHidden(host.id), false);
+});
+
+test('a page that joined after the mines were laid still has them when it becomes host', () => {
+  const { room, seats, host } = started(0, [['Ada', 'ma'], ['Bo', 'mb']]);
+  host.session.command({ c: 'place', kind: 7, cx: 4, cy: 2 });
+  const sim = host.session.host!.sim!;
+  for (const [x, y] of [[1.5, 2.5], [2.5, 2.5], [3.5, 2.5]]) putMine(sim, sim.towers[0], x, y);
+  room.run(3);
+  const late = room.join('Cy', 7, 'mc');
+  room.run(5);
+  room.leave(seats[1].id);
+  room.leave(host.id);
+  room.run(0.5);
+  assert.equal(late.session.isHost, true);
+  assert.equal(late.session.host!.sim!.mines.length, 3);
+});
+
+test('mines that went off just before someone joined do not come back on the guests', () => {
+  const room = new FakeRoom();
+  const [h, guest] = [room.join('Ada', 7, 'm0'), room.join('Ben', 7, 'm1')];
+  room.run(1);
+  h.session.command({ c: 'start' });
+  room.run(1);
+  h.session.command({ c: 'place', kind: 7, cx: 4, cy: 2 });
+  const sim = h.session.host!.sim!;
+  sim.towers[0].cd = 1e9;
+  for (const x of [1.5, 2.5, 3.5]) putMine(sim, sim.towers[0], x, 2.5);
+  room.run(2.5);
+  sim.mines = [];
+  room.join('Late', 7, 'm2');
+  assert.equal(minesOf(guest), 3);
+  room.run(10);
+  assert.equal(minesOf(guest), 0);
 });

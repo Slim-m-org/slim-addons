@@ -68,6 +68,8 @@ export interface NetConfig {
 }
 
 const RESUME_WINDOW_MS = 28000;
+// A resumed socket that says nothing this long is closed, so the retry path runs.
+const RESUME_ANSWER_MS = 10000;
 const MEMBER_MAX = 128;
 const DEFAULT_MAX_IN_FRAME = 256 * 1024;
 const DEFAULT_MAX_PLAYERS = 12;
@@ -112,6 +114,7 @@ export class Net implements Transport {
   private closedForGood = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private answerTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly maxIn: number;
   private readonly capMeasure: Measure;
 
@@ -137,7 +140,13 @@ export class Net implements Transport {
     this.closedForGood = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.clearAnswer();
     this.ws?.close();
+  }
+
+  private clearAnswer(): void {
+    if (this.answerTimer) clearTimeout(this.answerTimer);
+    this.answerTimer = null;
   }
 
   // Cuts the socket without ending the session, as a dropped connection would.
@@ -154,7 +163,19 @@ export class Net implements Transport {
       return;
     }
     this.ws = ws;
+    this.clearAnswer();
+    const giveTime = (): void => {
+      this.clearAnswer();
+      this.answerTimer = setTimeout(() => {
+        ws.onclose = null;
+        ws.close();
+        this.onClose(ws);
+      }, RESUME_ANSWER_MS);
+    };
+    if (resuming) giveTime();
     ws.onopen = () => {
+      // The relay spends the resume token on reading it, so closing too early would end the game.
+      if (resuming) giveTime();
       const hello = resuming ? { t: 'hello', v: 1, resume: this.resume } : { t: 'hello', v: 1, ticket: this.ticket };
       ws.send(JSON.stringify(hello));
     };
@@ -165,6 +186,7 @@ export class Net implements Transport {
 
   private onClose(ws: WsLike): void {
     if (ws !== this.ws) return;
+    this.clearAnswer();
     this.h.onDown?.();
     if (this.closedForGood) return;
     if (this.status === 'closed') return;
@@ -208,7 +230,7 @@ export class Net implements Transport {
     if (o.t === 'msg' && data.length > this.cfg.maxFrame * 2) return;
     this.h.onFrame?.(o);
     switch (o.t) {
-      case 'welcome': this.onWelcome(o); break;
+      case 'welcome': this.clearAnswer(); this.onWelcome(o); break;
       case 'join': {
         const p = parsePeer(o.peer, this.cfg);
         if (p) this.h.onJoin(p);
@@ -240,6 +262,7 @@ export class Net implements Transport {
       case 'saved': this.h.onSaved?.(o.d); break;
       case 'stored': this.h.onStored?.(o.ok === true); break;
       case 'bye': {
+        this.clearAnswer();
         this.closedForGood = true;
         this.set('closed', (this.cfg.byeText ?? rawBye)(o.reason));
         this.ws?.close();

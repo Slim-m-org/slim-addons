@@ -2,10 +2,18 @@
   "schema": 1,
   "id": "reminder",
   "name": "Reminder",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "summary": "Say when and what with /remind 30m take the bread out, and the channel you set it in is told when it is time.",
   "description": "/remind 30m take the bread out sets a reminder for 30 minutes from now (m for minutes, h for hours, d for days, from one minute to 30 days). /reminders lists your own reminders and /unremind 2 cancels one of them by its number; nobody else can see or cancel them. When one comes due, Reminder posts it as Reminder in the channel it was set in, when it comes due, and only where Reminder is allowed to post. Each member can have 5 reminders waiting and a space up to 30, each up to 200 characters. It uses kv.store to remember them, schedule to wake each one at its time, and message.post to say it: an admin approves each when installing. A reminder set before this version has no channel and is still posted in the channel an admin picked. It reads the host's clock (now_ms), so it needs a slim that provides one.",
   "changelog": [
+    {
+      "version": "0.2.1",
+      "changes": [
+        "One reminder that cannot be posted no longer switches the module off or holds up everyone else's.",
+        "A reminder is no longer dropped for being late after the server was down, and one that fails 12 times in a row is given up.",
+        "Text with hidden characters is refused when you set the reminder."
+      ]
+    },
     {
       "version": "0.2.0",
       "changes": [
@@ -40,8 +48,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/reminder/0.2.0/module.wasm",
-    "sha256": "e199f9413f1d21cefe9e9cfdb4274c79069c4e67a030455459f88210d739691f"
+    "path": "modules/reminder/0.2.1/module.wasm",
+    "sha256": "2a8cdbae0283274868853d73f3ed91fe8e8e10de3f934230204d201db83a6275"
   },
   "permissions": [
     {

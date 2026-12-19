@@ -91,7 +91,7 @@ impl Board {
     /// caller can stop animating a board that has settled.
     pub fn step(&self) -> (Board, bool) {
         let mut next = Board {
-            gen: self.gen + 1,
+            gen: self.gen.saturating_add(1),
             cells: vec![false; COLS * ROWS],
         };
         let mut changed = false;
@@ -269,6 +269,13 @@ fn gosper_gun() -> Pattern {
 #[cfg(test)]
 mod tests {
     use super::Board;
+
+    #[test]
+    fn a_forged_last_generation_stays_put_instead_of_overflowing() {
+        let state = Board::blank().to_state().replacen(",0,", &format!(",{},", u64::MAX), 1);
+        let (next, _) = Board::from_state(&state).step();
+        assert_eq!(next.gen, u64::MAX);
+    }
 
     #[test]
     fn a_space_drawn_glider_matches_the_dot_drawn_one() {

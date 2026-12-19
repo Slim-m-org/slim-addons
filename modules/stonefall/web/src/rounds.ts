@@ -50,9 +50,6 @@ export function ranking(mode: number, members: Member[]): Member[] {
   return [...seats].sort((a, b) => b.score - a.score);
 }
 
-// A place for a player who just went out: last standing is first.
-export const placeOnExit = (aliveBefore: number): number => aliveBefore;
-
 // Seats on a shared board of a given width (four plus five a seat).
 export const seatsOnBoard = (width: number): number => Math.max(1, Math.round((width - 4) / 5));
 
@@ -71,3 +68,6 @@ export function rerunAllowed(mode: number, clock: number, members: Member[]): bo
 
 // Gravel a round past its time limit sends to everyone still standing; more as it drags on.
 export const suddenRows = (clock: number): number => 1 + Math.floor(Math.max(0, clock - C.SUDDEN_AT) / 30);
+
+// A match counts for a seated player whose own quarry ran: somebody who joined at the results screen, or only watched, has played nothing.
+export const playedMatch = (me: Member | undefined, ranQuarry: boolean): boolean => !!me && !me.late && ranQuarry;

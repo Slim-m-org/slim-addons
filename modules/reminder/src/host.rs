@@ -6,6 +6,8 @@ pub trait Host {
     fn get(&self, key: &str) -> Result<Option<String>, KvError>;
     fn set(&self, key: &str, value: &str) -> Result<(), KvError>;
     fn delete(&self, key: &str) -> Result<(), KvError>;
+    /// Sets `key` to `value` only while it still holds `expect`; says whether it did.
+    fn cas(&self, key: &str, expect: &str, value: &str) -> Result<bool, KvError>;
     fn keys(&self) -> Result<Vec<String>, KvError>;
     fn post(&self, content: &str) -> Result<(), PostError>;
 }
@@ -104,6 +106,11 @@ impl Host for SlimHost {
 
     fn delete(&self, key: &str) -> Result<(), KvError> {
         kv_call(serde_json::json!({"capability": "kv.store", "op": "delete", "key": key})).map(|_| ())
+    }
+
+    fn cas(&self, key: &str, expect: &str, value: &str) -> Result<bool, KvError> {
+        let reply = kv_call(serde_json::json!({"capability": "kv.store", "op": "cas", "key": key, "expect": expect, "value": value}))?;
+        Ok(reply["swapped"] == true)
     }
 
     fn keys(&self) -> Result<Vec<String>, KvError> {

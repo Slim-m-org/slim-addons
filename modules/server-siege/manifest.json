@@ -2,10 +2,21 @@
   "schema": 1,
   "id": "server-siege",
   "name": "Server Siege",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "summary": "A cooperative tower defence for 1 to 4 players: build, upgrade and sell towers against waves of internet annoyances on two different maps.",
   "description": "Launch it from the apps menu and a Play button opens a tower defence inside the app. One to four players hold a server together: each has their own money and towers, the uptime (lives) is shared, and you can send money to a teammate. Eight towers each do a different job: the gamer's stink aura, a plush-throwing fursuiter, the gigachad, a streamer who pays out, a hacker, a mod with a ban hammer, a dad with a grill and a tinkerer who lays mines. Every tower has two upgrade paths of three steps, five upgrades in all. The towers that aim offer four aiming modes. Two maps (one winding road, one that forks) and three difficulties, 25 waves or endless, with a preview of the next wave, fliers, armoured, fast and healing enemies, splitters and bosses. The next wave starts early only when every human agrees, and game speed follows the slowest vote. Bots can fill empty seats so one person can play alone. People who arrive mid game take a bot's or an absent player's seat, or watch. If the host leaves, another page takes the game over. Keyboard, mouse and touch are supported. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings and lifetime totals on the server, nothing else. The host player's page runs the game and each page sends its own commands, so a modified page can cheat; it is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.1.2",
+      "changes": [
+        "Place towers from the keyboard: arrow keys move a cursor, Enter or Space places or selects, Esc cancels.",
+        "A broken message from another page can no longer freeze the game.",
+        "Mines stay on the road for someone who joins late, also when they become host.",
+        "Watching a game no longer counts as playing or winning it.",
+        "The lobby shows who will really be watching, and the F key changes speed in the same order as the button.",
+        "A reconnect that gets no answer is tried again instead of hanging."
+      ]
+    },
     {
       "version": "0.1.1",
       "changes": [
@@ -34,7 +45,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/server-siege/0.1.1/module.wasm",
+    "path": "modules/server-siege/0.1.2/module.wasm",
     "sha256": "8c0508d8c1743e7f9dd81f1e59c5a392f3cc7521ccd306935f222cb6768946d5"
   },
   "web_app": {
@@ -43,8 +54,8 @@
     "max_players": 4,
     "shared_data": false,
     "artifact": {
-      "path": "modules/server-siege/0.1.1/app.html",
-      "sha256": "62be731728b11ec9da31ea6d82234397296d14e5a3bcef478db43dbd3f7f7510"
+      "path": "modules/server-siege/0.1.2/app.html",
+      "sha256": "bb05392f75a7e1875bd437f772adad3b7419cacc38eb9e42644fde3b2019ff92"
     }
   },
   "permissions": [

@@ -11,8 +11,9 @@ use crate::words::WORDS;
 pub const DAY_MS: i64 = 86_400_000;
 /// Host calls one run may spend on data.store; the host allows 64 with kv.store.
 const BUDGET: u32 = 64;
-/// How many past wins a streak looks back over.
-const STREAK_LOOKBACK: i64 = 60;
+/// Wins one streak query reads, and how many such queries a streak may take.
+const STREAK_PAGE: i64 = 60;
+const STREAK_PAGES: u32 = 6;
 /// The `day` a practice row carries; a streak never reaches back this far.
 const PRACTICE_DAY: i64 = -1;
 
@@ -134,11 +135,20 @@ impl<'a, H: Host> Plays<'a, H> {
 
     /// Days in a row the player won, counting back from today, or from yesterday while today is still open.
     pub fn streak(&self, player: &str, today: i64) -> Result<i64, String> {
-        let reply = self.data("query", json!({
-            "where": [{"col": "player", "op": "eq", "val": player}, {"col": "won", "op": "eq", "val": 1}],
-            "order": [{"col": "day", "dir": "desc"}], "limit": STREAK_LOOKBACK,
-        }))?;
-        let days: Vec<i64> = reply["rows"].as_array().map(Vec::as_slice).unwrap_or(&[]).iter().filter_map(|r| r["day"].as_i64()).collect();
+        let mut days: Vec<i64> = Vec::new();
+        for _ in 0..STREAK_PAGES {
+            let mut filters = vec![json!({"col": "player", "op": "eq", "val": player}), json!({"col": "won", "op": "eq", "val": 1})];
+            if let Some(&oldest) = days.last() {
+                filters.push(json!({"col": "day", "op": "lt", "val": oldest}));
+            }
+            let reply = self.data("query", json!({"where": filters, "order": [{"col": "day", "dir": "desc"}], "limit": STREAK_PAGE}))?;
+            let rows = reply["rows"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            days.extend(rows.iter().filter_map(|r| r["day"].as_i64()));
+            let unbroken = streak_from(&days, today) == days.len() as i64;
+            if !unbroken || (rows.len() as i64) < STREAK_PAGE {
+                break;
+            }
+        }
         Ok(streak_from(&days, today))
     }
 }
@@ -255,6 +265,16 @@ mod tests {
         assert_eq!(plays.streak("ann", 9).unwrap(), 3);
         assert_eq!(plays.streak("ann", 10).unwrap(), 3, "today is still open");
         assert_eq!(plays.streak("ann", 11).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_streak_longer_than_one_page_of_rows_is_counted_whole() {
+        let host = FakeHost::default();
+        for day in 1..=130 {
+            let row = json!({"k": format!("{day}|ann"), "day": day, "player": "ann", "won": 1});
+            host.plays.borrow_mut().push(row.as_object().unwrap().clone());
+        }
+        assert_eq!(Plays::new(&host).streak("ann", 130).unwrap(), 130);
     }
 
     #[test]

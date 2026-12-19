@@ -1,6 +1,7 @@
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
 import { Career } from './career.ts';
+import { gameOutcome } from './stats.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
@@ -165,6 +166,8 @@ let lastHold = 0;
 let lastScreen = '';
 let lastPhase = '';
 let lastTurn = -1;
+// Set once this page sat at the table during a turn, so joining at the results screen counts nothing.
+let playedThisGame = false;
 let wasGuessed = false;
 let tickSecond = -1;
 
@@ -184,6 +187,7 @@ function track(): void {
   const st = session.state;
   if (!st) return;
   const me = session.me;
+  if (me && (st.phase === 'choose' || st.phase === 'draw' || st.phase === 'reveal')) playedThisGame = true;
   if (st.turn !== lastTurn) {
     wasGuessed = false;
     lastTurn = st.turn;
@@ -196,6 +200,7 @@ function track(): void {
   if (st.phase !== lastPhase) {
     results.lightbox.close();
     if (st.phase === 'lobby') {
+      playedThisGame = false;
       gallery.length = 0;
       lastTurnShot = -1;
     }
@@ -204,8 +209,8 @@ function track(): void {
       career.stats.drawn(me?.gain ?? 0, st.players.some((p) => p.id !== st.drawer && p.guessed));
     }
     if (st.phase === 'results') {
-      const best = Math.max(...st.players.map((p) => p.score));
-      career.stats.gameOver(me?.score === best);
+      const out = gameOutcome(st.players.map((p) => p.score), me?.score, playedThisGame);
+      if (out.counted) career.stats.gameOver(out.won);
       career.save(performance.now(), true);
     }
     if (st.phase === 'draw' && !session.isDrawer && matchMedia('(pointer: fine)').matches) play.focusInput();
@@ -305,6 +310,7 @@ document.addEventListener('keydown', (e) => {
     results.lightbox.close();
     return;
   }
+  if (how.modal.classList.contains('on') || prefsSheet.modal.classList.contains('on') || results.lightbox.isOpen) return;
   if ((e.ctrlKey || e.metaKey) && !typing && (key === 'z' || key === 'y')) {
     e.preventDefault();
     if (key === 'y' || e.shiftKey) session.redo();

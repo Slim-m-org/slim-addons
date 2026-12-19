@@ -1,5 +1,5 @@
 import { BIRDS } from '../data/index.ts';
-import { GOALS, PRIVATE } from '../data/season.ts';
+import { PRIVATE } from '../data/season.ts';
 import { costTotal } from './bonus.ts';
 import type { Game, Seat } from './state.ts';
 import { HABS, type BirdDef, type EndRule, type PrivDef, type Tiers } from './types.ts';
@@ -125,5 +125,3 @@ export function awardGoal(g: Game, id: string): number[] {
   }
   return out;
 }
-
-export const goalName = (id: string): string => GOALS.find((x) => x.id === id)?.name ?? id;

@@ -9,7 +9,6 @@ export const HOST_QUIET_MS = 9000;
 export const SAVE_AFTER_MS = 500;
 export const MAX_SAVES = 6;
 export const SAVE_CHUNK = 1500;
-export const ROUND_CHOICES = [4, 6] as const;
 export const ASK_MS = 1600;
 export const SYNC_GAP_MS = 1000;
 export const MSGS_PER_SEC = 30;

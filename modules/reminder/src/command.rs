@@ -16,6 +16,10 @@ const EARLY_MS: i64 = 15_000;
 /// How long past its time a reminder keeps being tried before it is given up.
 const GIVE_UP_MS: i64 = 60 * 60_000;
 const RETRY_MS: i64 = 5 * 60_000;
+/// Failed posts after which a reminder with no channel is dropped: an hour of five-minute ticks, as for a channel's own timer.
+const GIVE_UP_ATTEMPTS: u32 = 12;
+/// Posts a run may make is three; the batch takes one.
+const POSTS_AFTER_BATCH: usize = 2;
 
 pub struct Call<'a> {
     pub command: &'a str,
@@ -75,6 +79,9 @@ fn remind<H: Host>(host: &H, call: &Call) -> Result<Reply, String> {
     need_clock(call.now_ms)?;
     need_caller(call.caller)?;
     let parsed = parse::parse(call.input)?;
+    if crate::hidden::hides_text(&parsed.text) {
+        return Err("That text has a hidden character, such as a zero-width space, which slim will not post. Remove it.".to_string());
+    }
     let new = store::New {
         due_ms: call.now_ms + parsed.delay_ms,
         salt: call.entropy,
@@ -153,7 +160,7 @@ fn fire<H: Host>(host: &H, id: &str, now_ms: i64) -> Result<Reply, String> {
 }
 
 /// The schedule: posts what has come due and was set where no channel is known, then forgets it.
-/// A reminder is deleted only after its post went out, so a refused post is tried again next tick.
+/// A reminder is deleted right after its own post went out, so a refused post is tried again next tick.
 /// A reminder tied to a channel is left to its own timer and dropped only when that never ran.
 fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
     need_clock(now_ms)?;
@@ -170,16 +177,62 @@ fn due<H: Host>(host: &H, now_ms: i64) -> Result<String, String> {
             break;
         }
     }
-    let mut cleared: Vec<String> = lost.collect();
+    store::remove(host, &lost.collect::<Vec<_>>()).map_err(kv)?;
     if ready.is_empty() {
-        store::remove(host, &cleared).map_err(kv)?;
         return Ok(String::new());
     }
-    let lines: Vec<String> = ready.iter().map(|r| format!("Reminder: {}", r.text)).collect();
-    host.post(&lines.join("\n")).map_err(post_failure)?;
-    cleared.extend(ready.iter().map(|r| r.id.clone()));
-    store::remove(host, &cleared).map_err(kv)?;
-    Ok(format!("Posted {} reminder{}.", ready.len(), if ready.len() == 1 { "" } else { "s" }))
+    let (fresh, mut retried): (Vec<Reminder>, Vec<Reminder>) = ready.into_iter().partition(|r| r.failures == 0);
+    retried.sort_by_key(|r| r.failures);
+    let (mut posted, mut dropped, mut last) = (0, 0, None);
+    let mut singles = retried;
+    if !fresh.is_empty() {
+        let lines: Vec<String> = fresh.iter().map(|r| format!("Reminder: {}", r.text)).collect();
+        match host.post(&lines.join("\n")) {
+            Ok(()) => {
+                store::remove(host, &fresh.iter().map(|r| r.id.clone()).collect::<Vec<_>>()).map_err(kv)?;
+                posted += fresh.len();
+            }
+            Err(error) => {
+                last = Some(error);
+                // A batch of one has already been tried on its own.
+                if let [only] = fresh.as_slice() {
+                    dropped += usize::from(count_failure(host, only)?);
+                } else {
+                    singles.splice(0..0, fresh);
+                }
+            }
+        }
+    }
+    for reminder in singles.iter().take(POSTS_AFTER_BATCH) {
+        match host.post(&format!("Reminder: {}", reminder.text)) {
+            Ok(()) => {
+                store::remove(host, std::slice::from_ref(&reminder.id)).map_err(kv)?;
+                posted += 1;
+            }
+            Err(error) => {
+                last = Some(error);
+                dropped += usize::from(count_failure(host, reminder)?);
+            }
+        }
+    }
+    match last {
+        Some(PostError::Unavailable) if posted == 0 => Err(post_failure(PostError::Unavailable)),
+        // Answering Ok keeps one refused text from tripping the host's breaker, which would switch every reminder off.
+        Some(error) if posted == 0 => {
+            let next = if dropped > 0 { "Giving up on it." } else { "Trying again." };
+            Ok(format!("{} {next}", post_failure(error)))
+        }
+        _ => Ok(format!("Posted {posted} reminder{}.", if posted == 1 { "" } else { "s" })),
+    }
+}
+
+/// Counts a failed post against a reminder with no channel, and drops it once it has failed `GIVE_UP_ATTEMPTS` times.
+/// Says whether it was dropped.
+fn count_failure<H: Host>(host: &H, reminder: &Reminder) -> Result<bool, String> {
+    if reminder.failures + 1 >= GIVE_UP_ATTEMPTS {
+        return store::remove(host, std::slice::from_ref(&reminder.id)).map_err(kv).map(|()| true);
+    }
+    store::note_failure(host, reminder).map_err(kv).map(|_| false)
 }
 
 fn post_failure(error: PostError) -> String {
@@ -398,9 +451,110 @@ mod tests {
         let host = FakeHost::default();
         run_at(&host, "remind", "5m a", NOW).unwrap();
         *host.post_mode.borrow_mut() = Some(PostError::Refused("message.post rate limit reached".into()));
-        let err = run_at(&host, "due", "", NOW + 10 * 60_000).unwrap_err();
+        let err = run_at(&host, "due", "", NOW + 10 * 60_000).unwrap();
         assert!(err.contains("rate limit"), "{err}");
         assert_eq!(run_at(&host, "due", "", NOW + 15 * 60_000).unwrap(), "Posted 1 reminder.");
+    }
+
+    #[test]
+    fn a_reminder_that_is_late_because_the_server_was_down_still_posts_after_one_refusal() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "5m a", NOW).unwrap();
+        let back = NOW + 3 * 60 * 60_000;
+        *host.post_mode.borrow_mut() = Some(PostError::Refused("message.post rate limit reached".into()));
+        assert!(run_at(&host, "due", "", back).unwrap().contains("Trying again"));
+        assert_eq!(run_at(&host, "due", "", back + 5 * 60_000).unwrap(), "Posted 1 reminder.");
+    }
+
+    #[test]
+    fn one_refused_text_does_not_take_good_reminders_with_it() {
+        let host = FakeHost::default();
+        for (n, text) in ["1m fine one", "2m BAD", "3m fine two"].into_iter().enumerate() {
+            run_as(&host, ("alice", ""), "remind", text, NOW + n as i64).unwrap();
+        }
+        host.refuse_text.borrow_mut().push("BAD".into());
+        assert_eq!(run_at(&host, "due", "", NOW + 10 * 60_000).unwrap(), "Posted 1 reminder.");
+        assert_eq!(run_at(&host, "due", "", NOW + 15 * 60_000).unwrap(), "Posted 1 reminder.");
+        let posted = host.posted.borrow().join("|");
+        assert!(posted.contains("fine one") && posted.contains("fine two") && !posted.contains("BAD"), "{posted}");
+        assert_eq!(host.map.borrow().len(), 1, "only the refused one is left");
+    }
+
+    #[test]
+    fn a_reminder_whose_post_fails_every_time_is_given_up_after_twelve_attempts() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "1m BAD", NOW).unwrap();
+        host.refuse_text.borrow_mut().push("BAD".into());
+        for tick in 1..12 {
+            assert!(run_at(&host, "due", "", NOW + tick * 5 * 60_000).unwrap().contains("Trying again"));
+            assert_eq!(host.map.borrow().len(), 1, "attempt {tick} keeps it");
+        }
+        assert!(run_at(&host, "due", "", NOW + 12 * 5 * 60_000).unwrap().contains("Giving up"));
+        assert!(host.map.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_reminder_stored_before_attempts_were_counted_still_loads_and_posts() {
+        let host = FakeHost::default();
+        let due = NOW + 60_000;
+        host.map.borrow_mut().insert(format!("r:{due:013}-ab12cd"), "v2\u{1f}alice\u{1f}\u{1f}old row".to_string());
+        host.map.borrow_mut().insert(format!("r:{:013}-bare00", due + 1), "bare text".to_string());
+        assert_eq!(run_at(&host, "due", "", NOW + 2 * 60_000).unwrap(), "Posted 2 reminders.");
+    }
+
+    #[test]
+    fn a_refused_post_never_answers_a_failure_so_the_hosts_breaker_stays_shut() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "1m BAD", NOW).unwrap();
+        host.refuse_text.borrow_mut().push("BAD".into());
+        for tick in 1..=6 {
+            assert!(run_at(&host, "due", "", NOW + tick * 5 * 60_000).is_ok(), "tick {tick}");
+        }
+    }
+
+    #[test]
+    fn a_reminder_already_posted_is_deleted_even_when_a_later_one_cannot_be_counted() {
+        let host = FakeHost::default();
+        for (n, text) in ["1m good", "2m BAD"].into_iter().enumerate() {
+            run_as(&host, ("alice", ""), "remind", text, NOW + n as i64).unwrap();
+        }
+        host.refuse_text.borrow_mut().push("BAD".into());
+        host.refuse_cas.set(true);
+        let _ = run_at(&host, "due", "", NOW + 10 * 60_000);
+        assert_eq!(host.map.borrow().len(), 1, "good was posted and must be gone");
+        assert_eq!(host.posted.borrow().iter().filter(|p| p.contains("good")).count(), 1);
+    }
+
+    #[test]
+    fn a_reminder_cancelled_during_the_run_is_not_brought_back_by_a_failure_count() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "1m BAD", NOW).unwrap();
+        let reminder = store::all(&host).unwrap().remove(0);
+        host.map.borrow_mut().clear();
+        store::note_failure(&host, &reminder).unwrap();
+        assert!(host.map.borrow().is_empty());
+    }
+
+    #[test]
+    fn good_reminders_beside_one_bad_text_all_go_out_by_the_second_tick() {
+        let host = FakeHost::default();
+        run_at(&host, "remind", "1m BAD", NOW).unwrap();
+        for n in 0..9 {
+            run_as(&host, (&format!("member{n}"), ""), "remind", &format!("2m good{n}"), NOW + n).unwrap();
+        }
+        host.refuse_text.borrow_mut().push("BAD".into());
+        run_at(&host, "due", "", NOW + 10 * 60_000).unwrap();
+        run_at(&host, "due", "", NOW + 15 * 60_000).unwrap();
+        let goods = host.posted.borrow().iter().map(|p| p.matches("good").count()).sum::<usize>();
+        assert_eq!(goods, 9);
+    }
+
+    #[test]
+    fn a_reminder_with_hidden_text_is_refused_when_it_is_set() {
+        let host = FakeHost::default();
+        let err = run_at(&host, "remind", "1m a\u{200B}b", NOW).unwrap_err();
+        assert!(err.contains("hidden character"), "{err}");
+        assert!(run_at(&host, "remind", "1m \u{1F468}\u{200D}\u{1F469} ok", NOW).is_ok());
     }
 
     #[test]

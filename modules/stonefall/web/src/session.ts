@@ -48,6 +48,7 @@ export class Session {
   private sat = false;
   private asking = 0;
   private offered: StateMsg | null = null;
+  private readonly sitters = new Set<string>();
   private epSeen = 0;
 
   constructor(private readonly deps: SessionDeps) {}
@@ -109,6 +110,7 @@ export class Session {
     if (!prev && this.peers.size > 1) {
       this.asking = ASK_S;
       this.offered = null;
+      this.sitters.clear();
       this.deps.send('all', '{"m":"ask"}');
       return;
     }
@@ -120,6 +122,8 @@ export class Session {
     if (prev) host.restore(prev, this.boards, this.coopGrid, new Set(this.peers.keys()));
     const me = this.peers.get(this.you);
     if (this.sat && me) host.addHuman(me.id, me.name, whoOf(me.member));
+    for (const id of this.sitters) this.seatPeer(id);
+    this.sitters.clear();
   }
 
   onMsg(from: string, d: unknown): void {
@@ -129,6 +133,7 @@ export class Session {
     if (o.m === 'rs' && from === this.hostId) this.onBack(decodeBoard(o, 'rs'));
     if (o.m === 'ask' && !this.host && this.state()) this.deps.send(from, encodeState(this.state()!));
     if (this.host && this.asking > 0) {
+      if (o.m === 'sit') this.sitters.add(from);
       const offer = o.m === 'st' ? decodeState(d) : null;
       if (offer && (!this.offered || offer.ep > this.offered.ep || (offer.ep === this.offered.ep && offer.rd > this.offered.rd))) this.offered = offer;
       return;
@@ -261,7 +266,8 @@ export class Session {
       this.coop = null;
       return;
     }
-    if (st.rd !== this.localRd && (st.ph === PH_COUNTDOWN || st.ph === PH_PLAYING)) this.newRound(st);
+    const back = !this.local && this.back?.rd === st.rd && st.members.some((m) => m.id === this.you && !m.late && !m.away);
+    if ((st.rd !== this.localRd || back) && (st.ph === PH_COUNTDOWN || st.ph === PH_PLAYING)) this.newRound(st);
     const local = this.local;
     if (!local) return;
     if (st.ph === PH_PLAYING && local.frozen && !local.finished) local.go();

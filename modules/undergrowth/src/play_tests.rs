@@ -192,6 +192,34 @@ fn a_season_ends_once_records_everyone_and_asks_for_one_herald() {
 }
 
 #[test]
+fn a_refused_almanac_or_herald_post_answers_ok_so_the_hosts_breaker_stays_shut() {
+    let host = FakeHost::default();
+    host.refuse_post.set(Some("message.post rate limit reached"));
+    let day = 86_400_000;
+    call(&host, "@event", "bot", &message("m2", "u1", "hi"), T0, json!({}));
+    let almanac = call(&host, "almanac", "bot", "", T0 + 1000, json!({}));
+    assert_eq!(almanac["ok"], true, "{almanac}");
+    assert!(almanac["output"].as_str().unwrap().contains("refused"), "{almanac}");
+    let fast = json!({"season_ticks": 200, "tick_ms": 150});
+    let mut s = scene(&call(&host, "undergrowth", "alice", "", T0 + day, fast.clone()));
+    let mut now = T0 + day;
+    let input = |action: &str, s: &Value| json!({"action": action, "state": state(s)}).to_string();
+    now += 10;
+    s = scene(&call(&host, "undergrowth", "bob", &input("join", &s), now, fast.clone()));
+    let mut game_id = None;
+    while !decoded(&s).0.over {
+        now += 6_000;
+        let reply = call(&host, "undergrowth", "alice", &input("refresh", &s), now, fast.clone());
+        if let Some(t) = reply.get("run_after") {
+            game_id = t["input"].as_str().map(str::to_owned);
+        }
+        s = scene(&reply);
+    }
+    let herald = call(&host, "herald", "bot", &game_id.unwrap(), now + 10_000, json!({}));
+    assert_eq!(herald["ok"], true, "{herald}");
+}
+
+#[test]
 fn my_colony_is_private_and_a_burst_from_it_lands_on_the_board_once() {
     let host = FakeHost::default();
     let s0 = launch(&host);
@@ -489,4 +517,27 @@ fn a_link_code_a_second_run_redeemed_meanwhile_links_nothing() {
     host.next_run();
     let racing = RacingHost { inner: &host };
     assert_eq!(Store::new(&racing).take_link("ug-abcdef", T0 + 1).unwrap(), None);
+}
+
+#[test]
+fn a_huge_press_is_logged_short_so_it_cannot_fill_the_modules_quota() {
+    let host = FakeHost::default();
+    let s = launch(&host);
+    let s = state(&scene(&press(&host, "alice", "join", &s, T0)));
+    let drag = (0..2000).map(|n| format!("{},{}", n % 40, n % 64)).collect::<Vec<_>>().join(";");
+    let renamed = format!("name:{}", "x".repeat(3000));
+    let s = state(&scene(&press(&host, "alice", &format!("lure:{drag}"), &s, T0 + 10)));
+    scene(&press(&host, "alice", &renamed, &s, T0 + 20));
+    for row in host.rows("moves") {
+        assert!(row["arg"].as_str().unwrap().len() <= 100, "{} bytes", row["arg"].as_str().unwrap().len());
+    }
+}
+
+#[test]
+fn a_post_the_space_does_not_allow_is_a_failure_an_admin_can_see() {
+    let host = FakeHost::default();
+    host.refuse_post.set(Some("not permitted to post in that channel"));
+    call(&host, "@event", "bot", &message("m2", "u1", "hi"), T0, json!({}));
+    let almanac = call(&host, "almanac", "bot", "", T0 + 1000, json!({}));
+    assert_eq!(almanac["ok"], false, "{almanac}");
 }

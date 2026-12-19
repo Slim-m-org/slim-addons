@@ -92,6 +92,7 @@ export class PlayScreen {
 
   private key(e: KeyboardEvent): void {
     if (!this.el.classList.contains('on') || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.ui-overlay.on')) return;
     if (e.key === 'Escape' && this.mode.k !== 'none') this.setMode({ ...NO_MODE });
     const n = Number(e.key);
     if (n >= 1 && n <= 4 && this.canAct()) this.start(ACTIONS[n - 1].k);

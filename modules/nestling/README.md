@@ -4,7 +4,7 @@ An engine building board game about welcoming birds to a valley, for one to five
 
 - Four habitats (canopy, reeds, heath, crag) with four slots each. Each turn you forage, welcome a bird, nest or study.
 - 105 original birds. Every ability is built from a small set of composable effects, so birds chain into each other.
-- A Short game is four rounds (18 turns each) and a Full one six rounds (30 turns each), chosen by the host. Each round has a known weather and a round goal scored by rank, plus a private goal each player chooses.
+- A Short game is four rounds and a Full one six, chosen by the host; each player takes 18 turns in a Short game and 30 in a Full one, split across the rounds. Each round has a known weather and a round goal scored by rank, plus a private goal each player chooses.
 - Bots fill empty seats and can play for anyone who is away or whose tab has been hidden for a while.
 - Bot levels Easy, Normal and Hard are set in the lobby. Hard looks at its best few moves and plays each out against a shuffled deck.
 - A player who is connected but slow for 90 seconds is played by a bot for that turn when the host allows it, and others can nudge them. A late joiner can take an away seat, or a bot's seat between turns.

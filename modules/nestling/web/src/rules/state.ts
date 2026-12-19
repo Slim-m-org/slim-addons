@@ -1,9 +1,8 @@
 import { BIRDS } from '../data/index.ts';
 import { GOALS, PRIVATE, WEATHER } from '../data/season.ts';
-import { FOODS, HABS, SLOTS, type BirdOn, type Food, type Mods, type Stock } from './types.ts';
+import { FOODS, HABS, type BirdOn, type Food, type Mods, type Stock } from './types.ts';
 import type { Fx } from './types.ts';
 
-export type Choice = number;
 export interface Seat {
   name: string;
   bot: boolean;
@@ -154,6 +153,3 @@ export function create(seed: number, roster: Roster[], rounds: number): Game {
   g.reveal = 0;
   return g;
 }
-
-export const slotCount = (s: Seat): number => s.board.reduce((n, r) => n + r.length, 0);
-export const SLOT_MAX = SLOTS;

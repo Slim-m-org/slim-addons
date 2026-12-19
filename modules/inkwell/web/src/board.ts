@@ -1,4 +1,4 @@
-import { BRUSH_COST, BRUSH_WIDTHS, CANVAS_H, CANVAS_W, FILL_COST, HISTORY_KEEP, INK_LEVELS, KIND_COUNT, MAX_ERASE_IDS, MAX_POINTS_PER_CHUNK, MAX_STROKES, PALETTE, SOLID_AREA_COST, type InkLevel } from './consts.ts';
+import { BRUSH_COST, BRUSH_WIDTHS, CANVAS_H, CANVAS_W, FILL_COST, HISTORY_KEEP, INK_LEVELS, KIND_COUNT, MAX_ERASE_IDS, MAX_POINTS_PER_CHUNK, MAX_STROKES, SOLID_AREA_COST, type InkLevel } from './consts.ts';
 
 export const PEN = 0;
 export const LINE = 1;
@@ -11,8 +11,6 @@ export const ELLIPSE_SOLID = 6;
 export const isSolid = (kind: number): boolean => kind === RECT_SOLID || kind === ELLIPSE_SOLID;
 export const isRect = (kind: number): boolean => kind === RECT || kind === RECT_SOLID;
 export const isEllipse = (kind: number): boolean => kind === ELLIPSE || kind === ELLIPSE_SOLID;
-// Shapes and fills arrive whole, in one piece.
-export const isShape = (kind: number): boolean => kind !== PEN;
 
 const POINTS_OF: Record<number, number> = { [LINE]: 4, [RECT]: 4, [ELLIPSE]: 4, [RECT_SOLID]: 4, [ELLIPSE_SOLID]: 4, [FILL]: 2 };
 
@@ -332,5 +330,3 @@ export function validChunk(c: Chunk): boolean {
   }
   return true;
 }
-
-export const paletteColor = (i: number): number => PALETTE[i] ?? PALETTE[0];

@@ -103,6 +103,9 @@ fn set_hp(sheet: &mut Sheet, arg: &str) -> Result<(), String> {
 fn edit(sheet: &mut Sheet, verb: &str, rest: &[&str]) -> Result<(), String> {
     match (verb, rest) {
         ("name", words) if !words.is_empty() => {
+            if crate::hidden::hides_text(&words.join(" ")) {
+                return Err("a name cannot hold a hidden character, such as a zero-width space".to_string());
+            }
             sheet.name = words.join(" ").chars().filter(|c| !c.is_control()).take(MAX_NAME_CHARS).collect();
         }
         ("set", [stat, value]) => set_stat(sheet, stat, value)?,
@@ -180,6 +183,16 @@ mod tests {
         assert_eq!(out, "Aria Vale\nHP 12/20\ndex 14, str 16");
         assert_eq!(run(&kv, ALICE, "").unwrap(), out);
         assert_eq!(sheet_of(&kv, ALICE).stats["str"], 16);
+    }
+
+    #[test]
+    fn a_name_with_a_hidden_character_is_refused_but_an_emoji_joiner_is_fine() {
+        let kv = MemKv::default();
+        let err = run(&kv, ALICE, "name Ar\u{200B}ia").unwrap_err();
+        assert!(err.contains("hidden character"), "{err}");
+        assert!(run(&kv, ALICE, "name Ar\u{202E}ia").is_err());
+        assert!(run(&kv, ALICE, "name \u{1F468}\u{200D}\u{1F469}").is_ok());
+        assert_eq!(run(&kv, ALICE, "show").unwrap(), "\u{1F468}\u{200D}\u{1F469}");
     }
 
     #[test]

@@ -74,3 +74,20 @@ test('commands are checked for range and type', () => {
   assert.ok(c({ c: 'nope' }) === null);
   assert.deepEqual(c({ c: 'set', diff: 7, level: 1 }), { c: 'set', level: 1 });
 });
+
+test('a state with a map, difficulty, phase or seat the game does not have is refused', () => {
+  const ok = JSON.parse(encodeState(state));
+  assert.ok(decodeState({ ...ok, cfg: [5, 1, 0, 0] }) === null);
+  assert.ok(decodeState({ ...ok, cfg: [0, 1.5, 0, 0] }) === null);
+  assert.ok(decodeState({ ...ok, cfg: [0, 1, 0, 9] }) === null);
+  assert.ok(decodeState({ ...ok, ph: 7 }) === null);
+  const seat = JSON.parse(encodeState(state));
+  seat.mem[0][1] = 99;
+  assert.ok(decodeState(seat) === null);
+});
+
+test('a snapshot enemy on a road that does not exist is refused', () => {
+  const ok = JSON.parse(encodeSnap(snap(1)));
+  assert.ok(decodeSnap({ ...ok, en: [1, 4.5, 1, 1, 1] }) === null);
+  assert.ok(decodeSnap({ ...ok, ph: 9 }) === null);
+});

@@ -107,3 +107,18 @@ test('only pairs the host can run are put to a vote, and bad messages are refuse
   assert.equal(parseRoster(good)?.bl?.by, h.ents.get(0)?.slot);
   for (const bl of [[], [[1], [], []], [good.bl[0], Array(99).fill(0), []], [good.bl[0], [999], []]]) assert.equal(parseRoster({ ...good, bl }), null);
 });
+
+test('hosts at different epochs number their votes differently', async () => {
+  const { Host } = await import('../src/host.ts');
+  const { world } = await import('./room.ts');
+  const ids: number[] = [];
+  for (const epoch of [1, 2]) {
+    const h = new Host(world, { bots: 0 });
+    h.epoch = epoch;
+    h.addHuman('a', 'Ada');
+    h.addHuman('b', 'Bea');
+    h.ballots.suggest(h.byPeer('a')!, { mode: 1, map: 0, bots: 0, level: 1 });
+    ids.push(h.ballots.open!.id);
+  }
+  assert.ok(ids[0] !== ids[1], `${ids}`);
+});

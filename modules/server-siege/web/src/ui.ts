@@ -7,6 +7,8 @@ import { LEVELS } from './levels.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
 import { dot, mainHtml, playersHtml, sideSig, waveHtml, waveSig } from './ui-side.ts';
+import { leftOut } from './seating.ts';
+import { nextSpeedVote } from './speed.ts';
 import { enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
 import type { SideModel } from './ui-side.ts';
 import type { Prefs, Stats } from './prefs.ts';
@@ -176,8 +178,7 @@ export class Ui {
   }
 
   private cycleSpeed(m: UiModel): void {
-    const cur = this.myVote(m) || m.frame?.speed || 1;
-    this.h.command({ c: 'speed', v: (cur % 3) + 1 });
+    this.h.command({ c: 'speed', v: nextSpeedVote(this.myVote(m), m.frame?.speed ?? 1) });
   }
 
   private myVote(m: UiModel): number { return m.slot < 0 ? 0 : ((m.frame?.ready ?? 0) >> (4 + m.slot * 2)) & 3; }
@@ -284,7 +285,8 @@ export class Ui {
     const humans = st.members.filter((x) => !x.bot).length;
     const maxBots = Math.max(0, C.MAX_SEATS - Math.min(humans, C.MAX_SEATS));
     const dis = host ? '' : ' disabled';
-    const roster = st.members.map((x, i) => `<div class="prow">${dot(Math.min(i, 3))}<span class="nm">${esc(x.name)}${x.id === m.you ? ' (you)' : ''}</span>${x.id === m.hostId ? '<span class="tag">host</span>' : ''}${i >= C.MAX_SEATS ? '<span class="tag">watching</span>' : ''}</div>`).join('');
+    const out = new Set(leftOut(st.members));
+    const roster = st.members.map((x, i) => `<div class="prow">${dot(Math.min(i, 3))}<span class="nm">${esc(x.name)}${x.id === m.you ? ' (you)' : ''}</span>${x.id === m.hostId ? '<span class="tag">host</span>' : ''}${out.has(x) ? '<span class="tag">watching</span>' : ''}</div>`).join('');
     const levels = LEVELS.map((l) => `<button class="ui-choice${s.level === l.id ? ' on' : ''}" data-act="level" data-v="${l.id}"${dis}><img class="mini" alt="" src="${thumb(l.id)}"><b>${esc(l.name)}</b><small>${esc(l.mechanic)}</small></button>`).join('');
     const diffs = DIFFICULTIES.map((d, i) => `<button data-act="diff" data-v="${i}" aria-pressed="${s.diff === i}"${dis}>${d.name}</button>`).join('');
     const bots = Array.from({ length: C.MAX_SEATS }, (_, i) => `<button data-act="bots" data-v="${i}" aria-pressed="${s.bots === i}"${host && i <= maxBots ? '' : ' disabled'}>${i}</button>`).join('');
@@ -399,7 +401,7 @@ export class Ui {
       <h3>Meet the crowd</h3><div class="legend">${legend}</div>
       <h3>Keys</h3>
       <div class="kbd-row"><span>1 to 8</span><span>Pick a tower</span></div><div class="kbd-row"><span>Q, W</span><span>Upgrade path one, two</span></div><div class="kbd-row"><span>T</span><span>Change aim</span></div>
-      <div class="kbd-row"><span>Space</span><span>Ready for the next wave</span></div><div class="kbd-row"><span>F</span><span>Game speed</span></div><div class="kbd-row"><span>Esc</span><span>Cancel</span></div>
+      <div class="kbd-row"><span>Space</span><span>Ready for the next wave</span></div><div class="kbd-row"><span>F</span><span>Game speed</span></div><div class="kbd-row"><span>Arrows, Enter</span><span>Move the map cursor, place or select. Space does too until you press Esc</span></div><div class="kbd-row"><span>Esc</span><span>Cancel</span></div>
       <div class="row" style="margin-top:12px"><button class="ui-btn ui-btn--primary" data-act="close">Close</button></div></div>`);
   }
 

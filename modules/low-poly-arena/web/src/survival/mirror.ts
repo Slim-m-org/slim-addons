@@ -44,8 +44,9 @@ class FoeTrack {
   push(t: number, rec: FoeRec): void {
     const last = this.samples[this.samples.length - 1];
     if (last && t <= last.t) return;
-    if (last && (last.rec.kind !== rec.kind || Math.hypot(last.x - rec.x, last.z - rec.z) > 4)) this.samples = [];
-    if (rec.state === ST_DYING && this.dyingSince < 0) this.dyingSince = t;
+    if (last && (last.rec.kind !== rec.kind || (this.dyingSince >= 0 && rec.state !== ST_DYING) || Math.hypot(last.x - rec.x, last.z - rec.z) > 4)) this.samples = [];
+    if (rec.state !== ST_DYING) this.dyingSince = -1;
+    else if (this.dyingSince < 0) this.dyingSince = t;
     if (rec.state !== this.lastState) {
       this.lastState = rec.state;
       this.stateSince = t;

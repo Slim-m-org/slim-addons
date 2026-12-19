@@ -2,6 +2,7 @@ import { ARENAS } from './arena.ts';
 import * as C from './consts.ts';
 import { cut } from '../../../../web-shared/src/util.ts';
 import { MODES, MODIFIERS, MOD_RANDOM, ARENA_RANDOM } from './rules.ts';
+import { TEAM_BASE } from './modes.ts';
 import { newBoat } from './sim.ts';
 import type { Boat, Ev, Pad, Pickup } from './sim.ts';
 
@@ -88,6 +89,9 @@ const clampId = (v: number, hi: number): number => Math.max(0, Math.min(hi, Math
 
 const row = (m: Member): Array<string | number> => [m.id, m.slot, m.name, m.bot ? 1 : 0, m.wins, m.ko, m.falls, m.late ? 1 : 0, m.team, m.key, m.gone ? 1 : 0];
 
+// A round or match winner: nobody yet (-1), a seat, or a team.
+const validWinner = (v: number): boolean => Number.isInteger(v) && ((v >= -1 && v < C.MAX_PLAYERS) || (v >= TEAM_BASE && v < TEAM_BASE + C.TEAM_NAMES.length));
+
 function decodeRows(rows: unknown, cap: number): Member[] | null {
   if (!Array.isArray(rows) || rows.length > cap) return null;
   const out: Member[] = [];
@@ -117,6 +121,8 @@ export function decodeState(o: unknown): StateMsg | null {
   if (r.m !== 'st' || !isNum(r.ep) || !isNum(r.ph) || !isNum(r.rd) || !isNum(r.rw) || !isNum(r.win) || !isNum(r.ar) || !isNum(r.md)) return null;
   const cfg = r.cfg;
   if (!Array.isArray(cfg) || cfg.length !== 6 || !cfg.every(isNum)) return null;
+  if (!Number.isInteger(r.ph) || r.ph < PH_LOBBY || r.ph > PH_MATCH_END || !validWinner(r.rw) || !validWinner(r.win)) return null;
+  if (![0, 1, 2].includes(cfg[0]) || !Number.isInteger(cfg[1]) || cfg[1] < 2 || cfg[1] > C.MAX_PLAYERS || !(C.WIN_TARGETS as readonly number[]).includes(cfg[2])) return null;
   const members = decodeRows(r.mem, C.MAX_PLAYERS);
   const away = r.aw === undefined ? [] : decodeRows(r.aw, C.MAX_PLAYERS);
   if (!members || !away) return null;

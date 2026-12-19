@@ -22,8 +22,12 @@ pub struct FakeHost {
 fn matches(row: &Row, filters: &Value) -> bool {
     filters.as_array().is_none_or(|all| {
         all.iter().all(|f| {
-            assert_eq!(f["op"], "eq", "the fake only does eq");
-            row[f["col"].as_str().unwrap()] == f["val"]
+            let cell = &row[f["col"].as_str().unwrap()];
+            match f["op"].as_str() {
+                Some("eq") => *cell == f["val"],
+                Some("lt") => cell.as_i64() < f["val"].as_i64(),
+                other => panic!("the fake does not do {other:?}"),
+            }
         })
     })
 }

@@ -6,15 +6,16 @@ const CONFIG: NetConfig = { maxFrame: 4096, sendBudgetPerSec: 45, clipName: (nam
 
 class FakeWs implements WsLike {
   sent: string[] = [];
+  closed = false;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: unknown }) => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {}
   send(d: string): void { this.sent.push(d); }
-  close(): void { this.onclose?.(); }
+  close(): void { this.closed = true; this.onclose?.(); }
   open(): void { this.onopen?.(); }
-  feed(o: unknown): void { this.onmessage?.({ data: typeof o === 'string' ? o : JSON.stringify(o) }); }
+  feed(o: unknown): void { if (!this.closed) this.onmessage?.({ data: typeof o === 'string' ? o : JSON.stringify(o) }); }
 }
 
 let timersOn = false;
@@ -120,6 +121,39 @@ test('a dropped connection resumes with the token, and gives up after the window
   s.net.close();
 });
 
+test('a resumed socket that never answers is closed and retried, then given up on', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  assert.equal(s.sockets.length, 2);
+  s.sockets[1].open();
+  s.tick(10000);
+  s.tick(1000);
+  assert.equal(s.sockets.length, 3, 'a new socket was tried');
+  for (let i = 0; i < 60 && s.net.status === 'reconnecting'; i++) s.tick(5000);
+  assert.equal(s.net.status, 'closed');
+  s.net.close();
+});
+
+test('a resumed socket that answers in time is left alone', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  s.sockets[1].open();
+  s.tick(5000);
+  s.sockets[1].feed(welcome);
+  s.tick(30000);
+  assert.equal(s.sockets.length, 2);
+  assert.equal(s.net.status, 'online');
+  s.net.close();
+});
+
 test('failing before the first welcome is a plain failure, not a reconnect', (t) => {
   const s = setup(t);
   s.net.connect();
@@ -170,5 +204,21 @@ test('ping is answered with a round trip time', (t) => {
   s.tick(37);
   s.sockets[0].feed({ t: 'pong', n: ping.n });
   assert.equal(s.net.rttMs, 37);
+  s.net.close();
+});
+
+test('a slow answer to a reconnect gets its own time after a slow connect', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].close();
+  s.tick(1000);
+  s.tick(3000);
+  s.sockets[1].open();
+  s.tick(8000);
+  assert.equal(s.sockets[1].closed, false, 'the socket is still open while the relay is answering');
+  s.sockets[1].feed(welcome);
+  assert.equal(s.net.status, 'online');
   s.net.close();
 });

@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import { FOES, KIND_BLISTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, tiltOf, type FoeLimb, type FoeSpec } from '../survival/foes.ts';
-import { DEAD_SHOWN, type FoeView } from '../survival/mirror.ts';
+import type { FoeView } from '../survival/mirror.ts';
 import { foePose, REST, type FoePoseAnim } from './foepose.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
@@ -167,5 +167,4 @@ export class FoeRenderer {
   }
 }
 
-export const LINGER = DEAD_SHOWN;
 export { ST_STAGGER, ST_STRIKE, ST_TEAR, ST_CLIMB, ST_DYING };

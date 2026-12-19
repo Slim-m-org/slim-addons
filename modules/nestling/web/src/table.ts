@@ -1,4 +1,4 @@
-import { AWAY_MS, BOT_THINK_MS, HOLD_MS, MAX_SEATS, NUDGE_GAP_MS, SLOW_MS } from './consts.ts';
+import { AWAY_MS, BOT_THINK_MS, HOLD_MS, MAX_SEATS, MIN_SEATS, NUDGE_GAP_MS, SLOW_MS } from './consts.ts';
 import { levelAct, type Level } from './rules/hardbot.ts';
 import { apply, canUndo, newGame, replay, waitingOn, type Act, type Config } from './rules/game.ts';
 import type { Entry } from './rules/codec.ts';
@@ -203,7 +203,7 @@ export class Table {
 
   start(): boolean {
     if (this.g) return false;
-    while (this.seats.length < 2) this.addBot();
+    while (this.seats.length < MIN_SEATS) this.addBot();
     this.cfg = { seed: Math.floor(this.rnd() * 2 ** 31), roster: this.seats.map((s) => ({ name: s.name, bot: s.bot, uid: s.uid })), rounds: this.rounds };
     this.g = newGame(this.cfg);
     this.log = [];

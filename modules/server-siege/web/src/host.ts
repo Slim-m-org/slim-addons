@@ -3,6 +3,7 @@ import { ALLIES, EXPERT, newMind, think } from './bots.ts';
 import type { Mind, Plan } from './bots.ts';
 import * as C from './consts.ts';
 import { ENEMIES } from './content.ts';
+import { seatOrder } from './seating.ts';
 import { Sim } from './sim.ts';
 import type { Res } from './sim.ts';
 import { flagsOf } from './sim.ts';
@@ -64,7 +65,7 @@ export class Host {
   private botSeq = 0;
   private clock = 0;
   private minesAt = 0;
-  private lastMines = '';
+  private lastMines: string | null = null;
 
   constructor(readonly selfId: string, private readonly deps: HostDeps, public ep = 1) {
     this.seed = deps.seed ?? (Date.now() & 0xffffff);
@@ -144,7 +145,11 @@ export class Host {
       this.claim(id);
       if (this.byId(id) === fresh) fresh.name = this.uniqueName(clean, fresh);
     }
+    this.sortLobby();
     this.dirty = true;
+    // A page that just arrived has not seen the mines, and they are only sent when they change.
+    this.minesAt = 0;
+    this.lastMines = null;
     this.seatSpectators();
   }
 
@@ -196,8 +201,16 @@ export class Host {
       this.votes.delete(m.slot);
       this.setSpeed();
     }
+    this.sortLobby();
     this.dirty = true;
     this.checkReady();
+  }
+
+  // In the lobby the roster is the order the next start seats people in, so the lobby can say who will watch.
+  private sortLobby(): void {
+    if (this.ph !== PH_LOBBY) return;
+    const ordered = seatOrder(this.members, this.sat);
+    this.members = [...ordered, ...this.members.filter((m) => !ordered.includes(m))];
   }
 
   handle(from: string, d: unknown): void {
@@ -310,7 +323,7 @@ export class Host {
   }
 
   start(): void {
-    const humans = this.humans().filter((m) => !m.away).sort((a, b) => Number(a.slot >= 0 || this.sat.has(a.id)) - Number(b.slot >= 0 || this.sat.has(b.id)));
+    const humans = seatOrder(this.members, this.sat);
     this.sat.clear();
     this.members = this.members.filter((m) => !m.bot && (!m.away || this.ph === PH_LOBBY));
     humans.slice(0, C.MAX_SEATS).forEach((m, i) => { m.slot = i; m.kills = 0; m.dealt = 0; });
@@ -338,6 +351,7 @@ export class Host {
     this.sim = null;
     this.members = this.members.filter((m) => !m.bot && !m.away).map((m) => ({ ...m, slot: -1, kills: 0, dealt: 0 }));
     this.pending = [];
+    this.sortLobby();
     this.dirty = true;
   }
 
