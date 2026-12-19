@@ -30,6 +30,11 @@ Only differences from the defaults are written down: a game that needs a smaller
 
 `onSaved`, `onStored`, `onFrame` and `onDown` are optional handlers; a game passes the ones it uses.
 
+## Changing something here
+
+A game ships as one built page, so a change in `src/` or `build/` reaches a game only when that game is released again.
+CI rebuilds every game and compares, so an edit that changes a page needs a new version, a changelog line, an `index.json` row and `scripts/package-module.sh` for every game it reaches.
+
 ## What stays in each game on purpose
 
 The member key hash (`seatKey`, `memberKey`, `shortKey`) differs in every game that has one.

@@ -63,9 +63,8 @@ export interface NetConfig {
   // A member id over 128 characters is dropped, or cut to 128 when this is set.
   cutLongMember?: boolean;
   byeText?(reason: unknown): string;
-  // What counts against the outgoing frame cap, and what the byte meters add up.
+  // What counts against the outgoing frame cap.
   capMeasure?: Measure;
-  statMeasure?: Measure;
 }
 
 const RESUME_WINDOW_MS = 28000;
@@ -115,7 +114,6 @@ export class Net implements Transport {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly maxIn: number;
   private readonly capMeasure: Measure;
-  private readonly statMeasure: Measure;
 
   constructor(
     private readonly url: string,
@@ -128,7 +126,6 @@ export class Net implements Transport {
     this.tokens = cfg.sendBudgetPerSec;
     this.maxIn = cfg.maxInFrame ?? DEFAULT_MAX_IN_FRAME;
     this.capMeasure = cfg.capMeasure ?? utf8Length;
-    this.statMeasure = cfg.statMeasure ?? utf16Length;
   }
 
   connect(): void {
@@ -307,9 +304,8 @@ export class Net implements Transport {
     this.tokens -= 1;
     this.ws.send(frame);
     this.msgsOut++;
-    const bytes = this.statMeasure(frame);
-    this.bytesOut += bytes;
-    if (bytes > this.maxFrameOut) this.maxFrameOut = bytes;
+    this.bytesOut += frame.length;
+    if (frame.length > this.maxFrameOut) this.maxFrameOut = frame.length;
     return true;
   }
 

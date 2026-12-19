@@ -1,6 +1,6 @@
 /**
  * Keeps data on the Space's server from a module's page, over the socket the page already has.
- * Copy this file into your module. See slim-m's docs/modules/web-app-storage.md.
+ * A module in this repository imports it; one outside copies it. See slim-m's docs/modules/web-app-storage.md.
  *
  * Every call returns a promise that rejects with a StoreError whose `code` is one of the server's
  * error names, or `unavailable` when there is no store or the connection is gone.

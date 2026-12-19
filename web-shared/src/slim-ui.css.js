@@ -1,5 +1,5 @@
 // Shared look for slim module apps: tokens and components that match the slim app (docs/design/design-language.md).
-// Every module copies this file byte for byte (there is no shared import across modules); change it here, then re-copy.
+// Every app in modules/ imports this file, so a change here changes all of them at their next release.
 export const SLIM_UI_CSS = `
 :root{color-scheme:dark;
 --surface-sunken:#0f1113;--surface:#17191c;--surface-raised:#1f2226;--surface-hover:#272b30;

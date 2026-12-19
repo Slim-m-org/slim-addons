@@ -1,4 +1,4 @@
-// Copy this file into your module. Give every page that can fill the screen its own way out.
+// Gives every page that can fill the screen its own way out.
 
 // What the app listens for from a framed page; a page in a window of its own closes the window instead.
 const LEAVE_MESSAGE = 'slimm:leave';

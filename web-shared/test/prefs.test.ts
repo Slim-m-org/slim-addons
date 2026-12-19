@@ -20,24 +20,27 @@ function prefsRig(t: TestContext) {
   return { prefs, applied, sent, now, tick: (ms: number) => t.mock.timers.tick(ms), setOnline: (v: boolean) => { online = v; } };
 }
 
+// Read through a call, or the type checker remembers the count from the line before.
+const count = (xs: unknown[]): number => xs.length;
+
 test('saved settings are applied once and never echoed back', (t) => {
   const r = prefsRig(t);
   r.prefs.onSaved({ sfx: 0.9 });
   r.prefs.onSaved({ sfx: 0.1 });
   r.tick(60000);
-  assert.ok(r.applied.length === 1 && r.applied[0].sfx === 0.9);
-  assert.ok(r.sent.length === 0);
+  assert.ok(count(r.applied) === 1 && r.applied[0].sfx === 0.9);
+  assert.ok(count(r.sent) === 0);
 });
 
 test('nothing is written before the server has answered, and a change made first wins', (t) => {
   const r = prefsRig(t);
   r.prefs.changed();
   r.tick(60000);
-  assert.ok(r.sent.length === 0);
+  assert.ok(count(r.sent) === 0);
   r.prefs.onSaved({ sfx: 0.9 });
-  assert.ok(r.applied.length === 0);
+  assert.ok(count(r.applied) === 0);
   r.tick(1000);
-  assert.ok(r.sent.length === 1);
+  assert.ok(count(r.sent) === 1);
 });
 
 test('a change is sent after a second, and a refused store is retried three times', (t) => {
@@ -45,18 +48,18 @@ test('a change is sent after a second, and a refused store is retried three time
   r.prefs.onSaved({});
   r.prefs.changed();
   r.tick(999);
-  assert.ok(r.sent.length === 0);
+  assert.ok(count(r.sent) === 0);
   r.tick(1);
-  assert.ok(r.sent.length === 1);
+  assert.ok(count(r.sent) === 1);
   for (let i = 0; i < 5; i++) {
     r.prefs.onStored(false);
     r.tick(5000);
   }
-  assert.ok(r.sent.length === 4);
+  assert.ok(count(r.sent) === 4);
   r.prefs.onStored(true);
   r.prefs.changed();
   r.tick(1000);
-  assert.ok(r.sent.length === 5);
+  assert.ok(count(r.sent) === 5);
 });
 
 test('a send that could not go leaves the change waiting', (t) => {
@@ -67,7 +70,7 @@ test('a send that could not go leaves the change waiting', (t) => {
   r.tick(1000);
   r.setOnline(true);
   r.prefs.flush();
-  assert.ok(r.sent.length === 1);
+  assert.ok(count(r.sent) === 1);
 });
 
 interface P { sfx: number }
@@ -92,7 +95,7 @@ test('the store asks for the saved copy, merges it, and does not write before it
   assert.ok(r.loads() === 1);
   r.store.set({ sfx: 0.2 });
   r.tick(10000);
-  assert.ok(r.saved.length === 0);
+  assert.ok(count(r.saved) === 0);
   r.store.onSaved({ p: { sfx: 0.9 }, t: { games: 4 } });
   assert.ok(r.store.prefs.sfx === 0.2 && r.store.stats.games === 4 && r.store.loaded);
   r.tick(1200);
@@ -110,8 +113,8 @@ test('the store retries a refused save twice more and then stops', (t) => {
   r.tick(5000);
   r.setOk(true);
   r.tick(60000);
-  assert.ok(r.saved.length === 0);
+  assert.ok(count(r.saved) === 0);
   r.store.set({ sfx: 0.4 });
   r.tick(1200);
-  assert.ok(r.saved.length === 1);
+  assert.ok(count(r.saved) === 1);
 });

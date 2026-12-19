@@ -43,7 +43,7 @@ test('a kick closes the socket and the net starts to reconnect', () => {
     onWelcome: () => undefined, onJoin: () => undefined, onLeave: () => undefined, onHost: () => undefined, onMsg: () => undefined,
     onStatus: (s) => closed.push(s),
   }, () => {
-    const ws = { onopen: null, onmessage: null, onclose: null, onerror: null, send: () => undefined, close() { this.onclose?.(); } };
+    const ws: (typeof sockets)[number] = { onopen: null, onmessage: null, onclose: null, onerror: null, send: () => undefined, close() { this.onclose?.(); } };
     sockets.push(ws);
     return ws;
   }, () => 0, BASE);
