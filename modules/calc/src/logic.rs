@@ -6,6 +6,12 @@ use crate::expr;
 
 const MAX_INPUT: usize = 8_000;
 const MAX_LINES: usize = 200;
+/// The most characters slim lets one message hold; a longer reply is refused whole.
+const MAX_MESSAGE_CHARS: usize = 4000;
+/// The longest expression echoed back before its result.
+/// Room kept for the closing "... and 199 more lines not shown".
+const MORE_LINE_CHARS: usize = 40;
+const MAX_ECHO_CHARS: usize = 120;
 
 pub fn apply(command: &str, input: &str) -> Result<String, String> {
     match command {
@@ -37,13 +43,36 @@ fn eval(input: &str) -> Result<String, String> {
                 vars.insert(name.to_string(), value);
                 out.push(format!("{name} = {shown}"));
             }
-            None => out.push(format!("{line} = {shown}")),
+            None => out.push(format!("{} = {shown}", echo(line))),
         }
     }
     if out.is_empty() {
         return Err("give me an expression, like 2 * (3 + 4)".to_string());
     }
-    Ok(out.join("\n"))
+    Ok(fit(out))
+}
+
+fn echo(line: &str) -> String {
+    match line.char_indices().nth(MAX_ECHO_CHARS) {
+        Some((end, _)) => format!("{}...", &line[..end]),
+        None => line.to_owned(),
+    }
+}
+
+/// The lines that fit one message, then a count of the rest.
+fn fit(lines: Vec<String>) -> String {
+    let cost = |line: &String| line.chars().count() + 1;
+    if lines.iter().map(cost).sum::<usize>() <= MAX_MESSAGE_CHARS {
+        return lines.join("\n");
+    }
+    let budget = MAX_MESSAGE_CHARS - MORE_LINE_CHARS;
+    let mut used = 0;
+    let kept = lines.iter().take_while(|line| {
+        used += cost(line);
+        used <= budget
+    });
+    let kept = kept.count();
+    format!("{}\n... and {} more lines not shown", lines[..kept].join("\n"), lines.len() - kept)
 }
 
 fn split_assignment(line: &str) -> (Option<&str>, &str) {
@@ -67,6 +96,17 @@ mod tests {
 
     fn run(input: &str) -> String {
         apply("eval", input).unwrap()
+    }
+
+    #[test]
+    fn a_long_calc_block_is_cut_to_fit_one_message() {
+        let block = (0..150).map(|n| format!("{n} + 100000000000 + 200000000000 + 3000000000000")).collect::<Vec<_>>().join("\n");
+        let out = run(&block);
+        assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{} chars", out.chars().count());
+        assert!(out.starts_with("0 + 100000000000"), "{out}");
+        assert!(out.lines().last().unwrap().ends_with("more lines not shown"), "{out}");
+        let single = run(&format!("1{}", " + 1".repeat(1900)));
+        assert!(single.chars().count() <= MAX_MESSAGE_CHARS && single.ends_with("= 1901"), "{single}");
     }
 
     #[test]
