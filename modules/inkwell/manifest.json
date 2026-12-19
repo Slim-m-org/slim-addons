@@ -2,10 +2,22 @@
   "schema": 1,
   "id": "inkwell",
   "name": "Inkwell",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "summary": "A drawing and guessing party game for 2 to 12 players: draw with a limited bar of ink, guess fast, buy a letter if you are stuck.",
   "description": "Launch it from the apps menu and a Play button opens a drawing and guessing game inside the app. Each turn one player picks a word from three and draws it on a shared sheet while everyone else types guesses. The drawer has a bar of ink that drains as they draw and thicker brushes drain it faster, and erasing or undoing gives back the ink of what was removed; the host can choose tight, normal or unlimited ink. A guess scores more the earlier it comes, the drawer earns up to a little more than the best guess when everyone solves it, and the speed bonus is up to 300 points with two players, and anyone can buy a one letter hint that comes off the points they would earn. Games are two to twelve players, one to five rounds, and work with a mouse, a pen or a finger on a phone. People who join in the middle watch the turn in progress and play from the next. The end screen lists every drawing, and a Save button hands one to the app when the app offers it, with press and hold as the fallback; only the host sends everyone back to the lobby. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, and keeps each player's own settings on the server, plus lifetime numbers that are shown to everyone in the space who opens the game as a leaderboard. The host player's page is trusted with the match: it holds the secret word and the scores, so a modified page can cheat, including on the lifetime leaderboard numbers each player reports about themselves. A player who drops takes their seat back by rejoining, matched by the member id the server gives the page for each player and not by display name, so a namesake cannot take the seat, and two players with one display name are told apart by a number; an older server that gives no member id falls back to the display name, only when exactly one away seat has it. The table keeps at most twelve seats. It is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.2.0",
+      "changes": [
+        "New drawing tools: lines, boxes, ovals, a bucket fill, an eraser that rubs out part of a line, and any colour you like.",
+        "About 1800 words in three levels, plus your own words from the host, with no repeats in a match.",
+        "Guessing first and fast pays more, the drawer earns more the better everyone does, and rubbed out ink comes back.",
+        "The results show every drawing, with a picture of the whole match to save.",
+        "Everything fits on phones, upright or sideways, and follows the light or dark theme of the app.",
+        "The drawing, scores and turn survive when the host leaves, and reloading gives you your own seat back.",
+        "Only the host changes the settings, starts the match and plays again."
+      ]
+    },
     {
       "version": "0.1.2",
       "changes": [
@@ -38,7 +50,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/inkwell/0.1.2/module.wasm",
+    "path": "modules/inkwell/0.2.0/module.wasm",
     "sha256": "c52944a0f56ae21d8afbbd63aacd4e6a3f7625f0158b277cc4470327557abae2"
   },
   "web_app": {
@@ -47,8 +59,8 @@
     "max_players": 12,
     "shared_data": true,
     "artifact": {
-      "path": "modules/inkwell/0.1.2/app.html",
-      "sha256": "9fa69b94792f52299e533654cb735326566e6a0c56d3370a79c18a487f5a8be8"
+      "path": "modules/inkwell/0.2.0/app.html",
+      "sha256": "e53e36064ef94783879a3c3abc89b62715bea0f79fbec22867044cc11fdaedb8"
     }
   },
   "permissions": [

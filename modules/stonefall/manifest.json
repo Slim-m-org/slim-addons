@@ -28,7 +28,7 @@
   "artifact": {
     "kind": "wasm",
     "path": "modules/stonefall/0.1.0/module.wasm",
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    "sha256": "6c9411a4a7f075b6da6d34a19db5eb1d8b3f1213bc2ad4d7d3cbdd392c37948c"
   },
   "web_app": {
     "title": "Stonefall",
@@ -37,7 +37,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/stonefall/0.1.0/app.html",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "5f13dbc29ad69e78039affc4e821697907f6eea5965db231b1bb62325a292c6d"
     }
   },
   "permissions": [
