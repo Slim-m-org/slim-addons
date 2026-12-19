@@ -3,7 +3,7 @@ import { speedMax, table } from '../scoring.ts';
 import { THEMES } from '../words.ts';
 import { summary } from '../custom.ts';
 import type { Settings } from '../wire.ts';
-import { avatar, ICONS } from './dom.ts';
+import { avatar, paintSeat, ICONS } from './dom.ts';
 import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import type { Actions, View } from './types.ts';
 
@@ -94,6 +94,7 @@ export class LobbyScreen {
     for (const p of players) {
       const row = this.rows.get(p.id);
       if (!row) continue;
+      paintSeat(row, p.id);
       const nm = row.querySelector('.grow') as HTMLElement;
       setText(nm, p.name);
       const tags = row.lastElementChild as HTMLElement;

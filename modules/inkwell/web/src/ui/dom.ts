@@ -18,6 +18,13 @@ export function hueOf(id: string): number {
   return HUES[n % HUES.length];
 }
 
+// Seats move up when somebody leaves the lobby, so a row that stays on screen needs its colour set again.
+export function paintSeat(row: HTMLElement, id: string): void {
+  const a = row.querySelector<HTMLElement>('.ui-avatar');
+  const hue = String(hueOf(id));
+  if (a && a.style.getPropertyValue('--hue') !== hue) a.style.setProperty('--hue', hue);
+}
+
 export function avatar(id: string, name: string, size = 36): HTMLElement {
   const hue = hueOf(id);
   const a = h('span', { class: 'ui-avatar', text: (name.trim()[0] ?? '?').toUpperCase() });

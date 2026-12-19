@@ -3,7 +3,7 @@ import { CHOOSE_MS, HINT_COST, MAX_HINTS, REVEAL_MS } from '../consts.ts';
 import type { Session } from '../session.ts';
 import { levelOf } from '../words.ts';
 import { CanvasView } from './canvasview.ts';
-import { avatar, ICONS } from './dom.ts';
+import { avatar, paintSeat, ICONS } from './dom.ts';
 import { thumbOf, type Shot } from './gallery.ts';
 import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src/dom.ts';
 import { newBrush, Toolbar, type Brush } from './toolbar.ts';
@@ -159,6 +159,7 @@ export class PlayScreen {
     for (const p of sorted) {
       const row = this.scoreRows.get(p.id);
       if (!row) continue;
+      paintSeat(row, p.id);
       const isDrawer = p.id === st.drawer && (st.phase === 'draw' || st.phase === 'choose');
       toggle(row, 'drawing', isDrawer);
       toggle(row, 'guessed', p.guessed && st.phase === 'draw');
