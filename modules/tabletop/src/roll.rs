@@ -88,15 +88,31 @@ fn natural(outcome: &Outcome) -> Option<&'static str> {
 
 /// The most characters slim lets one message hold; a longer reply is refused whole.
 const MAX_MESSAGE_CHARS: usize = 4000;
-/// Dice one list shows once a roll is too big for a message, wide enough for twelve lists of the largest faces.
-const SHORT_LIST: usize = 30;
+/// Characters of one rolled value and its ", ", at the largest face.
+const VALUE_CHARS: usize = 9;
+/// What a roll's first line and each term's label take, with a little to spare.
+const FIRST_LINE_CHARS: usize = 300;
+const TERM_FRAME_CHARS: usize = 70;
 
 pub fn render(outcome: &Outcome) -> String {
     let full = render_with(outcome, usize::MAX);
     if full.chars().count() <= MAX_MESSAGE_CHARS {
         return full;
     }
-    render_with(outcome, SHORT_LIST)
+    render_with(outcome, shown_per_list(outcome))
+}
+
+/// How many dice each list shows so that every kept and every dropped list, together, fit a message.
+fn shown_per_list(outcome: &Outcome) -> usize {
+    let (mut terms, mut lists) = (0, 0);
+    for part in &outcome.parts {
+        if let Part::Dice { kept, .. } = part {
+            terms += 1;
+            lists += if kept.iter().any(|&k| !k) { 2 } else { 1 };
+        }
+    }
+    let room = MAX_MESSAGE_CHARS.saturating_sub(FIRST_LINE_CHARS + terms * TERM_FRAME_CHARS);
+    (room / (lists.max(1) * VALUE_CHARS)).max(1)
 }
 
 fn render_with(outcome: &Outcome, shown: usize) -> String {
@@ -216,6 +232,14 @@ mod tests {
             assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{input}: {} chars", out.chars().count());
             assert!(out.contains("more"), "{input}");
         }
+    }
+
+    #[test]
+    fn twelve_terms_that_keep_some_and_drop_the_rest_still_fit_in_one_message() {
+        let input = vec!["83d999999kh41"; 12].join("+");
+        let out = run(&input, "seed").unwrap();
+        assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{} chars", out.chars().count());
+        assert!(out.contains("more"), "{out}");
     }
 
     #[test]
