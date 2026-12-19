@@ -21,6 +21,8 @@ const rectOf = (p, sel) => p.eval(`(() => { const e = document.querySelector('${
 const r = await rig({ port: Number(process.env.PORT ?? 9461) });
 try {
   const host = await r.open('backing', 'u1', 'Ada');
+  // Whoever connects first hosts, so the second page waits for the first.
+  check(await until(() => host.eval("typeof __bay !== 'undefined' && __bay.session.isHost"), 15000), 'the first page hosts');
   const phone = await r.open('backing', 'u2', 'Bea', { width: 390, height: 844 });
   await phone.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await sleep(2500);
