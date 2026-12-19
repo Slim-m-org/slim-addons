@@ -149,6 +149,7 @@ export class Session {
     const host = new Host(this.you, { send: this.deps.send, events: this.deps.fx, seed: this.deps.seed }, epoch);
     if (st) host.restore(st, found.snap ?? null, found.mines ?? []);
     this.host = host;
+    if (this.hiddenNow) host.markHidden(this.you);
     for (const p of this.peers.values()) host.addHuman(p.id, p.name, p.member);
     for (const m of host.humans()) {
       if (m.id === this.you) continue;

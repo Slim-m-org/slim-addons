@@ -24,6 +24,8 @@ export interface HostDeps {
 const AUTOPILOT_AFTER = 8;
 // An away player's seat is kept for them this long before a spectator may take it.
 const SEAT_HOLD = 20;
+// A newcomer has this long to say nobody is looking at its page before it is given a seat.
+const SETTLE = 1.5;
 const MINES_EVERY = 2;
 const BOT_EVERY = 0.6;
 // Commands from one guest: a steady rate with a short burst, the rest dropped.
@@ -50,6 +52,7 @@ export class Host {
   private minds = new Map<number, Mind>();
   private awaySince = new Map<string, number>();
   private hiddenSince = new Map<string, number>();
+  private arrived = new Map<string, number>();
   private budget = new Map<string, number>();
   private replies = new Map<string, number>();
   private sat = new Set<string>();
@@ -142,6 +145,7 @@ export class Host {
     } else {
       const fresh: Member = { id, slot: -1, name: clean, bot: false, away: false, mk, kills: 0, dealt: 0 };
       this.members.push(fresh);
+      this.arrived.set(id, this.clock);
       this.claim(id);
       if (this.byId(id) === fresh) fresh.name = this.uniqueName(clean, fresh);
     }
@@ -150,7 +154,6 @@ export class Host {
     // A page that just arrived has not seen the mines, and they are only sent when they change.
     this.minesAt = 0;
     this.lastMines = null;
-    this.seatSpectators();
   }
 
   // A returning player gets their own seat back: by member id, or by a name that only one away seat has.
@@ -171,14 +174,17 @@ export class Host {
     this.checkReady();
   }
 
-  // The first spectator takes a bot's seat, or a seat whose owner has stayed away long enough.
+  // The first spectator takes a bot's seat, or a seat whose owner has stayed away long enough, or between waves a new seat.
   private seatSpectators(): void {
     if (this.ph !== PH_PLAY || !this.sim) return;
     for (const m of this.members) {
-      if (m.slot >= 0 || m.bot || m.away) continue;
+      if (m.slot >= 0 || m.bot || m.away || this.hiddenSince.has(m.id) || this.clock - (this.arrived.get(m.id) ?? 0) < SETTLE) continue;
       const seat = this.members.find((x) => x.bot && x.slot >= 0)
         ?? this.members.find((x) => x.away && !x.bot && x.slot >= 0 && this.clock - (this.awaySince.get(x.id) ?? this.clock) >= SEAT_HOLD);
-      if (!seat) return;
+      if (!seat) {
+        this.openSeat(m);
+        continue;
+      }
       this.awaySince.delete(seat.id);
       this.minds.delete(seat.slot);
       this.members = this.members.filter((x) => x !== m);
@@ -187,7 +193,20 @@ export class Host {
     }
   }
 
+  // Opening a seat makes the waves bigger, so it never doubles a seat that is being kept.
+  private openSeat(m: Member): void {
+    if (this.members.some((x) => x.away && !x.bot && x.slot >= 0)) return;
+    const slot = this.sim!.addSeat();
+    if (slot === null) return;
+    m.slot = slot;
+    this.crew = this.sim!.players.length;
+    this.dirty = true;
+    // The new crew size and the snapshot must go out together, or a new host would replay the finished wave at the bigger size.
+    this.snapAcc = 1 / C.SNAP_HZ;
+  }
+
   removeHuman(id: string): void {
+    this.arrived.delete(id);
     this.hiddenSince.delete(id);
     this.budget.delete(id);
     this.replies.delete(id);
@@ -374,8 +393,10 @@ export class Host {
     for (const [id, v] of this.budget) { if (v + dt * CMD_RATE >= CMD_BURST) this.budget.delete(id); else this.budget.set(id, v + dt * CMD_RATE); }
     for (const [id, v] of this.replies) { if (v + dt * REPLY_RATE >= REPLY_BURST) this.replies.delete(id); else this.replies.set(id, v + dt * REPLY_RATE); }
     if (this.hiddenSince.size) { this.setSpeed(); this.checkReady(); }
-    if (this.ph === PH_PLAY && this.sim) this.runSim(dt);
-    else if (this.ph === PH_RESULTS) {
+    if (this.ph === PH_PLAY && this.sim) {
+      this.runSim(dt);
+      this.seatSpectators();
+    } else if (this.ph === PH_RESULTS) {
       this.resultT += dt;
       if (this.resultT > C.RESULT_IDLE) this.toLobby();
     }
@@ -400,7 +421,6 @@ export class Host {
 
   private shareMines(): void {
     this.minesAt = this.clock + MINES_EVERY;
-    this.seatSpectators();
     const rows = this.sim!.mineRows();
     const key = rows.join(',');
     if (key === this.lastMines) return;
@@ -451,7 +471,7 @@ export class Host {
       enemies.push({ id: snap.rows[i], type, route: snap.rows[i + 1] % 4, s: snap.rows[i + 2] / 10, hp: (max * snap.rows[i + 3]) / 100, maxhp: max });
     }
     const nextId = Math.max(1, ...st.towers.map((t) => t[0] + 1), ...enemies.map((e) => e.id + 1));
-    sim.restore({ wave: snap.wave, phase: snap.phase, lives: snap.lives, buildT: snap.buildT, spawned: snap.spawned, nextId, money: snap.money.map((m, i) => (st.sn >= snap.n ? st.money[i] ?? m : m)), stats: Array.from({ length: st.crew }, (_, i) => { const m = st.members.find((x) => x.slot === i); return [m?.kills ?? 0, m?.dealt ?? 0]; }), enemies, towers: st.towers });
+    sim.restore({ wave: snap.wave, phase: snap.phase, lives: snap.lives, buildT: snap.buildT, spawned: snap.spawned, nextId, money: sim.players.map((p, i) => (st.sn >= snap.n ? st.money[i] ?? snap.money[i] : snap.money[i] ?? st.money[i]) ?? p.money), stats: Array.from({ length: st.crew }, (_, i) => { const m = st.members.find((x) => x.slot === i); return [m?.kills ?? 0, m?.dealt ?? 0]; }), enemies, towers: st.towers });
     for (const m of this.members) if (m.away && !m.bot) this.awaySince.set(m.id, this.clock);
     sim.restoreMines(mines);
     if (st.leaks.length === sim.leaked.length) sim.leaked = [...st.leaks];

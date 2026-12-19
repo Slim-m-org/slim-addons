@@ -97,7 +97,7 @@ test('a new player takes a free bot seat before an away player\'s seat', () => {
 });
 
 test('a spectator takes the seat of someone who has left, once it has been theirs to return to', () => {
-  const { room, seats, host } = started(0, [['Ada', 'ma'], ['Bo', 'mb']]);
+  const { room, seats, host } = started(0, [['Ada', 'ma'], ['Bo', 'mb'], ['Di', 'md'], ['Ed', 'me']]);
   const spectator = room.join('Cy', 7, 'mc');
   room.run(3);
   assert.equal(slotOf(host, spectator.id), -1);

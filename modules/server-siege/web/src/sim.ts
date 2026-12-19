@@ -45,7 +45,7 @@ export class Sim {
   private buffAt = 0;
 
   constructor(cfg: Cfg, bots: boolean[] = []) {
-    this.cfg = cfg;
+    this.cfg = { ...cfg };
     this.level = LEVELS[cfg.level];
     this.lives = DIFFICULTIES[cfg.diff].lives;
     this.rng = mulberry32(cfg.seed);
@@ -130,6 +130,21 @@ export class Sim {
     a.money -= n;
     b.money += n;
     return true;
+  }
+
+  worth(slot: number): number {
+    return this.towers.reduce((sum, t) => (t.slot === slot ? sum + t.paid : sum), this.players[slot].money);
+  }
+
+  // Someone new sits down between waves with what the others are worth on average, and gets a full first build to spend it.
+  addSeat(): number | null {
+    if (this.phase !== 'build' || this.players.length >= C.MAX_SEATS) return null;
+    const slot = this.players.length;
+    const share = Math.floor(this.players.reduce((sum, p) => sum + this.worth(p.slot), 0) / slot);
+    this.players.push({ slot, money: Math.max(this.diff.money, share), bot: false, kills: 0, dealt: 0, earned: 0 });
+    this.cfg.crew = this.players.length;
+    this.buildT = Math.max(this.buildT, C.FIRST_BUILD);
+    return slot;
   }
 
   startWave(): boolean {

@@ -4,6 +4,7 @@ import { ICON, enemyIcon, towerIcon } from './icons.ts';
 import { LEVELS, laneOf } from './levels.ts';
 import { SHORT, esc, groundOnly, statRows, upgradeDiff } from './ui-text.ts';
 import { TGT_NAMES } from './sim-types.ts';
+import { watchText } from './seating.ts';
 import { waveInfo } from './waves.ts';
 import type { Frame } from './view.ts';
 import type { Member, StateMsg } from './wire.ts';
@@ -86,7 +87,7 @@ export function playersHtml(m: SideModel): string {
     const tag = x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
     return `<div class="prow">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
-  const watching = m.slot < 0 ? '<div class="ui-notice">You are watching. You play as soon as a seat opens, or when the next game starts.</div>' : '';
+  const watching = m.slot < 0 ? `<div class="ui-notice">${watchText(m.st, m.frame?.wave ?? 0)}</div>` : '';
   return `${watching}<div class="players"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
 }
 
@@ -99,7 +100,7 @@ export const sideSig = (m: SideModel): string => {
   const t = m.frame?.towers.find((x) => x[0] === m.selected);
   const key = t ? t.join(',') : `shop${m.shop}:${m.cell ? 1 : 0}`;
   const mem = m.st.members.map((x) => `${x.slot}${x.name}${x.bot ? 'b' : ''}${x.away ? 'a' : ''}`).join('|');
-  return `${m.slot}/${key}/${mem}/${m.frame?.wave ?? 0}/${m.frame?.towers.length ?? 0}/${m.st.settings.level}`;
+  return `${m.slot}/${key}/${mem}/${m.frame?.wave ?? 0}/${m.frame?.towers.length ?? 0}/${m.st.settings.level}/${m.st.crew}`;
 };
 
 export const waveSig = (m: SideModel): string => `${(m.frame?.wave ?? 0) + 1}/${m.st.crew}/${m.st.settings.level}/${m.st.settings.diff}/${m.st.settings.endless}`;
