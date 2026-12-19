@@ -272,6 +272,15 @@ export function closedView(m: UiModel): string {
     <footer><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button></footer></div>`;
 }
 
+// Who leads the match, as a sentence to tack on; empty until someone has won a round.
+export function standing(st: StateMsg): string {
+  const seated = st.members.filter((p) => !p.late);
+  if (st.mode !== C.MODE_VERSUS || !seated.some((p) => p.wins > 0)) return '';
+  const order = [...seated].sort((a, b) => b.wins - a.wins || a.slot - b.slot);
+  const shown = order.slice(0, 3).map((p) => `${p.name} ${p.wins}`).join(', ');
+  return `. ${shown}${order.length > 3 ? ` and ${order.length - 3} more` : ''}.`;
+}
+
 // One line for the top of the screen, or empty.
 export function bannerText(m: UiModel): { text: string; bad: boolean } {
   const st = m.st;
@@ -279,12 +288,12 @@ export function bannerText(m: UiModel): { text: string; bad: boolean } {
   if (!st || m.screen !== 'play' || st.ph === PH_LOBBY || st.ph === PH_MATCH_END) return { text: '', bad: false };
   if (st.ph === 3) {
     const w = st.members.find((p) => p.slot === st.rw);
-    return { text: w ? `${w.name} takes the round` : 'Nobody takes the round', bad: false };
+    return { text: `${w ? `${w.name} takes the round` : 'Nobody takes the round'}${standing(st)}`, bad: false };
   }
   if (m.watch || m.practicing) return { text: '', bad: false };
   if (m.me?.late) return { text: 'You join from the next round. Tap a small quarry to follow it.', bad: false };
   if (m.knocked) return { text: m.touch ? 'You are out. Tap a small quarry to follow it.' : 'You are out. Left and right follow a player.', bad: false };
   if (st.mode === C.MODE_VERSUS && st.ph === 2 && st.pt >= C.SUDDEN_AT) return { text: 'Sudden death. Gravel keeps rising.', bad: true };
-  if (st.ph === 1 && st.mode === C.MODE_VERSUS) return { text: `Round ${st.rd}, first to ${st.settings.rounds}`, bad: false };
+  if (st.ph === 1 && st.mode === C.MODE_VERSUS) return { text: `Round ${st.rd}, first to ${st.settings.rounds}${standing(st)}`, bad: false };
   return { text: '', bad: false };
 }

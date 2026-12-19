@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as C from '../src/consts.ts';
 import { DEFAULT_KEYS } from '../src/input.ts';
 import { DEFAULT_PREFS, EMPTY_BEST, EMPTY_STATS } from '../src/prefs.ts';
-import { bannerText, boardView, confirmView, helpView, lobbyView, resultsView, settingsView, startView, watchView } from '../src/ui-views.ts';
+import { bannerText, boardView, confirmView, helpView, lobbyView, resultsView, settingsView, standing, startView, watchView } from '../src/ui-views.ts';
 import type { UiModel } from '../src/ui-views.ts';
 import { DEFAULT_SETTINGS, PH_LOBBY, PH_MATCH_END } from '../src/wire.ts';
 import type { Member, StateMsg } from '../src/wire.ts';
@@ -86,4 +86,16 @@ test('the old hint stays off the board while the bar or a practice run is up', (
   assert.equal(bannerText(watching).text, '');
   assert.equal(bannerText(model({ st: live, knocked: true, practicing: true })).text, '');
   assert.match(bannerText(model({ st: live, knocked: true })).text, /You are out/);
+});
+
+test('between rounds the banner says who leads the match, and stays quiet before anyone has won', () => {
+  const ada = { ...member, wins: 1, slot: 1, name: 'Ada' };
+  const bo = { ...member, id: 'bo', slot: 0, name: 'Bo', wins: 0 };
+  const round = (ph: number, members: Member[]): StateMsg => ({ ...st(C.MODE_VERSUS), ph, rd: 2, rw: 1, members });
+  assert.equal(standing(round(3, [{ ...ada, wins: 0 }, bo])), '');
+  assert.equal(bannerText(model({ st: round(3, [ada, bo]) })).text, 'Ada takes the round. Ada 1, Bo 0.');
+  assert.match(bannerText(model({ st: round(1, [ada, bo]) })).text, /^Round 2, first to 3\. Ada 1, Bo 0\.$/);
+  const many = [ada, bo, { ...bo, id: 'c', slot: 2, name: 'Cy' }, { ...bo, id: 'd', slot: 3, name: 'Di' }, { ...bo, id: 'e', slot: 4, name: 'Ed' }];
+  assert.equal(standing(round(3, many)), '. Ada 1, Bo 0, Cy 0 and 2 more.');
+  assert.equal(standing({ ...round(3, [ada, bo]), mode: C.MODE_RACE }), '');
 });
