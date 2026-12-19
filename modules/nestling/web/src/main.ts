@@ -91,7 +91,7 @@ const prefs = new Prefs<Settings>({
 function applySettings(): void {
   sound.set(settings.sfx, settings.music);
   document.body.classList.toggle('nomotion', !settings.motion);
-  play.motion = settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  play.steps.motion = settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (lastScreen === 'play') play.update();
 }
 
@@ -191,7 +191,7 @@ document.body.append(root);
 function startTutorial(): void {
   sound.unlock();
   tutorial = new Tutorial(() => refreshTutorial(), (n, v) => play.enqueue(n, v));
-  play.lines = [];
+  play.steps.lines = [];
   play.viewSeat = -1;
   play.mode = { ...NO_MODE };
   refreshTutorial();
@@ -199,7 +199,7 @@ function startTutorial(): void {
 
 function endTutorial(): void {
   tutorial = null;
-  play.lines = [];
+  play.steps.lines = [];
   tut.classList.remove('on');
 }
 

@@ -10,10 +10,10 @@ import { mineEl, oppsEl, scrollToActive } from './strip.ts';
 import { effectText, handCard } from './cards.ts';
 import { h, toggle } from '../../../../../web-shared/src/dom.ts';
 import { goalsEl, logEl, roundEl, seasonEl } from './info.ts';
-import { describeNote, stepMs, type Line } from './log.ts';
 import { fitLabel, nudgeButton, watching } from './seating.ts';
 import { guideEl, HOWTO } from './guide.ts';
-import { recapEl, recentEl } from './recent.ts';
+import { recentEl } from './recent.ts';
+import { StepPlayer } from './steps.ts';
 import { btn, foodChoiceEl, hintEl, keepEl, payEl, yesNoEl } from './prompts.ts';
 import { previewable } from './sheets.ts';
 import { goalValue } from '../rules/score.ts';
@@ -40,7 +40,6 @@ export class PlayScreen {
   readonly el = h('section', { class: 'screen play' });
   mode: Mode = { ...NO_MODE };
   viewSeat = -1;
-  lines: Line[] = [];
   private readonly top = h('div', { class: 'top' });
   private readonly mine = h('div', { class: 'minebox' });
   private readonly oppsBox = h('div', { class: 'oppsbox' });
@@ -48,15 +47,11 @@ export class PlayScreen {
   private readonly side = h('div', { class: 'side' });
   private readonly dock = h('div', { class: 'dock' });
   private readonly recentBox = h('div', { class: 'recentbox' });
-  private recapBox: HTMLElement | null = null;
-  private recapTimer = 0;
   private readonly wide = matchMedia(WIDE);
   private pulseUntil = 0;
   private reason = '';
   private lastKey = '';
-  private queue: Array<{ n: Note; v: PubView }> = [];
-  private playing = false;
-  motion = true;
+  readonly steps: StepPlayer = new StepPlayer({ screen: this.el, board: this.boardWrap, opponents: this.oppsBox, cue: (n) => this.env.cue(n), refresh: () => this.refreshLog() });
   onUpdated: () => void = () => undefined;
 
   constructor(private readonly env: Env, private readonly hooks: Hooks) {
@@ -197,12 +192,12 @@ export class PlayScreen {
       return;
     }
     const mkt = this.marketEl(v);
-    this.side.replaceChildren(this.oppsBox, mkt, roundEl(v, this.env.model.priv, this.me), logEl(this.lines));
+    this.side.replaceChildren(this.oppsBox, mkt, roundEl(v, this.env.model.priv, this.me), logEl(this.steps.lines));
   }
 
   infoPanels(): HTMLElement[] {
     const v = this.v;
-    return v ? [this.marketEl(v), seasonEl(v), goalsEl(v, this.env.model.priv, this.me), logEl(this.lines)] : [];
+    return v ? [this.marketEl(v), seasonEl(v), goalsEl(v, this.env.model.priv, this.me), logEl(this.steps.lines)] : [];
   }
 
   private buildBoard(v: PubView): void {
@@ -321,7 +316,7 @@ export class PlayScreen {
 
   private buildDock(v: PubView): void {
     const kids: HTMLElement[] = [];
-    const turn = h('div', { class: `turn${this.canAct() ? ' yours' : ''}${Date.now() < this.pulseUntil && this.motion ? ' pulse' : ''}` });
+    const turn = h('div', { class: `turn${this.canAct() ? ' yours' : ''}${this.canAct() && Date.now() < this.pulseUntil && this.steps.motion ? ' pulse' : ''}` });
     turn.append(h('span', { class: 'msg', text: this.statusLine(v) }));
     const left = v.seats[this.me]?.turns ?? 0;
     if (this.canAct() && this.mode.k === 'none' && left > 0) turn.append(h('span', { class: 'left', text: `${left} ${left === 1 ? 'turn' : 'turns'} left` }));
@@ -462,28 +457,8 @@ export class PlayScreen {
     return need > 0 ? `needs ${need} more food` : 'needs more food';
   }
 
-  // Plays a batch of notes out one step at a time, so a chain can be followed.
   enqueue(notes: Note[], v: PubView): void {
-    for (const n of notes) this.queue.push({ n, v });
-    if (!this.playing) void this.drain();
-  }
-
-  private async drain(): Promise<void> {
-    this.playing = true;
-    while (this.queue.length) {
-      const item = this.queue.shift();
-      if (!item) break;
-      const { line, float } = describeNote(item.n, item.v);
-      if (line) this.lines.push(line);
-      if (item.n[0] === 'g' && item.v.phase !== 'over') this.showRecap(item.n, item.v);
-      if (item.n[0] === 't') this.flash(Number(item.n[1]), Number(item.n[2]), Number(item.n[3]));
-      if (float) this.floatOn(float.seat, float.row, float.slot, float.text);
-      const cue = { t: 'chain', w: 'land', e: 'egg', f: 'food' }[String(item.n[0])];
-      if (cue) this.env.cue(cue);
-      this.refreshLog();
-      if (this.motion && !document.hidden) await new Promise((r) => setTimeout(r, stepMs(item.n)));
-    }
-    this.playing = false;
+    this.steps.enqueue(notes, v);
   }
 
   private refreshLog(): void {
@@ -494,46 +469,15 @@ export class PlayScreen {
   }
 
   private refreshRecent(): void {
-    const box = recentEl(this.lines, this.me, (seat) => {
+    const box = recentEl(this.steps.lines, this.me, (seat) => {
       this.viewSeat = seat;
       this.update();
     });
     this.recentBox.replaceChildren(...(box ? [box] : []));
   }
 
-  private showRecap(n: Note, v: PubView): void {
-    this.hideRecap();
-    this.recapBox = recapEl(n, v, () => this.hideRecap());
-    this.el.append(this.recapBox);
-    this.recapTimer = window.setTimeout(() => this.hideRecap(), 12000);
-  }
-
-  private hideRecap(): void {
-    clearTimeout(this.recapTimer);
-    this.recapBox?.remove();
-    this.recapBox = null;
-  }
-
-  private tileAt(seat: number, row: number, slot: number): HTMLElement | null {
-    return this.boardWrap.querySelector<HTMLElement>(`.tile[data-seat="${seat}"][data-row="${row}"][data-slot="${slot}"]`);
-  }
-
-  private flash(seat: number, row: number, slot: number): void {
-    const el = this.tileAt(seat, row, slot) ?? this.oppsBox.querySelector<HTMLElement>(`.opp[data-opp="${seat}"]`);
-    if (!el) return;
-    el.classList.remove('fx');
-    void el.offsetWidth;
-    el.classList.add('fx');
-  }
-
-  private floatOn(seat: number, row: number, slot: number, text: string): void {
-    const el = this.tileAt(seat, row, slot);
-    if (!el) return;
-    el.append(h('span', { class: 'float', text }));
-  }
-
   setActive(on: boolean): void {
-    if (!on) this.hideRecap();
+    if (!on) this.steps.hideRecap();
     toggle(this.el, 'on', on);
   }
 }

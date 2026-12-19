@@ -26,7 +26,7 @@ export function recentEl(lines: Line[], me: number, look: (seat: number) => void
   return box;
 }
 
-export interface RecapFacts { title: string; scored: string; standings: string; next: string }
+export interface RecapFacts { title: string; scored: string; standings: string; ranked: Array<{ name: string; pts: number }>; next: string }
 
 // What a round's goal scoring changed: who gained, where everyone stands, what comes next.
 export function recapFacts(note: Note, v: PubView): RecapFacts {
@@ -39,6 +39,7 @@ export function recapFacts(note: Note, v: PubView): RecapFacts {
   return {
     title: `Round ${round + 1} is over`,
     scored: `${goal?.name ?? 'Goal'}: ${scored.join(', ') || 'nobody scored'}`,
+    ranked: order,
     standings: order.map((o) => `${o.name} ${o.pts}`).join(' - '),
     next: w ? `Next, ${w.name}: ${w.text}${g ? ` Goal ${g.name}: ${g.text}` : ''}` : '',
   };
@@ -47,6 +48,6 @@ export function recapFacts(note: Note, v: PubView): RecapFacts {
 export function recapEl(note: Note, v: PubView, close: () => void): HTMLElement {
   const f = recapFacts(note, v);
   return h('div', { class: 'recap', attrs: { role: 'status' } },
-    h('b', { text: f.title }), h('p', { text: f.scored }), h('p', { class: 'ui-dim', text: f.standings }),
+    h('b', { text: f.title }), h('p', { text: f.scored }), h('p', { class: 'stand', attrs: { 'aria-label': f.standings } }, ...f.ranked.map((o, i) => h('span', { class: i === 0 ? 'lead' : '', text: `${o.name} ${o.pts}` }))),
     f.next ? h('p', { text: f.next }) : null, btn('Got it', close, false, 'ui-btn--sm'));
 }
