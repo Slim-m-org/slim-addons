@@ -7,6 +7,7 @@ import { LEVELS } from './levels.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
 import { dot, mainHtml, playersHtml, sideSig, waveHtml, waveSig } from './ui-side.ts';
+import { leftOut } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
 import { enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
 import type { SideModel } from './ui-side.ts';
@@ -284,7 +285,8 @@ export class Ui {
     const humans = st.members.filter((x) => !x.bot).length;
     const maxBots = Math.max(0, C.MAX_SEATS - Math.min(humans, C.MAX_SEATS));
     const dis = host ? '' : ' disabled';
-    const roster = st.members.map((x, i) => `<div class="prow">${dot(Math.min(i, 3))}<span class="nm">${esc(x.name)}${x.id === m.you ? ' (you)' : ''}</span>${x.id === m.hostId ? '<span class="tag">host</span>' : ''}${i >= C.MAX_SEATS ? '<span class="tag">watching</span>' : ''}</div>`).join('');
+    const out = new Set(leftOut(st.members));
+    const roster = st.members.map((x, i) => `<div class="prow">${dot(Math.min(i, 3))}<span class="nm">${esc(x.name)}${x.id === m.you ? ' (you)' : ''}</span>${x.id === m.hostId ? '<span class="tag">host</span>' : ''}${out.has(x) ? '<span class="tag">watching</span>' : ''}</div>`).join('');
     const levels = LEVELS.map((l) => `<button class="ui-choice${s.level === l.id ? ' on' : ''}" data-act="level" data-v="${l.id}"${dis}><img class="mini" alt="" src="${thumb(l.id)}"><b>${esc(l.name)}</b><small>${esc(l.mechanic)}</small></button>`).join('');
     const diffs = DIFFICULTIES.map((d, i) => `<button data-act="diff" data-v="${i}" aria-pressed="${s.diff === i}"${dis}>${d.name}</button>`).join('');
     const bots = Array.from({ length: C.MAX_SEATS }, (_, i) => `<button data-act="bots" data-v="${i}" aria-pressed="${s.bots === i}"${host && i <= maxBots ? '' : ' disabled'}>${i}</button>`).join('');
