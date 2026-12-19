@@ -15,3 +15,14 @@ test('a refused move from the next player does not let them undo the previous on
   assert.equal(canUndo(g, b), false);
   assert.equal(canUndo(g, a), true);
 });
+
+test('a study cannot ask for more blind cards than the deck and discard hold', () => {
+  const g = startTurn(table(2));
+  const who = g.active;
+  g.deck = [g.display[0]];
+  g.discard = [];
+  g.display = g.display.slice(1);
+  const before = g.seats[who].hand.length;
+  assert.equal(apply(g, { t: 's', d: [-1, -1] }, who), 'bad pick');
+  assert.equal(g.seats[who].hand.length, before);
+});

@@ -175,7 +175,8 @@ function actStudy(g: Game, a: Extract<Act, { t: 's' }>): string | null {
   const n = actionSize('study', s.board, mods(g));
   const fromDisplay = a.d.filter((d) => d >= 0);
   if (a.d.length !== Math.min(n, g.deck.length + g.display.length)) return 'bad study';
-  if (!validPick(fromDisplay, g.display.length) || a.d.some((d) => d < -1)) return 'bad pick';
+  const blind = a.d.length - fromDisplay.length;
+  if (!validPick(fromDisplay, g.display.length) || a.d.some((d) => d < -1) || blind > g.deck.length + g.discard.length) return 'bad pick';
   beginAction(g);
   for (const d of a.d) if (d < 0) drawCards(g, g.active, 1);
   for (const d of [...fromDisplay].sort((x, y) => y - x)) s.hand.push(g.display.splice(d, 1)[0]);

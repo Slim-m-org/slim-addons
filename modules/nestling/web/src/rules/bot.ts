@@ -128,7 +128,9 @@ function studyPick(g: Game, n: number): number[] {
   const order = g.display.map((c, i) => ({ i, v: BIRDS[c].pts + (BIRDS[c].ab ? 1.5 : 0) - costTotal(BIRDS[c].cost) * 0.3 })).sort((a, b) => b.v - a.v);
   const picks: number[] = [];
   for (const o of order) if (picks.length < n && o.v > 2.4) picks.push(o.i);
-  while (picks.length < n) picks.push(-1);
+  const blind = g.deck.length + g.discard.length;
+  for (let k = 0; picks.length < n && k < blind; k++) picks.push(-1);
+  for (const o of order) if (picks.length < n && !picks.includes(o.i)) picks.push(o.i);
   return picks.slice(0, n);
 }
 
