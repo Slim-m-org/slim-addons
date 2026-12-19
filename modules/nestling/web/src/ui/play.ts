@@ -11,10 +11,13 @@ import { effectText, handCard } from './cards.ts';
 import { h, toggle } from '../../../../../web-shared/src/dom.ts';
 import { goalsEl, logEl, roundEl, seasonEl } from './info.ts';
 import { describeNote, stepMs, type Line } from './log.ts';
-import { fitLabel, waitingRow, watching } from './seating.ts';
+import { fitLabel, nudgeButton, watching } from './seating.ts';
+import { guideEl, HOWTO } from './guide.ts';
+import { recapEl, recentEl } from './recent.ts';
 import { btn, foodChoiceEl, hintEl, keepEl, payEl, yesNoEl } from './prompts.ts';
 import { previewable } from './sheets.ts';
-import { boardOf, NO_MODE, stockOf, type Env, type Mode } from './types.ts';
+import { goalValue } from '../rules/score.ts';
+import { boardOf, NO_MODE, seatLike, stockOf, type Env, type Mode } from './types.ts';
 import { ACTION_ICON } from './icons.ts';
 
 function pipClass(i: number, round: number): string {
@@ -44,6 +47,9 @@ export class PlayScreen {
   private readonly boardWrap = h('div', { class: 'boardwrap' });
   private readonly side = h('div', { class: 'side' });
   private readonly dock = h('div', { class: 'dock' });
+  private readonly recentBox = h('div', { class: 'recentbox' });
+  private recapBox: HTMLElement | null = null;
+  private recapTimer = 0;
   private readonly wide = matchMedia(WIDE);
   private pulseUntil = 0;
   private reason = '';
@@ -130,6 +136,7 @@ export class PlayScreen {
     if (!this.canAct()) this.mode = { ...NO_MODE };
     if (key !== this.lastKey) {
       this.lastKey = key;
+      this.dock.scrollTop = 0;
       if (this.canAct()) this.announce();
     }
     const tray = this.dock.querySelector('.tray')?.scrollLeft ?? 0;
@@ -164,10 +171,11 @@ export class PlayScreen {
     const g = GOALS.find((x) => x.id === v.goals[v.round]);
     const pips = h('span', { class: 'pips', attrs: { 'aria-label': `Round ${v.round + 1} of ${v.rounds}` } });
     for (let i = 0; i < v.rounds; i++) pips.append(h('i', { class: pipClass(i, v.round) }));
-    const chip = (cls: string, lead: string, name: string, text: string): HTMLElement =>
-      h('button', { class: `chip ${cls}`, attrs: { 'aria-label': `${lead} ${name}: ${text}` }, on: { click: () => this.hooks.rule(`${lead}: ${name}`, text) } },
+    const now = g ? ` Now: ${v.seats.map((s) => `${s.name} ${goalValue(g.id, seatLike(s))}`).join(', ')}.` : '';
+    const chip = (cls: string, lead: string, name: string, text: string, more = ''): HTMLElement =>
+      h('button', { class: `chip ${cls}`, attrs: { 'aria-label': `${lead} ${name}: ${text}` }, on: { click: () => this.hooks.rule(`${lead}: ${name}`, `${text}${more}`) } },
         h('span', { class: 'lead', text: lead }), h('b', { text: name }), h('span', { class: 'ui-dim', text }));
-    this.top.replaceChildren(pips, chip('weather', 'Weather', w?.name ?? '', w?.text ?? ''), chip('goal', 'Goal', g?.name ?? '', g?.text ?? ''),
+    this.top.replaceChildren(pips, chip('weather', 'Weather', w?.name ?? '', w?.text ?? ''), chip('goal', 'Goal', g?.name ?? '', g?.text ?? '', now),
       h('span', { class: 'grow' }),
       h('button', { class: 'ui-btn ui-btn--sm menubtn', attrs: { 'aria-label': 'Menu' }, on: { click: () => this.hooks.menu() } }, ACTION_ICON.menu(), h('span', { class: 'mtxt', text: 'Menu' })));
   }
@@ -318,7 +326,14 @@ export class PlayScreen {
     const left = v.seats[this.me]?.turns ?? 0;
     if (this.canAct() && this.mode.k === 'none' && left > 0) turn.append(h('span', { class: 'left', text: `${left} ${left === 1 ? 'turn' : 'turns'} left` }));
     if (v.undo === this.me && this.me >= 0) turn.append(btn('Undo', () => this.env.model.undo(), false, 'ui-btn--sm'));
+    const nudge1 = this.me >= 0 ? nudgeButton(v, this.me, this.env.model) : null;
+    if (nudge1) turn.append(nudge1);
     kids.push(turn);
+    if (!this.wide.matches && this.mode.k === 'none' && this.me >= 0) {
+      this.recentBox.classList.toggle('yourturn', this.canAct());
+      this.refreshRecent();
+      kids.push(this.recentBox);
+    }
     if (this.reason) kids.push(h('div', { class: 'reason', attrs: { role: 'status' }, text: this.reason }));
     const needMarket = !this.wide.matches && this.canAct() && (this.mode.k === 'forage' || this.mode.k === 'study');
     const pendPantry = !this.wide.matches && v.pend?.kind === 'pantry' && v.pend.seat === this.me;
@@ -326,7 +341,7 @@ export class PlayScreen {
     const nudge = this.env.model.nudgeLine();
     if (nudge && this.canAct()) kids.push(h('div', { class: 'reason', attrs: { role: 'status' }, text: nudge }));
     if (this.me < 0) kids.push(...watching(v, this.env.model));
-    else kids.push(...waitingRow(v, this.me, this.env.model), ...this.prompts(v));
+    else kids.push(...this.prompts(v));
     const paying = this.mode.k === 'welcome' && this.mode.card >= 0;
     if (this.me >= 0 && !paying) kids.push(this.tray(v));
     this.dock.replaceChildren(...kids);
@@ -350,7 +365,7 @@ export class PlayScreen {
     const pend = v.pend;
     const priv = this.env.model.priv;
     const m = this.mode;
-    if (v.phase === 'setup') return priv && priv.opts.length ? [keepEl(priv, v.rounds, (i) => this.send({ t: 'k', s: this.me, i }))] : [];
+    if (v.phase === 'setup') return [...(priv && priv.opts.length ? [keepEl(priv, v.rounds, (i) => this.send({ t: 'k', s: this.me, i }))] : []), guideEl()];
     if (!pend || pend.seat !== this.me) return [];
     if (pend.kind === 'food') return [foodChoiceEl(pend, (i) => this.send({ t: 'c', v: i }))];
     if (pend.kind === 'yn') return [yesNoEl(pend, (yes) => this.send({ t: 'c', v: yes ? 1 : 0 }))];
@@ -363,7 +378,7 @@ export class PlayScreen {
     if (m.k === 'nest') return [this.confirmBar(`Place ${this.sizes(v).nest} eggs on birds with room`, m.picks.length, this.sizes(v).nest, () => this.send({ t: 'n', e: m.picks }), () => this.setMode({ ...m, picks: [] }))];
     if (m.k === 'study') return [this.confirmBar(`Take ${this.sizes(v).study} cards from the display or the deck`, m.picks.length, this.sizes(v).study, () => this.send({ t: 's', d: m.picks }))];
     if (m.k === 'welcome') return [this.welcomePrompt(v, m)];
-    return [this.actionsEl(v)];
+    return [this.actionsEl(v), ...(boardOf(v.seats[this.me]).flat().length === 0 ? [h('p', { class: 'howto ui-dim', text: HOWTO })] : [])];
   }
 
   // The bird whose ability is waiting on an answer, so the prompt says who is asking.
@@ -402,7 +417,7 @@ export class PlayScreen {
     ACTIONS.forEach((a, i) => {
       const off = info[a.k].off && this.env.hints;
       const b = h('button', { class: `act${off ? ' off' : ''}`, attrs: { 'data-act': a.k, 'aria-keyshortcuts': String(i + 1), 'aria-disabled': off ? 'true' : 'false' }, on: { click: () => (off ? this.say(`${a.name}: ${info[a.k].why}`) : this.start(a.k)) } },
-        ACTION_ICON[a.k](), h('span', { text: a.name }), h('small', { text: info[a.k].sub }));
+        ACTION_ICON[a.k](), h('span', {}, a.name, h('i', { class: 'keyhint', text: String(i + 1), attrs: { 'aria-hidden': 'true' } })), h('small', { text: info[a.k].sub }));
       row.append(b);
     });
     return row;
@@ -418,7 +433,7 @@ export class PlayScreen {
     const tray = h('div', { class: 'tray', attrs: { 'aria-label': 'Your hand' } });
     const hand = this.env.model.priv?.hand ?? [];
     if (hand.length === 0) tray.append(h('span', { class: 'empty', text: 'Your hand is empty. Study to draw cards.' }));
-    const can = this.canAct() && this.env.hints;
+    const can = v.phase === 'turn' && this.env.hints;
     const sel = this.mode.k === 'welcome' ? this.mode.card : -1;
     const s = v.seats[this.me];
     for (const c of hand) {
@@ -460,6 +475,7 @@ export class PlayScreen {
       if (!item) break;
       const { line, float } = describeNote(item.n, item.v);
       if (line) this.lines.push(line);
+      if (item.n[0] === 'g' && item.v.phase !== 'over') this.showRecap(item.n, item.v);
       if (item.n[0] === 't') this.flash(Number(item.n[1]), Number(item.n[2]), Number(item.n[3]));
       if (float) this.floatOn(float.seat, float.row, float.slot, float.text);
       const cue = { t: 'chain', w: 'land', e: 'egg', f: 'food' }[String(item.n[0])];
@@ -472,7 +488,30 @@ export class PlayScreen {
 
   private refreshLog(): void {
     const v = this.v;
-    if (v) this.buildSide(v);
+    if (!v) return;
+    this.buildSide(v);
+    this.refreshRecent();
+  }
+
+  private refreshRecent(): void {
+    const box = recentEl(this.lines, this.me, (seat) => {
+      this.viewSeat = seat;
+      this.update();
+    });
+    this.recentBox.replaceChildren(...(box ? [box] : []));
+  }
+
+  private showRecap(n: Note, v: PubView): void {
+    this.hideRecap();
+    this.recapBox = recapEl(n, v, () => this.hideRecap());
+    this.el.append(this.recapBox);
+    this.recapTimer = window.setTimeout(() => this.hideRecap(), 12000);
+  }
+
+  private hideRecap(): void {
+    clearTimeout(this.recapTimer);
+    this.recapBox?.remove();
+    this.recapBox = null;
   }
 
   private tileAt(seat: number, row: number, slot: number): HTMLElement | null {
@@ -494,6 +533,7 @@ export class PlayScreen {
   }
 
   setActive(on: boolean): void {
+    if (!on) this.hideRecap();
     toggle(this.el, 'on', on);
   }
 }

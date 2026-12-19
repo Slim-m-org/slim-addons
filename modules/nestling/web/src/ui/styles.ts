@@ -150,7 +150,17 @@ body{overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:mani
 .turn{min-height:22px}.tut{margin:0 6px;max-height:34vh}
 .display .hcard{width:98px;height:100px}
 .boardwrap{padding:4px}
+.recentbox.yourturn{display:none}
 }
+.recent{display:flex;gap:var(--s2);align-items:flex-start;padding:4px var(--s2);border:1px solid var(--border);border-radius:var(--r);background:var(--surface-sunken)}
+.recent .rlines{flex:1;min-width:0;display:flex;flex-direction:column;font-size:var(--fs-caption)}
+.recent .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}.recent .ln.k-act{color:var(--text);font-weight:600}.recent .ln.k-round{color:var(--accent)}.recent .ln.k-react{padding-left:var(--s3)}
+.recap{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:12;width:min(420px,92%);display:flex;flex-direction:column;gap:4px;padding:var(--s3);border:1px solid var(--accent);border-radius:var(--r-lg);background:var(--surface-raised);box-shadow:0 8px 28px rgba(0,0,0,.4);font-size:var(--fs-caption)}
+.recap p{margin:0}.recap .ui-btn{align-self:flex-end}
+.guide{display:flex;flex-direction:column;gap:4px;padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface-sunken)}.guide p{margin:0;font-size:var(--fs-caption);color:var(--text-2)}
+.howto{margin:0;font-size:var(--fs-caption)}
+.keyhint{display:none;margin-left:6px;padding:0 5px;border:1px solid var(--border-strong);border-radius:4px;font:600 10px/14px var(--mono);font-style:normal;color:var(--text-2)}
+@media (hover:hover) and (pointer:fine){.keyhint{display:inline-block}}
 .banner{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:12;display:none;max-width:min(520px,92%)}
 .banner.on{display:block}
 .sheet-body{display:flex;flex-direction:column;gap:var(--s3)}

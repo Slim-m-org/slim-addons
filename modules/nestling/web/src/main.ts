@@ -325,7 +325,7 @@ function startNet(): void {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    for (const s of [rules, prefsSheet, info, ruleSheet]) s.close();
+    for (const s of [menu, rules, prefsSheet, info, ruleSheet]) s.close();
     cards.el.classList.remove('on');
   }
 });
