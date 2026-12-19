@@ -476,7 +476,7 @@ test('a page that joins while the end screen is up learns who won, or that it wa
   const host = room.host().session.host!;
   host.byPeer(b.id)!.kills = 3;
   host.endRound();
-  room.run(0.5);
+  room.run(3);
   const c = room.join('Cy', false);
   c.session.playing = true;
   room.run(1);
@@ -493,7 +493,7 @@ test('a page that joins during a draw is told it was a draw', async () => {
   a.session.playing = b.session.playing = true;
   room.run(2);
   room.host().session.host!.endRound();
-  room.run(0.5);
+  room.run(3);
   const c = room.join('Cy', false);
   c.session.playing = true;
   room.run(1);

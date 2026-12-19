@@ -599,12 +599,12 @@ export class Session {
     for (const slot of [...this.tracks.keys()]) if (!this.roles.has(slot)) this.tracks.delete(slot);
     this.stress = r.x === 1;
     this.match.phase = r.m[0];
-    if (r.m[0] === 1 && r.rw !== undefined) this.showRoundWinner(r.rw);
+    if (r.m[0] === 1 && r.rw !== undefined) this.showRoundWinner(r.rw, true);
   }
 
-  private showRoundWinner(slot: number): void {
+  private showRoundWinner(slot: number, ended: boolean): void {
     this.roundWinner = slot >= 0 ? this.nameOf(slot) : '';
-    this.roundDraw = slot < 0 && !modeOf(this.mode).coop;
+    this.roundDraw = ended && slot < 0 && !modeOf(this.mode).coop;
   }
 
   nameOf(slot: number): string {
@@ -735,9 +735,7 @@ export class Session {
         if (e.phase === 2 && e.slot === this.mySlot) this.me.refill();
         this.fx.streak?.(e.kind, e.phase, this.nameOf(e.slot), e.slot === this.mySlot);
       } else if (e.k === 'round') {
-        if (e.phase === 1) this.showRoundWinner(e.winner);
-        else this.showRoundWinner(-1);
-        this.roundDraw = false;
+        this.showRoundWinner(e.winner, e.phase === 1);
         this.fx.round?.(e.phase, this.roundWinner, this.teams.won(this.mySlot) ?? e.winner === this.mySlot);
       }
     }
