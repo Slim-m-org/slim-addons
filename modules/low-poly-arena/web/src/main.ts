@@ -235,7 +235,7 @@ const fx: SessionFx = {
       career.save(performance.now(), true);
     }
     const top = session.scoreboard()[0];
-    audio.own((session.teams.on ? mine : top?.me) && !coop ? 'win' : 'lose', 0.5);
+    audio.own((session.teams.on ? mine : top?.me && !session.roundDraw) && !coop ? 'win' : 'lose', 0.5);
   },
   died: () => {
     audio.own('death', 0.6);
@@ -881,7 +881,7 @@ function updateHud(weaponName: string): void {
     showLadder(rows);
     const ended = session.match.phase === 1;
     ui.setScoreboard(rows, showScore && !ended, teams.scores);
-    ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on && teams.leader() < 0);
+    ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on ? teams.leader() < 0 : session.roundDraw);
     if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
