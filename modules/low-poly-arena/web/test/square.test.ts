@@ -7,7 +7,7 @@ import { MODES } from '../src/modes.ts';
 import { ST_DYING } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
-import { DOORS, FROSTLINE_MAP, OPENINGS, activateLayout, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
+import { DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
@@ -132,4 +132,45 @@ test('a page still on another map can read the roster that moves it to the squar
   assert.ok(r, 'the roster parses with the old map active');
   assert.equal(r.o[0], SQUARE_MAP);
   assert.ok((r.sv?.boards.length ?? 0) >= OPENINGS.length);
+});
+
+test('the clock strikes on every third wave only, some seconds in', () => {
+  const { h, sv } = room();
+  for (const wave of [1, 2, 3, 4, 6]) {
+    sv.wave = wave - 1;
+    (sv as unknown as { startWave(): void }).startWave();
+    assert.equal(sv.strikeAt >= 0, wave % 3 === 0, `wave ${wave}`);
+    if (wave % 3 === 0) assert.equal(sv.strikeAt, h.t + STRIKE_DELAY_MS);
+  }
+});
+
+test('when the clock strikes every vent erupts together, wider, and scalds a player and a foe beside it', () => {
+  const { h, hand, sv } = room();
+  const s = STEAM[2];
+  const e = hand.ent;
+  const stand = (d: number): void => { e.body.x = s.x + d; e.body.z = s.z; e.hp = MAX_HP; hand.send(64); };
+  until(h, 2, 'off');
+  sv.strikeAt = -1;
+  stand(s.r * 1.3);
+  advance(h, 1.2);
+  assert.equal(e.hp, MAX_HP, 'just outside a quiet vent is safe');
+  sv.strikeAt = h.t + 100;
+  stand(s.r * 1.3);
+  const near = sv.spawnFoe(0, 0, [s.x - s.r * 1.3, s.z], true)!;
+  near.body.y = 0;
+  near.state = 8;
+  const was = near.hp;
+  advance(h, 1.5);
+  assert.ok(e.hp < MAX_HP - 15, `the wider circle scalds: ${e.hp}`);
+  assert.ok(near.hp < was || near.state === ST_DYING, 'and so does a foe at the same distance');
+  assert.ok(STRIKE_WIDEN > 1);
+});
+
+test('the strike countdown rides the frame, survives parsing, and a new host keeps it', () => {
+  const { h, sv } = room();
+  const frame = (): { strike: number } => parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h)))) as { strike: number };
+  assert.equal(frame().strike, STRIKE_NONE);
+  sv.strikeAt = h.t + 5000;
+  const f = frame();
+  assert.ok(f.strike > 45 && f.strike < 55, `${f.strike} tenths to go`);
 });

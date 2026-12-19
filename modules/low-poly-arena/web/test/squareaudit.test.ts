@@ -4,7 +4,7 @@ import { overlapping } from '../src/physics.ts';
 import { activateLayout, FIELD_HALF, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { SQUARE } from '../src/survival/square.ts';
-import { RAMPS_SQ, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
+import { LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
 import { foeReach, reachableSpots, type Spot } from './townaudit.ts';
 
 activateLayout(SQUARE.id);
@@ -12,8 +12,8 @@ const world = buildStation({ open: true, id: SQUARE.id });
 const spots = reachableSpots(world, 40000, SQUARE.hallSpawns);
 const inside = (r: number[], x: number, z: number, pad = 0.5): boolean => x > r[0] - pad && x < r[1] + pad && z > r[2] - pad && z < r[3] + pad;
 
-// Floor, the terrace and the ramp up to it; nothing else may be stood on.
-const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
+// Floor, the terrace, the inn's first floor, the landslip shelf and the ramps up to them; nothing else may be stood on.
+const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (inside(SHELF, s.x, s.z) && s.y < SHELF_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
 
 test('nobody can leave the square, climb a wall or stand where it was not meant', () => {
   assert.ok(spots.length > 3000, `${spots.length} spots found`);
@@ -46,4 +46,10 @@ test('every roof hatch drops onto open floor', () => {
     assert.equal(overlapping(world, v.hatch[0], 0.01, v.hatch[1], 1.8), false, `vent ${v.id} lands inside something`);
     assert.equal(overlapping(world, v.base[0], 0.01, v.base[1], 1.8), false, `vent ${v.id} starts inside something`);
   }
+});
+
+test('the search climbs to the inn gallery and out onto its balcony, and the shelf above the landslip', () => {
+  assert.ok(spots.some((s) => s.y > 2.2 && inside(LOFTS[1], s.x, s.z)), 'nobody reached the gallery');
+  assert.ok(spots.some((s) => s.y > 2.2 && inside(LOFTS[2], s.x, s.z, 0)), 'nobody reached the balcony');
+  assert.ok(spots.some((s) => s.y > 1 && inside(SHELF, s.x, s.z)), 'nobody reached the shelf');
 });

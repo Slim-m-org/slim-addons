@@ -9,7 +9,7 @@ const BUILDERS = [buildWorld, buildForest, buildYard, () => buildStation({ id: F
 const worlds: Array<World | undefined> = [];
 const navs: Array<NavNode[] | undefined> = [];
 
-export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Gannet Hollow (co-op waves)', 'Tramway Square (co-op waves)'];
+export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)', 'Tramway Square (co-op waves)'];
 export const MAP_COUNT = BUILDERS.length;
 // Maps that seat two at a time, so a vote never has to build one to know.
 export const DUEL_MAP_IDS = [1];

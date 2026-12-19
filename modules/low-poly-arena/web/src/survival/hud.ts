@@ -5,7 +5,7 @@ import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING } from './foes.ts';
 import { BANNER_MS, CSS, POP_MS } from './hudcss.ts';
 import { clearZones, declutter, promptVisible, downText, recapLine, type Box } from './hudlayout.ts';
 import { marksOf, MARK_POOL } from './hudmarks.ts';
-import { UPGRADES } from './layout.ts';
+import { SQUARE_MAP, UPGRADES, exitName, layoutId } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { forgeLevel } from './shop.ts';
@@ -44,13 +44,13 @@ const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.codePoi
 // What the team is trying to do right now, in one line that stays on screen.
 export function goalOf(z: SvFrame, me: SvPlayer | undefined): { text: string; hot: boolean } {
   if (me && me.offer.length > 0) return { text: 'Pick a reward', hot: true };
-  if (z.exit === 1) return { text: z.pad > 0 ? 'Hold the pad: everyone stays on it' : 'Everyone to the sled pad past the garage gate, or stay on', hot: true };
+  if (z.exit === 1) return { text: z.pad > 0 ? 'Hold the pad: everyone stays on it' : `Everyone to the ${exitName()} pad past the garage gate, or stay on`, hot: true };
   const wailer = z.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
   if (z.phase !== PHASE_PREP && wailer) return { text: 'Kill the Wailer first: its cry drives the pack', hot: true };
   if (z.phase !== PHASE_PREP && z.foes.some((f) => f.kind === KIND_BOSS && f.state !== ST_DYING)) return { text: `Bring down ${KIND_NAMES[KIND_BOSS]}: dodge the red floor, shoot the glowing chest`, hot: true };
-  if (z.phase === PHASE_PREP) return { text: z.wave === 0 ? 'Spend your points, then hold the windows: foes pull the boards off and climb in' : 'Repair boards, spend points, open a door. Revive anyone down', hot: false };
-  if (z.wave >= WIN_WAVE) return { text: `Endless night: wave ${z.wave}. The sled waits at the garage`, hot: false };
-  return { text: `Survive to wave ${WIN_WAVE}, then reach the sled`, hot: false };
+  if (z.phase === PHASE_PREP) return { text: z.wave === 0 ? (layoutId() === SQUARE_MAP ? 'Spend your points, then watch the street ends: foes come out of the fog, tear the barricades down and climb the walls' : 'Spend your points, then hold the windows: foes pull the boards off and climb in') : 'Repair boards, spend points, open a door. Revive anyone down', hot: false };
+  if (z.wave >= WIN_WAVE) return { text: `Endless night: wave ${z.wave}. The ${exitName()} waits at the garage`, hot: false };
+  return { text: `Survive to wave ${WIN_WAVE}, then reach the ${exitName()}`, hot: false };
 }
 
 // The survival screen furniture: wave, goal, points, what the use key would do, the team, labels in the world, and the end of the run.
@@ -281,7 +281,7 @@ export class SurvivalHud {
     const best = rows[0]?.slot;
     const body = rows.map((p) => `<tr${p.slot === best ? ' class="best"' : ''}><td>${plain(f.name(p.slot))}</td><td>${p.kills}</td><td>${Math.round(p.dmg)}</td><td>${p.revives}</td><td>${p.repairs}</td><td>${p.downs}</td><td>${p.points}</td></tr>`).join('');
     const title = z.won ? 'YOU MADE IT OUT' : 'THE NIGHT TOOK THE STATION';
-    const line = z.won ? `The sled took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
+    const line = z.won ? `The ${exitName()} took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
     this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
   }
 }

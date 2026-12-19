@@ -42,7 +42,7 @@ export const LAMP_COST = 1800;
 
 
 export interface Vent { id: number; area: number; base: [number, number]; edge: [number, number]; hatch: [number, number] }
-export interface Lamp { x: number; y: number; z: number; color: number; power: number; reach: number; warm: boolean; pole?: boolean }
+export interface Lamp { x: number; y: number; z: number; color: number; power: number; reach: number; warm: boolean; pole?: boolean; fire?: boolean }
 
 // A jet of steam from a cracked main: it vents for `on` seconds out of every `every`, and scalds whoever stands in the circle.
 export interface Steam { x: number; z: number; r: number; every: number; on: number; offset: number; dps: number }

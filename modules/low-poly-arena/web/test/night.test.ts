@@ -11,7 +11,7 @@ import { addCareer, cleanCareer, emptyCareer, Stats, type Career, type SharedSto
 import { BUFF_EMBER, BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW } from '../src/survival/buffs.ts';
 import { CAST_CALL, CAST_LANE, CAST_SLAM, FOES, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_WALK } from '../src/survival/foes.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
-import { OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { FROSTLINE_MAP, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { PHASE_ON, packFoe, parseFrame, unpackFoe } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { startLives, buyStation, forgeLevel, forgeMul, ownedList } from '../src/survival/shop.ts';
@@ -22,10 +22,10 @@ import { advance, Hand } from './survivalbot.ts';
 
 const MODE = MODES.indexOf(SURVIVAL);
 
-function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: SurvivalGame } {
+function room(players: number, seed = 5, map = NIGHT_MAP): { h: Host; hands: Hand[]; sv: SurvivalGame } {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `Player ${i}`));
-  h.setMode(MODE, NIGHT_MAP);
+  h.setMode(MODE, map);
   for (const hand of hands) hand.send(64);
   advance(h, 0.5);
   // Past the moment after a spawn in which nothing hurts.
@@ -70,7 +70,7 @@ test('a hit pays by what it did, so a fast gun does not out-earn a slow one', as
 });
 
 test('a Sleetcaster lane hurts whoever is on it when it lands and misses whoever stepped off', () => {
-  const { h, hands, sv } = room(2);
+  const { h, hands, sv } = room(2, 5, FROSTLINE_MAP);
   const [a, b] = hands;
   place(a, 7, -3);
   place(b, 10, -3);
@@ -105,7 +105,7 @@ test('stepping off the lane after the aim is fixed saves you, and a wall stops i
 });
 
 test('Old Winter slams a ring and calls skitters, and the slam spares anyone outside it', () => {
-  const { h, hands, sv } = room(2);
+  const { h, hands, sv } = room(2, 5, FROSTLINE_MAP);
   const [a, b] = hands;
   place(a, 2, 0);
   place(b, 6, 0);

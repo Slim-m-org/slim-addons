@@ -3,13 +3,14 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { FIELD_HALF, STATIONS, STEAM, VENTS, layoutId } from '../survival/layout.ts';
 import { SQUARE_ID, AVENUE_X, BAND_Z, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from '../survival/square.ts';
-import { HOUSES, RAMPS_SQ, SQ, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
+import { HOUSES, RAMPS_SQ, SQ, STALLS, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
 import { KIND } from '../survival/town.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
 import { wedge } from './mapmesh.ts';
 import { chest, lever, straps } from './stationmesh2.ts';
 import { courses, frames, lampsMesh, stations, type Parts } from './stationmesh.ts';
+import { burningStall, cart, cellColor, fires, frontageTop, houseAt, inn, landslip, LOOK, openings, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
 
 export const isSquare = (): boolean => layoutId() === SQUARE_ID;
 
@@ -47,61 +48,54 @@ function floors(p: Parts, rnd: () => number): void {
       }
     }
   };
-  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, BAND_Z + 0.2, SQ_EDGE_Z - 0.2, 0xc4b79e, 1.5, 0.92);
-  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, BAND_Z - 0.2, 0xc9bba0, 1.5, 0.95);
-  patch(-SQ_EDGE_X + 0.2, -AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0xb39b72, 3, 0.92);
-  patch(AVENUE_X + 0.2, SQ_EDGE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0xa8936c, 3, 0.92);
-  for (const x of [-0.05, 0.05]) p.dull.quad([8.25 + x * 14 - 0.12, 0.02, -SQ_EDGE_Z + 0.2], [8.25 + x * 14 - 0.12, 0.02, SQ_EDGE_Z - 0.2], [8.25 + x * 14 - 0.04, 0.02, SQ_EDGE_Z - 0.2], [8.25 + x * 14 - 0.04, 0.02, -SQ_EDGE_Z + 0.2], new Color(0x5a5650));
+  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, BAND_Z + 0.2, SQ_EDGE_Z - 0.2, 0xb5a990, 1.5, 0.55);
+  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, BAND_Z - 0.2, 0xaaa08c, 1.5, 0.55);
+  patch(-SQ_EDGE_X + 0.2, -AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0x9a8666, 1.5, 0.6);
+  patch(AVENUE_X + 0.2, SQ_EDGE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0x8e7d62, 1.5, 0.6);
+  for (const h of HOUSES) patch(h.x0 + 0.2, h.x1 - 0.2, h.z0 + 0.2, h.z1 - 0.2, h.name === 'workshop' ? 0x5d5f63 : 0x7a5c3c, h.name === 'workshop' ? 1.5 : 0.5, 0.85);
+  for (const [x0, x1, z0, z1] of [[-AVENUE_X, AVENUE_X, SQ_EDGE_Z - 0.55, SQ_EDGE_Z], [-3.75, 3.75, -3.75, 3.75]]) p.dull.block(x0, 0, z0, x1, 0.14, z1, 0x6f6658, 0.02);
+  for (const x of [-AVENUE_X, AVENUE_X - 0.3]) p.dull.block(x, 0, BAND_Z, x + 0.3, 0.16, SQ_EDGE_Z, 0x756b5c, 0.02);
+  // The tram rail and the cracked main's long scar run the length of the cut.
+  for (const x of [7.4, 9.1]) p.metal.block(x - 0.04, 0.02, -SQ_EDGE_Z + 0.2, x + 0.04, 0.07, SQ_EDGE_Z - 0.2, 0x4b4f55, 0.01);
+  for (let z = -SQ_EDGE_Z + 0.5; z < SQ_EDGE_Z - 0.5; z += 0.9) p.dull.block(7.3, 0.02, z, 9.2, 0.06, z + 0.16, 0x4a3b2c, 0.01);
 }
-
-const PLASTER = [0xdcc9a3, 0xc9825f, 0xd9b988, 0xb7a58b];
 
 function walls(p: Parts, world: World, rnd: () => number): void {
   for (const b of world.boxes) {
     if (b.gate !== undefined || b.hidden) continue;
     if (b.color === KIND.stone) {
-      courses(p, b, 0xb9ad96, rnd, 0.4, 0.025);
-      p.dull.block(b.x0 - 0.08, b.y1 - 0.12, b.z0 - 0.08, b.x1 + 0.08, b.y1 + 0.08, b.z1 + 0.08, 0x8a7f6c, 0.03);
-    } else if (b.color === KIND.wall) {
-      const hex = PLASTER[Math.abs(Math.round(b.x0 / 7.5 + b.z0 / 5)) % PLASTER.length];
-      courses(p, b, hex, rnd, 0.5, 0.015);
-      p.dull.block(b.x0 - 0.05, b.y1 - 0.1, b.z0 - 0.05, b.x1 + 0.05, b.y1 + 0.06, b.z1 + 0.05, FRAME, 0.02);
-      p.dull.block(b.x0 - 0.04, 0, b.z0 - 0.04, b.x1 + 0.04, 0.25, b.z1 + 0.04, 0x6f6658, 0.02);
-      windows(p, b);
-    } else if (b.color === KIND.lintel) p.dull.block(b.x0 - 0.03, b.y0, b.z0 - 0.03, b.x1 + 0.03, b.y1, b.z1 + 0.03, FRAME, 0.03);
-    else if (b.color === KIND.tower || b.color === KIND.band) courses(p, b, b.color === KIND.band ? 0xb23a32 : SQ.clock, rnd, 0.4, 0.015);
-    else if (b.color === SQ.stall) stall(p, b, rnd);
-    else if (b.color === SQ.tram) tram(p, b);
-    else if (b.color === SQ.terrace) terrace(p, b);
-  }
-}
-
-// Warm lit windows along a house wall, on both faces, so the village reads as lived in at dusk.
-function windows(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }): void {
-  const alongX = b.x1 - b.x0 > b.z1 - b.z0;
-  const from = alongX ? b.x0 : b.z0;
-  const len = (alongX ? b.x1 - b.x0 : b.z1 - b.z0);
-  if (len < 4) return;
-  for (let t = from + 0.2; t < from + len - 0.1; t += 3) {
-    for (const side of [-1, 1]) {
-      const o2 = side * 0.17;
-      if (alongX) p.dull.block(t - 0.1, 0.25, (b.z0 + b.z1) / 2 + o2 - 0.03, t + 0.1, SQ_WALL_H - 0.1, (b.z0 + b.z1) / 2 + o2 + 0.03, FRAME, 0.01);
-      else p.dull.block((b.x0 + b.x1) / 2 + o2 - 0.03, 0.25, t - 0.1, (b.x0 + b.x1) / 2 + o2 + 0.03, SQ_WALL_H - 0.1, t + 0.1, FRAME, 0.01);
-    }
-  }
-  for (let t = from + 1.7; t < from + len - 1.4; t += 3) {
-    for (const side of [-1, 1]) {
-      const o = side * 0.17;
-      if (alongX) {
-        const z = (b.z0 + b.z1) / 2 + o;
-        p.dull.block(t - 0.55, 1.45, z - 0.02, t + 0.55, 2.85, z + 0.02, FRAME, 0.02);
-        p.glow.box(t - 0.42, 1.55, z + side * 0.01 - 0.01, t + 0.42, 2.75, z + side * 0.01 + 0.01, 0xffc477, 1.5);
-      } else {
-        const x = (b.x0 + b.x1) / 2 + o;
-        p.dull.block(x - 0.02, 1.45, t - 0.55, x + 0.02, 2.85, t + 0.55, FRAME, 0.02);
-        p.glow.box(x + side * 0.01 - 0.01, 1.55, t - 0.42, x + side * 0.01 + 0.01, 2.75, t + 0.42, 0xffc477, 1.5);
+      courses(p, b, cellColor((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), rnd, 0.45, 0.025);
+      p.dull.block(b.x0 - 0.08, b.y1 - 0.12, b.z0 - 0.08, b.x1 + 0.08, b.y1 + 0.08, b.z1 + 0.08, 0x6f655a, 0.03);
+      p.dull.block(b.x0 - 0.05, 0, b.z0 - 0.05, b.x1 + 0.05, 0.5, b.z1 + 0.05, 0x5a5248, 0.03);
+      if (b.y1 - b.y0 > 4) {
+        frontageTop(p, b, rnd);
+        openings(p, b, rnd, FRAME);
+        wallDressing(p, b, rnd);
       }
+    } else if (b.color === KIND.wall) {
+      const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.5);
+      const look = home ? LOOK[home.name] : undefined;
+      courses(p, b, look?.plaster ?? cellColor((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 7.5), rnd, 0.5, 0.015);
+      p.dull.block(b.x0 - 0.05, b.y1 - 0.1, b.z0 - 0.05, b.x1 + 0.05, b.y1 + 0.06, b.z1 + 0.05, look?.trim ?? FRAME, 0.02);
+      p.dull.block(b.x0 - 0.06, 0, b.z0 - 0.06, b.x1 + 0.06, 1.1, b.z1 + 0.06, look ? 0x4a4038 : 0x5a5044, 0.02);
+      p.dull.block(b.x0 - 0.08, 1.1, b.z0 - 0.08, b.x1 + 0.08, 1.2, b.z1 + 0.08, 0x3a322c, 0.02);
+      if (b.y1 - b.y0 > 3 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3.5) {
+        timber(p, b, look?.trim ?? FRAME);
+        openings(p, b, rnd, look?.trim ?? FRAME);
+        wallDressing(p, b, rnd);
+      }
+    } else if (b.color === KIND.lintel) {
+      const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.6);
+      const hex = home ? LOOK[home.name].plaster : cellColor((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 7.5);
+      p.dull.block(b.x0 - 0.03, b.y0, b.z0 - 0.03, b.x1 + 0.03, b.y1, b.z1 + 0.03, hex, 0.03);
+      p.dull.block(b.x0 - 0.06, b.y0, b.z0 - 0.06, b.x1 + 0.06, b.y0 + 0.16, b.z1 + 0.06, FRAME, 0.02);
     }
+    else if (b.color === KIND.tower || b.color === KIND.band) courses(p, b, b.color === KIND.band ? 0xb23a32 : SQ.clock, rnd, 0.4, 0.015);
+    else if (b.color === SQ.stall) {
+      if (STALLS[2][0] === b.x0) burningStall(p, b);
+      else stall(p, b, rnd);
+    } else if (b.color === SQ.tram) tram(p, b);
+    else if (b.color === SQ.terrace) terrace(p, b);
   }
 }
 
@@ -117,7 +111,14 @@ function stall(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }, 
     if (alongX) p.dull.block(a, STALL_H - 0.5, b.z0 - 0.25, a + w, STALL_H - 0.12, b.z1 + 0.25, c, 0.02);
     else p.dull.block(b.x0 - 0.25, STALL_H - 0.5, a, b.x1 + 0.25, STALL_H - 0.12, a + w, c, 0.02);
   }
-  p.glow.box(b.x0 + 0.2, 1.4, b.z0 - 0.02, Math.min(b.x1 - 0.2, b.x0 + 1.2), 1.9, b.z0 + 0.02, 0xffc477, 1.6);
+  const alongStall = b.x1 - b.x0 > b.z1 - b.z0;
+  for (let i = 0; i < 3; i++) {
+    const u = (alongStall ? b.x0 : b.z0) + 0.25 + i * 0.6;
+    const c = [0xa9783d, 0x8a5a3a, 0x5f7f4a][i];
+    if (alongStall) p.dull.block(u, 0, b.z0 - 0.55, u + 0.45, 0.4 + (i % 2) * 0.2, b.z0 - 0.1, c, 0.02);
+    else p.dull.block(b.x0 - 0.55, 0, u, b.x0 - 0.1, 0.4 + (i % 2) * 0.2, u + 0.45, c, 0.02);
+  }
+  p.glow.box((b.x0 + b.x1) / 2 - 0.08, STALL_H - 1.0, b.z0 - 0.3, (b.x0 + b.x1) / 2 + 0.08, STALL_H - 0.7, b.z0 - 0.14, 0xffc477, 2.2);
 }
 
 function tram(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }): void {
@@ -165,16 +166,6 @@ function tramLine(p: Parts): void {
   for (const z of [-17, 15.5]) p.metal.block(x - 0.5, 6.5, z - 0.05, x + 0.5, 6.62, z + 0.05, IRON, 0.02);
 }
 
-function houses(p: Parts): void {
-  for (const h of HOUSES) {
-    const cx = (h.x0 + h.x1) / 2;
-    const cz = (h.z0 + h.z1) / 2;
-    p.dull.block(cx - 1.4, 0, cz - 0.7, cx + 1.4, 0.55, cz + 0.7, 0x8a6a42, 0.04);
-    p.dull.block(cx - 1.5, 0.55, cz - 0.8, cx + 1.5, 0.65, cz + 0.8, 0xa9855a, 0.03);
-    p.glow.box(cx - 0.3, 0.65, cz - 0.1, cx + 0.3, 0.9, cz + 0.1, 0xffcf80, 1.4);
-  }
-}
-
 // A grate over each steam vent, and a ring of staining round it.
 function vents(p: Parts): void {
   for (const s of STEAM) {
@@ -204,7 +195,13 @@ export function buildSquareMeshes(world: World): MapMeshes {
   lampsMesh(p);
   clock(p);
   tramLine(p);
-  houses(p);
+  signs(p);
+  fires(p);
+  inn(p);
+  landslip(p, rnd);
+  wires(p);
+  cart(p, -3.5, -17.6);
+  for (const [x, z, w, d] of [[-22.5, 0.4, 4, 0.8], [22.5, 0.4, 4, 0.8], [12.5, 16.9, 5, 1.2], [-13, 16.9, 3, 1], [0, 18.3, 5, 0.8], [-30.3, 14, 1.4, 6], [30.3, -12, 1.4, 5], [-13.9, -12, 0.8, 5]]) rubble(p, x, z, w, d, rnd);
   vents(p);
   crawls(p);
   steps(p);

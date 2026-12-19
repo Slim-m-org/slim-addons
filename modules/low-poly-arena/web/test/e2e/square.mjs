@@ -18,39 +18,37 @@ try {
   check(await page.eval('__arena.session().world.id') === 4, 'Long Night opens on Tramway Square');
   await sv('sv.breakMs = 600000; sv.step = () => {}; sv.doors = 127; sv.applyWorld(); return 0;');
   await sleep(1500);
+  await page.eval("(() => { const st = document.createElement('style'); st.textContent = '.sv .banner, .sv .wave, .sv .goal, .sv .count { display: none !important }'; document.head.append(st); })()");
+  const SET = process.env.SET ?? 'v2';
+  const put = (list) => sv(`sv.foes = []; for (const [k, x, z, yaw] of ${JSON.stringify(list)}) { const f = sv.spawnFoe(k, 0, [x, z], true); if (!f) continue; f.body.x = x; f.body.z = z; f.yaw = yaw; f.hp = f.max = 1e9; f.speed = 0; f.state = 3; } return 0;`);
+  // Eight eye-height shots with foes in most of them, and one from above.
   const spots = {
-    spawn: { x: -4.5, y: 1.7, z: 15, yaw: 0, pitch: -0.02 },
-    westlane: { x: -11, y: 1.7, z: -6, yaw: -1.57, pitch: -0.02 },
-    cut: { x: 4.9, y: 1.7, z: 10, yaw: 0, pitch: -0.04 },
-    eastlane: { x: 12.5, y: 1.7, z: 13, yaw: 0, pitch: -0.02 },
-    terrace: { x: -9.75, y: 3.5, z: -14.25, yaw: 2.4, pitch: -0.1 },
-    north: { x: 0, y: 1.7, z: -15, yaw: 3.14, pitch: 0.05 },
-    inn: { x: -22.5, y: 1.7, z: 3.2, yaw: 3.14, pitch: -0.03 },
-    depot: { x: 22.5, y: 1.7, z: -2, yaw: 1.57, pitch: -0.03 },
-    tower: { x: 0, y: 1.7, z: 15, yaw: 0, pitch: 0.55 },
-    above: { x: 0, y: 48, z: 3, yaw: 0, pitch: -1.45 },
+    spawn: { c: { x: -4.5, y: 1.7, z: 15, yaw: 0, pitch: -0.02 }, foes: [[0, -2, 4, 0], [1, 3, -2, 0], [2, 1, -9, 0], [0, -4, 0, 0]] },
+    westlane: { c: { x: -11, y: 1.7, z: 9, yaw: 3.14, pitch: -0.02 }, foes: [[0, -11, -2, 0], [1, -10, -6, 0]] },
+    cut: { c: { x: 4.9, y: 1.7, z: 12, yaw: 0, pitch: -0.04 }, foes: [[0, 5, 4, 0], [2, 4, -3, 0], [1, 6, -9, 0]] },
+    loft: { c: { x: -21.5, y: 4.1, z: -14.6, yaw: 3.14, pitch: -0.1 }, foes: [[0, -23, -9, 0], [1, -21, -3, 0]] },
+    terrace: { c: { x: -9.75, y: 3.5, z: -14.25, yaw: 2.4, pitch: -0.1 }, foes: [[0, -4, -4, 0], [0, 0, 0, 0]] },
+    north: { c: { x: 0, y: 1.7, z: -16, yaw: 3.14, pitch: 0.02 }, foes: [[0, 2, 2, 0], [1, -1, -3, 0], [2, 0, 6, 0]] },
+    inn: { c: { x: -21, y: 1.7, z: 2.5, yaw: 0.1, pitch: 0.2 }, foes: [[0, -23, -3, 0], [1, -19, -4.5, 0]] },
+    stall: { c: { x: 3, y: 1.7, z: -14.9, yaw: 1.57, pitch: 0.04 }, foes: [[0, 9, -11, 0], [2, 14, -9, 0]] },
+    above: { c: { x: 0, y: 50, z: 3, yaw: 0, pitch: -1.45 }, foes: [] },
   };
-  for (const [name, c] of Object.entries(spots)) {
+  for (const [name, { c, foes }] of Object.entries(spots)) {
+    await put(foes);
     await page.eval(`__arena.camera(${JSON.stringify(c)})`);
-    await sleep(900);
-    await page.shot(`${SHOTS}/sq-${name}.png`);
+    await sleep(1400);
+    await page.shot(`${SHOTS}/${SET}-${name}.png`);
   }
-  // A crowd in the avenue, to check foes read against the ground.
-  await sv(`sv.foes = []; for (let i = 0; i < 10; i++) { const x = -8 + (i % 5) * 3.5, z = 2 - Math.floor(i / 5) * 3.5; const f = sv.spawnFoe([0, 0, 1, 6, 5, 3, 2][i % 7], 0, [x, z], true); f.body.x = x; f.body.z = z; f.yaw = Math.PI; f.state = 3; } return 0;`);
-  await sleep(300);
-  await page.eval(`__arena.camera(${JSON.stringify({ x: -3, y: 1.7, z: 14, yaw: 0, pitch: -0.12 })})`);
-  await sleep(900);
-  await page.shot(`${SHOTS}/sq-crowd.png`);
-  await sv('sv.foes = []; return 0;');
-  // A live wave: the host steps again, foes come to the openings and the camera watches the square.
-  await sv('delete sv.step; sv.doors = 0; sv.applyWorld(); sv.wave = 4; sv.breakMs = 300; return 0;');
-  await sleep(14000);
-  await page.eval(`__arena.camera(${JSON.stringify({ x: -4.5, y: 1.7, z: 15, yaw: 0.3, pitch: -0.08 })})`);
-  await sleep(600);
-  await page.shot(`${SHOTS}/sq-wave.png`);
-  await page.eval(`__arena.camera(${JSON.stringify({ x: 0, y: 6, z: 16, yaw: 0, pitch: -0.45 })})`);
-  await sleep(600);
-  await page.shot(`${SHOTS}/sq-wave-high.png`);
+  // One foe at 5, 15 and 25 m down the avenue, and the same view empty, for the contrast measurement.
+  for (const d of [5, 15, 25]) {
+    for (const withFoe of [true, false]) {
+      await put(withFoe ? [[0, 11.5, 17.5 - d, 0]] : []);
+      await page.eval(`__arena.camera(${JSON.stringify({ x: 11.5, y: 1.7, z: 17.5, yaw: 0, pitch: -0.02 })})`);
+      await sleep(900);
+      await page.shot(`${SHOTS}/${SET}-contrast-${d}-${withFoe ? 'foe' : 'none'}.png`);
+    }
+  }
+  await put([]);
   const errs = errorsOf(page);
   check(errs.length === 0, `clean console ${errs.slice(0, 3).join(' | ')}`);
 } finally {

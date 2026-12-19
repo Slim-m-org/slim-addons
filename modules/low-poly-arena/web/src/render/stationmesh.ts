@@ -200,7 +200,7 @@ function rack(p: Parts, s: Station): void {
 // A lantern on a pole, or hung from a beam, wherever the lights of the night are.
 export function lampsMesh(p: Parts): void {
   for (const l of LAMPS) {
-    if (l.y > 10) continue;
+    if (l.y > 10 || l.fire) continue;
     if (l.pole) {
       p.metal.bar([l.x, 0, l.z], [l.x, l.y, l.z], 0.05, 0.035, 6, 0x2a2f35);
       p.metal.block(l.x - 0.22, l.y, l.z - 0.22, l.x + 0.22, l.y + 0.1, l.z + 0.22, IRON, 0.02);

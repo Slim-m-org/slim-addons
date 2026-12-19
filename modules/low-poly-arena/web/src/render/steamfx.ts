@@ -1,5 +1,5 @@
 import { AdditiveBlending, CylinderGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from 'three';
-import { STEAM, steamAt } from '../survival/layout.ts';
+import { STEAM, STRIKE_NONE, STRIKE_WIDEN, steamAt, strikeState } from '../survival/layout.ts';
 
 const PUFFS = 6;
 const CYCLE_MS = 360000;
@@ -11,6 +11,8 @@ export class SteamFx {
   readonly group = new Group();
   private readonly vents: Vent[] = [];
   private clockMs = 0;
+  // Milliseconds until the clock strikes, counted down locally between frames; null when no strike is due.
+  private strike: number | null = null;
   // Called with a vent's index when it starts to warn and when it starts to vent.
   onChange: (index: number, now: 'on' | 'warn' | 'off') => void = () => {};
 
@@ -44,17 +46,30 @@ export class SteamFx {
     if (Math.abs(gap) > 250) this.clockMs = to;
   }
 
+  // The host's count of tenths of a second to the strike, or STRIKE_NONE.
+  setStrike(tenths: number): void {
+    if (tenths >= STRIKE_NONE) {
+      this.strike = null;
+      return;
+    }
+    const to = tenths * 100;
+    if (this.strike === null || Math.abs(this.strike - to) > 300) this.strike = to;
+  }
+
   update(dt: number): void {
     this.clockMs = (this.clockMs + dt * 1000) % CYCLE_MS;
+    if (this.strike !== null) this.strike -= dt * 1000;
+    const struck = this.strike !== null ? strikeState(this.strike) : 'off';
     STEAM.forEach((s, i) => {
       const v = this.vents[i];
-      const now = steamAt(s, this.clockMs);
+      const now = struck !== 'off' ? struck : steamAt(s, this.clockMs);
       if (now !== v.was) this.onChange(i, now);
       v.was = now;
       v.group.visible = now !== 'off';
       if (now === 'off') return;
       const phase = (this.clockMs / 1000 + s.offset) % s.every;
       const on = now === 'on';
+      v.ring.scale.setScalar(struck === 'on' ? STRIKE_WIDEN : 1);
       v.ringMat.opacity = on ? 0.35 : 0.25 + 0.2 * Math.sin(this.clockMs / 60);
       const k = on ? Math.min(1, phase / 0.25) * Math.min(1, (s.on - phase) / 0.5 + 0.2) : 0;
       v.steamMat.opacity = 0.42 * k;

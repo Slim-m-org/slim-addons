@@ -1,3 +1,4 @@
+import { Embers } from './embers.ts';
 import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
@@ -63,6 +64,7 @@ export class SurvivalView {
   private readonly foes = new FoeRenderer();
   private readonly snow = snowfall();
   readonly steam = new SteamFx();
+  private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
@@ -108,7 +110,7 @@ export class SurvivalView {
     this.group.add(this.beam);
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
-    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.steam.group);
+    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
   }
 
   private open(gate: number): boolean {
@@ -125,6 +127,7 @@ export class SurvivalView {
 
   setPixels(tall: number): void {
     (this.snow.material as ShaderMaterial).uniforms.tall.value = tall;
+    this.embers.setPixels(tall);
   }
 
   // What the night is doing: the gifts lying about and which special wave it is.
@@ -167,8 +170,8 @@ export class SurvivalView {
     this.lit += ((this.grid === 2 ? 1 : 0) - this.lit) * Math.min(1, dt * 1.2);
     this.lights.forEach((l, i) => {
       const base = LAMPS[i].power;
-      const warm = i < 4;
-      const steady = warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
+      const warm = i < 4 || LAMPS[i].warm;
+      const steady = LAMPS[i].fire ? 0.82 + 0.18 * Math.sin(this.flicker * 17 + i * 3.1) * Math.sin(this.flicker * 5.3 + i) : warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
       // The rooms are dim until the generator runs and the lighthouse lamp only burns once it is lit.
       const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 && DIM_START ? 0.4 : 1;
       l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
@@ -177,6 +180,7 @@ export class SurvivalView {
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.steam.update(dt);
+    this.embers.update(dt);
     this.foes.update(views, dt);
     return this.dark;
   }

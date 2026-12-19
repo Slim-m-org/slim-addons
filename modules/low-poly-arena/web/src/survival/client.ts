@@ -6,7 +6,7 @@ import { BUFFS } from './buffs.ts';
 import { hitFoe } from './foehit.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, KIND_NAMES, ST_DYING, type FoePose } from './foes.ts';
 import { SurvivalHud } from './hud.ts';
-import { DOORS, GARAGE, STEAM, isSurvivalMap } from './layout.ts';
+import { DOORS, GARAGE, STEAM, STRIKE_NONE, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RULES, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
@@ -22,6 +22,18 @@ export class SurvivalClient {
     const s = STEAM[index];
     if (!s || now === 'off') return;
     this.audio.play('sv-steam', { at: [s.x, 0.6, s.z], gain: now === 'on' ? 1 : 0.35, near: 9, echo: 0.3, rate: now === 'on' ? 1 : 1.35 });
+  }
+
+  private struck: 'on' | 'warn' | 'off' = 'off';
+
+  // The bell: a toll and a warning as the clock is about to strike, and a second toll as the whole square vents.
+  private watchStrike(tenths: number): void {
+    const now = tenths >= STRIKE_NONE ? 'off' : strikeState(tenths * 100);
+    if (now === this.struck) return;
+    this.struck = now;
+    if (now === 'off') return;
+    this.audio.play('sv-horn', { at: [0, 12, 0], gain: now === 'on' ? 1.6 : 1.2, near: 40, echo: 0.8, rate: now === 'on' ? 0.55 : 0.7 });
+    if (now === 'warn') this.hud.banner('THE CLOCK STRIKES', 'the whole square vents in three seconds: get off the grates, or lead them on', 0xffb25c);
   }
 
   get active(): boolean {
@@ -55,7 +67,8 @@ export class SurvivalClient {
     this.foes = s.foes();
     r.setFoes(this.foes, s.sv.frame?.drops ?? [], s.sv.frame?.special ?? 0, s.sv.frame?.traps ?? [], s.sv.frame?.exit ?? 0);
     r.setLamp(s.sv.frame?.power ?? 0, (s.sv.frame?.beam ?? 0) / 100);
-    r.setSteam(s.sv.frame?.steam ?? 0, (i, now) => this.steamChanged(i, now));
+    r.setSteam(s.sv.frame?.steam ?? 0, s.sv.frame?.strike ?? STRIKE_NONE, (i, now) => this.steamChanged(i, now));
+    this.watchStrike(s.sv.frame?.strike ?? STRIKE_NONE);
     for (const e of s.sv.drain()) this.sound(e);
     const me = s.me;
     const where = (slot: number): { x: number; y: number; z: number } | null => {
@@ -119,7 +132,7 @@ export class SurvivalClient {
     else if (e.k === 'trap') a.own('sv-steam', 0.55);
     else if (e.k === 'exit') {
       a.own('sv-horn', 0.6);
-      this.hud.banner('THE SLED IS HERE', 'Everyone to the pad past the garage gate, or stay for the endless night', 0x9dffb0);
+      this.hud.banner(`THE ${exitName().toUpperCase()} IS HERE`, 'Everyone to the pad past the garage gate, or stay for the endless night', 0x9dffb0);
     }
     else if (e.k === 'forge') a.own('sv-forge', 0.6);
     else if (e.k === 'bought') a.own('sv-buy', 0.5);

@@ -1,5 +1,5 @@
 import { KIND_BOSS, KIND_NAMES, KIND_WAILER, ST_DYING, ST_TEAR } from './foes.ts';
-import { DOORS, EXIT_PAD, OPENINGS, STATIONS, areaOpen } from './layout.ts';
+import { DOORS, EXIT_PAD, OPENINGS, STATIONS, areaOpen, exitName } from './layout.ts';
 import type { SvFrame, SvPlayer } from './pack.ts';
 import { PHASE_ON, PHASE_PREP } from './pack.ts';
 import { tagOf } from './prompt.ts';
@@ -50,7 +50,7 @@ export function marksOf(f: MarkFeed): Mark[] {
   }
   const door = z.phase === PHASE_PREP ? DOORS.filter((d) => d.auto !== true && (z.doors & (1 << d.id)) === 0).sort((a, b) => a.cost - b.cost)[0] : undefined;
   if (door) out.push({ cls: '', html: `<b>Next door</b>${door.cost}`, x: door.x, y: 2.8, z: door.z });
-  if (z.exit === 1) out.push({ cls: 'pad', html: `<b>Sled pad</b>${z.pad > 0 ? `${z.pad}%` : 'everyone here'}`, x: EXIT_PAD.x, y: 2.6, z: EXIT_PAD.z });
+  if (z.exit === 1) out.push({ cls: 'pad', html: `<b>${exitName()[0].toUpperCase()}${exitName().slice(1)} pad</b>${z.pad > 0 ? `${z.pad}%` : 'everyone here'}`, x: EXIT_PAD.x, y: 2.6, z: EXIT_PAD.z });
   return out.slice(0, MAX);
 }
 

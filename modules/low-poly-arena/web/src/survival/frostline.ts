@@ -1,8 +1,8 @@
-// Gannet Hollow: a frozen harbour town. Walls stand on odd multiples of 0.75 and every gap is centred on the 1.5 m grid the nav graph uses.
+// Frostline Station: a frozen harbour town. Walls stand on odd multiples of 0.75 and every gap is centred on the 1.5 m grid the nav graph uses.
 import { CRATE_COST, LAMP_COST, POWER_COST, UPGRADES, BOARDS, type Door, type LayoutDef, type Lamp, type Opening, type Station, type StationKind, type Trap, type Vent } from './layoutdef.ts';
 
 export const SURVIVAL_MAP = 3;
-export const MAP_NAME = 'Gannet Hollow';
+export const MAP_NAME = 'Frostline Station';
 export const FIELD_HALF = 42;
 export const WALL_H = 5.2;
 export const ROOF_Y = WALL_H + 0.3;

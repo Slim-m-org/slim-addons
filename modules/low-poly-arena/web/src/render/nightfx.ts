@@ -2,7 +2,7 @@ import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasic
 import { raycastWorld } from '../combat.ts';
 import { BUFFS } from '../survival/buffs.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_SLAM, CAST_WAIL, FOES, KIND_BLISTER, KIND_BOSS, ST_CAST, ST_DYING, ST_WINDUP } from '../survival/foes.ts';
-import { EXIT_PAD, TRAPS } from '../survival/layout.ts';
+import { EXIT_PAD, TRAPS, exitName } from '../survival/layout.ts';
 import { CAST_SECS, LANE_HALF, LANE_LEN, SLAM_RADIUS } from '../survival/casting.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
@@ -86,11 +86,28 @@ export class NightFx {
       m.position.set(x, y, z);
       this.pad.add(m);
     };
-    paint(3.2, 0.8, 1.7, 4.6, 0.7, 0, 0xd9822b);
-    paint(1.3, 0.7, 1.5, 4.9, 1.45, 0, 0x2b3a4a);
-    paint(0.25, 0.9, 2.3, 2.85, 0.55, 0, 0x8a949e);
-    paint(3.4, 0.25, 0.3, 4.6, 0.25, -0.95, 0x2a2f35);
-    paint(3.4, 0.25, 0.3, 4.6, 0.25, 0.95, 0x2a2f35);
+    if (exitName() === 'handcart') {
+      paint(2.6, 0.18, 1.5, 4.4, 0.95, 0, 0x7a5030);
+      paint(2.6, 0.55, 0.12, 4.4, 1.25, -0.75, 0x6a4426);
+      paint(2.6, 0.55, 0.12, 4.4, 1.25, 0.75, 0x6a4426);
+      paint(0.12, 0.55, 1.5, 3.1, 1.25, 0, 0x6a4426);
+      paint(0.12, 0.55, 1.5, 5.7, 1.25, 0, 0x6a4426);
+      paint(1.1, 0.6, 0.9, 4.2, 1.55, 0, 0xb9a070);
+      paint(0.9, 0.5, 0.8, 5.0, 1.5, 0.1, 0x8a5a3a);
+      paint(2.2, 0.1, 0.1, 2.2, 1.0, -0.5, 0x4a3320);
+      paint(2.2, 0.1, 0.1, 2.2, 1.0, 0.5, 0x4a3320);
+      for (const z of [-0.95, 0.95]) {
+        const wheel = new Mesh(new CylinderGeometry(0.55, 0.55, 0.14, 14).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: 0x3a2c1e }));
+        wheel.position.set(4.4, 0.55, z);
+        this.pad.add(wheel);
+      }
+    } else {
+      paint(3.2, 0.8, 1.7, 4.6, 0.7, 0, 0xd9822b);
+      paint(1.3, 0.7, 1.5, 4.9, 1.45, 0, 0x2b3a4a);
+      paint(0.25, 0.9, 2.3, 2.85, 0.55, 0, 0x8a949e);
+      paint(3.4, 0.25, 0.3, 4.6, 0.25, -0.95, 0x2a2f35);
+      paint(3.4, 0.25, 0.3, 4.6, 0.25, 0.95, 0x2a2f35);
+    }
     const lamp = new Mesh(new BoxGeometry(0.1, 0.25, 0.4), new MeshBasicMaterial({ color: 0xfff1c0 }));
     lamp.position.set(2.95, 0.95, 0.5);
     const lamp2 = lamp.clone();

@@ -4,7 +4,7 @@ import { BOARDS, DOORS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, gateOfO
 import { KIND } from './town.ts';
 
 // New colours double as the kind of thing a box is, as they do in town.ts.
-export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0xd9cfb8, trim: 0x2f5a52, well: 0x6f7d86, brick: 0xa5654a } as const;
+export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0x817a6c, trim: 0x2f5a52, well: 0x6f7d86, brick: 0xa5654a, loft: 0x6e5a42, shelf: 0x7d7160 } as const;
 
 export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -15.75, -11.25];
 export const TERRACE_H = 1.8;
@@ -12,18 +12,40 @@ export const TRAM: [number, number, number, number] = [6.75, 9.75, -3, 9];
 export const TRAM_H = 3.4;
 export const STALL_H = 3.2;
 export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [9.75, 12, -16.5, -13.5]];
-export const HOUSES: Array<{ x0: number; x1: number; z0: number; z1: number; gaps: Array<['n' | 's' | 'w' | 'e', number]> }> = [
-  { x0: -26.25, x1: -18.75, z0: -14.25, z1: -6.75, gaps: [['s', -22.5], ['e', -10.5]] },
-  { x0: -26.25, x1: -18.75, z0: 6.75, z1: 14.25, gaps: [['n', -22.5], ['e', 10.5]] },
-  { x0: 18.75, x1: 26.25, z0: -14.25, z1: -6.75, gaps: [['s', 22.5], ['w', -10.5]] },
-  { x0: 18.75, x1: 26.25, z0: 6.75, z1: 14.25, gaps: [['n', 22.5], ['w', 10.5]] },
+export type Side = 'n' | 's' | 'w' | 'e';
+// What each building is: its footprint, the gaps in its walls, and the name its sign gives it.
+export interface House { name: string; x0: number; x1: number; z0: number; z1: number; gaps: Array<[Side, number]> }
+export const HOUSES: House[] = [
+  { name: 'inn', x0: -27.75, x1: -17.25, z0: -15.75, z1: -6.75, gaps: [['s', -24], ['e', -12], ['w', -12]] },
+  { name: 'bakery', x0: -24.75, x1: -17.25, z0: 6.75, z1: 14.25, gaps: [['n', -21], ['e', 10.5], ['w', 10.5]] },
+  { name: 'pharmacy', x0: 20.25, x1: 27.75, z0: -15.75, z1: -8.25, gaps: [['s', 24], ['w', -12], ['e', -12]] },
+  { name: 'workshop', x0: 17.25, x1: 26.25, z0: 8.25, z1: 15.75, gaps: [['n', 21], ['w', 12], ['e', 12]] },
 ];
 
-export const RAMPS_SQ: Ramp[] = [{ x0: -6.75, x1: -2.25, z0: -15.75, z1: -11.25, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp }];
+// The inn's first floor: a landing, a gallery along the north wall and a balcony over the lane, with a stair up from the ground floor.
+export const LOFT_Y = 2.4;
+export const LOFT_UNDER = 2.1;
+const GAP_H_UP = 1.9;
+export const LOFTS: Array<[number, number, number, number]> = [[-27.75, -25.5, -15.75, -7.5], [-27.75, -19.5, -15.75, -13.5], [-24.75, -21.75, -17.55, -15.75]];
+// The north wall opens at the gallery's height onto the balcony.
+export const BALCONY_GAP = { x: -23.25, w: 3 };
+// A bay window in each avenue wall, so the street bends instead of running straight.
+export const BAYS: Array<[number, number, number, number]> = [[-14.25, -12.75, 9, 13.5], [12.75, 14.25, 8.25, 11.25]];
+// A landslip in the east wing's south lane: a slope up to a shelf under the outer wall.
+// A stair wall along the north edge of the inn's stair, so nobody walks off its side onto the floor below.
+export const STAIR_WALL: [number, number, number, number] = [-25.5, -19.5, -11.4, -11.25];
+export const SHELF: [number, number, number, number] = [28.5, 30.75, 16.05, 18.6];
+export const SHELF_H = 1.2;
+
+export const RAMPS_SQ: Ramp[] = [
+  { x0: -6.75, x1: -2.25, z0: -15.75, z1: -11.25, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
+  { x0: -25.5, x1: -19.5, z0: -11.25, z1: -7.5, axis: 'x', hiAt: -25.5, yHi: LOFT_Y, yLo: 0, color: KIND.ramp },
+  { x0: 24, x1: 28.5, z0: 16.05, z1: 18.6, axis: 'x', hiAt: 28.5, yHi: SHELF_H, yLo: 0, color: KIND.ramp },
+];
 
 interface Run { fixed: number; from: number; to: number; alongX: boolean; color: number; gaps: Array<[number, number]> }
 
-const free = (list: Array<['n' | 's' | 'w' | 'e', number]>, side: 'n' | 's' | 'w' | 'e'): Array<[number, number]> => list.filter(([s]) => s === side).map(([, c]) => [c, GAP_W]);
+const free = (list: Array<[Side, number]>, side: Side): Array<[number, number]> => list.filter(([s]) => s === side).map(([, c]) => [c, GAP_W]);
 
 function runs(): Run[] {
   const x = SQ_EDGE_X;
@@ -59,7 +81,18 @@ function walls(boxes: Box[]): void {
       boxes.push(run.alongX ? { x0: a, x1: b, z0: run.fixed - t / 2, z1: run.fixed + t / 2, y0, y1, color } : { x0: run.fixed - t / 2, x1: run.fixed + t / 2, z0: a, z1: b, y0, y1, color });
     };
     let at = run.from - t / 2;
-    for (const [c, w, lintel] of gapsOn(run)) {
+    const balcony = !run.alongX || Math.abs(run.fixed - HOUSES[0].z0) > 0.01 || BALCONY_GAP.x < run.from || BALCONY_GAP.x > run.to ? null : BALCONY_GAP;
+    const gapList = gapsOn(run);
+    if (balcony) gapList.push([balcony.x, balcony.w, false]);
+    gapList.sort((a, b) => a[0] - b[0]);
+    for (const [c, w, lintel] of gapList) {
+      if (balcony && c === balcony.x) {
+        put(at, c - w / 2, 0, SQ_WALL_H, run.color);
+        put(c - w / 2, c + w / 2, 0, LOFT_Y, run.color);
+        put(c - w / 2, c + w / 2, LOFT_Y + GAP_H_UP, SQ_WALL_H, KIND.lintel);
+        at = c + w / 2;
+        continue;
+      }
       put(at, c - w / 2, 0, SQ_WALL_H, run.color);
       if (lintel) put(c - w / 2, c + w / 2, GAP_H, SQ_WALL_H, KIND.lintel);
       at = c + w / 2;
@@ -109,6 +142,10 @@ export function squareBoxes(): Box[] {
   boxes.push(rect(TRAM, 0, TRAM_H, SQ.tram));
   boxes.push(rect(TERRACE, 0, TERRACE_H, SQ.terrace));
   for (const s of STALLS) boxes.push(rect(s, 0, STALL_H, SQ.stall));
+  for (const r of BAYS) boxes.push(rect(r, 0, SQ_WALL_H - 0.6, KIND.wall));
+  for (const r of LOFTS) boxes.push(rect(r, LOFT_UNDER, LOFT_Y, SQ.loft));
+  boxes.push(rect(STAIR_WALL, 0, 4.8, SQ.loft));
+  boxes.push(rect(SHELF, 0, SHELF_H, SQ.shelf));
   fieldWalls(boxes);
   return boxes;
 }

@@ -83,6 +83,22 @@ export function steamAt(s: Steam, ms: number): 'on' | 'warn' | 'off' {
   return phase < s.on ? 'on' : phase >= s.every - 1 ? 'warn' : 'off';
 }
 
+// The bell: on waves that are a multiple of three the clock strikes some seconds in, and every vent erupts together in a wider circle.
+export const STRIKE_EVERY = 3;
+export const STRIKE_DELAY_MS = 22000;
+export const STRIKE_WARN_MS = 3000;
+export const STRIKE_ON_MS = 4000;
+export const STRIKE_WIDEN = 1.6;
+export const STRIKE_NONE = 1000;
+// `until` is how long before the strike it is, in milliseconds; it is negative once the strike has begun.
+export function strikeState(until: number): 'on' | 'warn' | 'off' {
+  if (until <= 0 && until > -STRIKE_ON_MS) return 'on';
+  return until > 0 && until <= STRIKE_WARN_MS ? 'warn' : 'off';
+}
+
+// What carries the survivors off at the end of the night on this map.
+export const exitName = (): string => (current === SQUARE_MAP ? 'handcart' : 'sled');
+
 export const areaAt = (x: number, z: number): number => areaAtNow(x, z);
 // A room is open when any door into it is.
 export const areaOpen = (area: number, doors: number): boolean => area === 0 || AREA_DOORS[area].some((d) => (doors & (1 << d)) !== 0);

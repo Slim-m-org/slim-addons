@@ -24,7 +24,7 @@ const east = (area: number, zs: number[]): Site[] => zs.map((z) => [area, SQ_EDG
 const SITES: Site[] = [
   ...south(A_SQUARE, [-10.5, -4.5, 4.5, 10.5]), ...north(A_TERRACE, [-7.5, 0, 7.5]),
   ...north(A_WEST, [-25.5, -19.5]), ...south(A_WEST, [-25.5, -19.5]), ...west(A_WEST, [-9, 4.5, 12]),
-  ...north(A_EAST, [19.5, 25.5]), ...south(A_EAST, [19.5, 25.5]), ...east(A_EAST, [-9, 4.5, 12]),
+  ...north(A_EAST, [19.5, 25.5]), ...south(A_EAST, [16.5, 19.5]), ...east(A_EAST, [-9, 4.5, 12]),
 ];
 
 const OPENINGS: Opening[] = SITES.map(([area, x, z, dx, dz], id) => ({ id, area, x, z, dx, dz }));
@@ -77,13 +77,13 @@ const STATIONS: Station[] = [
   st(13, 'plate', 7.5, -10.2, 0, 1500, 0, 'Iron straps'),
   st(14, 'ammo', -13.85, -7.5, -W, 250, 0, 'Ammo'),
   st(15, 'wall', -30.35, -3, -W, 1200, 2, 'Longbow Sniper'),
-  st(16, 'bench', -22.5, -9.6, Math.PI, UPGRADES[1].cost, 1, UPGRADES[1].name),
+  st(16, 'bench', -20.25, -15.45, Math.PI, UPGRADES[1].cost, 1, UPGRADES[1].name),
   st(17, 'wall', -30.35, 8.25, -W, 1800, 6, 'Bulwark LMG'),
-  st(18, 'bench', -22.5, 12.1, Math.PI, UPGRADES[4].cost, 4, UPGRADES[4].name),
+  st(18, 'bench', -21, 13.95, 0, UPGRADES[4].cost, 4, UPGRADES[4].name),
   st(19, 'wall', -22.5, 18.45, 0, 450, 7, 'Kestrel Blade'),
   st(20, 'wall', 30.35, 8.25, W, 1000, 11, 'Triad'),
   st(21, 'wall', 22.5, -18.45, Math.PI, 1800, 12, 'Anvil'),
-  st(22, 'bench', 22.5, -9.6, Math.PI, UPGRADES[0].cost, 0, UPGRADES[0].name),
+  st(22, 'bench', 22.5, -15.45, Math.PI, UPGRADES[0].cost, 0, UPGRADES[0].name),
   st(23, 'wall', 22.5, 18.45, 0, 1200, 13, 'Hush Crossbow'),
   st(24, 'wall', 30.35, -6.75, W, 1500, 14, 'Spindle'),
   st(25, 'trap', 15.2, 3.2, -W, TRAPS[2].cost, 2, TRAPS[2].name),
@@ -104,11 +104,16 @@ const STEAM: Steam[] = [
   { x: -8.25, z: 2.25, r: 1.9, every: 9, on: 3, offset: 6, dps: 38 },
 ];
 
-const lamp = (x: number, z: number, power = 13, y = 3.9): Lamp => ({ x, y, z, color: 0xffb25c, power, reach: 17, warm: true, pole: true });
+const lamp = (x: number, z: number, power = 16, y = 3.9): Lamp => ({ x, y, z, color: 0xffb25c, power, reach: 19, warm: true, pole: true });
+const fire = (x: number, y: number, z: number, power = 14, color = 0xff8a3a): Lamp => ({ x, y, z, color, power, reach: 15, warm: true, fire: true });
+// The first four are the street lamps, the fifth is the tower's lantern; the rest are braziers, a burning stall and the glow of rooms.
 const LAMPS: Lamp[] = [
   lamp(-12, 15), lamp(12, 15), lamp(-12, -7.5), lamp(12, -7.5),
   { x: 0, y: 12.5, z: 0, color: 0xcfe6ff, power: 26, reach: 34, warm: false },
-  lamp(0, -14.25, 11), lamp(-22.5, -3, 11), lamp(22.5, -3, 11),
+  lamp(0, -14.25, 13), lamp(-30, -3, 13), lamp(29.5, -3, 13),
+  fire(-11, 0.9, 1.5), fire(11.5, 0.9, 1.5), fire(10.9, 1.8, -15, 18), fire(-21, 1.4, 10.5, 12), fire(21.75, 1.4, 12, 12),
+  { x: -23, y: 2.2, z: -11, color: 0xffc477, power: 10, reach: 11, warm: true },
+  { x: 24, y: 2.4, z: -12, color: 0x9be3b0, power: 8, reach: 10, warm: true },
 ];
 
 export const SQUARE: LayoutDef = {

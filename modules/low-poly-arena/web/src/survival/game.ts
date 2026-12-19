@@ -9,7 +9,7 @@ import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts
 import { BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { FOES, growth, KIND_BOSS, KIND_CRAWLER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
-import { BOARDS, DOORS, GARAGE, LAMP_TURN, OPENINGS, VENTS, areaOpen, spawnSpots } from './layout.ts';
+import { BOARDS, DOORS, GARAGE, LAMP_TURN, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, areaOpen, layoutId, spawnSpots } from './layout.ts';
 import { FieldCache } from './flow.ts';
 import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
@@ -38,6 +38,8 @@ export class SurvivalGame {
   readonly traps = new Traps();
   phase = PHASE_PREP;
   breakMs = FIRST_PREP_MS;
+  // Host time the clock strikes at, or -1; the square's bell on every third wave.
+  strikeAt = -1;
   queue: number[] = [];
   foes: Foe[] = [];
   boards: number[] = OPENINGS.map(() => BOARDS);
@@ -75,6 +77,7 @@ export class SurvivalGame {
     this.traps.reset();
     this.phase = PHASE_PREP;
     this.breakMs = FIRST_PREP_MS;
+    this.strikeAt = -1;
     this.queue = [];
     this.foes = [];
     this.boards = OPENINGS.map(() => BOARDS);
@@ -343,6 +346,7 @@ export class SurvivalGame {
     this.wave++;
     this.phase = PHASE_ON;
     this.special = specialOf(this.wave);
+    this.strikeAt = layoutId() === SQUARE_MAP && this.wave % STRIKE_EVERY === 0 ? this.host.t + STRIKE_DELAY_MS : -1;
     this.queue = queueOf(planWave(this.wave, this.players.size, this.grid === 2), this.rnd);
     this.spawnIn = 0.4;
     for (const p of this.players.values()) {

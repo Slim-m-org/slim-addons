@@ -294,9 +294,10 @@ export class Renderer3D {
   }
 
   // The host clock in tenths of a second, for the steam vents; and a call for when one changes.
-  setSteam(tenths: number, changed?: (index: number, now: 'on' | 'warn' | 'off') => void): void {
+  setSteam(tenths: number, strike: number, changed?: (index: number, now: 'on' | 'warn' | 'off') => void): void {
     if (!this.survival) return;
     this.survival.steam.sync(tenths);
+    this.survival.steam.setStrike(strike);
     if (changed) this.survival.steam.onChange = changed;
   }
 

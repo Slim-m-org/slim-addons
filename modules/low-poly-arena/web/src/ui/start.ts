@@ -21,7 +21,7 @@ export const MAP_INFO: MapInfo[] = [
   { id: 1, title: 'Pine Ridge', line: '1v1 sniper duels. Logs, trenches, lookouts.' },
   { id: 2, title: 'Brine Works', line: 'Three levels, ziplines and a crawl pipe.' },
   { id: 4, title: 'Tramway Square', line: 'A hillside market under open sky, co-op only.' },
-  { id: 3, title: 'Gannet Hollow', line: 'A frozen harbour town, co-op only.' },
+  { id: 3, title: 'Frostline Station', line: 'A frozen harbour town, co-op only.' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.
