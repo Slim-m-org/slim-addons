@@ -266,7 +266,8 @@ export class Session {
       this.coop = null;
       return;
     }
-    if (st.rd !== this.localRd && (st.ph === PH_COUNTDOWN || st.ph === PH_PLAYING)) this.newRound(st);
+    const back = !this.local && this.back?.rd === st.rd && st.members.some((m) => m.id === this.you && !m.late && !m.away);
+    if ((st.rd !== this.localRd || back) && (st.ph === PH_COUNTDOWN || st.ph === PH_PLAYING)) this.newRound(st);
     const local = this.local;
     if (!local) return;
     if (st.ph === PH_PLAYING && local.frozen && !local.finished) local.go();

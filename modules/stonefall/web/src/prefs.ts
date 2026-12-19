@@ -93,13 +93,19 @@ export function plausible(b: Best): Best {
 
 const SAVE_AFTER_MS = 1200;
 
+const plus = (a: Stats, b: Partial<Stats>): Stats => {
+  const out = { ...a };
+  for (const k of Object.keys(b) as Array<keyof Stats>) out[k] += b[k] ?? 0;
+  return out;
+};
+
 export class PrefsStore {
   prefs: Prefs = { ...DEFAULT_PREFS, keys: cleanKeymap(null) };
   stats: Stats = { ...EMPTY_STATS };
   best: Best = { ...EMPTY_BEST };
   loaded = false;
   private dirty = false;
-  private statsDirty = false;
+  private unsaved: Partial<Stats> = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
   private api: StoreApi | null = null;
 
@@ -110,7 +116,7 @@ export class PrefsStore {
     try {
       const [p, s, b] = await Promise.all([api.get('prefs'), api.get('stats'), api.get('best')]);
       if (!this.dirty) this.prefs = { ...this.prefs, ...cleanPrefs(p.value) };
-      if (!this.statsDirty) this.stats = cleanStats(s.value);
+      this.stats = plus(cleanStats(s.value), this.unsaved);
       this.best = cleanBest(b.value);
     } catch {
       this.api = null;
@@ -126,10 +132,8 @@ export class PrefsStore {
   }
 
   addStats(delta: Partial<Stats>): void {
-    const s = { ...this.stats };
-    for (const k of Object.keys(delta) as Array<keyof Stats>) s[k] += delta[k] ?? 0;
-    this.stats = s;
-    this.statsDirty = true;
+    this.stats = plus(this.stats, delta);
+    this.unsaved = plus({ ...EMPTY_STATS, ...this.unsaved }, delta);
     this.touch();
   }
 
@@ -167,12 +171,13 @@ export class PrefsStore {
   async flush(): Promise<void> {
     if (!this.dirty || !this.loaded || !this.api) return;
     this.dirty = false;
-    this.statsDirty = false;
+    const sent = this.unsaved;
+    this.unsaved = {};
     try {
       await Promise.all([this.api.set('prefs', this.prefs), this.api.set('stats', this.stats)]);
     } catch {
       this.dirty = true;
-      this.statsDirty = true;
+      this.unsaved = plus({ ...EMPTY_STATS, ...sent }, this.unsaved);
     }
   }
 }
