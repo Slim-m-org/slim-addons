@@ -1,8 +1,18 @@
 import { h } from '../../../../../web-shared/src/dom.ts';
 
-const HUES = [8, 28, 46, 96, 150, 176, 204, 228, 262, 292, 330, 352];
+// Neighbours in this list look different, so the first few seats are always easy to tell apart.
+const HUES = [8, 204, 96, 292, 46, 176, 330, 228, 150, 28, 262, 352];
+
+let seats: readonly string[] = [];
+
+// Colours follow table order, which is the same on every page, so nobody shares a colour while the table has twelve or fewer.
+export function setSeatOrder(ids: readonly string[]): void {
+  seats = ids;
+}
 
 export function hueOf(id: string): number {
+  const at = seats.indexOf(id);
+  if (at >= 0) return HUES[at % HUES.length];
   let n = 0;
   for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) >>> 0;
   return HUES[n % HUES.length];

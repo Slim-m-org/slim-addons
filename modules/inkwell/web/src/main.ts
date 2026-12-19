@@ -1,5 +1,6 @@
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
+import { setSeatOrder } from './ui/dom.ts';
 import { Career } from './career.ts';
 import { gameOutcome, tookPart } from './stats.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
@@ -222,6 +223,7 @@ function track(): void {
 }
 
 function render(): void {
+  setSeatOrder(session.state?.players.map((p) => p.id) ?? []);
   const which = screenFor();
   toggle(start.el, 'on', which === 'start');
   toggle(lobby.el, 'on', which === 'lobby');
