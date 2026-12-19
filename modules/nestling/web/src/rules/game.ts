@@ -253,6 +253,7 @@ export function apply(g: Game, a: Act, by: number): string | null {
   if (a.t === 'k') {
     if (p.kind !== 'keep' || by !== a.s) return 'not your choice';
   } else if (p.seat !== by) return 'not your turn';
+  const prevBy = g.lastBy;
   g.v++;
   g.lastBy = by;
   let err: string | null;
@@ -265,6 +266,7 @@ export function apply(g: Game, a: Act, by: number): string | null {
   else err = actWelcome(g, a);
   if (err) {
     g.v--;
+    g.lastBy = prevBy;
     return err;
   }
   settle(g);
