@@ -145,6 +145,9 @@ export class Host {
       if (this.byId(id) === fresh) fresh.name = this.uniqueName(clean, fresh);
     }
     this.dirty = true;
+    // A page that just arrived has not seen the mines, and they are only sent when they change.
+    this.minesAt = 0;
+    this.lastMines = '';
     this.seatSpectators();
   }
 

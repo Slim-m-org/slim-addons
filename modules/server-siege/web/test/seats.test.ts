@@ -153,3 +153,18 @@ test('a visible old host reports so on the handover, even when the report is ahe
   room.run(8);
   assert.equal(seats[1].session.host!.isHidden(host.id), false);
 });
+
+test('a page that joined after the mines were laid still has them when it becomes host', () => {
+  const { room, seats, host } = started(0, [['Ada', 'ma'], ['Bo', 'mb']]);
+  host.session.command({ c: 'place', kind: 7, cx: 4, cy: 2 });
+  const sim = host.session.host!.sim!;
+  for (const [x, y] of [[1.5, 2.5], [2.5, 2.5], [3.5, 2.5]]) putMine(sim, sim.towers[0], x, y);
+  room.run(3);
+  const late = room.join('Cy', 7, 'mc');
+  room.run(5);
+  room.leave(seats[1].id);
+  room.leave(host.id);
+  room.run(0.5);
+  assert.equal(late.session.isHost, true);
+  assert.equal(late.session.host!.sim!.mines.length, 3);
+});
