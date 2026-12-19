@@ -11,8 +11,6 @@ export const BLADE_PACE = 1.14;
 // How far ahead a target may be for a swing to pull the swinger towards it, and how far to the side, in radians.
 export const LUNGE_SEEK = 4.2;
 export const LUNGE_CONE = 0.7;
-// A lunge brings the body up to this speed and no further, so striking again and again is not a way to run.
-export const LUNGE_TOP = 9.5;
 export const lungeOf = (kind: number): number => (kind === STAB ? LUNGE_STAB : kind === BLADE ? LUNGE_BLADE : LUNGE);
 export const swingSeconds = (kind: number): number => (kind === STAB ? 0.5 : SWING_SECONDS);
 export const MELEE_COOLDOWN = WEAPONS[MELEE].interval;

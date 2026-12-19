@@ -1,7 +1,7 @@
 import { FORGE_BASE } from './shop.ts';
 import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
-import { DOORS, FIELD_HALF, GATES, OPENINGS, TRAPS } from './layout.ts';
+import { DOORS, FIELD_HALF, OPENINGS, TRAPS } from './layout.ts';
 
 const KIND_COUNT = FOES.length;
 
@@ -250,5 +250,3 @@ export function parseSave(d: unknown): SvSave {
     }),
   };
 }
-
-export const GATE_COUNT = GATES;

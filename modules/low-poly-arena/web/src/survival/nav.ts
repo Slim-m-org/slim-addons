@@ -1,5 +1,5 @@
 import { buildNav, nearestNode, type NavNode } from '../nav.ts';
-import { DOORS, GAP_W, OPENINGS, WALL_T, doorGap, gateOfOpening, openingGap } from './layout.ts';
+import { DOORS, OPENINGS, doorGap, gateOfOpening, openingGap } from './layout.ts';
 import { buildStation } from './map.ts';
 
 // The walking graph of the station with every door and board gone, and for each link which gate it passes through, if any.
@@ -116,4 +116,3 @@ export function nodeAt(nav: StationNav, x: number, z: number, y = 0): number {
   return best >= 0 ? best : nearestNode(nav.nodes, x, y, z);
 }
 
-export const GATE_WIDTH = GAP_W + WALL_T;

@@ -35,7 +35,6 @@ export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge' | 'crate' | 'trap'
 export interface Station { id: number; kind: StationKind; x: number; z: number; y: number; yaw: number; cost: number; item: number; label: string }
 
 export const AREA_NAMES = ['the boathouse', 'the square', 'the chapel', 'the cannery', 'the powerhouse', 'the quay', 'the churchyard', 'the lamp room'];
-export const AREAS = AREA_NAMES.length;
 export const A_BOATHOUSE = 0;
 export const A_SQUARE = 1;
 export const A_CHAPEL = 2;
@@ -175,7 +174,6 @@ export const SPAWN_FOCUS: [number, number] = [-4.2, 8.4];
 
 export const spawnYaw = (x: number, z: number): number => Math.atan2(x - SPAWN_FOCUS[0], z - SPAWN_FOCUS[1]);
 
-export const outsideOf = (op: Opening, along: number): [number, number] => [op.x - op.dx * along, op.z - op.dz * along];
 export const insideOf = (op: Opening, along: number): [number, number] => [op.x + op.dx * along, op.z + op.dz * along];
 
 // Where a foe waits outside an opening: `rank` shifts it to the side so that they queue instead of stacking.
