@@ -7,7 +7,8 @@ import { MODES } from '../src/modes.ts';
 import { ST_DYING } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
-import { DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
+import { PUT_BACK_CLEAR, putFoeBack } from '../src/survival/gamesteps.ts';
+import { DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, spawnSpots, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
@@ -174,3 +175,26 @@ test('the strike countdown rides the frame, survives parsing, and a new host kee
   const f = frame();
   assert.ok(f.strike > 45 && f.strike < 55, `${f.strike} tenths to go`);
 });
+
+for (const map of [FROSTLINE_MAP, SQUARE_MAP]) {
+  test(`a foe that is put back after being lost starts far from every player, on map ${map}`, () => {
+    const h = new Host(instanceOf(0), { rnd: mulberry32(5), bots: BOTS_OFF });
+    const hand = new Hand(h, 'p0', 'Player 0');
+    h.setMode(MODE, map);
+    hand.send(64);
+    advance(h, 0.5);
+    const sv = svOf(h);
+    sv.doors = (1 << DOORS.length) - 1;
+    const spots = OPENINGS.flatMap((o) => spawnSpots(o));
+    const e = hand.ent;
+    for (const [x, z] of spots.slice(0, 6)) {
+      e.body.x = x;
+      e.body.z = z;
+      const foe = sv.spawnFoe(0, 0, [x, z], true)!;
+      foe.lost = 99;
+      putFoeBack(sv, foe);
+      assert.ok(Math.hypot(foe.body.x - e.body.x, foe.body.z - e.body.z) >= PUT_BACK_CLEAR, `put back ${Math.hypot(foe.body.x - e.body.x, foe.body.z - e.body.z).toFixed(1)} m from a player standing at its old spot`);
+      assert.equal(foe.lost, 0);
+    }
+  });
+}

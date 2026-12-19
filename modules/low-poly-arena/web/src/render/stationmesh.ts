@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, LAMPS, OPENINGS, STATIONS, WALL_H, openingGap, type Station } from '../survival/layout.ts';
+import { DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, LAMPS, OPENINGS, STATIONS, WALL_H, openingGap, doorSpan, type Station } from '../survival/layout.ts';
 import { additions } from './stationmesh2.ts';
 import { FENCE_H, KIND } from '../survival/map.ts';
 import { dress, townExtras } from './townmesh.ts';
@@ -135,8 +135,9 @@ export function frames(p: Parts): void {
     const t = 0.1;
     const yard = Math.abs(d.x) > 33 || Math.abs(d.x) === 12.75;
     const h = yard && !d.alongX ? Math.max(GAP_H, FENCE_H - 0.6) : GAP_H;
-    if (d.alongX) for (const s of [d.x - GAP_W / 2 - t, d.x + GAP_W / 2]) p.metal.block(s, 0, d.z - 0.2, s + t, h, d.z + 0.2, 0x2a3138, 0.015);
-    else for (const s of [d.z - GAP_W / 2 - t, d.z + GAP_W / 2]) p.metal.block(d.x - 0.2, 0, s, d.x + 0.2, h, s + t, 0x2a3138, 0.015);
+    const w = doorSpan(d);
+    if (d.alongX) for (const s of [d.x - w / 2 - t, d.x + w / 2]) p.metal.block(s, 0, d.z - 0.2, s + t, h, d.z + 0.2, 0x2a3138, 0.015);
+    else for (const s of [d.z - w / 2 - t, d.z + w / 2]) p.metal.block(d.x - 0.2, 0, s, d.x + 0.2, h, s + t, 0x2a3138, 0.015);
   }
 }
 

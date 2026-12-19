@@ -133,8 +133,13 @@ export function spawnSpots(op: Opening): Array<[number, number]> {
   return out;
 }
 
-export const doorGap = (d: Door): { x0: number; x1: number; z0: number; z1: number } =>
-  d.alongX ? { x0: d.x - GAP_W / 2, x1: d.x + GAP_W / 2, z0: d.z - WALL_T / 2, z1: d.z + WALL_T / 2 } : { x0: d.x - WALL_T / 2, x1: d.x + WALL_T / 2, z0: d.z - GAP_W / 2, z1: d.z + GAP_W / 2 };
+// A gate is a barricade across its street: `span` is how wide it is, where the street is wider than a doorway.
+export const doorSpan = (d: Door): number => d.span ?? GAP_W;
+
+export const doorGap = (d: Door): { x0: number; x1: number; z0: number; z1: number } => {
+  const h = doorSpan(d) / 2;
+  return d.alongX ? { x0: d.x - h, x1: d.x + h, z0: d.z - WALL_T / 2, z1: d.z + WALL_T / 2 } : { x0: d.x - WALL_T / 2, x1: d.x + WALL_T / 2, z0: d.z - h, z1: d.z + h };
+};
 
 export const openingGap = (p: Opening): { x0: number; x1: number; z0: number; z1: number } => {
   const alongX = p.dx === 0;

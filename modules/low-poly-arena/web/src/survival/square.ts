@@ -31,10 +31,10 @@ const OPENINGS: Opening[] = SITES.map(([area, x, z, dx, dz], id) => ({ id, area,
 
 // The second door of a pair is opened by the first, so a gate across the avenue is as wide as the street.
 const DOORS: Door[] = [
-  { id: 0, x: -AVENUE_X, z: 6, alongX: false, cost: 750, label: 'West market gate', with: [1] },
-  { id: 1, x: -AVENUE_X, z: -4.5, alongX: false, cost: 0, label: 'West market gate', auto: true },
-  { id: 2, x: AVENUE_X, z: 6, alongX: false, cost: 1000, label: 'Depot gate', with: [3] },
-  { id: 3, x: AVENUE_X, z: -4.5, alongX: false, cost: 0, label: 'Depot gate', auto: true },
+  { id: 0, x: -AVENUE_X, z: 6.75, alongX: false, cost: 750, label: 'West market gate', with: [1], span: 9 },
+  { id: 1, x: -AVENUE_X, z: -3.75, alongX: false, cost: 0, label: 'West market gate', auto: true, span: 9 },
+  { id: 2, x: AVENUE_X, z: 6.75, alongX: false, cost: 1000, label: 'Depot gate', with: [3], span: 9 },
+  { id: 3, x: AVENUE_X, z: -3.75, alongX: false, cost: 0, label: 'Depot gate', auto: true, span: 9 },
   { id: 4, x: -3, z: BAND_Z, alongX: true, cost: 1250, label: 'Terrace gate', with: [5] },
   { id: 5, x: 3, z: BAND_Z, alongX: true, cost: 0, label: 'Terrace gate', auto: true },
   { id: 6, x: SQ_EDGE_X, z: -3, alongX: false, cost: 0, label: 'Tram depot gate', auto: true },
@@ -75,7 +75,7 @@ const STATIONS: Station[] = [
   st(11, 'power', 3.75, -18.45, Math.PI, POWER_COST, 0, 'Generator'),
   st(12, 'bench', -9.75, -14.25, 0, UPGRADES[2].cost, 2, UPGRADES[2].name, TERRACE_Y),
   st(13, 'plate', 7.5, -10.2, 0, 1500, 0, 'Iron straps'),
-  st(14, 'ammo', -13.85, -7.5, -W, 250, 0, 'Ammo'),
+  st(14, 'ammo', -13.85, -11.25, -W, 250, 0, 'Ammo'),
   st(15, 'wall', -30.35, -3, -W, 1200, 2, 'Longbow Sniper'),
   st(16, 'bench', -20.25, -15.45, Math.PI, UPGRADES[1].cost, 1, UPGRADES[1].name),
   st(17, 'wall', -30.35, 8.25, -W, 1800, 6, 'Bulwark LMG'),

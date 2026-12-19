@@ -1,6 +1,6 @@
 import { addRamp, indexBoxes, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
-import { AVENUE_X, BAND_Z, SPLIT_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
-import { BOARDS, DOORS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { AVENUE_X, BAND_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
+import { BOARDS, DOORS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, doorSpan, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
 import { KIND } from './town.ts';
 
 // New colours double as the kind of thing a box is, as they do in town.ts.
@@ -55,8 +55,6 @@ function runs(): Run[] {
     { fixed: -x, from: -z, to: z, alongX: false, color: KIND.stone, gaps: [] }, { fixed: x, from: -z, to: z, alongX: false, color: KIND.stone, gaps: [] },
     { fixed: -AVENUE_X, from: -z, to: z, alongX: false, color: KIND.wall, gaps: [] }, { fixed: AVENUE_X, from: -z, to: z, alongX: false, color: KIND.wall, gaps: [] },
     { fixed: BAND_Z, from: -AVENUE_X, to: AVENUE_X, alongX: true, color: KIND.wall, gaps: [] },
-    { fixed: SPLIT_Z, from: -x, to: -AVENUE_X, alongX: true, color: KIND.wall, gaps: [[-22.5, 3]] },
-    { fixed: SPLIT_Z, from: AVENUE_X, to: x, alongX: true, color: KIND.wall, gaps: [[22.5, 3]] },
   ];
   for (const h of HOUSES) {
     out.push({ fixed: h.z0, from: h.x0, to: h.x1, alongX: true, color: KIND.wall, gaps: free(h.gaps, 'n') }, { fixed: h.z1, from: h.x0, to: h.x1, alongX: true, color: KIND.wall, gaps: free(h.gaps, 's') });
@@ -69,7 +67,7 @@ function gapsOn(run: Run): Array<[number, number, boolean]> {
   const near = (v: number): boolean => Math.abs(v - run.fixed) < 0.01;
   const gaps: Array<[number, number, boolean]> = run.gaps.map(([c, w]) => [c, w, false]);
   for (const o of OPENINGS) if (run.alongX ? o.dx === 0 && near(o.z) : o.dz === 0 && near(o.x)) gaps.push([run.alongX ? o.x : o.z, GAP_W, true]);
-  for (const d of DOORS) if (run.alongX ? d.alongX && near(d.z) : !d.alongX && near(d.x)) gaps.push([run.alongX ? d.x : d.z, GAP_W, true]);
+  for (const d of DOORS) if (run.alongX ? d.alongX && near(d.z) : !d.alongX && near(d.x)) gaps.push([run.alongX ? d.x : d.z, doorSpan(d), true]);
   return gaps.filter(([g]) => g > run.from && g < run.to).sort((a, b) => a[0] - b[0]);
 }
 
@@ -94,7 +92,7 @@ function walls(boxes: Box[]): void {
         continue;
       }
       put(at, c - w / 2, 0, SQ_WALL_H, run.color);
-      if (lintel) put(c - w / 2, c + w / 2, GAP_H, SQ_WALL_H, KIND.lintel);
+      if (lintel && w <= GAP_W) put(c - w / 2, c + w / 2, GAP_H, SQ_WALL_H, KIND.lintel);
       at = c + w / 2;
     }
     put(at, run.to + t / 2, 0, SQ_WALL_H, run.color);

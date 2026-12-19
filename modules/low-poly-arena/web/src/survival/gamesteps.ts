@@ -1,11 +1,12 @@
+import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_BOSS, KIND_BRUTE, ST_WALK, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, STEAM, STRIKE_WIDEN, TOWER, TRAPS, steamAt, strikeState } from './layout.ts';
+import { OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, STEAM, STRIKE_WIDEN, TOWER, TRAPS, steamAt, strikeState } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -163,4 +164,22 @@ export function runStalemate(game: SurvivalGame, dt: number, alive: number): voi
     f.state = ST_DYING;
     f.t = 0;
   }
+}
+
+// A foe put back stands at least this far from every player, which is past the fog.
+export const PUT_BACK_CLEAR = 22;
+
+// A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
+export function putFoeBack(game: SurvivalGame, f: Foe): void {
+  const watchers = game.targets();
+  const nearest = (x: number, z: number): number => watchers.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
+  const options = game.activeOpenings().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));
+  const clear = options.filter(([x, z]) => nearest(x, z) >= PUT_BACK_CLEAR);
+  const pool = clear.length ? clear : [options.reduce((a, b) => (nearest(b[0], b[1]) > nearest(a[0], a[1]) ? b : a))];
+  const [x, z, op] = pool[Math.floor(game.rnd() * pool.length)];
+  Object.assign(f.body, newBody(x, 0, z));
+  f.op = op;
+  f.state = ST_WALK;
+  f.t = 0;
+  f.lost = 0;
 }

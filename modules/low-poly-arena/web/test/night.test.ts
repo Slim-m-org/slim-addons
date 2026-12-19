@@ -11,7 +11,7 @@ import { addCareer, cleanCareer, emptyCareer, Stats, type Career, type SharedSto
 import { BUFF_EMBER, BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW } from '../src/survival/buffs.ts';
 import { CAST_CALL, CAST_LANE, CAST_SLAM, FOES, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_WALK } from '../src/survival/foes.ts';
 import { svOf, SurvivalGame } from '../src/survival/game.ts';
-import { FROSTLINE_MAP, OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { FROSTLINE_MAP, OPENINGS, STATIONS, spawnSpots } from '../src/survival/layout.ts';
 import { PHASE_ON, packFoe, parseFrame, unpackFoe } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { startLives, buyStation, forgeLevel, forgeMul, ownedList } from '../src/survival/shop.ts';
@@ -248,8 +248,9 @@ test('a foe that cannot get anywhere is put back outside so a wave can always en
   Object.assign(f.body, { x: op.x + op.dx * 6, y: 0, z: op.z + op.dz * 6 });
   f.lost = 12;
   advance(h, 0.1);
-  const side = (f.body.x - op.x) * op.dx + (f.body.z - op.z) * op.dz;
-  assert.ok(side < -2 && Math.hypot(f.body.x - op.x, f.body.z - op.z) < 10, `put back at ${f.body.x}, ${f.body.z}`);
+  const at = OPENINGS.find((o) => spawnSpots(o).some(([x, z]) => Math.hypot(f.body.x - x, f.body.z - z) < 0.01));
+  assert.ok(at, `put back at ${f.body.x}, ${f.body.z}, which is outside no opening`);
+  assert.equal(f.op, at.id);
   assert.equal(f.lost, 0);
 });
 

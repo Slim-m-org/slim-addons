@@ -2,7 +2,6 @@ import { WEAPONS } from '../combat.ts';
 import { MAX_HP } from '../consts.ts';
 import { GRENADES_PER_LIFE } from '../grenades.ts';
 import type { Host, HostEnt } from '../host.ts';
-import { newBody } from '../physics.ts';
 import type { StateMsg } from '../wire.ts';
 import { damageTaken, dealOffer, hasCard, killMul, MAX_LIVES, OFFER_EVERY } from './cards.ts';
 import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts';
@@ -19,7 +18,7 @@ import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
 import { useBoards, useStation } from './gameuse.ts';
-import { runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
+import { putFoeBack, runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
 import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
@@ -364,7 +363,7 @@ export class SurvivalGame {
     return -1;
   }
 
-  private activeOpenings(): number[] {
+  activeOpenings(): number[] {
     const open = OPENINGS.filter((o) => areaOpen(o.area, this.doors)).map((o) => o.id);
     return open.length ? open : [0];
   }
@@ -404,7 +403,7 @@ export class SurvivalGame {
     return f;
   }
 
-  private targets(): Target[] {
+  targets(): Target[] {
     const out: Target[] = [];
     for (const p of this.players.values()) {
       const e = this.host.ents.get(p.slot);
@@ -457,7 +456,7 @@ export class SurvivalGame {
     this.spreadQueues(waiting);
     for (const f of this.foes) {
       stepFoe(f, dt, ctx);
-      if (f.lost >= LOST_SECONDS) this.putBack(f);
+      if (f.lost >= LOST_SECONDS) putFoeBack(this, f);
     }
     this.foes = this.foes.filter((f) => f.state !== ST_DYING || f.t < DEAD_MS / 1000);
   }
@@ -474,16 +473,6 @@ export class SurvivalGame {
         f.rank = load(best);
       }
     }
-  }
-
-  // A foe that has been stuck for a long while starts again outside its opening, so a wave can always end.
-  private putBack(f: Foe): void {
-    const spots = spawnSpots(OPENINGS[f.op]);
-    const [x, z] = spots[Math.floor(this.rnd() * spots.length)];
-    Object.assign(f.body, newBody(x, 0, z));
-    f.state = ST_WALK;
-    f.t = 0;
-    f.lost = 0;
   }
 
   private stepTraps(dt: number): void {

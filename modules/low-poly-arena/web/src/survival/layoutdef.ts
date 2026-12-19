@@ -18,7 +18,7 @@ export interface Opening {
 }
 
 // `auto` doors are never bought: the ferry gate opens by itself when the ferry comes.
-export interface Door { id: number; x: number; z: number; alongX: boolean; cost: number; label: string; auto?: boolean; with?: number[] }
+export interface Door { id: number; x: number; z: number; alongX: boolean; cost: number; label: string; auto?: boolean; with?: number[]; span?: number }
 
 export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge' | 'crate' | 'trap' | 'plate' | 'power' | 'lamp';
 // `y` is the floor the thing stands on, so a bench on the loft cannot be reached from under it.

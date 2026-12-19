@@ -86,12 +86,15 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): vo
     for (const side of [-1, 1]) {
       const o = mid + side * 0.17;
       const w = 0.45 + rnd() * 0.1;
-      const slab = (u0: number, u1: number, v0: number, v1: number, hex: number, lit = false): void => {
+      // Shutters and boards stand proud of the pane by a hand, so that they never share a plane with it.
+      const slab = (u0: number, u1: number, v0: number, v1: number, hex: number, lit = false, proud = 0): void => {
+        const d0 = Math.min(o - 0.03, o + side * (0.03 + proud));
+        const d1 = Math.max(o + 0.03, o + side * (0.03 + proud));
         if (alongX) {
           if (lit) p.glow.box(u0, v0, o + side * 0.005 - 0.01, u1, v1, o + side * 0.005 + 0.01, hex, 2.3);
-          else blk(p.dull, u0, v0, o - 0.03, u1, v1, o + 0.03, hex, 0.015);
+          else blk(p.dull, u0, v0, d0, u1, v1, d1, hex, 0.015);
         } else if (lit) p.glow.box(o + side * 0.005 - 0.01, v0, u0, o + side * 0.005 + 0.01, v1, u1, hex, 2.3);
-        else blk(p.dull, o - 0.03, v0, u0, o + 0.03, v1, u1, hex, 0.015);
+        else blk(p.dull, d0, v0, u0, d1, v1, u1, hex, 0.015);
       };
       slab(t - w - 0.1, t + w + 0.1, y0 - 0.1, y1 + 0.1, trim);
       if (kind <= 1) slab(t - w, t + w, y0, y1, WARM, true);
@@ -101,12 +104,13 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): vo
       }
       else if (kind === 3) {
         slab(t - w, t + w, y0, y1, 0x16202e);
-        slab(t - w - 0.18, t - 0.02, y0 - 0.05, y1 + 0.05, 0x4c6a5a);
-        slab(t + 0.02, t + w + 0.18, y0 - 0.05, y1 + 0.05, 0x4c6a5a);
+        slab(t - w - 0.18, t - 0.02, y0 - 0.05, y1 + 0.05, 0x4c6a5a, false, 0.06);
+        slab(t + 0.02, t + w + 0.18, y0 - 0.05, y1 + 0.05, 0x4c6a5a, false, 0.06);
         slab(t - 0.02, t + 0.02, y0 + 0.25, y1 - 0.25, WARM, true);
       } else if (kind === 4) {
         slab(t - w, t + w, y0, y1, 0x16202e);
-        for (let i = 0; i < 3; i++) slab(t - w - 0.1, t + w + 0.1, y0 + 0.1 + i * 0.35, y0 + 0.28 + i * 0.35, 0x6e5436);
+        slab(t - w - 0.1, t + w + 0.1, y0 - 0.05, y1 + 0.05, 0x5e4630, false, 0.05);
+        slab(t - w - 0.1, t + w + 0.1, (y0 + y1) / 2 - 0.03, (y0 + y1) / 2 + 0.03, 0x1c1410, false, 0.08);
       } else {
         slab(t - w, t + w, y0, y1, 0x1a2638);
         slab(t - w, t - 0.05, y0 + 0.4, y1, WARM, true);
@@ -160,7 +164,7 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
 // The inn upstairs: boards on posts, a rail round the balcony and the stair's own rail, all as visible as the walls.
 export function inn(p: Parts): void {
   for (const l of LOFTS) {
-    blk(p.dull, l[0], LOFT_UNDER, l[2], l[1], LOFT_Y, l[3], 0x6e5a42, 0.03);
+    blk(p.dull, l[0], LOFT_UNDER, l[2], l[1], LOFT_Y, l[3], 0x9a8060, 0.03);
     for (let x = l[0]; x < l[1] - 0.1; x += 0.6) p.dull.quad([x, LOFT_Y + 0.005, l[2]], [x, LOFT_Y + 0.005, l[3]], [x + 0.03, LOFT_Y + 0.005, l[3]], [x + 0.03, LOFT_Y + 0.005, l[2]], new Color(0x3a2c1e));
   }
   const bal = LOFTS[2];
@@ -169,8 +173,17 @@ export function inn(p: Parts): void {
   const first = LOFTS[1];
   blk(p.dull, first[0], LOFT_Y, first[3] - 0.06, first[1], LOFT_Y + 0.9, first[3], 0x3b2418, 0.02);
   for (const x of [-26.25, -21.75]) blk(p.dull, x, 0, -15.5, x + 0.2, LOFT_UNDER, -15.3, 0x3b2418, 0.02);
-  blk(p.dull, STAIR_WALL[0], 0, STAIR_WALL[2], STAIR_WALL[1], 4.8, STAIR_WALL[3], 0x5a4030, 0.02);
+  blk(p.dull, STAIR_WALL[0], 0, STAIR_WALL[2], STAIR_WALL[1], 4.8, STAIR_WALL[3], 0x8a6a48, 0.02);
   for (let x = STAIR_WALL[0]; x < STAIR_WALL[1]; x += 1.5) blk(p.dull, x, 0, STAIR_WALL[2] - 0.05, x + 0.14, 4.85, STAIR_WALL[3] + 0.05, 0x2f2018, 0.01);
+  // Lanterns, a shelf of bottles and a bar along the stair wall, so the rooms are lit from inside and the wall is never bare.
+  for (const [x, y] of [[-24.6, 3.6], [-22.2, 3.6], [-24.6, 1.9], [-21.3, 1.9]]) {
+    p.glow.box(x - 0.12, y, STAIR_WALL[3] + 0.02, x + 0.12, y + 0.3, STAIR_WALL[3] + 0.2, 0xffb25c, 2.2);
+    p.glow.box(x - 0.12, y, STAIR_WALL[2] - 0.2, x + 0.12, y + 0.3, STAIR_WALL[2] - 0.02, 0xffb25c, 2.2);
+  }
+  blk(p.dull, -25.2, 1.1, STAIR_WALL[3] + 0.02, -20.1, 1.17, STAIR_WALL[3] + 0.45, 0x4a3422, 0.01);
+  for (let x = -25; x < -20.3; x += 0.45) blk(p.dull, x, 1.17, STAIR_WALL[3] + 0.1, x + 0.16, 1.5, STAIR_WALL[3] + 0.26, [0x3f7a4a, 0x8a3a2a, 0x7a6a2a][Math.floor((x + 25) / 0.45) % 3], 0.02);
+  blk(p.dull, -25.5, 0, -10.1, -20.0, 1.0, -9.5, 0x5a3c24, 0.02);
+  blk(p.dull, -25.5, 1.0, -10.2, -20.0, 1.08, -9.4, 0x8a6a48, 0.02);
 }
 
 export function landslip(p: Parts, rnd: () => number): void {
