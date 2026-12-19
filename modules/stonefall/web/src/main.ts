@@ -215,10 +215,7 @@ function tapMini(x: number, y: number): boolean {
   if (session.local && st.mode === C.MODE_VERSUS && m.alive && !session.out) {
     session.setTarget(m.id);
     audio.play('aim');
-  } else {
-    session.focus = m.id;
-    session.stopPractice();
-  }
+  } else if (!session.practice) session.focus = m.id;
   uiDirty = true;
   return true;
 }
@@ -323,7 +320,7 @@ function watchOf(st: ReturnType<Session['state']>): UiModel['watch'] {
   const living = st.members.filter((m) => m.alive && !m.late && !m.away).length;
   const me = session.me();
   const lead = me?.late ? 'You join next round' : me && me.place > 0 ? `You placed #${me.place}` : 'You are out';
-  return { name, line: `${lead}. ${living} still in.`, many: living > 1 };
+  return { name, line: living > 0 ? `${lead}. ${living} still in.` : `${lead}.`, many: living > 1 };
 }
 
 function buildModel(dt: number): { render: RenderModel; ui: UiModel } {
