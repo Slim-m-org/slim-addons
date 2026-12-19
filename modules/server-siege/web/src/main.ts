@@ -13,6 +13,8 @@ import type { Params } from './params.ts';
 import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import { Renderer } from './render.ts';
 import type { Scene } from './render.ts';
+import { ARROW_KEYS, CONFIRM_KEYS, stepCursor } from './cursor.ts';
+import type { Cell } from './cursor.ts';
 import { Session } from './session.ts';
 import { tookSeat } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
@@ -45,6 +47,7 @@ let shop = -1;
 let cell: [number, number] | null = null;
 let selected = 0;
 let hover: [number, number] | null = null;
+let cursor: Cell | null = null;
 let towerAt = new Map<number, { x: number; y: number }>();
 let prevPh = -1;
 
@@ -72,6 +75,7 @@ const renderer = new Renderer(canvas);
 const slotMoney = (f: Frame | null): number => (f ? f.money[session.slot()] ?? 0 : 0);
 
 function reset(): void {
+  cursor = null;
   shop = -1;
   cell = null;
   selected = 0;
@@ -88,22 +92,26 @@ function freeCell(f: Frame | null, cx: number, cy: number): boolean {
 }
 
 function onTap(sx: number, sy: number, kind: string): void {
-  if (screen !== 'play' || session.phase() !== PH_PLAY || session.slot() < 0) return;
   const c = renderer.cellAt(sx, sy);
+  if (c) activate(c, kind === 'mouse');
+}
+
+// A tap or a confirm key on one map cell: select the tower there, or place the chosen one.
+function activate(c: Cell, immediate: boolean): void {
+  if (screen !== 'play' || session.phase() !== PH_PLAY || session.slot() < 0) return;
   const f = session.frame(performance.now());
-  if (!c) return;
   const tw = f?.towers.find((x) => x[3] === c[0] && x[4] === c[1]);
   if (tw) { selected = tw[0]; shop = -1; cell = null; uiDirty = true; return; }
   if (shop < 0) { selected = 0; uiDirty = true; return; }
   if (!freeCell(f, c[0], c[1])) { fx.events([[99, 2]]); return; }
-  if (kind === 'mouse' || (cell && cell[0] === c[0] && cell[1] === c[1])) placeNow(c[0], c[1]);
+  if (immediate || (cell && cell[0] === c[0] && cell[1] === c[1])) placeNow(c[0], c[1]);
   else cell = c;
   uiDirty = true;
 }
 
 const input = new Input({
   tap: onTap,
-  hover: (x, y) => { hover = renderer.cellAt(x, y); },
+  hover: (x, y) => { hover = renderer.cellAt(x, y); cursor = null; },
   leave: () => { hover = null; },
   gesture: () => audio.unlock(),
   blocked: () => ui.modalOpen(),
@@ -112,6 +120,9 @@ const input = new Input({
 
 function onKey(code: string): void {
   if (screen !== 'play' || session.phase() !== PH_PLAY) return;
+  const dir = ARROW_KEYS[code];
+  if (dir) { cursor = stepCursor(cursor, dir, renderer.rotated); return; }
+  if (cursor && CONFIRM_KEYS.includes(code)) { activate(cursor, true); return; }
   const digit = /^Digit([1-8])$/.exec(code);
   if (digit) { ui.handlers.shop(Number(digit[1]) - 1); return; }
   const f = session.frame(performance.now());
@@ -221,12 +232,12 @@ function tick(now: number): void {
   const rs = ui.reserve;
   renderer.setRect(rs.x, rs.y, rs.w, rs.h);
   const slot = session.slot();
-  const ghost = shop >= 0 && slot >= 0 && playing ? (input.touch ? cell : hover) : null;
+  const ghost = shop >= 0 && slot >= 0 && playing ? (cursor ?? (input.touch ? cell : hover)) : null;
   const cost = shop >= 0 ? priceOf(shop, (frame?.towers ?? []).filter((r) => r[1] === slot && r[2] === shop).length) : 0;
   const scene: Scene = {
     frame: playing && session.phase() === 0 ? null : frame,
     level: playing ? st?.settings.level ?? 0 : 0,
-    t, fx, colors: COLORS, selected,
+    t, fx, colors: COLORS, selected, cursor: playing ? cursor : null,
     placing: ghost ? { kind: shop, cx: ghost[0], cy: ghost[1], ok: freeCell(frame, ghost[0], ghost[1]) && slotMoney(frame) >= cost } : null,
     hover: playing && !input.touch && shop < 0 && session.phase() === PH_PLAY ? hover : null,
     lives: playing && frame ? frame.lives : 99,

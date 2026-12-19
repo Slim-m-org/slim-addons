@@ -44,7 +44,7 @@ export class Input {
       if (h.blocked() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (t?.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
       h.key(e.code);
-      if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
   }
 }
