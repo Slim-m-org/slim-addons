@@ -15,7 +15,7 @@ try {
   await first.eval(drag('Field of view', 92));
   await first.eval(drag('Quality', 1));
   await sleep(1500);
-  await first.eval(drag('Volume', 0.2));
+  await first.eval(drag('Effects', 0.2));
   await first.close();
   await sleep(500);
   const again = await r.open('s', 'u1', 'Ada');
