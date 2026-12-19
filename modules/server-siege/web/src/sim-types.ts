@@ -59,7 +59,7 @@ export interface Tower {
 }
 
 export interface Mine { id: number; x: number; y: number; tid: number; slot: number; rad: number; dmg: number; stun: number; slow: number; slowT: number }
-export interface Zone { x: number; y: number; r: number; t: number; dps: number; slow: number; slowT: number; slot: number; burn: number }
+export interface Zone { x: number; y: number; r: number; t: number; dps: number; slow: number; slowT: number; slot: number; burn: number; kind: number }
 export interface Lob { x: number; y: number; t: number; tid: number; slot: number; dmg: number; rad: number; stun: number; zone: Zone | null; variant: number }
 export interface Player { slot: number; money: number; bot: boolean; kills: number; dealt: number; earned: number }
 

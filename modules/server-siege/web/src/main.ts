@@ -280,6 +280,7 @@ function exposeTestHooks(): void {
     frame: () => session.frame(performance.now()),
     sim: () => session.host?.sim ?? null,
     bestCell: (kind: number) => (session.host?.sim ? bestCell(session.host.sim, kind) : null),
+    hintCell: () => firstSpot(LEVELS[session.state()?.settings.level ?? 0], session.frame(performance.now())?.towers ?? []),
     drop: () => net?.kick(),
     hold: (on: boolean) => { hold = on; },
     step: (sec: number) => { for (let i = 0; i < Math.round(sec * 30); i++) { session.update(1 / 30); fx.update(1 / 30); } },

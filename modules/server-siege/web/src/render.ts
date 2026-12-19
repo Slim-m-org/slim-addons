@@ -295,8 +295,8 @@ export class Renderer {
     }
     if (p) list.push({ y: 99, draw: () => this.sprite(p.cx + 0.5, p.cy + 0.5, () => { this.c.globalAlpha = 0.7; drawTower(this.c, p.kind, { a: 0, b: 0, t: sc.t, act: 0, color: '#fff' }); this.c.globalAlpha = 1; }) });
     list.sort((a, b) => a.y - b.y);
+    if (sc.hint) this.sprite(sc.hint[0] + 0.5, sc.hint[1] + 0.5, () => drawSpotHint(this.c, sc.t));
     for (const l of list) l.draw();
-    if (sc.hint && !p) this.sprite(sc.hint[0] + 0.5, sc.hint[1] + 0.5, () => drawSpotHint(this.c, sc.t));
     if (sc.hover && !p) this.cellMark(sc.hover[0], sc.hover[1]);
     if (sc.cursor) this.cursorMark(sc.cursor[0], sc.cursor[1]);
     if (f) this.stacks(f.enemies);

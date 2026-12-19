@@ -101,7 +101,7 @@ h3{margin:0 0 var(--s2);font-size:var(--fs-caption);font-weight:500;color:var(--
 .shopwrap,#main,#crew{display:flex;flex-direction:column;gap:var(--s3)}
 .side.narrow #wave{order:1}.side.narrow #crew{order:2}.side.narrow #main{order:3}
 .side.narrow .players h3{display:none}.side.narrow .players.solo{display:none}
-.side.narrow .prow{min-height:30px;padding:1px 0}.side.narrow .prow.mine{display:none}
+.side.narrow .prow{min-height:42px;padding:1px 0}.side.narrow .prow .ui-btn--sm{min-height:40px;min-width:44px;padding:0 var(--s3)}.side.narrow .prow.mine{display:none}
 .side.narrow:has(.players:not(.solo)) #wave .blurb{display:none}
 .side.narrow .shopwrap{flex-direction:column-reverse}
 .side.narrow .tile{min-height:70px;padding:3px 1px 4px}.side.narrow .tile img{width:36px;height:36px}.side.narrow .tile b{white-space:nowrap}

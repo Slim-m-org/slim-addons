@@ -43,7 +43,7 @@ function lobAt(s: Sim, t: Tower, e: Enemy, spread: number): void {
   const y = p.y + oy;
   const variant = t.b > t.a ? 1 : t.a > t.b ? 0 : t.throws % 2;
   t.throws++;
-  const zone = st.linger > 0 ? { x, y, r: st.zrad, t: st.linger, dps: st.zdps * t.dmgMul, slow: st.slow, slowT: 0.35, slot: t.slot, burn: 0 } : null;
+  const zone = st.linger > 0 ? { x, y, r: st.zrad, t: st.linger, dps: st.zdps * t.dmgMul, slow: st.slow, slowT: 0.35, slot: t.slot, burn: 0, kind: t.kind } : null;
   s.lobs.push({ x, y, t: st.fly, tid: t.id, slot: t.slot, dmg: st.dmg * t.dmgMul, rad: st.rad, stun: st.stunT, zone, variant });
   s.emit([EV_LOB, t.id, q(x), q(y), Math.round(st.fly * 1000), variant, Math.round(st.linger * 1000), q(st.rad)]);
 }
@@ -74,7 +74,7 @@ function stepZones(s: Sim, dt: number): void {
     z.t -= dt;
     if (z.t <= 0) { s.zones.splice(i, 1); continue; }
     for (const e of inRange(s, z.x, z.y, z.r, false)) {
-      s.hurt(e, z.dps * dt, z.slot, true, -1, z.burn > 0 ? 6 : 1);
+      s.hurt(e, z.dps * dt, z.slot, true, -1, z.kind);
       if (!e.dead) {
         s.slowEnemy(e, z.slow, z.slowT);
         if (z.burn > 0) { e.burnT = 1.5; e.burnDps = z.dps * 0.35; }
@@ -196,7 +196,7 @@ function groan(s: Sim, t: Tower, near: Enemy[]): void {
   if (st.zdps > 0 && st.ztime > 0) {
     const e = pick(near.filter((x) => !ENEMIES[x.type].air), t.tgt, t) ?? pick(inRange(s, t.x, t.y, st.range, false), t.tgt, t);
     if (!e) return;
-    s.zones.push({ x: e.x, y: e.y, r: st.zrad, t: st.ztime, dps: st.zdps * t.dmgMul, slow: 0, slowT: 0, slot: t.slot, burn: st.burn });
+    s.zones.push({ x: e.x, y: e.y, r: st.zrad, t: st.ztime, dps: st.zdps * t.dmgMul, slow: 0, slowT: 0, slot: t.slot, burn: st.burn, kind: t.kind });
     s.emit([EV_GRILL, t.id, q(e.x), q(e.y), q(st.zrad), Math.round(st.ztime * 1000)]);
   }
 }

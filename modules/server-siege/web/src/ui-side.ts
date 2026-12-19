@@ -48,7 +48,7 @@ function shopHtml(m: SideModel): string {
     const noDefender = d.attack === 'support' && !m.frame?.towers.some((t) => t[1] === m.slot && t[2] !== 3);
     const warn = noDefender ? '<div class="ui-notice ui-notice--bad">The streamer does not fight. Build a defender first.</div>' : '';
     const air = groundOnly(d.id) ? '<span class="tag warn">Ground only, cannot hit fliers</span>' : '';
-    info = `<div class="card"><div class="card-head"><img alt="" src="${towerIcon(d.id)}"><div><b>${esc(d.name)}</b><span class="sub">${esc(d.role)} - ${esc(SHORT[d.id])}</span>${air}</div></div>${warn}<p class="blurb">${esc(d.blurb)}</p>${rows(statRows(d.id, 0, 0))}${place}<button class="ui-btn ui-btn--ghost ui-btn--sm" data-act="cancel">Cancel</button></div>`;
+    info = `<div class="card"><div class="card-head"><img alt="" src="${towerIcon(d.id)}"><div><b>${esc(d.name)}</b><span class="sub">${esc(d.role)} - ${esc(SHORT[d.id])}</span>${air}</div></div>${warn}${first ? '<p class="blurb">The glowing square is a good first spot.</p>' : ''}<p class="blurb">${esc(d.blurb)}</p>${rows(statRows(d.id, 0, 0))}${place}<button class="ui-btn ui-btn--ghost ui-btn--sm" data-act="cancel">Cancel</button></div>`;
   }
   return `<div class="shopwrap"><div class="shop">${tiles}</div>${info}</div>`;
 }
