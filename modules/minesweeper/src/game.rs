@@ -345,7 +345,7 @@ mod tests {
 #[cfg(test)]
 mod shared_tests {
     use super::*;
-    use crate::board::near_win;
+    use crate::board::{near_win, Move};
     use crate::fake::FakeHost;
     use crate::level::{custom, EXPERT};
     use serde_json::{json, Value};
@@ -357,6 +357,11 @@ mod shared_tests {
 
     fn state(scene: &Value) -> String {
         scene["state"].as_str().unwrap().to_owned()
+    }
+
+    fn cells_data(scene: &Value) -> String {
+        let grid = scene["ops"].as_array().unwrap().iter().find(|o| o["op"] == "cells").unwrap();
+        grid["data"].as_str().unwrap().to_owned()
     }
 
     fn texts(scene: &Value) -> Vec<String> {
@@ -483,13 +488,41 @@ mod shared_tests {
     fn a_game_that_cannot_be_saved_says_it_is_no_longer_scored() {
         let host = FakeHost::default();
         let launch = launched_by(&host, "ann");
-        host.refuse_games.set(true);
+        host.refuse_game_writes.set(true);
         let frame = press(&host, &state(&launch), "c:4,4", "ann", 2_000);
         let status = frame["status"].as_str().unwrap();
         assert!(status.contains("no longer scored"), "{status}");
         let next = press(&host, &state(&frame), "f:0,0", "ann", 3_000);
         assert!(Board::from_state(&state(&next)).unverifiable);
         assert!(next["status"].as_str().unwrap().contains("not scored"), "{}", next["status"]);
+    }
+
+    #[test]
+    fn a_game_whose_save_failed_stays_unscored_and_does_not_reload_the_older_record() {
+        let host = FakeHost::default();
+        let launch = launched_by(&host, "ann");
+        let first = press(&host, &state(&launch), "c:4,4", "ann", 2_000);
+        host.refuse_game_writes.set(true);
+        let hidden = cells_data(&first).find('0').unwrap();
+        let second = press(&host, &state(&first), &format!("c:{},{}", hidden / 9, hidden % 9), "ann", 3_000);
+        let after_second = Board::from_state(&state(&second));
+        assert!(after_second.unverifiable);
+        let third_cell = cells_data(&second).find('0').unwrap();
+        let third = press(&host, &state(&second), &format!("c:{},{}", third_cell / 9, third_cell % 9), "ann", 4_000);
+        let revealed = |scene: &Value| Board::from_state(&state(scene)).revealed.iter().filter(|r| **r).count();
+        assert!(revealed(&third) > revealed(&second), "the press was undone by the older record");
+        assert!(Board::from_state(&state(&third)).unverifiable);
+    }
+
+    #[test]
+    fn a_record_over_the_hosts_text_limit_fails_to_save_and_says_so() {
+        let host = FakeHost::default();
+        let mut board = Board::new(7, EXPERT);
+        board.moves = (0..1000).map(Move::Dig).collect();
+        board.start_ms = Some(1);
+        assert!(!crate::held::save(&host, &board, true, 1_000));
+        board.moves.truncate(100);
+        assert!(crate::held::save(&host, &board, true, 1_000));
     }
 
     #[test]

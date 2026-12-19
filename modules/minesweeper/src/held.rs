@@ -28,13 +28,16 @@ fn call<H: Host>(host: &H, op: &str, rest: Value) -> Result<Value, String> {
 }
 
 /// The board to play on. Returns whether it can be scored: a preset board is trusted when it is
-/// fresh or this module holds its record; a state with progress and no record is played unscored.
+/// fresh or this module holds its record; a state with progress and no record, or already marked unscored, is played unscored.
 pub fn load<H: Host>(host: &H, echoed: Board) -> (Board, bool) {
     if echoed.level.preset_name().is_none() {
         return (echoed, false);
     }
     if !progressed(&echoed) {
         return (fresh(echoed), true);
+    }
+    if echoed.unverifiable {
+        return (echoed, false);
     }
     let held = call(host, "get", json!({"where": [{"col": "k", "op": "eq", "val": key(&echoed)}]}));
     let stored = held.ok().and_then(|reply| reply["rows"][0]["state"].as_str().map(Board::from_state));
