@@ -87,6 +87,9 @@ pub fn check_text(raw: &str) -> Result<String, String> {
     if text.is_empty() {
         return Err("The tag needs some text.".to_string());
     }
+    if crate::hidden::hides_text(text) {
+        return Err("That text has a hidden character, such as a zero-width space, which slim will not post. Remove it.".to_string());
+    }
     let chars = text.chars().count();
     if chars > MAX_CHARS {
         return Err(format!("That text is {chars} characters. A tag holds up to {MAX_CHARS}."));
@@ -162,6 +165,18 @@ mod tests {
         assert!(tags.add("one-more", "x").unwrap_err().contains("limit"));
         tags.remove("lost").unwrap();
         assert!(!tags.names().unwrap().contains(&"lost".to_string()));
+    }
+
+    #[test]
+    fn text_with_a_hidden_character_is_refused_because_the_host_would_not_post_it() {
+        let err = check_text("rules\u{200B}").unwrap_err();
+        assert!(err.contains("hidden character"), "{err}");
+        assert!(check_text("a\u{202E}b").is_err());
+        assert!(check_text("line one\nline two\ttabbed").is_ok());
+        assert!(check_text("\u{1F468}\u{200D}\u{1F469} family").is_ok());
+        let host = FakeHost::default();
+        assert!(Tags::new(&host).add("x", "a\u{2060}b").is_err());
+        assert!(host.map.borrow().is_empty());
     }
 
     #[test]

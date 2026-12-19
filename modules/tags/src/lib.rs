@@ -8,6 +8,7 @@
 //! traps on bad input; it always answers with `{"ok":true,"output":...}` or
 //! `{"ok":false,"error":...}`.
 
+mod hidden;
 mod command;
 #[cfg(test)]
 mod fake;
