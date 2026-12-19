@@ -25,7 +25,7 @@ try {
   const firstHosts = await first.eval('!!__arena.session().host');
   const a = firstHosts ? first : second;
   const b = firstHosts ? second : first;
-  await agree([a, b], { mode: 2, map: 3, bots: 0 });
+  await agree([a, b], { mode: 2, map: Number(process.env.MAP ?? 3), bots: 0 });
   await sleep(3500);
   for (const p of [a, b]) await p.eval('__arena.start()');
   await a.eval(`__arena.setQuality(${process.env.QUALITY ?? 2})`);

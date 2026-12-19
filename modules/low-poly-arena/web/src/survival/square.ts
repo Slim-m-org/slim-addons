@@ -92,7 +92,7 @@ const STATIONS: Station[] = [
 // A crawler scales the outer wall, crosses its top and drops into the street on the far side.
 const VENTS: Vent[] = [
   { id: 0, area: A_SQUARE, base: [0, 20.1], edge: [0, 18.75], hatch: [0, 16] },
-  { id: 1, area: A_TERRACE, base: [-3.75, -20.1], edge: [-3.75, -18.75], hatch: [-3.75, -16] },
+  { id: 1, area: A_TERRACE, base: [3.75, -20.1], edge: [3.75, -18.75], hatch: [3.75, -16] },
   { id: 2, area: A_WEST, base: [-32.1, -3], edge: [-30.75, -3], hatch: [-28, -3] },
   { id: 3, area: A_EAST, base: [32.1, 3], edge: [30.75, 3], hatch: [28, 3] },
 ];

@@ -60,8 +60,9 @@ export const CSS = `
 .sv .pops{position:absolute;left:calc(50% + 70px);top:50%;width:0;height:0}
 .sv .pop{position:absolute;white-space:nowrap;font-size:20px;letter-spacing:.06em;animation:svpop ${POP_MS}ms ease-out forwards}
 @keyframes svpop{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-44px}}
-.sv .banner{text-align:center;opacity:0;white-space:nowrap}
+.sv .banner{text-align:center;opacity:0;max-width:94vw;box-sizing:border-box;overflow-wrap:break-word}
 .sv .banner b{display:block;font-size:30px;letter-spacing:.16em}
+@media (max-width:600px){.sv .banner b{font-size:22px;letter-spacing:.08em}.sv .banner i{font-size:13px}}
 .sv .banner i{font-style:normal;font-size:15px;opacity:.9}
 .sv .banner.show{animation:svbanner ${BANNER_MS}ms ease-out}
 @keyframes svbanner{0%{opacity:0;transform:scale(1.15)}8%{opacity:1;transform:scale(1)}78%{opacity:1}100%{opacity:0}}

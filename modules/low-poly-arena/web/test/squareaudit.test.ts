@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activateLayout, FIELD_HALF } from '../src/survival/layout.ts';
+import { overlapping } from '../src/physics.ts';
+import { activateLayout, FIELD_HALF, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { SQUARE } from '../src/survival/square.ts';
 import { RAMPS_SQ, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
@@ -29,4 +30,20 @@ test('every spot a player can stand on is within reach of a foe', () => {
 
 test('the search climbs the terrace', () => {
   assert.ok(spots.some((s) => s.y > 1.5 && inside(TERRACE, s.x, s.z)), 'nobody reached the terrace');
+});
+
+test('every opening lets a foe in onto clear floor, and none starts inside a wall', () => {
+  assert.equal(OPENINGS.length, 21);
+  for (const o of OPENINGS) {
+    const [x, z] = insideOf(o, 1.35);
+    assert.equal(overlapping(world, x, 0.01, z, 1.8), false, `opening ${o.id} lands inside something`);
+    for (const [sx, sz] of spawnSpots(o)) assert.equal(overlapping(world, sx, 0.01, sz, 1.8), false, `opening ${o.id} starts inside something`);
+  }
+});
+
+test('every roof hatch drops onto open floor', () => {
+  for (const v of SQUARE.vents) {
+    assert.equal(overlapping(world, v.hatch[0], 0.01, v.hatch[1], 1.8), false, `vent ${v.id} lands inside something`);
+    assert.equal(overlapping(world, v.base[0], 0.01, v.base[1], 1.8), false, `vent ${v.id} starts inside something`);
+  }
 });

@@ -107,13 +107,13 @@ export function straps(p: Parts, s: Station): void {
 }
 
 // The edge of what a trap reaches, marked on the floor so nobody has to guess where to stand.
-export function zone(p: Parts, t: (typeof TRAPS)[number]): void {
+export function zone(p: Parts, t: (typeof TRAPS)[number], glow = 1.1): void {
   const hue = t.slow > 0 ? 0x7fd0ff : t.dps > 100 ? 0xa8c8ff : 0xffd36a;
   const w = 0.09;
-  p.glow.box(t.x0, 0.02, t.z0, t.x1, 0.03, t.z0 + w, hue, 1.1);
-  p.glow.box(t.x0, 0.02, t.z1 - w, t.x1, 0.03, t.z1, hue, 1.1);
-  p.glow.box(t.x0, 0.02, t.z0, t.x0 + w, 0.03, t.z1, hue, 1.1);
-  p.glow.box(t.x1 - w, 0.02, t.z0, t.x1, 0.03, t.z1, hue, 1.1);
+  p.glow.box(t.x0, 0.02, t.z0, t.x1, 0.03, t.z0 + w, hue, glow);
+  p.glow.box(t.x0, 0.02, t.z1 - w, t.x1, 0.03, t.z1, hue, glow);
+  p.glow.box(t.x0, 0.02, t.z0, t.x0 + w, 0.03, t.z1, hue, glow);
+  p.glow.box(t.x1 - w, 0.02, t.z0, t.x1, 0.03, t.z1, hue, glow);
   for (let x = t.x0 + 0.8; x < t.x1 - 0.5; x += 1.6) p.metal.block(x - 0.1, 0.01, (t.z0 + t.z1) / 2 - 0.1, x + 0.1, 0.05, (t.z0 + t.z1) / 2 + 0.1, 0x20262c, 0.01);
 }
 

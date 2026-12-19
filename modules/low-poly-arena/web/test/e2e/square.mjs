@@ -35,6 +35,22 @@ try {
     await sleep(900);
     await page.shot(`${SHOTS}/sq-${name}.png`);
   }
+  // A crowd in the avenue, to check foes read against the ground.
+  await sv(`sv.foes = []; for (let i = 0; i < 10; i++) { const x = -8 + (i % 5) * 3.5, z = 2 - Math.floor(i / 5) * 3.5; const f = sv.spawnFoe([0, 0, 1, 6, 5, 3, 2][i % 7], 0, [x, z], true); f.body.x = x; f.body.z = z; f.yaw = Math.PI; f.state = 3; } return 0;`);
+  await sleep(300);
+  await page.eval(`__arena.camera(${JSON.stringify({ x: -3, y: 1.7, z: 14, yaw: 0, pitch: -0.12 })})`);
+  await sleep(900);
+  await page.shot(`${SHOTS}/sq-crowd.png`);
+  await sv('sv.foes = []; return 0;');
+  // A live wave: the host steps again, foes come to the openings and the camera watches the square.
+  await sv('delete sv.step; sv.doors = 0; sv.applyWorld(); sv.wave = 4; sv.breakMs = 300; return 0;');
+  await sleep(14000);
+  await page.eval(`__arena.camera(${JSON.stringify({ x: -4.5, y: 1.7, z: 15, yaw: 0.3, pitch: -0.08 })})`);
+  await sleep(600);
+  await page.shot(`${SHOTS}/sq-wave.png`);
+  await page.eval(`__arena.camera(${JSON.stringify({ x: 0, y: 6, z: 16, yaw: 0, pitch: -0.45 })})`);
+  await sleep(600);
+  await page.shot(`${SHOTS}/sq-wave-high.png`);
   const errs = errorsOf(page);
   check(errs.length === 0, `clean console ${errs.slice(0, 3).join(' | ')}`);
 } finally {

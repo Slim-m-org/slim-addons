@@ -1,14 +1,14 @@
 import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { FIELD_HALF, STATIONS, STEAM, TRAPS, VENTS, layoutId } from '../survival/layout.ts';
+import { FIELD_HALF, STATIONS, STEAM, VENTS, layoutId } from '../survival/layout.ts';
 import { SQUARE_ID, AVENUE_X, BAND_Z, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from '../survival/square.ts';
-import { HOUSES, RAMPS_SQ, SQ, STALLS, STALL_H, TERRACE, TERRACE_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
+import { HOUSES, RAMPS_SQ, SQ, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
 import { KIND } from '../survival/town.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
 import { wedge } from './mapmesh.ts';
-import { chest, lever, straps, zone } from './stationmesh2.ts';
+import { chest, lever, straps } from './stationmesh2.ts';
 import { courses, frames, lampsMesh, stations, type Parts } from './stationmesh.ts';
 
 export const isSquare = (): boolean => layoutId() === SQUARE_ID;
@@ -47,10 +47,10 @@ function floors(p: Parts, rnd: () => number): void {
       }
     }
   };
-  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, BAND_Z + 0.2, SQ_EDGE_Z - 0.2, 0xa89f90, 1.5, 0.88);
-  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, BAND_Z - 0.2, 0xb4a890, 1.5, 0.9);
-  patch(-SQ_EDGE_X + 0.2, -AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0x9c8764, 3, 0.9);
-  patch(AVENUE_X + 0.2, SQ_EDGE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0x8f8268, 3, 0.9);
+  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, BAND_Z + 0.2, SQ_EDGE_Z - 0.2, 0xc4b79e, 1.5, 0.92);
+  patch(-AVENUE_X + 0.2, AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, BAND_Z - 0.2, 0xc9bba0, 1.5, 0.95);
+  patch(-SQ_EDGE_X + 0.2, -AVENUE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0xb39b72, 3, 0.92);
+  patch(AVENUE_X + 0.2, SQ_EDGE_X - 0.2, -SQ_EDGE_Z + 0.2, SQ_EDGE_Z - 0.2, 0xa8936c, 3, 0.92);
   for (const x of [-0.05, 0.05]) p.dull.quad([8.25 + x * 14 - 0.12, 0.02, -SQ_EDGE_Z + 0.2], [8.25 + x * 14 - 0.12, 0.02, SQ_EDGE_Z - 0.2], [8.25 + x * 14 - 0.04, 0.02, SQ_EDGE_Z - 0.2], [8.25 + x * 14 - 0.04, 0.02, -SQ_EDGE_Z + 0.2], new Color(0x5a5650));
 }
 
@@ -82,7 +82,14 @@ function windows(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }
   const from = alongX ? b.x0 : b.z0;
   const len = (alongX ? b.x1 - b.x0 : b.z1 - b.z0);
   if (len < 4) return;
-  for (let t = from + 1.5; t < from + len - 1.2; t += 3) {
+  for (let t = from + 0.2; t < from + len - 0.1; t += 3) {
+    for (const side of [-1, 1]) {
+      const o2 = side * 0.17;
+      if (alongX) p.dull.block(t - 0.1, 0.25, (b.z0 + b.z1) / 2 + o2 - 0.03, t + 0.1, SQ_WALL_H - 0.1, (b.z0 + b.z1) / 2 + o2 + 0.03, FRAME, 0.01);
+      else p.dull.block((b.x0 + b.x1) / 2 + o2 - 0.03, 0.25, t - 0.1, (b.x0 + b.x1) / 2 + o2 + 0.03, SQ_WALL_H - 0.1, t + 0.1, FRAME, 0.01);
+    }
+  }
+  for (let t = from + 1.7; t < from + len - 1.4; t += 3) {
     for (const side of [-1, 1]) {
       const o = side * 0.17;
       if (alongX) {
@@ -206,10 +213,5 @@ export function buildSquareMeshes(world: World): MapMeshes {
     else if (s.kind === 'trap') lever(p, s);
     else if (s.kind === 'plate') straps(p, s);
   }
-  for (const t of TRAPS) zone(p, t);
-  void TERRACE;
-  void TERRACE_H;
-  void STALLS;
-  void SQ_EDGE_X;
   return { dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() };
 }

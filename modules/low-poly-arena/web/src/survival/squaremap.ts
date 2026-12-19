@@ -6,12 +6,12 @@ import { KIND } from './town.ts';
 // New colours double as the kind of thing a box is, as they do in town.ts.
 export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0xd9cfb8, trim: 0x2f5a52, well: 0x6f7d86, brick: 0xa5654a } as const;
 
-export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -17.25, -11.25];
+export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -15.75, -11.25];
 export const TERRACE_H = 1.8;
 export const TRAM: [number, number, number, number] = [6.75, 9.75, -3, 9];
 export const TRAM_H = 3.4;
 export const STALL_H = 3.2;
-export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [9.75, 12, -16.5, -13.5], [-4.5, -1.5, 8.25, 9.75]];
+export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [9.75, 12, -16.5, -13.5]];
 export const HOUSES: Array<{ x0: number; x1: number; z0: number; z1: number; gaps: Array<['n' | 's' | 'w' | 'e', number]> }> = [
   { x0: -26.25, x1: -18.75, z0: -14.25, z1: -6.75, gaps: [['s', -22.5], ['e', -10.5]] },
   { x0: -26.25, x1: -18.75, z0: 6.75, z1: 14.25, gaps: [['n', -22.5], ['e', 10.5]] },
@@ -19,7 +19,7 @@ export const HOUSES: Array<{ x0: number; x1: number; z0: number; z1: number; gap
   { x0: 18.75, x1: 26.25, z0: 6.75, z1: 14.25, gaps: [['n', 22.5], ['w', 10.5]] },
 ];
 
-export const RAMPS_SQ: Ramp[] = [{ x0: -6.75, x1: -2.25, z0: -15.0, z1: -13.5, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp }];
+export const RAMPS_SQ: Ramp[] = [{ x0: -6.75, x1: -2.25, z0: -15.75, z1: -11.25, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp }];
 
 interface Run { fixed: number; from: number; to: number; alongX: boolean; color: number; gaps: Array<[number, number]> }
 
