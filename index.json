@@ -222,6 +222,18 @@
       "name": "Stonefall",
       "version": "0.1.0",
       "summary": "A falling-blocks game for 1 to 8 players: send gravel at the others in Versus, clear rows together in Co-op, race to 40 rows or score against the clock, with bots at three strengths."
+    },
+    {
+      "id": "server-siege",
+      "name": "Server Siege",
+      "version": "0.1.0",
+      "summary": "A cooperative tower defence for 1 to 4 players: build, upgrade and sell towers against waves of internet annoyances on two different maps."
+    },
+    {
+      "id": "nestling",
+      "name": "Nestling",
+      "version": "0.1.0",
+      "summary": "An engine building board game for 1 to 5 players about welcoming birds to a valley, with bots, goals and a Short or Full game."
     }
   ]
 }

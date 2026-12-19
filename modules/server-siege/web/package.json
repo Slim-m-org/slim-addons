@@ -1,0 +1,19 @@
+{
+  "name": "server-siege-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test-reporter=spec --test test/*.test.ts",
+    "balance": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test --test-concurrency=2 test/bands-map1.ts test/bands-map2.ts test/roles-loo.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
