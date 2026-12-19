@@ -7,6 +7,7 @@ import { LEVELS } from './levels.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
 import { dot, mainHtml, playersHtml, sideSig, waveHtml, waveSig } from './ui-side.ts';
+import { nextSpeedVote } from './speed.ts';
 import { enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
 import type { SideModel } from './ui-side.ts';
 import type { Prefs, Stats } from './prefs.ts';
@@ -176,8 +177,7 @@ export class Ui {
   }
 
   private cycleSpeed(m: UiModel): void {
-    const cur = this.myVote(m) || m.frame?.speed || 1;
-    this.h.command({ c: 'speed', v: (cur % 3) + 1 });
+    this.h.command({ c: 'speed', v: nextSpeedVote(this.myVote(m), m.frame?.speed ?? 1) });
   }
 
   private myVote(m: UiModel): number { return m.slot < 0 ? 0 : ((m.frame?.ready ?? 0) >> (4 + m.slot * 2)) & 3; }

@@ -14,6 +14,7 @@ import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import { Renderer } from './render.ts';
 import type { Scene } from './render.ts';
 import { Session } from './session.ts';
+import { nextSpeedVote } from './speed.ts';
 import { COLORS } from './consts.ts';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui.ts';
@@ -116,7 +117,7 @@ function onKey(code: string): void {
   const tw = f?.towers.find((x) => x[0] === selected);
   if (code === 'Escape') { reset(); uiDirty = true; }
   else if (code === 'Space') session.command({ c: 'ready', on: !(((f?.ready ?? 0) >> session.slot()) & 1) });
-  else if (code === 'KeyF') session.command({ c: 'speed', v: ((((f?.ready ?? 0) >> (4 + session.slot() * 2)) & 3) + 1) % 3 + 1 });
+  else if (code === 'KeyF') session.command({ c: 'speed', v: nextSpeedVote(((f?.ready ?? 0) >> (4 + session.slot() * 2)) & 3, f?.speed ?? 1) });
   else if (tw && (code === 'KeyQ' || code === 'KeyW')) { const p = code === 'KeyQ' ? 0 : 1; if (canUpgrade(tw[5], tw[6], p)) session.command({ c: 'up', id: tw[0], path: p, lvl: p === 1 ? tw[6] : tw[5] }); }
   else if (tw && code === 'KeyT' && TOWERS[tw[2]].aimed) session.command({ c: 'tgt', id: tw[0], mode: (tw[7] + 1) % 4 });
 }
