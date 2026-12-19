@@ -119,7 +119,11 @@ const ui = new Ui({
   openBoard: (tab) => { boardTab = tab; void loadBoard(); },
   cycleTarget: () => cycleTarget(),
   rerun: () => { session.rerun(); audio.play('go'); uiDirty = true; },
-  practice: (on) => { if (on) session.startPractice(); else session.stopPractice(); uiDirty = true; },
+  practice: (on) => {
+    if (on) session.startPractice();
+    else session.stopPractice();
+    uiDirty = true;
+  },
   cycleWatch: (dir) => { session.follow(dir); uiDirty = true; },
   hideResults: (on) => { hideResults = on; uiDirty = true; },
 });
@@ -320,7 +324,9 @@ function watchOf(st: ReturnType<Session['state']>): UiModel['watch'] {
   const name = st.members.find((m) => m.id === session.focus)?.name ?? '';
   const living = st.members.filter((m) => m.alive && !m.late && !m.away).length;
   const me = session.me();
-  const lead = me?.late ? 'You join next round' : me && me.place > 0 ? `You placed #${me.place}` : 'You are out';
+  let lead = 'You are out';
+  if (me?.late) lead = 'You join next round';
+  else if (me && me.place > 0) lead = `You placed #${me.place}`;
   return { name, line: living > 0 ? `${lead}. ${living} still in.` : `${lead}.`, many: living > 1 };
 }
 
@@ -342,7 +348,9 @@ function buildModel(dt: number): { render: RenderModel; ui: UiModel } {
     if (session.practice) main = practiceOf(session, me);
     else if (local && !following) main = mainOf(session, me);
     if (!main) main = spectated(st);
-    const every = shared ? [] : minisOf(session, st, session.practice ? '' : local && !following ? session.you : session.focus, aimed);
+    let shown = local && !following ? session.you : session.focus;
+    if (session.practice) shown = '';
+    const every = shared ? [] : minisOf(session, st, shown, aimed);
     const room = session.watching ? h - WATCH_BAR : h;
     minis = pickRivals(every, shownCount(w, room, every.length, local?.engine.grid.w ?? C.COLS, input.touch, input.touch && !session.watching));
     more = every.length - minis.length;

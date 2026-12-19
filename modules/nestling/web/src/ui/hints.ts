@@ -8,7 +8,7 @@ import { boardOf } from './types.ts';
 export function marksOn(v: PubView, me: number, hints: boolean): boolean {
   const p = v.pend;
   if (v.phase !== 'turn' || !hints) return false;
-  if (p && p.seat === me && p.kind !== 'act') return false;
+  if (p?.seat === me && p.kind !== 'act') return false;
   return !(p?.seat !== me && (v.seats[me]?.turns ?? 1) === 0);
 }
 

@@ -208,7 +208,7 @@ export class Session {
   // Watching the others: knocked out of a round that goes on, or seated late for it.
   get spectating(): boolean {
     const st = this.state();
-    if (!st || st.ph !== PH_PLAYING || st.mode === C.MODE_COOP) return false;
+    if (st?.ph !== PH_PLAYING || st.mode === C.MODE_COOP) return false;
     return this.out || (!this.local && !!this.me()?.late);
   }
 

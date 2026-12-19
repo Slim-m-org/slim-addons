@@ -100,7 +100,7 @@ const input = new Input({
   },
   onTap: (x, y) => {
     const st = session.state();
-    if (screen !== 'play' || !st || st.ph !== PH_PLAYING || st.settings.mode === MODE_HILL) return;
+    if (screen !== 'play' || st?.ph !== PH_PLAYING || st.settings.mode === MODE_HILL) return;
     const me = session.me();
     const slot = me ? renderer.boatAt(session.frame(performance.now()), me.slot, st.md, x, y) : -1;
     if (slot >= 0) { session.command({ c: 'back', s: slot }); audio.play('click'); }

@@ -219,7 +219,7 @@ export class PlayScreen {
     const out: HTMLElement[] = [];
     const next = st.queue.find((id) => id !== st.drawer && st.players.some((p) => p.id === id && p.here));
     if (next) out.push(h('div', { class: 'ui-muted', text: next === s.selfId ? 'You draw next' : `${s.nameOf(next)} draws next` }));
-    const last = gallery[gallery.length - 1];
+    const last = gallery.at(-1);
     if (last) {
       out.push(h('div', { class: 'lastshot' }, h('img', { attrs: { src: thumbOf(last), alt: `The last drawing: ${last.word}` } }),
         h('div', { class: 'ui-muted', text: `${last.by} drew ${last.word}` })));

@@ -61,7 +61,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/nestling/0.1.3/app.html",
-      "sha256": "b83db3b2fe4e6f79a4237c2ba048d71759339e2aad489b076f48d1dbb3916394"
+      "sha256": "c52a54ef0782fcd452dff44e0bd6fbc4c053eb464a42e4b783a47b37f3e40798"
     }
   },
   "permissions": [

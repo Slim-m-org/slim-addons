@@ -125,7 +125,7 @@ export class LobbyScreen {
     }
     const guessers = Math.max(1, players.length - 1);
     const places = table(guessers);
-    setText(this.points, `The first right guess earns ${places[0]}, later ones a little less, down to ${places[places.length - 1]}. Up to ${speedMax(guessers)} more for guessing fast. A hint costs ${HINT_COST}. The drawer earns more when more people get it.`);
+    setText(this.points, `The first right guess earns ${places[0]}, later ones a little less, down to ${places.at(-1)}. Up to ${speedMax(guessers)} more for guessing fast. A hint costs ${HINT_COST}. The drawer earns more when more people get it.`);
     const enough = players.length >= 2;
     this.start.style.display = s.isHost ? '' : 'none';
     this.start.disabled = !enough;
