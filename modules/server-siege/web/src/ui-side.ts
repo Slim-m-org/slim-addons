@@ -87,7 +87,7 @@ export function playersHtml(m: SideModel): string {
       ? `<button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="25" title="Send $25 to ${esc(x.name)}">${ICON.send} 25</button><button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="100" title="Send $100 to ${esc(x.name)}">100</button>`
       : '';
     const tag = x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
-    return `<div class="prow">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
+    return `<div class="prow${x.slot === m.slot ? ' mine' : ''}">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
   const watching = m.slot < 0 ? `<div class="ui-notice">${watchText(m.st, m.frame?.wave ?? 0)}</div>` : '';
   return `${watching}<div class="players${list.length < 2 ? ' solo' : ''}"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;

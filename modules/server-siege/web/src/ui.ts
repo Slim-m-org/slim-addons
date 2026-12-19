@@ -250,7 +250,7 @@ export class Ui {
       return;
     }
     if (this.narrow) {
-      const sideH = Math.round(Math.max(250, Math.min(400, h * 0.46)));
+      const sideH = Math.round(Math.max(250, Math.min(340, h * 0.4)));
       side.style.height = `${sideH}px`;
       side.style.width = '';
       this.mapRect = { x: 0, y: TOP, w, h: h - TOP - sideH };
