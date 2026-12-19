@@ -86,7 +86,7 @@ export function playersHtml(m: SideModel): string {
     const tag = x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
     return `<div class="prow">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
-  const watching = m.slot < 0 ? '<div class="ui-notice">You are watching. Every seat is taken, and a seat opens when someone leaves.</div>' : '';
+  const watching = m.slot < 0 ? '<div class="ui-notice">You are watching. You play as soon as a seat opens, or when the next game starts.</div>' : '';
   return `${watching}<div class="players"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
 }
 
