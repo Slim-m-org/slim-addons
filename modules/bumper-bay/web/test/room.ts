@@ -11,7 +11,8 @@ export class FakeRoom {
   private order: string[] = [];
   private seq = 0;
 
-  join(name: string, seed = 7): Seat {
+  // A joined page sits on the start screen until it presses Play, which is what seats it.
+  join(name: string, seed = 7, play = true): Seat {
     const id = `p${++this.seq}`;
     const seat: Seat = { id, name, fx: [], sent: 0, bytes: 0, session: null as unknown as Session };
     seat.session = new Session({
@@ -25,6 +26,7 @@ export class FakeRoom {
     this.order.push(id);
     seat.session.onWelcome({ you: id, host: this.hostId, peers: [...this.seats.values()].map((s) => ({ id: s.id, name: s.name })) });
     for (const o of this.seats.values()) if (o !== seat) o.session.onJoin({ id, name });
+    if (play) seat.session.seat();
     return seat;
   }
 

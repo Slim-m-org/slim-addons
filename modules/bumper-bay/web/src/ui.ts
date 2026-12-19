@@ -1,11 +1,16 @@
+import { pickupIcon } from './draw_items.ts';
 import * as C from './consts.ts';
-import { CROWN, ICON, PICK_SVG } from './icons.ts';
+import { CROWN, ICON } from './icons.ts';
 import { SLIM_UI_CSS } from './slim-ui.css.js';
 import { STUCK_TEXT, leaveApp } from './leave.js';
+import { TEAM_BASE, isTeamWin } from './modes.ts';
 import { CSS } from './ui.css.ts';
+import { helpHtml, paintPickIcons } from './ui_help.ts';
+import { dot, esc } from './ui_html.ts';
+import { lobbyHtml } from './ui_lobby.ts';
 import type { Prefs, Stats } from './prefs.ts';
-import { BOTS_ALONE, BOTS_FILL, BOTS_OFF, PH_LOBBY, PH_MATCH_END } from './wire.ts';
-import type { Cmd, Member, StateMsg } from './wire.ts';
+import { PH_LOBBY, PH_MATCH_END } from './wire.ts';
+import type { Cmd, StateMsg } from './wire.ts';
 
 export type ModalName = 'help' | 'settings' | null;
 
@@ -22,6 +27,7 @@ export interface UiModel {
   idleLeft: number;
   humans: number;
   rtt: number;
+  held: number;
 }
 
 export interface UiHandlers {
@@ -32,12 +38,11 @@ export interface UiHandlers {
   mute(): void;
   dash(): void;
   use(): void;
+  hop(): void;
   click(): void;
 }
 
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
-
-const CLOSED_TEXT: Record<string, string> = {
+export const CLOSED_TEXT: Record<string, string> = {
   room_full: 'The room is full. The game is at its player limit.',
   replaced: 'Bumper Bay is open in another window.',
   removed: 'You no longer have access to this game.',
@@ -46,7 +51,15 @@ const CLOSED_TEXT: Record<string, string> = {
   too_slow: 'The connection was too slow to keep up.',
 };
 
-const dot = (slot: number): string => `<span class="dot" style="background:${C.COLORS[slot] ?? '#fff'}"></span>`;
+// The selector that finds a control again after its panel is repainted, so focus stays put.
+function selectorOf(el: HTMLElement): string {
+  if (!el.dataset.act) return '';
+  const value = el.dataset.v === undefined ? '' : `[data-v="${el.dataset.v}"]`;
+  return `[data-act="${el.dataset.act}"]${value}`;
+}
+
+const teamTag = (team: number): string =>
+  team < 0 ? '' : ` <span class="tm" style="color:${C.TEAM_COLORS[team]}">${C.TEAM_SHORT[team]}</span>`;
 
 export class Ui {
   private modal: ModalName = null;
@@ -54,6 +67,7 @@ export class Ui {
   private last: UiModel | null = null;
   // The app did not answer Leave game, so the button says where its own way out is.
   private stuck = false;
+  private heldDrawn = -1;
   private readonly el: Record<string, HTMLElement> = {};
 
   constructor(private readonly h: UiHandlers) {
@@ -69,18 +83,19 @@ export class Ui {
       '<section id="help" class="ui-overlay hidden" role="dialog" aria-modal="true" aria-label="How to play"></section>',
       '<section id="settings" class="ui-overlay hidden" role="dialog" aria-modal="true" aria-label="Settings"></section>',
       '<section id="closed" class="ui-overlay hidden" role="alertdialog" aria-modal="true" aria-label="Disconnected"></section>',
+      '<section id="wait" class="ui-overlay hidden" role="alertdialog" aria-modal="true" aria-label="Waiting for a player"></section>',
       '<div id="banner" class="banner ui-notice hidden" role="status"></div>',
       '<div id="topbar" class="topbar hidden"></div>',
       '<div id="chip" class="chip ui-hud hidden" role="status"></div>',
       '<div id="stick"><div id="knob"></div></div>',
-      '<div id="tbtns"><button id="tdash" aria-label="Dash">DASH</button><button id="tuse" aria-label="Use item">ITEM</button></div>',
+      '<div id="tbtns"><button id="tuse" aria-label="Use item"><canvas width="68" height="68"></canvas><span>ITEM</span></button><button id="thop" aria-label="Hop">HOP</button><button id="tdash" aria-label="Dash">DASH</button></div>',
     ].join('');
     document.body.appendChild(root);
-    for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'closed', 'banner', 'topbar', 'chip']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
+    for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'closed', 'wait', 'banner', 'topbar', 'chip']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('input', (e) => this.onInput(e));
     root.addEventListener('scroll', () => this.syncMore(), true);
-    window.addEventListener('keydown', (e) => {
+    globalThis.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.modal) { this.openModal(null); e.preventDefault(); }
     });
     const press = (id: string, fn: () => void): void => {
@@ -88,6 +103,7 @@ export class Ui {
     };
     press('tdash', () => this.h.dash());
     press('tuse', () => this.h.use());
+    press('thop', () => this.h.hop());
   }
 
   modalOpen(): boolean {
@@ -95,11 +111,11 @@ export class Ui {
   }
 
   get reserve(): { left: number; right: number; bottom: number } {
-    const wide = window.innerWidth > 900;
-    const shortWide = !wide && window.innerWidth >= 700 && window.innerHeight <= 560;
-    if (!this.el.start.classList.contains('hidden')) return wide ? { left: Math.min(620, Math.round(window.innerWidth * 0.46)), right: 0, bottom: 0 } : { left: 0, right: 0, bottom: Math.round(window.innerHeight * 0.36) };
+    const wide = globalThis.innerWidth > 900;
+    const shortWide = !wide && globalThis.innerWidth >= 700 && globalThis.innerHeight <= 560;
+    if (!this.el.start.classList.contains('hidden')) return wide ? { left: Math.min(620, Math.round(globalThis.innerWidth * 0.46)), right: 0, bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.36) };
     if (this.el.lobby.classList.contains('hidden')) return { left: 0, right: 0, bottom: 0 };
-    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(window.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(window.innerHeight * 0.5) };
+    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(globalThis.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.5) };
   }
 
   openModal(name: ModalName): void {
@@ -130,6 +146,9 @@ export class Ui {
       case 'bots': this.h.command({ c: 'set', bots: Number(v) }); break;
       case 'fill': this.h.command({ c: 'set', fill: Number(v) }); break;
       case 'target': this.h.command({ c: 'set', target: Number(v) }); break;
+      case 'arena': this.h.command({ c: 'set', arena: Number(v) }); break;
+      case 'mode': this.h.command({ c: 'set', mode: Number(v) }); break;
+      case 'mod': this.h.command({ c: 'set', mod: Number(v) }); break;
       case 'shake': this.h.pref({ shake: Number(v) }); break;
       default:
     }
@@ -154,8 +173,12 @@ export class Ui {
     this.sig.set(id, html);
     const box = this.el[id];
     const held = document.activeElement as HTMLElement | null;
-    const keep = held && box.contains(held) && held.dataset.act ? `[data-act="${held.dataset.act}"]${held.dataset.v !== undefined ? `[data-v="${held.dataset.v}"]` : ''}` : '';
+    const keep = held && box.contains(held) ? selectorOf(held) : '';
+    const scroller = box.querySelector('.scroll');
+    const top = scroller ? scroller.scrollTop : 0;
     box.innerHTML = html;
+    const fresh = box.querySelector('.scroll');
+    if (fresh && top > 0) fresh.scrollTop = top;
     if (keep) (box.querySelector(keep) as HTMLElement | null)?.focus();
     return true;
   }
@@ -171,6 +194,7 @@ export class Ui {
     this.show('topbar', !closed && !(inGame && !!st && phase0 === PH_MATCH_END && this.modal === null));
     this.show('chip', inGame && !closed);
     this.show('closed', closed);
+    this.show('wait', inGame && !closed && !!st?.wait);
     this.show('banner', m.net.status === 'reconnecting');
     this.show('help', this.modal === 'help');
     this.show('settings', this.modal === 'settings');
@@ -178,14 +202,32 @@ export class Ui {
     this.show('lobby', inGame && !closed && !!st && phase === PH_LOBBY && this.modal === null);
     this.show('results', inGame && !closed && !!st && phase === PH_MATCH_END && this.modal === null);
     document.body.classList.toggle('playing', inGame && !!st && phase !== PH_LOBBY && phase !== PH_MATCH_END);
+    this.paintUse(m.held);
     this.paintStart(m);
     this.paintTop(m);
     this.paintChip(m);
     this.paintBanner(m);
     this.paintClosed(m);
+    this.paintWait(m);
     if (st) { this.paintLobby(m, st); this.paintResults(m, st); }
     this.paintHelp();
     this.paintSettings(m);
+  }
+
+  // The ITEM button shows the icon of what it will use.
+  private paintUse(kind: number): void {
+    if (kind === this.heldDrawn) return;
+    this.heldDrawn = kind;
+    const btn = document.getElementById('tuse');
+    const c = btn?.querySelector('canvas');
+    const g = c?.getContext('2d');
+    if (!btn || !c || !g) return;
+    btn.classList.toggle('has', kind > 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    if (kind <= 0) return;
+    g.translate(c.width / 2, c.height / 2);
+    pickupIcon(g, kind, 30);
   }
 
   private show(id: string, on: boolean): void {
@@ -199,7 +241,7 @@ export class Ui {
     const play = ready ? 'Play' : 'Connecting...';
     this.put('start', `
       <h1 class="logo">Bumper<span>Bay</span></h1>
-      <p class="tag-line">Bump your friends off the pond. The pond shrinks.</p>
+      <p class="tag-line">Bump your friends off the water. It keeps draining.</p>
       <div class="row">
         <button class="ui-btn ui-btn--primary ui-btn--lg" data-act="play" ${ready ? '' : 'disabled'} id="playBtn">${ICON.play} ${play}</button>
       </div>
@@ -230,6 +272,13 @@ export class Ui {
     this.put('chip', `<i></i>${text}`);
   }
 
+  // A paused match: the other person went quiet and nobody else is left to play against.
+  private paintWait(m: UiModel): void {
+    const name = m.st?.wait ?? '';
+    const host = m.you === m.hostId;
+    this.put('wait', name ? `<div class="ui-sheet"><div class="big-msg"><h2>Waiting for ${esc(name)}</h2><p>They went quiet, so the match is paused. It carries on when they are back.</p>${host ? '<p><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="tolobby">Back to lobby</button></p>' : '<p>The host can end the match.</p>'}</div></div>` : '');
+  }
+
   private paintBanner(m: UiModel): void {
     this.put('banner', m.net.status === 'reconnecting' ? 'Connection lost. Reconnecting...' : '');
   }
@@ -241,44 +290,22 @@ export class Ui {
     this.put('closed', `<div class="ui-sheet"><div class="big-msg"><h2>${full ? 'Room is full' : 'Disconnected'}</h2><p>${esc(text)}</p>${full ? '<p><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="retry">Try again</button></p>' : '<p>Close this window and press Play again to rejoin.</p>'}</div></div>`);
   }
 
-  private memberRow(m: Member, you: string, hostId: string): string {
-    const tags = [m.id === you ? '<span class="ui-pill">You</span>' : '', m.id === hostId ? '<span class="ui-pill ui-pill--muted">Host</span>' : '', m.bot ? '<span class="ui-pill ui-pill--muted">Bot</span>' : '', m.late ? '<span class="ui-pill ui-pill--muted">Next round</span>' : ''].join('');
-    return `<li>${dot(m.slot)}<span class="nm">${esc(m.name)}</span>${tags}</li>`;
-  }
-
   private paintLobby(m: UiModel, st: StateMsg): void {
-    const cfg = st.settings;
-    const can = st.members.length >= 2;
-    const mem = [...st.members].sort((a, b) => a.slot - b.slot);
-    const alone = m.humans < 2 && cfg.bots === BOTS_OFF;
-    const seg = (act: string, cur: number, opts: Array<[number, string]>, label: string): string =>
-      `<div class="ui-seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
-    const size = cfg.fill;
-    this.put('lobby', `<div class="scroll">
-      <div><h2>Lobby</h2><p class="sub">Anyone who opens Bumper Bay here joins.</p></div>
-      <div><h3>Players (${mem.length}/${C.MAX_PLAYERS})</h3>
-        <ul class="roster">${mem.map((x) => this.memberRow(x, m.you, m.hostId)).join('')}</ul>
-        ${alone ? '<div class="wait"><i></i>Waiting for another player</div>' : ''}
-        ${cfg.bots === BOTS_ALONE && m.humans >= 2 ? '<p class="hint">Bots sit out while two or more people are here. Pick Always to keep them.</p>' : ''}
-      </div>
-      <div class="field"><h3>Bots</h3>${seg('bots', cfg.bots, [[BOTS_OFF, 'Off'], [BOTS_ALONE, 'When alone'], [BOTS_FILL, 'Always']], 'Bots')}</div>
-      ${cfg.bots === BOTS_OFF ? '' : `<div class="field step-field"><h3>Bots fill empty seats up to</h3><div class="step"><button data-act="fill" data-v="${size - 1}" ${size <= 2 ? 'disabled' : ''} aria-label="Fewer seats">-</button><b>${size} boats</b><button data-act="fill" data-v="${size + 1}" ${size >= C.MAX_PLAYERS ? 'disabled' : ''} aria-label="More seats">+</button></div></div>`}
-      <div class="field"><h3>First to</h3>${seg('target', cfg.target, C.WIN_TARGETS.map((n) => [n, `${n} wins`] as [number, string]), 'Rounds to win')}</div>
-      </div>
-      <div class="more" aria-hidden="true">More settings below</div>
-      <div class="foot">
-        <button class="ui-btn ui-btn--primary ui-btn--lg" data-act="start" ${can ? '' : 'disabled'}>${ICON.play} Start match</button>
-        <p class="hint">${can ? 'Anyone can start. Settings apply to everyone.' : 'Turn bots on to play alone, or wait for a friend.'} Drive around while you wait.</p>
-      </div>`);
+    this.put('lobby', lobbyHtml(m, st));
     this.syncMore();
     requestAnimationFrame(() => this.syncMore());
   }
 
   private paintResults(m: UiModel, st: StateMsg): void {
     const rows = [...st.members].sort((a, b) => b.wins - a.wins || b.ko - a.ko || a.falls - b.falls);
-    const champ = st.members.find((x) => x.slot === st.win);
-    const body = rows.map((r) => `<tr class="${r.slot === st.win ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
+    const teamWin = isTeamWin(st.win);
+    const champ = teamWin ? undefined : st.members.find((x) => x.slot === st.win);
+    const champName = teamWin ? (C.TEAM_NAMES[st.win - TEAM_BASE] ?? 'A team') : champ?.name ?? 'Nobody';
+    const champColor = teamWin ? C.TEAM_COLORS[st.win - TEAM_BASE] ?? '#ecedef' : C.COLORS[st.win] ?? '#fff';
+    const won = (r: StateMsg['members'][number]): boolean => (teamWin ? r.team === st.win - TEAM_BASE : r.slot === st.win);
+    const body = rows.map((r) => `<tr class="${won(r) ? 'champ' : ''}"><td>${dot(r.slot)} ${esc(r.name)}${teamTag(r.team)}${r.id === m.you ? ' <span class="ui-pill">You</span>' : ''}</td><td class="n">${r.wins}</td><td class="n">${r.ko}</td><td class="n">${r.falls}</td></tr>`).join('');
     const s = m.stats;
+    const host = m.you === m.hostId;
     const best = (key: 'ko' | 'falls', label: string): string => {
       const top = Math.max(0, ...st.members.map((x) => x[key]));
       const who = st.members.filter((x) => x[key] === top);
@@ -287,10 +314,11 @@ export class Ui {
     const awards = [best('ko', 'Most KOs'), best('falls', 'Most falls')].join('');
     this.put('results', `<div class="ui-sheet">
       ${CROWN}
-      <p class="champ-name" style="color:${C.COLORS[st.win] ?? '#fff'}">${esc(champ?.name ?? 'Nobody')} won the match</p>
+      <p class="champ-name" style="color:${champColor}">${esc(champName)} ${teamWin ? 'win' : 'won'} the match</p>
       ${awards ? `<p class="awards">${awards}</p>` : ''}
       <table class="ui-table"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">KOs</th><th class="n">Falls</th></tr></thead><tbody>${body}</tbody></table>
-      <div class="row"><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn">${ICON.play} Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button></div>
+      <div class="row"><button class="ui-btn ui-btn--primary ui-btn--lg" data-act="again" id="againBtn" ${host ? '' : 'disabled'}>${ICON.play} Play again</button><button class="ui-btn" data-act="tolobby" ${host ? '' : 'disabled'}>Back to lobby</button></div>
+      ${host ? '' : '<p class="idle">Only the host starts the next match.</p>'}
       <p class="idle" id="idleTxt"></p>
     </div>`);
     const idle = document.getElementById('idleTxt');
@@ -298,23 +326,7 @@ export class Ui {
   }
 
   private paintHelp(): void {
-    this.put('help', `<div class="ui-sheet">
-      <header><h2>How to play</h2><button class="ui-btn ui-btn--icon ui-btn--ghost" data-act="close" aria-label="Close">${ICON.close}</button></header>
-      <p class="hint" style="font-size:15px;color:#cfe3f8">Everyone drives a round bumper boat on a pond that keeps shrinking. Knock the others over the edge. The last boat afloat wins the round, and the first to ${C.WIN_TARGETS[1]} rounds won the match by default.</p>
-      <div><h3>Controls</h3><div class="help-grid">
-        <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</div><div>Steer. Boats slide, so brake early near the edge.</div>
-        <div class="keys"><kbd>Space</kbd></div><div>Dash. A dash hits much harder, then recharges.</div>
-        <div class="keys"><kbd>E</kbd> or <kbd>Shift</kbd></div><div>Drop the bounce pad you are holding.</div>
-        <div class="keys">Controller</div><div>Left stick steers, A or the trigger dashes, X uses an item.</div>
-        <div class="keys">Touch</div><div>Drag on the left to steer, tap Dash and Item on the right.</div>
-      </div></div>
-      <div><h3>Pickups</h3>
-        <div class="pk"><div>${PICK_SVG[0]}</div><div><b>Heavy hull</b><span>Much heavier for ${C.HEAVY_TIME} seconds. Hard to shove, hard to turn.</span></div></div>
-        <div class="pk" style="margin-top:8px"><div>${PICK_SVG[1]}</div><div><b>Magnet</b><span>Pulls boats near you closer for ${C.MAGNET_TIME} seconds. Dash into them.</span></div></div>
-        <div class="pk" style="margin-top:8px"><div>${PICK_SVG[2]}</div><div><b>Bounce pad</b><span>Hold it, then drop it. Whoever rolls over it is flung outward.</span></div></div>
-      </div>
-      <p class="hint">Tip: the dashed ring shows where the edge will be in a few seconds.</p>
-    </div>`);
+    if (this.put('help', helpHtml())) paintPickIcons(this.el.help);
   }
 
   private paintSettings(m: UiModel): void {

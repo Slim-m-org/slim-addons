@@ -1,17 +1,29 @@
+import { arenaById } from './arena.ts';
+import type { Arena } from './arena.ts';
 import * as C from './consts.ts';
-import { Pond, drawBoat, drawFx, drawLabel, drawPad, drawPickup } from './draw.ts';
+import { LIFT, drawBoat, drawFx, drawLabel } from './draw.ts';
 import type { Cam } from './draw.ts';
+import { drawArena } from './draw_arena.ts';
+import { drawGround } from './draw_ground.ts';
+import { computeLayout, declutter } from './layout.ts';
+import type { Layout } from './layout.ts';
+import { drawHill, drawRaftMark, raftColor, raftHolder } from './draw_hill.ts';
+import { drawPad, drawPickup, pickupScale } from './draw_items.ts';
 import { Fx } from './fx.ts';
 import { drawHud } from './hud.ts';
 import type { HudScene } from './hud.ts';
-import { radiusOf, ringAt } from './sim.ts';
+import { radiusOf, ringSchedule } from './sim.ts';
 import type { Frame } from './view.ts';
-import { PH_PLAYING, PH_ROUND_END } from './wire.ts';
+import { cut } from './util.ts';
+import { PH_COUNTDOWN, PH_LOBBY, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 
 export interface Scene extends HudScene {
   frame: Frame | null;
   t: number;
   dt: number;
+  arena: number;
+  mod: number;
+  mode: number;
 }
 
 // After a round the pond swells back to full size under the banner instead of staying a tiny puddle.
@@ -23,7 +35,8 @@ export function easedRing(frame: Pick<Frame, 'ph' | 'pt' | 'ring'>): number {
 
 export class Renderer {
   readonly g: CanvasRenderingContext2D;
-  private readonly pond = new Pond();
+  private half: [number, number] = [C.R0 + 1.9, C.R0 + 1.9];
+  private arena: Arena = arenaById(0);
   w = 1;
   h = 1;
   dpr = 1;
@@ -32,6 +45,7 @@ export class Renderer {
   private slow = 0;
   cam: Cam = { cx: 0, cy: 0, s: 10 };
   private target: Cam = { cx: 0, cy: 0, s: 10 };
+  private lay: Layout = computeLayout({ w: 400, h: 400, touch: false, half: [16.9, 16.9], reserve: { left: 0, right: 0, bottom: 0 }, hud: false, rows: 0 });
   private reserve = { left: 0, right: 0, bottom: 0 };
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fx: Fx) {
@@ -39,9 +53,9 @@ export class Renderer {
   }
 
   resize(): void {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1) * this.quality;
-    this.w = Math.max(200, window.innerWidth);
-    this.h = Math.max(200, window.innerHeight);
+    this.dpr = Math.min(2, globalThis.devicePixelRatio || 1) * this.quality;
+    this.w = Math.max(200, globalThis.innerWidth);
+    this.h = Math.max(200, globalThis.innerHeight);
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     this.canvas.style.width = `${this.w}px`;
@@ -72,13 +86,11 @@ export class Renderer {
     this.layout();
   }
 
-  private layout(): void {
-    const topHud = this.w < 520 ? 120 : this.h < 520 ? 56 : 112;
-    const bottomHud = (this.w < 520 ? 52 : 70) + this.reserve.bottom;
-    const wide = this.w - this.reserve.right - this.reserve.left;
-    const room = Math.min(wide - 4, this.h - topHud - bottomHud);
-    const s = room / (2 * (C.R0 + (this.w < 520 ? 1.55 : 1.9)));
-    this.target = { cx: this.reserve.left + wide / 2, cy: topHud + (this.h - topHud - bottomHud) / 2 + (this.w < 520 ? 6 : 0), s };
+  private layout(sc?: Pick<Scene, 'touch' | 'phase' | 'members'>): void {
+    const hud = !!sc && sc.phase !== PH_LOBBY;
+    const rows = sc ? sc.members.filter((m) => !m.late).length : 0;
+    this.lay = computeLayout({ w: this.w, h: this.h, touch: sc?.touch ?? false, half: this.half, reserve: this.reserve, hud, rows });
+    this.target = this.lay.cam;
   }
 
   private ease(dt: number): void {
@@ -90,8 +102,22 @@ export class Renderer {
     c.s += (t.s - c.s) * k;
   }
 
+  // The camera frames whichever arena is in play, so a wide river fills a wide screen.
+  setArena(arena: Arena): void {
+    if (arena === this.arena) return;
+    this.arena = arena;
+    this.half = arena.half;
+  }
+
+  get rotated(): boolean { return this.lay.rot; }
+
+  get layoutNow(): Layout { return this.lay; }
+
+  get arenaNow(): Arena { return this.arena; }
+
   worldToScreen(x: number, y: number): [number, number] {
-    return [this.cam.cx + x * this.cam.s, this.cam.cy + y * this.cam.s];
+    const [rx, ry] = this.lay.rot ? [-y, x] : [x, y];
+    return [this.cam.cx + rx * this.cam.s, this.cam.cy + ry * this.cam.s];
   }
 
   render(sc: Scene): void {
@@ -100,50 +126,106 @@ export class Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.globalAlpha = 1;
     g.clearRect(0, 0, w, h);
+    this.setArena(arenaById(sc.arena));
+    const was = this.lay.rot;
+    this.layout(sc);
+    if (was !== this.lay.rot) this.cam = { ...this.target };
     this.ease(sc.dt);
     const frame = sc.frame;
     const cam = this.cam;
+    drawGround(g, cam, w, h);
     const [ox, oy] = this.fx.shakeOffset(sc.t);
+    const punch = this.lay.rot ? [-this.fx.punchY, this.fx.punchX] : [this.fx.punchX, this.fx.punchY];
     g.save();
-    g.translate(ox, oy);
-    const ring = frame ? easedRing(frame) : C.R0;
-    const playing = !!frame && frame.ph === PH_PLAYING;
-    const shrinking = playing && frame.simT > C.SHRINK_DELAY;
-    const ahead = playing ? ringAt(frame.simT + 5) : 0;
-    this.pond.draw(g, cam, ring, sc.t, shrinking, ahead);
-    if (frame) {
-      for (const p of frame.pads) drawPad(g, cam, p, sc.t);
-      for (const k of frame.pickups) drawPickup(g, cam, k, sc.t);
-      drawFx(g, cam, this.fx, true);
-      const boats = [...frame.boats].sort((a, b) => a.y - b.y);
-      for (const b of boats) {
-        if (b.alive) this.fx.trail(b.slot, b.x, b.y, b.vx, b.vy, sc.dt);
-        drawBoat(g, cam, b, this.fx, sc.t, b.slot === sc.me);
-      }
-      this.labels(g, boats, sc);
-    } else drawFx(g, cam, this.fx, true);
-    drawFx(g, cam, this.fx, false);
-    this.floaters(g, sc);
+    g.translate(ox + punch[0], oy + punch[1]);
+    const zoom = 1 + this.fx.zoom * 0.03;
+    g.translate(cam.cx, cam.cy);
+    g.scale(zoom, zoom);
+    if (this.lay.rot) g.rotate(Math.PI / 2);
+    g.translate(-cam.cx, -cam.cy);
+    this.world(g, sc, frame, cam);
     g.restore();
+    this.overlay(g, sc, frame);
     if (this.fx.flash > 0.01) {
       g.fillStyle = `rgba(255,255,255,${this.fx.flash})`;
       g.fillRect(0, 0, w, h);
     }
-    drawHud(g, w, h, sc, frame, this.fx.feed);
+    drawHud(g, this.lay, sc, frame, this.fx.feed);
+  }
+
+  private world(g: CanvasRenderingContext2D, sc: Scene, frame: Frame | null, cam: Cam): void {
+    const ring = frame ? easedRing(frame) : C.R0;
+    const playing = !!frame && frame.ph === PH_PLAYING;
+    const simT = frame?.simT ?? 0;
+    const ahead = playing ? ringSchedule(this.arena, sc.mode, sc.mod, simT + 5) : 0;
+    const shrinking = playing && ring < C.R0 - 0.2 && ahead < ring - 0.05;
+    drawArena(g, cam, { arena: this.arena, ring, ahead, simT, t: sc.t, shrinking, mod: sc.mod });
+    if (frame) {
+      if (frame.hill) drawHill(g, cam, frame, sc.t);
+      for (const p of frame.pads) drawPad(g, cam, p, sc.t);
+      const mine = frame.boats.find((b) => b.slot === sc.me);
+      for (const k of frame.pickups) drawPickup(g, cam, k, { t: sc.t, big: sc.touch, near: !!mine && mine.alive && Math.hypot(mine.x - k.x, mine.y - k.y) < 7 });
+      drawFx(g, cam, this.fx, true);
+      const boats = [...frame.boats].sort((a, b) => a.y - b.y);
+      const beacon = frame.ph === PH_COUNTDOWN ? 1 : frame.ph === PH_PLAYING ? Math.max(0, 1 - simT / 4) : 0;
+      for (const b of boats) {
+        if (b.alive) this.fx.trail(b.slot, b.x, b.y, b.vx, b.vy, sc.dt);
+        const team = sc.members.find((m) => m.slot === b.slot)?.team ?? -1;
+        drawBoat(g, cam, b, this.fx, sc.t, { mine: b.slot === sc.me, mod: sc.mod, team, beacon });
+      }
+    } else drawFx(g, cam, this.fx, true);
+    drawFx(g, cam, this.fx, false);
+  }
+
+  // Names and floating words are drawn upright in screen space, even when the arena is turned.
+  private overlay(g: CanvasRenderingContext2D, sc: Scene, frame: Frame | null): void {
+    if (frame) {
+      this.labels(g, frame.boats, sc);
+      this.pickupNames(g, frame, sc);
+      this.raftMark(g, frame, sc);
+    }
+    this.floaters(g, sc);
   }
 
   private labels(g: CanvasRenderingContext2D, boats: Frame['boats'], sc: Scene): void {
     const px = Math.max(11, Math.min(17, this.cam.s * 0.62));
+    const tags: Array<{ x: number; y: number; w: number; h: number; keep: boolean; text: string; mine: boolean; heavy: number }> = [];
     for (const b of boats) {
       if (!b.alive) continue;
       const m = sc.members.find((q) => q.slot === b.slot);
       if (!m) continue;
       const [x, y] = this.worldToScreen(b.x, b.y);
-      const rad = radiusOf(b) * this.cam.s;
+      const rad = radiusOf(b, sc.mod) * this.cam.s;
       const mine = b.slot === sc.me;
-      drawLabel(g, m.name.slice(0, 12), x, y + rad * (mine ? 1.95 : 1.55) + px * 0.3, px, mine ? '#ffffff' : '#d8ecff', mine ? 1 : 0.92);
-      if (b.heavy > 0) drawLabel(g, `${Math.ceil(b.heavy)}`, x, y - rad * 1.45, px * 0.85, '#d3dbea');
+      const text = cut(m.name, 12);
+      const tw = text.length * px * 0.62;
+      const ty = y - b.z * this.cam.s * LIFT + rad * (mine ? 1.95 : 1.55) + px * 0.3;
+      tags.push({ x: x - tw / 2, y: ty - px / 2, w: tw, h: px, keep: mine, text, mine, heavy: b.heavy });
+      if (b.heavy > 0) drawLabel(g, `${Math.ceil(b.heavy)}`, x, y - b.z * this.cam.s * LIFT - rad * 1.45, px * 0.85, '#d3dbea');
     }
+    declutter(tags, px * 0.9);
+    for (const t of tags) drawLabel(g, t.text, t.x + t.w / 2, t.y + px / 2, px, t.mine ? '#ffffff' : '#d8ecff', t.mine ? 1 : 0.92);
+  }
+
+  // A short name by each pickup when it appears, or whenever your boat is close.
+  private pickupNames(g: CanvasRenderingContext2D, frame: Frame, sc: Scene): void {
+    const mine = frame.boats.find((b) => b.slot === sc.me);
+    const px = Math.max(11, Math.min(15, this.cam.s * 0.55));
+    for (const k of frame.pickups) {
+      const near = !!mine && mine.alive && Math.hypot(mine.x - k.x, mine.y - k.y) < 7;
+      if (k.age > 4 && !near) continue;
+      const [x, y] = this.worldToScreen(k.x, k.y);
+      const r = C.PICKUP_R * this.cam.s * pickupScale(sc.touch);
+      drawLabel(g, C.PICK_NAMES[k.kind] ?? '', x, y + r * 1.9, px, '#fff3a8', near || k.age < 3.2 ? 1 : Math.max(0, 4 - k.age) / 0.8);
+    }
+  }
+
+  // The raft is named while the first round is young, and an arrow points to it whenever it is off screen.
+  private raftMark(g: CanvasRenderingContext2D, frame: Frame, sc: Scene): void {
+    if (!frame.hill) return;
+    const [x, y] = this.worldToScreen(frame.hill[0], frame.hill[1]);
+    const label = sc.hint && frame.simT < 12 ? 'Hold the raft alone' : '';
+    drawRaftMark(g, { x, y, r: C.HILL_R * this.cam.s, color: raftColor(raftHolder(frame)) }, this.w, this.h, label);
   }
 
   private floaters(g: CanvasRenderingContext2D, sc: Scene): void {

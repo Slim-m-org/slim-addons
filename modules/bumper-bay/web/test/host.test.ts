@@ -12,6 +12,8 @@ function rig(seed = 5, humans: string[] = ['me']): Rig {
   const sent: Rig['sent'] = [];
   const events: Ev[] = [];
   const host = new Host('me', { send: (to, text) => { sent.push({ to, text }); return true; }, events: (l) => events.push(...l), seed });
+  host.settings.arena = 0;
+  host.settings.mod = 0;
   for (const h of humans) host.addHuman(h, h.toUpperCase());
   return { host, sent, events };
 }
@@ -127,7 +129,7 @@ test('knock outs and falls are counted from the sink events', () => {
   const [a, b] = [host.sim.boats[host.byId('me')!.slot]!, host.sim.boats[host.byId('a')!.slot]!];
   a.x = C.R0 - 1; a.y = 0; a.vx = 0; a.hitBy = b.slot; a.hitAge = 0.5;
   b.x = 0; b.y = 0;
-  host.input('me', { x: 1, y: 0, d: 0, u: 0 });
+  host.input('me', { x: 1, y: 0, d: 0, u: 0, h: 0 });
   assert.ok(until(host, () => host.ph === PH_ROUND_END, 20));
   const sinks = events.filter((e) => e[0] === EV_SINK);
   assert.ok(sinks.length >= 1);
@@ -176,13 +178,13 @@ test('input counters make a dash happen once per press, and the first message se
   host.command({ c: 'start' });
   advance(host, C.COUNTDOWN + 0.1);
   const slot = host.byId('me')!.slot;
-  host.input('me', { x: 1, y: 0, d: 7, u: 0 });
+  host.input('me', { x: 1, y: 0, d: 7, u: 0, h: 0 });
   advance(host, 0.1);
   assert.equal(host.sim.boats[slot]!.dashCd, 0);
-  host.input('me', { x: 1, y: 0, d: 8, u: 0 });
+  host.input('me', { x: 1, y: 0, d: 8, u: 0, h: 0 });
   advance(host, 0.05);
   assert.ok(host.sim.boats[slot]!.dashCd > 1);
-  host.input('me', { x: 1, y: 0, d: 8, u: 0 });
+  host.input('me', { x: 1, y: 0, d: 8, u: 0, h: 0 });
   assert.ok(host.sim.boats[slot]!.dashCd < C.DASH_CD);
 });
 
@@ -253,11 +255,15 @@ test('a boat whose player went silent is sunk during play', () => {
   host.command({ c: 'start' });
   advance(host, C.COUNTDOWN + 0.5);
   const slot = host.byId('a')!.slot;
-  host.input('a', { x: 0, y: 0, d: 0, u: 0 });
-  host.input('b', { x: 0, y: 0, d: 0, u: 0 });
+  host.input('a', { x: 0, y: 0, d: 0, u: 0, h: 0 });
+  host.input('b', { x: 0, y: 0, d: 0, u: 0, h: 0 });
   advance(host, 1);
   assert.ok(host.sim.boats[slot]!.alive);
-  advance(host, C.SILENT_SINK + 0.5);
+  for (let i = 0; i < (C.AWAY_AFTER + 0.5) * 20; i++) {
+    host.input('b', { x: 0, y: 0, d: 0, u: 0, h: 0 });
+    host.input('me', { x: 0, y: 0, d: 0, u: 0, h: 0 });
+    host.update(0.05);
+  }
   assert.ok(!host.sim.boats[slot]!.alive);
 });
 

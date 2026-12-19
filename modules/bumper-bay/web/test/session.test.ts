@@ -16,12 +16,15 @@ test('the first one in is the host and the next ones see the same lobby', () => 
   assert.equal(b.session.phase(), PH_LOBBY);
 });
 
-test('a guest can start the match and sees the same phases as the host', () => {
+test('the host starts the match and a guest sees the same phases, and a guest cannot start it', () => {
   const room = new FakeRoom();
   const a = room.join('Ada');
   const b = room.join('Bea');
   room.run(0.3);
   b.session.command({ c: 'start' });
+  room.run(0.3);
+  assert.equal(a.session.phase(), PH_LOBBY, 'a guest asking to start does nothing');
+  a.session.command({ c: 'start' });
   room.run(0.3);
   assert.equal(a.session.phase(), PH_COUNTDOWN);
   assert.equal(b.session.phase(), PH_COUNTDOWN);
@@ -32,10 +35,10 @@ test('a guest can start the match and sees the same phases as the host', () => {
 
 test('a guest steers its boat through the host', () => {
   const room = new FakeRoom();
-  room.join('Ada');
+  const a = room.join('Ada');
   const b = room.join('Bea');
   room.run(0.3);
-  b.session.command({ c: 'start' });
+  a.session.command({ c: 'start' });
   room.run(C.COUNTDOWN + 0.5);
   const slot = b.session.me()!.slot;
   const x0 = b.session.frame(room.now)!.boats.find((q) => q.slot === slot)!.x;
@@ -50,7 +53,7 @@ test('a guest dash reaches the host once', () => {
   const a = room.join('Ada');
   const b = room.join('Bea');
   room.run(0.3);
-  b.session.command({ c: 'start' });
+  a.session.command({ c: 'start' });
   room.run(C.COUNTDOWN + 0.5);
   b.session.setMove(1, 0);
   room.run(0.1);
@@ -69,7 +72,7 @@ test('a full match with three players and a bot ends and can be played again', (
   seats[0].session.command({ c: 'set', target: 3, bots: 2, fill: 4 });
   room.run(0.3);
   assert.equal(seats[2].session.state()!.members.length, 4);
-  seats[1].session.command({ c: 'start' });
+  seats[0].session.command({ c: 'start' });
   const steer = (): void => {
     for (const s of seats) {
       const f = s.session.frame(room.now);
@@ -83,7 +86,7 @@ test('a full match with three players and a bot ends and can be played again', (
   const st = seats[2].session.state()!;
   assert.ok(st.win >= 0);
   assert.equal(st.members.find((m) => m.slot === st.win)!.wins, 3);
-  seats[2].session.command({ c: 'again' });
+  seats[0].session.command({ c: 'again' });
   room.run(0.4);
   assert.equal(seats[0].session.phase(), PH_COUNTDOWN);
   assert.equal(seats[1].session.state()!.rd, 1);
@@ -94,7 +97,7 @@ test('no frame the host sends ever exceeds the relay limit, with eight in the ro
   const seats = Array.from({ length: 7 }, (_, i) => room.join(`P${i}`));
   seats[0].session.command({ c: 'set', bots: 2, fill: 8 });
   room.run(0.3);
-  seats[1].session.command({ c: 'start' });
+  seats[0].session.command({ c: 'start' });
   assert.doesNotThrow(() => room.run(40));
   assert.ok(seats[0].sent / 40 < C.SEND_BUDGET_PER_SEC * 0.75);
   assert.ok(seats[3].sent / 40 < 12);
@@ -106,7 +109,7 @@ test('when the host leaves mid round another page takes over and the round goes 
   const b = room.join('Bea');
   const c = room.join('Cy');
   room.run(0.3);
-  b.session.command({ c: 'start' });
+  a.session.command({ c: 'start' });
   room.run(C.COUNTDOWN + 5);
   const before = c.session.state()!;
   assert.equal(before.ph, PH_PLAYING);
@@ -129,7 +132,7 @@ test('a host that comes back as a guest plays on without a second host', () => {
   const a = room.join('Ada');
   const b = room.join('Bea');
   room.run(0.3);
-  b.session.command({ c: 'start' });
+  a.session.command({ c: 'start' });
   room.run(C.COUNTDOWN + 2);
   room.handoff(b.id);
   room.run(0.5);

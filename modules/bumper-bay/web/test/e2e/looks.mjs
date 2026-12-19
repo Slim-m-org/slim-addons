@@ -26,7 +26,7 @@ try {
     await click(a, '[data-act=play]');
     await sleep(700);
     await a.shot(`${SHOTS}/looks-${label}-lobby.png`);
-    const fit = await a.eval(`(() => { const s = document.querySelector('#lobby .foot .btn'); const b = s.getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`);
+    const fit = await a.eval(`(() => { const s = document.querySelector('#lobby .foot .ui-btn'); const b = s.getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`);
     check(fit, `${label}: the start button is on screen in the lobby`);
     await click(a, '[data-act=start]');
     await sleep(1500);

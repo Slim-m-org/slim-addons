@@ -41,7 +41,7 @@ try {
   await sleep(600);
   await click(ada, '[data-act=bots][data-v="0"]');
   await sleep(500);
-  await click(bea, '[data-act=start]');
+  await click(ada, '[data-act=start]');
   check(await waitFor(async () => (await state(cy, 's.ph')) === 2, 8000), 'three humans start a match with no bots');
   for (const p of [ada, bea, cy]) await p.eval(AUTO);
 

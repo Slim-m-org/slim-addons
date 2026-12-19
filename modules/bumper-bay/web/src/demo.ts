@@ -1,6 +1,6 @@
 import { newMind, thinkBot } from './bots.ts';
 import type { BotMind } from './bots.ts';
-import { STEP } from './consts.ts';
+import { HILL_GOAL, STEP } from './consts.ts';
 import { Sim } from './sim.ts';
 import type { Input } from './sim.ts';
 import type { Frame } from './view.ts';
@@ -34,6 +34,6 @@ export class Demo {
 
   frame(): Frame {
     const s = this.sim;
-    return { boats: s.boats.filter((b): b is NonNullable<typeof b> => b !== null), ring: s.ring, pickups: [], pads: [], ph: PH_LOBBY, pt: 0, simT: 0 };
+    return { boats: s.boats.filter((b): b is NonNullable<typeof b> => b !== null), ring: s.ring, pickups: [], pads: [], ph: PH_LOBBY, pt: 0, simT: 0, hill: null, hillScore: [], hillGoal: HILL_GOAL };
   }
 }

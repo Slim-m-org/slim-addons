@@ -1,6 +1,6 @@
-import { COLORS, PICK_NAMES } from './consts.ts';
+import { BLAST_R, COLORS, PICK_NAMES } from './consts.ts';
 import { clamp } from './util.ts';
-import { EV_BUMP, EV_DASH, EV_LAUNCH, EV_PAD, EV_PICK, EV_SINK } from './sim.ts';
+import { EV_ANCHOR, EV_BLAST, EV_BUMP, EV_BUOY, EV_DASH, EV_DODGE, EV_HOP, EV_LAND, EV_LAUNCH, EV_PAD, EV_PICK, EV_ROCK, EV_SINK } from './sim.ts';
 import type { Ev } from './sim.ts';
 
 export interface Particle {
@@ -36,6 +36,11 @@ export class Fx {
   flash = 0;
   shake = 0;
   shakeScale = 1;
+  // The camera is shoved along a hit and pulled in a little; both settle within a third of a second.
+  punchX = 0;
+  punchY = 0;
+  zoom = 0;
+  me = -1;
   private wake = new Float32Array(8);
 
   constructor(private readonly out: FxSink, private readonly nameOf: (slot: number) => string) {}
@@ -64,7 +69,14 @@ export class Fx {
   events(list: Ev[]): void {
     for (const e of list) {
       switch (e[0]) {
-        case EV_BUMP: this.bump(e[1] / 10, e[2] / 10, e[3] / 100, e[4], e[5]); break;
+        case EV_BUMP: this.bump(e); break;
+        case EV_HOP: this.hop(e[1], e[2] / 10, e[3] / 10); break;
+        case EV_LAND: this.land(e[1], e[2] / 10, e[3] / 10, e[4] / 100); break;
+        case EV_BLAST: this.blast(e[1], e[2] / 10, e[3] / 10); break;
+        case EV_BUOY: this.saved(e[1], e[2] / 10, e[3] / 10, 'Saved'); break;
+        case EV_ANCHOR: this.saved(e[1], e[2] / 10, e[3] / 10, 'Anchored'); break;
+        case EV_DODGE: this.dodge(e[1], e[2] / 10, e[3] / 10); break;
+        case EV_ROCK: this.rock(e[1] / 10, e[2] / 10, e[3] / 100, e[4]); break;
         case EV_DASH: this.dash(e[1], e[2] / 10, e[3] / 10); break;
         case EV_SINK: this.sink(e[1], e[2] / 10, e[3] / 10, e[4]); break;
         case EV_PICK: this.pick(e[1], e[2], e[3] / 10, e[4] / 10); break;
@@ -75,18 +87,87 @@ export class Fx {
     }
   }
 
-  private bump(x: number, y: number, power: number, a: number, b: number): void {
-    const n = Math.round(5 + power * 16);
-    this.burst(x, y, n, 4 + power * 9, '#fff6c8', 'spark', 0.11, 0.45);
+  private bump(e: Ev): void {
+    const [x, y, power, a, b] = [e[1] / 10, e[2] / 10, e[3] / 100, e[4], e[5]];
+    const nx = (e[7] ?? 0) / 100;
+    const ny = (e[8] ?? 0) / 100;
+    const n = Math.round(6 + power * 20);
+    this.burst(x, y, n, 4 + power * 10, '#fff6c8', 'spark', 0.11, 0.45);
     this.burst(x, y, Math.round(n / 2), 3 + power * 5, COLORS[a] ?? '#fff', 'spark', 0.1, 0.5);
-    this.ripple(x, y, 1.2 + power * 1.8);
-    if (power > 0.45) this.add({ x, y, vx: 0, vy: 0, life: 0.28, max: 0.28, size: 0.9 + power * 1.4, color: '#fff3a8', kind: 'star', drag: 0 });
+    this.burst(x, y, Math.round(4 + power * 16), 3 + power * 8, '#cfeeff', 'drop', 0.17, 0.75);
+    this.burst(x, y, Math.round(2 + power * 5), 2 + power * 3, '#ffffff', 'foam', 0.3, 0.7);
+    this.ripple(x, y, 1.2 + power * 2.2);
+    if (power > 0.4) this.ripple(x, y, 0.8 + power * 1.4, '#ffffff', 0.5);
+    if (power > 0.45) this.add({ x, y, vx: 0, vy: 0, life: 0.28, max: 0.28, size: 0.9 + power * 1.5, color: '#fff3a8', kind: 'star', drag: 0 });
     this.squash[a & 7] = Math.max(this.squash[a & 7], 0.35 + power * 0.65);
     this.squash[b & 7] = Math.max(this.squash[b & 7], 0.35 + power * 0.65);
     this.squashX[a & 7] = this.squashX[b & 7] = x;
     this.squashY[a & 7] = this.squashY[b & 7] = y;
-    this.shake = Math.min(1, this.shake + power * 0.55);
+    const mine = a === this.me || b === this.me;
+    this.shake = Math.min(1, this.shake + power * (mine ? 0.7 : 0.4));
+    this.kickCamera(nx, ny, power * (mine ? 1 : 0.4));
     this.out.sound('bump', power, x);
+  }
+
+  private kickCamera(nx: number, ny: number, power: number): void {
+    if (this.shakeScale <= 0) return;
+    this.punchX += nx * power * 16 * this.shakeScale;
+    this.punchY += ny * power * 16 * this.shakeScale;
+    this.zoom = Math.min(1, this.zoom + power * 0.8);
+  }
+
+  private hop(slot: number, x: number, y: number): void {
+    this.burst(x, y, 8, 3, '#e8fbff', 'foam', 0.22, 0.45);
+    this.ripple(x, y, 1.6, '#e8fbff', 0.5);
+    this.squash[slot & 7] = Math.max(this.squash[slot & 7], 0.25);
+    this.squashX[slot & 7] = x;
+    this.squashY[slot & 7] = y + 1;
+    this.out.sound('hop', 0.7, x);
+  }
+
+  private land(slot: number, x: number, y: number, power: number): void {
+    this.burst(x, y, Math.round(10 + power * 14), 3 + power * 6, '#cfeeff', 'drop', 0.15, 0.6);
+    this.burst(x, y, 6, 2.5, '#ffffff', 'foam', 0.3, 0.6);
+    this.ripple(x, y, 2 + power * 1.6, '#ffffff', 0.55);
+    if (power > 0.8) this.ripple(x, y, 3.2, '#ff9bc8', 0.5);
+    if (slot === this.me) this.shake = Math.min(1, this.shake + 0.18);
+    this.out.sound('land', power, x);
+  }
+
+  // Only your own words float up; everyone else's pickups and saves are shown by particles and sound.
+  private mine(slot: number): boolean { return this.me < 0 || slot === this.me; }
+
+  private dodge(slot: number, x: number, y: number): void {
+    this.burst(x, y, 10, 5, '#ffffff', 'spark', 0.12, 0.45);
+    this.ripple(x, y, 2.4, '#fff3a8', 0.5);
+    if (this.mine(slot)) this.say(x, y - 2.8, 'Dodged', '#fff3a8', 1.25);
+    this.out.sound('dodge', 0.8, x);
+  }
+
+  private blast(slot: number, x: number, y: number): void {
+    this.ripple(x, y, BLAST_R, '#b99cff', 0.55);
+    this.ripple(x, y, BLAST_R * 0.6, '#ffffff', 0.4);
+    this.burst(x, y, 30, 12, '#d9c9ff', 'spark', 0.14, 0.5);
+    this.burst(x, y, 16, 8, '#cfeeff', 'drop', 0.17, 0.7);
+    this.shake = Math.min(1, this.shake + 0.55);
+    if (this.mine(slot)) this.say(x, y - 2.6, 'Shockwave', COLORS[slot] ?? '#fff', 1.1);
+    this.out.sound('blast', 1, x);
+  }
+
+  private saved(slot: number, x: number, y: number, text: string): void {
+    this.burst(x, y, 18, 6, '#ffffff', 'spark', 0.12, 0.6);
+    this.ripple(x, y, 3, '#ffffff', 0.7);
+    if (this.mine(slot)) this.say(x, y - 2.6, text, COLORS[slot] ?? '#fff', 1.1);
+    this.out.sound(text === 'Saved' ? 'buoy' : 'anchor', 0.8, x);
+  }
+
+  private rock(x: number, y: number, power: number, slot: number): void {
+    this.burst(x, y, Math.round(5 + power * 10), 3 + power * 6, '#d8dde6', 'spark', 0.1, 0.4);
+    this.ripple(x, y, 1 + power, '#ffffff', 0.4);
+    this.squash[slot & 7] = Math.max(this.squash[slot & 7], 0.3 + power * 0.5);
+    this.squashX[slot & 7] = x;
+    this.squashY[slot & 7] = y;
+    this.out.sound('rock', power, x);
   }
 
   private dash(slot: number, x: number, y: number): void {
@@ -101,7 +182,7 @@ export class Fx {
     this.ripple(x, y, 3.4, '#ffffff', 1.1);
     this.ripple(x, y, 2.2, '#9adcff', 0.8);
     this.shake = Math.min(1, this.shake + 0.5);
-    this.flash = Math.max(this.flash, 0.18);
+    if (this.shakeScale > 0) this.flash = Math.max(this.flash, 0.18);
     const who = this.nameOf(slot);
     const pair = by >= 0 ? this.recentSinks.find((r) => r.life > 0 && r.slot === by && r.by === slot) : undefined;
     const text = pair ? `${this.nameOf(by)} and ${who} fell together` : by >= 0 ? `${this.nameOf(by)} knocked out ${who}` : `${who} fell in`;
@@ -119,7 +200,7 @@ export class Fx {
   private pick(slot: number, kind: number, x: number, y: number): void {
     this.burst(x, y, 16, 5, '#fff3a8', 'spark', 0.12, 0.6);
     this.ripple(x, y, 2, '#fff3a8', 0.7);
-    this.say(x, y - 2.6, PICK_NAMES[kind] ?? '', COLORS[slot] ?? '#fff3a8', 1.1);
+    if (this.mine(slot)) this.say(x, y - 2.6, PICK_NAMES[kind] ?? '', COLORS[slot] ?? '#fff3a8', 1.1);
     this.out.sound('pick', 0.7, x);
   }
 
@@ -162,6 +243,10 @@ export class Fx {
     this.feed = this.feed.filter((f) => f.life > 0);
     for (let i = 0; i < 8; i++) this.squash[i] = Math.max(0, this.squash[i] - dt * 3.2);
     this.shake = Math.max(0, this.shake - dt * 2.6);
+    const settle = Math.exp(-dt * 13);
+    this.punchX *= settle;
+    this.punchY *= settle;
+    this.zoom = Math.max(0, this.zoom - dt * 3.2);
     this.flash = Math.max(0, this.flash - dt * 0.9);
   }
 
@@ -177,6 +262,7 @@ export class Fx {
     this.feed = [];
     this.shake = 0;
     this.flash = 0;
+    this.punchX = this.punchY = this.zoom = 0;
   }
 }
 

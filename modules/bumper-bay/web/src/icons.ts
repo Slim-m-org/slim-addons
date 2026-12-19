@@ -12,9 +12,3 @@ export const ICON = {
 };
 
 export const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z" stroke-linejoin="round"/></svg>';
-
-export const PICK_SVG = [
-  '<svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="#cfe6ff" stroke="#fff" stroke-width="1.5"/><path d="M-6 6 -4 -1h8l2 7z" fill="#5e6a7c" stroke="#2b3342" stroke-width="1.4" stroke-linejoin="round"/><circle cy="-3.5" r="2.6" fill="none" stroke="#2b3342" stroke-width="1.4"/></svg>',
-  '<svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="#cfe6ff" stroke="#fff" stroke-width="1.5"/><path d="M-5 5V0a5 5 0 0 1 10 0v5" fill="none" stroke="#ff5d5d" stroke-width="3.4"/><rect x="-7" y="3.5" width="4" height="3" fill="#eef3ff"/><rect x="3" y="3.5" width="4" height="3" fill="#eef3ff"/></svg>',
-  '<svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="#cfe6ff" stroke="#fff" stroke-width="1.5"/><path d="M-5 4 0 -1l5 5M-5 -2 0 -7l5 5" fill="none" stroke="#25b862" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-];

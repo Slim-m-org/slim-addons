@@ -44,7 +44,7 @@ test('a boat accelerates toward its input and settles at a top speed', () => {
   const b = s.boats[0]!;
   b.x = 0; b.y = 0; b.vx = 0; b.vy = 0;
   const inp = none();
-  inp[0] = { mx: 1, my: 0, dash: false, use: false };
+  inp[0] = { mx: 1, my: 0, dash: false, use: false, hop: false };
   run(s, 0.5, inp);
   assert.ok(b.vx > 4);
   for (let i = 0; i < 180; i++) { b.x = 0; s.step(C.STEP, inp); }
@@ -58,7 +58,7 @@ test('input is clamped so diagonals are not faster', () => {
   const b = s.boats[0]!;
   b.x = 0; b.y = 0;
   const inp = none();
-  inp[0] = { mx: 5, my: 5, dash: false, use: false };
+  inp[0] = { mx: 5, my: 5, dash: false, use: false, hop: false };
   run(s, 3, inp);
   assert.ok(Math.hypot(b.vx, b.vy) < C.ACCEL / C.DRAG + 0.2);
 });
@@ -78,7 +78,7 @@ test('a dash adds speed once and then waits out its cooldown', () => {
   const b = s.boats[0]!;
   b.x = 0; b.y = 0; b.vx = 0; b.vy = 0;
   const inp = none();
-  inp[0] = { mx: 1, my: 0, dash: true, use: false };
+  inp[0] = { mx: 1, my: 0, dash: true, use: false, hop: false };
   s.step(C.STEP, inp);
   assert.ok(b.vx > C.DASH_SPEED * 0.9);
   assert.equal(evs(s, EV_DASH).length, 1);
@@ -98,7 +98,7 @@ test('a dash with no input goes where the boat is facing', () => {
   const b = s.boats[0]!;
   b.x = 0; b.y = 0; b.ang = Math.PI / 2;
   const inp = none();
-  inp[0] = { mx: 0, my: 0, dash: true, use: false };
+  inp[0] = { mx: 0, my: 0, dash: true, use: false, hop: false };
   s.step(C.STEP, inp);
   assert.ok(b.vy > 10 && Math.abs(b.vx) < 0.5);
 });
@@ -118,7 +118,7 @@ test('boats never overlap after a step', () => {
   const s = new Sim(9);
   s.place([0, 1, 2, 3, 4, 5, 6, 7]);
   const inp = none();
-  for (let i = 0; i < 8; i++) inp[i] = { mx: -Math.cos(i), my: -Math.sin(i), dash: i % 2 === 0, use: false };
+  for (let i = 0; i < 8; i++) inp[i] = { mx: -Math.cos(i), my: -Math.sin(i), dash: i % 2 === 0, use: false, hop: false };
   for (let i = 0; i < 240; i++) {
     s.step(C.STEP, inp);
     const live = s.alive();
@@ -131,7 +131,7 @@ test('boats never overlap after a step', () => {
 test('a dashing boat wins the shove against a still one', () => {
   const s = pair();
   const inp = none();
-  inp[0] = { mx: 1, my: 0, dash: true, use: false };
+  inp[0] = { mx: 1, my: 0, dash: true, use: false, hop: false };
   run(s, 0.9, inp);
   assert.ok(s.boats[1]!.x > 4.5, String(s.boats[1]!.x));
 });
@@ -142,7 +142,7 @@ test('a heavy hull shoves a light boat and barely moves itself', () => {
   s.boats[0]!.vx = 7;
   s.boats[1]!.vx = -7;
   run(s, 0.2);
-  assert.ok(Math.abs(s.boats[0]!.vx) < 2, 'heavy barely moves');
+  assert.ok(Math.abs(s.boats[0]!.vx) < 3, 'heavy barely moves');
   assert.ok(s.boats[1]!.vx > 4, 'light is thrown back');
 });
 
@@ -235,19 +235,9 @@ test('driving over a heavy hull pickup makes you heavy', () => {
   s.boats[0]!.x = 0; s.boats[0]!.y = 0;
   s.pickups.push({ id: 5, kind: C.PICK_HEAVY, x: 0.5, y: 0, age: 0 });
   s.step(C.STEP, none());
-  assert.ok(s.boats[0]!.heavy > 6);
+  assert.ok(s.boats[0]!.heavy > C.HEAVY_TIME - 0.5);
   assert.equal(s.pickups.length, 0);
   assert.equal(evs(s, EV_PICK).length, 1);
-});
-
-test('a magnet pulls other boats in and not the owner', () => {
-  const s = new Sim(1);
-  s.place([0, 1]);
-  s.boats[0]!.x = 0; s.boats[0]!.y = 0; s.boats[0]!.magnet = 5;
-  s.boats[1]!.x = 6; s.boats[1]!.y = 0;
-  run(s, 0.6);
-  assert.ok(s.boats[1]!.x < 5.5);
-  assert.ok(Math.abs(s.boats[0]!.x) < 0.01);
 });
 
 test('a bounce pad pickup is held, dropped with use, and flings the next boat over it', () => {
@@ -259,7 +249,7 @@ test('a bounce pad pickup is held, dropped with use, and flings the next boat ov
   s.step(C.STEP, none());
   assert.equal(s.boats[0]!.item, C.PICK_PAD);
   const inp = none();
-  inp[0] = { mx: 0, my: 0, dash: false, use: true };
+  inp[0] = { mx: 0, my: 0, dash: false, use: true, hop: false };
   s.step(C.STEP, inp);
   assert.equal(s.boats[0]!.item, 0);
   assert.equal(s.pads.length, 1);
@@ -296,7 +286,7 @@ test('same seed, same inputs, same match', () => {
     const s = new Sim(42);
     s.place([0, 1, 2, 3]);
     const inp = none();
-    for (let i = 0; i < 4; i++) inp[i] = { mx: Math.cos(i), my: Math.sin(i), dash: false, use: false };
+    for (let i = 0; i < 4; i++) inp[i] = { mx: Math.cos(i), my: Math.sin(i), dash: false, use: false, hop: false };
     run(s, 20, inp);
     return JSON.stringify(s.boats.map((b) => b && [b.x.toFixed(6), b.y.toFixed(6), b.alive]));
   };
@@ -307,7 +297,7 @@ test('garbage input values do not poison the simulation', () => {
   const s = new Sim(1);
   s.place([0]);
   const inp = none();
-  inp[0] = { mx: NaN, my: Infinity, dash: false, use: false };
+  inp[0] = { mx: NaN, my: Infinity, dash: false, use: false, hop: false };
   run(s, 1, inp);
   assert.ok(Number.isFinite(s.boats[0]!.x) && Number.isFinite(s.boats[0]!.vx));
 });

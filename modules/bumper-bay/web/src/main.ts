@@ -6,14 +6,18 @@ import { Input } from './input.ts';
 import { Net } from './net.ts';
 import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import { Renderer } from './render.ts';
+import { uniqueNames } from './members.ts';
 import { Session } from './session.ts';
+import { setLight } from './theme.ts';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui.ts';
 import { BOT_NAMES } from './host.ts';
+import { TEAM_BASE, isTeamWin } from './modes.ts';
+import { MODE_HILL } from './rules.ts';
 import { PH_COUNTDOWN, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from './wire.ts';
 import type { Member } from './wire.ts';
 
-interface Params { ticket: string; socket: string; test: boolean; solo: boolean; adapt: boolean }
+interface Params { ticket: string; socket: string; test: boolean; solo: boolean; adapt: boolean; light: boolean }
 
 function readParams(): Params {
   let raw = '';
@@ -27,10 +31,13 @@ function readParams(): Params {
     test: q.get('test') === '1',
     solo: q.get('solo') === '1',
     adapt: q.get('adapt') === '1',
+    light: q.get('theme') === 'light',
   };
 }
 
 const params = readParams();
+setLight(params.light);
+if (params.light) document.documentElement.classList.add('light');
 const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let screen: 'start' | 'play' = 'start';
@@ -48,7 +55,7 @@ canvas.setAttribute('aria-label', 'The pond');
 document.body.appendChild(canvas);
 const audio = new Audio();
 const demo = new Demo(5);
-const demoMembers: Member[] = BOT_NAMES.slice(0, demo.count).map((name, slot) => ({ id: `d${slot}`, slot, name, bot: true, wins: 0, ko: 0, falls: 0, late: false }));
+const demoMembers: Member[] = BOT_NAMES.slice(0, demo.count).map((name, slot) => ({ id: `d${slot}`, slot, name, bot: true, wins: 0, ko: 0, falls: 0, late: false, team: -1, key: '' }));
 
 const session: Session = new Session({
   send: (to, json) => (net ? net.send(to, json) : false),
@@ -56,7 +63,13 @@ const session: Session = new Session({
   now: () => performance.now(),
 });
 
-const nameOf = (slot: number): string => (screen === 'start' ? demoMembers : session.state()?.members ?? []).find((m) => m.slot === slot)?.name ?? 'Someone';
+// Every screen shows people with one name as Ada and Ada (2), the same way on every page.
+function shown(): ReturnType<Session['state']> {
+  const st = session.state();
+  return st ? { ...st, members: uniqueNames(st.members) } : null;
+}
+
+const nameOf = (slot: number): string => (screen === 'start' ? demoMembers : shown()?.members ?? []).find((m) => m.slot === slot)?.name ?? 'Someone';
 const fx = new Fx({ sound: (n, p, x) => { if (!quiet) audio.play(n, p, x); } }, nameOf);
 
 const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; });
@@ -67,21 +80,25 @@ function applyPrefs(): void {
   fx.shakeScale = prefs.prefs.shake;
 }
 
+const wonMatch = (st: NonNullable<ReturnType<Session['state']>>, me: Member): boolean => (isTeamWin(st.win) ? me.team === st.win - TEAM_BASE : st.win === me.slot);
+
 const input = new Input({
   onDash: () => { if (screen === 'play') session.pressDash(); },
   onUse: () => { if (screen === 'play') session.pressUse(); },
+  onHop: () => { if (screen === 'play') session.pressHop(); },
   onGesture: () => { audio.unlock(); },
   modalOpen: () => ui.modalOpen(),
 }, document.body);
 
 const ui = new Ui({
-  play: () => { screen = 'play'; audio.unlock(); audio.startMusic(); fx.clear(); uiDirty = true; },
+  play: () => { session.seat(); screen = 'play'; audio.unlock(); audio.startMusic(); fx.clear(); uiDirty = true; },
   menu: () => { screen = 'start'; uiDirty = true; },
   command: (c) => session.command(c),
   pref: (p) => prefs.set(p),
   mute: () => { muted = !muted; audio.setMuted(muted); uiDirty = true; },
   dash: () => session.pressDash(),
   use: () => session.pressUse(),
+  hop: () => session.pressHop(),
   click: () => { audio.unlock(); audio.play('click'); },
 });
 
@@ -91,7 +108,7 @@ if (!canvas.getContext('2d')) {
 }
 const renderer = new Renderer(canvas, fx);
 renderer.resize();
-window.addEventListener('resize', () => renderer.resize());
+globalThis.addEventListener('resize', () => renderer.resize());
 applyPrefs();
 
 function startNet(): void {
@@ -115,11 +132,15 @@ function startNet(): void {
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
   }, (url) => new WebSocket(url) as never, () => performance.now());
   net.connect();
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);
+    session.setHidden(document.hidden);
+    if (heartbeat) clearInterval(heartbeat);
+    heartbeat = document.hidden ? setInterval(() => session.beat(performance.now()), 1000) : null;
     if (document.hidden) prefs.flush();
   });
-  window.addEventListener('pagehide', () => prefs.flush());
+  globalThis.addEventListener('pagehide', () => prefs.flush());
 }
 
 let prevPhase = -1;
@@ -130,6 +151,12 @@ let prevSimT = 0;
 function stingOnShrink(simT: number): void {
   if (prevSimT < C.SHRINK_DELAY && simT >= C.SHRINK_DELAY) audio.play('shrink');
   prevSimT = simT;
+}
+
+function roundSound(st: NonNullable<ReturnType<Session['state']>>, me: Member | undefined): string {
+  if (st.rw < 0) return 'draw';
+  const mine = me && (isTeamWin(st.rw) ? me.team === st.rw - TEAM_BASE : st.rw === me.slot);
+  return mine ? 'roundwin' : 'click';
 }
 
 function reactToPhase(phase: number, pt: number): void {
@@ -144,17 +171,17 @@ function reactToPhase(phase: number, pt: number): void {
   if (phase === prevPhase) return;
   const me = session.me();
   if (phase === PH_PLAYING && prevPhase === PH_COUNTDOWN) audio.play('go');
-  else if (phase === PH_ROUND_END) audio.play(st.rw < 0 ? 'draw' : me && st.rw === me.slot ? 'roundwin' : 'click');
+  else if (phase === PH_ROUND_END) audio.play(roundSound(st, me));
   else if (phase === PH_MATCH_END && prevPhase !== -1) {
-    audio.play(me && st.win === me.slot ? 'matchwin' : 'roundwin');
-    if (me) prefs.addMatch({ matches: 1, wins: st.win === me.slot ? 1 : 0, rounds: me.wins, kos: me.ko, falls: me.falls });
+    audio.play(me && wonMatch(st, me) ? 'matchwin' : 'roundwin');
+    if (me) prefs.addMatch({ matches: 1, wins: wonMatch(st, me) ? 1 : 0, rounds: me.wins, kos: me.ko, falls: me.falls });
   }
   prevPhase = phase;
 }
 
-function model(frameHostPt: number): UiModel {
-  const st = session.state();
-  const me = session.me();
+function model(frameHostPt: number, held: number): UiModel {
+  const st = shown();
+  const me = st?.members.find((m) => m.id === session.you);
   return {
     screen,
     net: { status: netStatus, detail: netDetail },
@@ -168,6 +195,7 @@ function model(frameHostPt: number): UiModel {
     idleLeft: Math.max(0, Math.ceil(C.MATCH_END_IDLE - frameHostPt)),
     humans: st ? st.members.filter((m) => !m.bot).length : 0,
     rtt: net ? Math.round(net.rttMs) : 0,
+    held,
   };
 }
 
@@ -178,7 +206,8 @@ function tick(now: number): void {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   t += dt;
-  const [mx, my] = input.move();
+  const [sx, sy] = input.move();
+  const [mx, my] = renderer.rotated ? [sy, -sx] : [sx, sy];
   session.setMove(screen === 'play' ? mx : 0, screen === 'play' ? my : 0);
   session.update(dt, now);
   const playing = screen === 'play';
@@ -187,30 +216,32 @@ function tick(now: number): void {
   fx.update(dt);
   if (!params.test || params.adapt) renderer.adapt(dt);
   const frame = playing ? session.frame(now) : demo.frame();
-  const st = session.state();
+  const st = shown();
   const members = playing ? st?.members ?? [] : demoMembers;
   const phase = playing ? session.phase() : PH_LOBBY;
   const pt = playing && frame ? frame.pt : 0;
   if (playing) reactToPhase(phase, pt);
-  if (playing && frame && phase === PH_PLAYING) stingOnShrink(frame.simT);
+  if (playing && frame && phase === PH_PLAYING && st?.settings.mode !== MODE_HILL) stingOnShrink(frame.simT);
   if (playing && frame && phase === PH_PLAYING) audio.setIntensity(1 - (frame.ring - C.R_END) / (C.R0 - C.R_END));
-  const me = session.me();
+  const me = st?.members.find((m) => m.id === session.you);
   const rs = ui.reserve;
   renderer.setReserve(rs.left, rs.right, rs.bottom);
+  fx.me = playing && me ? me.slot : -1;
   renderer.render({
-    frame, members, me: playing && me ? me.slot : -1, st: playing ? st : null, t, dt, hint: playing && (st?.rd ?? 9) <= 1, touch: input.touch, phase, phaseT: pt,
+    frame, members, me: playing && me ? me.slot : -1, st: playing ? st : null, t, dt, arena: playing && st ? st.ar : 0, mod: playing && st ? st.md : 0, mode: playing && st ? st.settings.mode : 0, hint: playing && (st?.rd ?? 9) <= 1, touch: input.touch, phase, phaseT: pt,
     spectating: !!me?.late,
   });
   if (uiDirty || now - uiAt > 100) {
     uiAt = now;
     uiDirty = false;
-    ui.update(model(pt));
+    const mine = frame?.boats.find((b) => b.slot === me?.slot);
+    ui.update(model(pt, mine?.alive ? mine.item : 0));
   }
   requestAnimationFrame(tick);
 }
 
 function exposeTestHooks(): void {
-  (window as unknown as Record<string, unknown>).__bay = {
+  (globalThis as unknown as Record<string, unknown>).__bay = {
     session, ui, renderer, fx, prefs, input, demo, audio,
     play: () => (document.querySelector('[data-act="play"]') as HTMLElement | null)?.click(),
     screen: () => screen,
@@ -220,6 +251,7 @@ function exposeTestHooks(): void {
     force: (v: [number, number] | null) => input.force(v),
     dash: () => session.pressDash(),
     use: () => session.pressUse(),
+    hop: () => session.pressHop(),
     drop: () => net?.kick(),
     warp: (secs: number) => { if (session.host) session.host.sim.t += secs; },
   };
