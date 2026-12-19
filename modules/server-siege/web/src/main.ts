@@ -172,7 +172,7 @@ function reactToPhase(f: Frame | null): void {
   const ph = session.phase();
   if (ph === PH_RESULTS && prevPh === PH_PLAY && f) {
     const me = session.me();
-    prefs.addGame(f.phase === 'won', f.wave, me?.kills ?? 0);
+    if (me && me.slot >= 0) prefs.addGame(f.phase === 'won', f.wave, me.kills);
   }
   if (ph !== prevPh) { reset(); uiDirty = true; }
   prevPh = ph;
