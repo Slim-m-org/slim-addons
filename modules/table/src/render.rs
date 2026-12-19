@@ -5,8 +5,6 @@
 /// shared result, so extra input is dropped and the output says how much.
 const MAX_ROWS: usize = 200;
 const MAX_COLS: usize = 32;
-/// What one message holds (4000 characters), less the closing "... N more rows not shown" lines.
-const MAX_TABLE_CHARS: usize = 3900;
 
 pub fn apply(command: &str, input: &str) -> Result<String, String> {
     match command {
@@ -20,27 +18,14 @@ fn format(input: &str) -> Result<String, String> {
     if parsed.rows.is_empty() {
         return Err("give me some CSV or TSV - a header row and some data".to_string());
     }
-    let (mut out, fitted) = fit(&parsed.rows);
-    let dropped_rows = parsed.dropped_rows + parsed.rows.len() - fitted;
-    if dropped_rows > 0 {
-        out.push_str(&format!("\n... {dropped_rows} more rows not shown"));
+    let mut out = render(&parsed.rows);
+    if parsed.dropped_rows > 0 {
+        out.push_str(&format!("\n... {} more rows not shown", parsed.dropped_rows));
     }
     if parsed.dropped_cols > 0 {
         out.push_str(&format!("\n... {} more columns not shown", parsed.dropped_cols));
     }
     Ok(out)
-}
-
-/// The table of as many leading rows as fit one message, and how many that is; the header always stays.
-fn fit(rows: &[Vec<String>]) -> (String, usize) {
-    let mut count = rows.len();
-    loop {
-        let out = render(&rows[..count]);
-        if out.chars().count() <= MAX_TABLE_CHARS || count <= 1 {
-            return (out, count);
-        }
-        count -= 1;
-    }
 }
 
 struct Parsed {
@@ -156,18 +141,6 @@ fn is_number(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn padding_cannot_push_a_table_past_one_message() {
-        let mut csv = format!("name,note\n{}", "x".repeat(300) + ",long");
-        for n in 0..60 {
-            csv.push_str(&format!("\nr{n},y"));
-        }
-        let out = apply("format", &csv).unwrap();
-        assert!(out.chars().count() <= 4000, "{} chars", out.chars().count());
-        assert!(out.lines().last().unwrap().ends_with("more rows not shown"), "{out}");
-        assert!(out.starts_with("name"), "{out}");
-    }
 
     #[test]
     fn empty_input_is_an_error_not_a_panic() {
