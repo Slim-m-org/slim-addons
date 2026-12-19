@@ -31,6 +31,8 @@ export interface GameMode {
   streaks?: boolean;
   // Choosing the mode moves everyone to this map, and choosing another map leaves the mode.
   map?: number;
+  // Every map the mode runs on when it has more than one; `map` is the first and the one it opens on.
+  maps?: number[];
   noBots?: boolean;
   // Players cannot hurt each other.
   noPvp?: boolean;
@@ -73,3 +75,8 @@ export const MODE_TDM = 3;
 export const levelOf = (rules: GameMode, weapon: number): number => (rules.ladder ? Math.max(0, rules.ladder.indexOf(weapon)) : -1);
 
 export const modeOf = (id: number): GameMode => MODES[id] ?? MODES[MODE_FFA];
+
+// Whether the mode can run on this map: its own map or any of its own maps.
+export const acceptsMap = (rules: GameMode, id: number): boolean => rules.map !== undefined && (rules.maps ? rules.maps.includes(id) : rules.map === id);
+// The mode a map belongs to, or -1 when it is free for any mode.
+export const mapOwner = (id: number): number => MODES.findIndex((m) => acceptsMap(m, id));

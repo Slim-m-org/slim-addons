@@ -15,7 +15,8 @@ import { Seats } from './seats.ts';
 import { Limiter } from './succession.ts';
 import { setTeamOfEnt, teamOfEnt } from './teams.ts';
 import { chooseKit } from './loadout.ts';
-import { levelOf, modeOf, MODES, MODE_FFA, type GameMode } from './modes.ts';
+import { acceptsMap, levelOf, mapOwner, modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { activateLayout } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
@@ -148,6 +149,7 @@ export class Host {
   readonly stats = { shotsAccepted: 0, shotsRejected: 0, stateRejected: 0 };
 
   constructor(public world: World, opts: HostOptions = {}) {
+    activateLayout(world.id);
     this.rnd = opts.rnd ?? Math.random;
     this.bots = opts.bots ?? BOTS_FILL;
     this.level = opts.level ?? LEVEL_NORMAL;
@@ -324,23 +326,25 @@ export class Host {
     this.modeChangedAt = this.mapChangedAt = -1e9;
     this.setMode(p.mode);
     this.mapChangedAt = -1e9;
-    if (this.rules.map === undefined) this.setMap(p.map);
+    if (this.rules.map === undefined || (acceptsMap(this.rules, p.map) && p.map !== this.world.id)) this.setMap(p.map);
   }
 
-  setMode(mode: number): void {
+  // `onMap` is the map the change is for, when it is a mode's map other than its first.
+  setMode(mode: number, onMap?: number): void {
     this.later = null;
     if (this.mode === mode) return;
     const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
     if (this.t < ready) {
-      this.later = { at: ready, go: () => this.setMode(mode) };
+      this.later = { at: ready, go: () => this.setMode(mode, onMap) };
       return;
     }
     this.modeChangedAt = this.t;
-    const left = this.rules.map;
+    const left = this.rules;
     this.mode = mode;
     this.phase = 0;
-    const misfit = left === this.world.id || (this.world.duel && this.rules.noDuel);
-    const map = this.rules.map ?? (misfit ? 0 : undefined);
+    const misfit = acceptsMap(left, this.world.id) || (this.world.duel && this.rules.noDuel);
+    const wanted = onMap !== undefined && acceptsMap(this.rules, onMap) ? onMap : this.rules.map;
+    const map = wanted ?? (misfit ? 0 : undefined);
     if (map !== undefined && map !== this.world.id) this.setMap(map, true);
     else {
       this.newRound();
@@ -357,14 +361,14 @@ export class Host {
       this.later = { at: ready, go: () => this.setMap(id) };
       return;
     }
-    const owner = MODES.findIndex((m) => m.map === id);
+    const owner = mapOwner(id);
     if (owner >= 0 && owner !== this.mode) {
-      this.setMode(owner);
+      this.setMode(owner, id);
       return;
     }
     this.mapChangedAt = this.t;
     this.phase = 0;
-    if (this.rules.map !== undefined && this.rules.map !== id) this.mode = MODE_FFA;
+    if (this.rules.map !== undefined && !acceptsMap(this.rules, id)) this.mode = MODE_FFA;
     this.world = instanceOf(id);
     if (this.world.duel && this.rules.noDuel) this.mode = MODE_FFA;
     this.stockPickups();

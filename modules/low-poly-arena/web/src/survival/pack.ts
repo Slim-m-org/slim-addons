@@ -74,6 +74,8 @@ export interface SvFrame {
   // 0 dark, 1 the generator runs, 2 the lamp is lit; and where its beam points in hundredths of a radian.
   power: number;
   beam: number;
+  // The host clock in tenths of a second, wrapped, so every page shows the steam vents in step.
+  steam: number;
   foes: FoeRec[];
   players: SvPlayer[];
 }
@@ -123,10 +125,10 @@ export function unpackFoe(p: number, m: number): FoeRec {
 
 // Eight openings to a number, three bits each.
 const PER_INT = 8;
-export const BOARD_INTS = Math.ceil(OPENINGS.length / PER_INT);
-export const packBoards = (b: number[]): number[] => Array.from({ length: BOARD_INTS }, (_, k) => b.slice(k * PER_INT, (k + 1) * PER_INT).reduce((acc, n, i) => acc | (clampInt(n, 0, 7) << (3 * i)), 0));
+const boardInts = (): number => Math.ceil(OPENINGS.length / PER_INT);
+export const packBoards = (b: number[]): number[] => Array.from({ length: boardInts() }, (_, k) => b.slice(k * PER_INT, (k + 1) * PER_INT).reduce((acc, n, i) => acc | (clampInt(n, 0, 7) << (3 * i)), 0));
 export const unpackBoards = (v: number[]): number[] => OPENINGS.map((_, i) => ((v[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
-const parseBoards = (v: unknown): number[] => unpackBoards(tuple(v, BOARD_INTS).map((n) => int(n, 0, 0xffffff)));
+const parseBoards = (v: unknown): number[] => unpackBoards(tuple(v, boardInts()).map((n) => int(n, 0, 0xffffff)));
 // Fifteen bits for the weapons, then the five upgrades and the four ticks.
 export const OWNED_BITS = 15;
 export const packOwned = (owned: number, upg: number, tick: number): number => (owned & ((1 << OWNED_BITS) - 1)) | ((upg & 31) << OWNED_BITS) | ((tick & 15) << (OWNED_BITS + 5));
@@ -148,7 +150,7 @@ export function frameToWire(f: SvFrame): unknown {
   return {
     sp: f.special, bf: f.buffs.map(packBuff), dp: f.drops.map(packDrop), w: f.wave, ph: f.phase, n: f.left, tm: Math.round(f.breakMs), k: f.kills, ea: f.earned, bd: packBoards(f.boards), dr: f.doors,
     f: f.foes.map((r) => packFoe(r)), p: f.players.map(packPlayer),
-    ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0) | (f.power << 3), bm: f.beam, pd: f.pad, tr: f.traps,
+    ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0) | (f.power << 3), bm: f.beam, sc: f.steam, pd: f.pad, tr: f.traps,
   };
 }
 
@@ -214,7 +216,7 @@ export function parseFrame(d: unknown): SvFrame {
   if (new Set(foes.map((f) => f.id)).size !== foes.length) throw new Error('dup');
   const ex = int(d.ex, 0, 31);
   return {
-    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, (1 << DOORS.length) - 1), foes, players: list(d.p, 12).map(parsePlayer),
   };
@@ -234,7 +236,7 @@ export function parseSave(d: unknown): SvSave {
   const q = tuple(d.q, KIND_COUNT);
   const ex = int(d.ex, 0, 31);
   return {
-    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, (1 << DOORS.length) - 1), queue: q.map((n) => int(n, 0, 999)),
     players: list(d.p, 12).map((v) => {

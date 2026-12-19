@@ -32,7 +32,7 @@ export function frameOf(g: SurvivalGame): SvFrame {
   g.history.record(t, g.foes);
   const players = [...g.players.values()].map((p) => recOfPlayer(p, g.phase === PHASE_PREP));
   return {
-    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(),
+    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(), steam: Math.floor(g.host.t / 100) % 3600,
     wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
     kills: g.kills, earned: g.earned, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
   };

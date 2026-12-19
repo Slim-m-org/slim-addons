@@ -1,7 +1,8 @@
+import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, TOWER_LAMP } from '../survival/layout.ts';
+import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
@@ -61,6 +62,7 @@ export class SurvivalView {
   private readonly chips: Chip[] = [];
   private readonly foes = new FoeRenderer();
   private readonly snow = snowfall();
+  readonly steam = new SteamFx();
   private readonly lights: PointLight[] = [];
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
@@ -105,7 +107,8 @@ export class SurvivalView {
     this.beam = beamWedge();
     this.group.add(this.beam);
     this.night = new NightFx(world);
-    this.group.add(this.foes.group, this.snow, stars(), this.night.group);
+    this.snow.visible = SNOWING;
+    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.steam.group);
   }
 
   private open(gate: number): boolean {
@@ -167,12 +170,13 @@ export class SurvivalView {
       const warm = i < 4;
       const steady = warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
       // The rooms are dim until the generator runs and the lighthouse lamp only burns once it is lit.
-      const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 ? 0.4 : 1;
+      const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 && DIM_START ? 0.4 : 1;
       l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
     this.beam.visible = this.lit > 0.05;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
+    this.steam.update(dt);
     this.foes.update(views, dt);
     return this.dark;
   }

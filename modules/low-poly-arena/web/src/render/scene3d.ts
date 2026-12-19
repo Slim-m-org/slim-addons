@@ -18,7 +18,7 @@ import { buildMap } from './mapmesh.ts';
 import { buildYardMesh } from './yardmesh.ts';
 import { buildDesert, buildDust } from './yardscape.ts';
 import { SurvivalView } from './survivalview.ts';
-import { SURVIVAL_MAP } from '../survival/layout.ts';
+import { isSurvivalMap } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { HAND_DEPTH, Post, type PostLevel } from './post.ts';
@@ -173,8 +173,8 @@ export class Renderer3D {
     this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
     if (yard) this.map.add(buildDust());
     this.forest?.water.detach(this.scene, this.waterScene);
-    this.chars.keepBodies = world.id === SURVIVAL_MAP;
-    this.survival = world.id === SURVIVAL_MAP ? new SurvivalView(world) : null;
+    this.chars.keepBodies = isSurvivalMap(world.id);
+    this.survival = isSurvivalMap(world.id) ? new SurvivalView(world) : null;
     if (this.survival) {
       this.map.add(this.survival.group);
       this.survival.setPixels(this.drawnHeight);
@@ -291,6 +291,13 @@ export class Renderer3D {
   // The generator and the lamp of the survival mode, and the angle its beam points.
   setLamp(grid: number, beam: number): void {
     this.survival?.setLamp(grid, beam);
+  }
+
+  // The host clock in tenths of a second, for the steam vents; and a call for when one changes.
+  setSteam(tenths: number, changed?: (index: number, now: 'on' | 'warn' | 'off') => void): void {
+    if (!this.survival) return;
+    this.survival.steam.sync(tenths);
+    if (changed) this.survival.steam.onChange = changed;
   }
 
   // 0 in good health, 1 at death's door: the picture loses colour.

@@ -134,7 +134,7 @@ export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = WEAPONS.length - 1;
-const MAX_MAP = 3;
+const MAX_MAP = 4;
 const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;

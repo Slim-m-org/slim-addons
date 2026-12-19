@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { activateLayout, FIELD_HALF } from '../src/survival/layout.ts';
+import { buildStation } from '../src/survival/map.ts';
+import { SQUARE } from '../src/survival/square.ts';
+import { RAMPS_SQ, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
+import { foeReach, reachableSpots, type Spot } from './townaudit.ts';
+
+activateLayout(SQUARE.id);
+const world = buildStation({ open: true, id: SQUARE.id });
+const spots = reachableSpots(world, 40000, SQUARE.hallSpawns);
+const inside = (r: number[], x: number, z: number, pad = 0.5): boolean => x > r[0] - pad && x < r[1] + pad && z > r[2] - pad && z < r[3] + pad;
+
+// Floor, the terrace and the ramp up to it; nothing else may be stood on.
+const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
+
+test('nobody can leave the square, climb a wall or stand where it was not meant', () => {
+  assert.ok(spots.length > 3000, `${spots.length} spots found`);
+  const out = (v: number): boolean => Math.abs(v) > FIELD_HALF - 0.3;
+  const bad = spots.filter((s) => !byDesign(s) || out(s.x) || out(s.z));
+  assert.equal(bad.length, 0, `${bad.length} spots, first at ${JSON.stringify(bad[0])}`);
+});
+
+test('every spot a player can stand on is within reach of a foe', () => {
+  const reach = foeReach(SQUARE.hallSpawns[0]);
+  const cut = spots.filter((s) => !reach(s));
+  assert.equal(cut.length, 0, `${cut.length} spots, first at ${JSON.stringify(cut[0])}`);
+});
+
+test('the search climbs the terrace', () => {
+  assert.ok(spots.some((s) => s.y > 1.5 && inside(TERRACE, s.x, s.z)), 'nobody reached the terrace');
+});

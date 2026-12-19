@@ -19,7 +19,7 @@ import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
 import { useBoards, useStation } from './gameuse.ts';
-import { runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
+import { runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
 import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
@@ -179,6 +179,7 @@ export class SurvivalGame {
     this.stepFoes(dt);
     this.stepTraps(dt);
     runBeam(this, dt);
+    runSteam(this, dt);
     this.stepExit(dt);
     if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) this.finish();
   }
@@ -276,7 +277,7 @@ export class SurvivalGame {
     this.pay(by, REVIVE_POINTS + (hasCard(by.cards, 3) ? REVIVE_POINTS : 0));
   }
 
-  hurt(slot: number, amount: number, from: Foe): void {
+  hurt(slot: number, amount: number, from: { kind: number; body: { x: number; z: number } }): void {
     const p = this.players.get(slot);
     const e = this.host.ents.get(slot);
     if (!p || !e || p.st !== 0 || !e.alive || this.host.t < e.protectUntil) return;

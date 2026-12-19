@@ -1,0 +1,139 @@
+import { addRamp, indexBoxes, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
+import { AVENUE_X, BAND_Z, SPLIT_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
+import { BOARDS, DOORS, GAP_H, GAP_W, OPENINGS, SLAT_H, WALL_T, doorGap, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { KIND } from './town.ts';
+
+// New colours double as the kind of thing a box is, as they do in town.ts.
+export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0xd9cfb8, trim: 0x2f5a52, well: 0x6f7d86, brick: 0xa5654a } as const;
+
+export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -17.25, -11.25];
+export const TERRACE_H = 1.8;
+export const TRAM: [number, number, number, number] = [6.75, 9.75, -3, 9];
+export const TRAM_H = 3.4;
+export const STALL_H = 3.2;
+export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [9.75, 12, -16.5, -13.5], [-4.5, -1.5, 8.25, 9.75]];
+export const HOUSES: Array<{ x0: number; x1: number; z0: number; z1: number; gaps: Array<['n' | 's' | 'w' | 'e', number]> }> = [
+  { x0: -26.25, x1: -18.75, z0: -14.25, z1: -6.75, gaps: [['s', -22.5], ['e', -10.5]] },
+  { x0: -26.25, x1: -18.75, z0: 6.75, z1: 14.25, gaps: [['n', -22.5], ['e', 10.5]] },
+  { x0: 18.75, x1: 26.25, z0: -14.25, z1: -6.75, gaps: [['s', 22.5], ['w', -10.5]] },
+  { x0: 18.75, x1: 26.25, z0: 6.75, z1: 14.25, gaps: [['n', 22.5], ['w', 10.5]] },
+];
+
+export const RAMPS_SQ: Ramp[] = [{ x0: -6.75, x1: -2.25, z0: -15.0, z1: -13.5, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp }];
+
+interface Run { fixed: number; from: number; to: number; alongX: boolean; color: number; gaps: Array<[number, number]> }
+
+const free = (list: Array<['n' | 's' | 'w' | 'e', number]>, side: 'n' | 's' | 'w' | 'e'): Array<[number, number]> => list.filter(([s]) => s === side).map(([, c]) => [c, GAP_W]);
+
+function runs(): Run[] {
+  const x = SQ_EDGE_X;
+  const z = SQ_EDGE_Z;
+  const out: Run[] = [
+    { fixed: -z, from: -x, to: x, alongX: true, color: KIND.stone, gaps: [] }, { fixed: z, from: -x, to: x, alongX: true, color: KIND.stone, gaps: [] },
+    { fixed: -x, from: -z, to: z, alongX: false, color: KIND.stone, gaps: [] }, { fixed: x, from: -z, to: z, alongX: false, color: KIND.stone, gaps: [] },
+    { fixed: -AVENUE_X, from: -z, to: z, alongX: false, color: KIND.wall, gaps: [] }, { fixed: AVENUE_X, from: -z, to: z, alongX: false, color: KIND.wall, gaps: [] },
+    { fixed: BAND_Z, from: -AVENUE_X, to: AVENUE_X, alongX: true, color: KIND.wall, gaps: [] },
+    { fixed: SPLIT_Z, from: -x, to: -AVENUE_X, alongX: true, color: KIND.wall, gaps: [[-22.5, 3]] },
+    { fixed: SPLIT_Z, from: AVENUE_X, to: x, alongX: true, color: KIND.wall, gaps: [[22.5, 3]] },
+  ];
+  for (const h of HOUSES) {
+    out.push({ fixed: h.z0, from: h.x0, to: h.x1, alongX: true, color: KIND.wall, gaps: free(h.gaps, 'n') }, { fixed: h.z1, from: h.x0, to: h.x1, alongX: true, color: KIND.wall, gaps: free(h.gaps, 's') });
+    out.push({ fixed: h.x0, from: h.z0, to: h.z1, alongX: false, color: KIND.wall, gaps: free(h.gaps, 'w') }, { fixed: h.x1, from: h.z0, to: h.z1, alongX: false, color: KIND.wall, gaps: free(h.gaps, 'e') });
+  }
+  return out;
+}
+
+function gapsOn(run: Run): Array<[number, number, boolean]> {
+  const near = (v: number): boolean => Math.abs(v - run.fixed) < 0.01;
+  const gaps: Array<[number, number, boolean]> = run.gaps.map(([c, w]) => [c, w, false]);
+  for (const o of OPENINGS) if (run.alongX ? o.dx === 0 && near(o.z) : o.dz === 0 && near(o.x)) gaps.push([run.alongX ? o.x : o.z, GAP_W, true]);
+  for (const d of DOORS) if (run.alongX ? d.alongX && near(d.z) : !d.alongX && near(d.x)) gaps.push([run.alongX ? d.x : d.z, GAP_W, true]);
+  return gaps.filter(([g]) => g > run.from && g < run.to).sort((a, b) => a[0] - b[0]);
+}
+
+function walls(boxes: Box[]): void {
+  for (const run of runs()) {
+    const t = WALL_T;
+    const put = (a: number, b: number, y0: number, y1: number, color: number): void => {
+      if (b - a < 0.01) return;
+      boxes.push(run.alongX ? { x0: a, x1: b, z0: run.fixed - t / 2, z1: run.fixed + t / 2, y0, y1, color } : { x0: run.fixed - t / 2, x1: run.fixed + t / 2, z0: a, z1: b, y0, y1, color });
+    };
+    let at = run.from - t / 2;
+    for (const [c, w, lintel] of gapsOn(run)) {
+      put(at, c - w / 2, 0, SQ_WALL_H, run.color);
+      if (lintel) put(c - w / 2, c + w / 2, GAP_H, SQ_WALL_H, KIND.lintel);
+      at = c + w / 2;
+    }
+    put(at, run.to + t / 2, 0, SQ_WALL_H, run.color);
+  }
+}
+
+function gates(boxes: Box[]): void {
+  for (const d of DOORS) boxes.push({ ...doorGap(d), y0: 0, y1: GAP_H, color: KIND.door, gate: d.id });
+  for (const o of OPENINGS) {
+    const g = openingGap(o);
+    const thin = 0.16;
+    const slab = o.dx === 0 ? { x0: g.x0, x1: g.x1, z0: o.z - thin / 2, z1: o.z + thin / 2 } : { x0: o.x - thin / 2, x1: o.x + thin / 2, z0: g.z0, z1: g.z1 };
+    for (let i = 0; i < BOARDS; i++) boxes.push({ ...slab, y0: i * SLAT_H, y1: (i + 1) * SLAT_H, color: KIND.slat, gate: gateOfOpening(o.id), slat: i });
+  }
+}
+
+const rect = (r: [number, number, number, number], y0: number, y1: number, color: number, extra: Partial<Box> = {}): Box => ({ x0: r[0], x1: r[1], z0: r[2], z1: r[3], y0, y1, color, ...extra });
+
+function clockTower(b: Box[]): void {
+  const h = SQUARE.tower.half;
+  const t = 0.75;
+  const put = (r: [number, number, number, number], y0 = 0, y1 = 3.6): void => void b.push(rect(r, y0, y1, KIND.tower));
+  put([-h, -h + t, -h, h]);
+  put([h - t, h, -h, h]);
+  put([-h, -0.75, -h, -h + t]);
+  put([0.75, h, -h, -h + t]);
+  put([-0.75, 0.75, -h, -h + t], 2.4);
+  put([-h, -0.75, h - t, h]);
+  put([0.75, h, h - t, h]);
+  put([-0.75, 0.75, h - t, h], 2.4);
+  b.push(rect([-h, h, -h, h], 3.6, 4.0, KIND.band));
+  b.push(rect([-1.8, 1.8, -1.8, 1.8], 4.0, 15, KIND.tower, { hidden: true }));
+}
+
+function fieldWalls(boxes: Box[]): void {
+  const h = SQUARE.fieldHalf;
+  for (const [x0, x1, z0, z1] of [[-h - 2, h + 2, -h - 2, -h], [-h - 2, h + 2, h, h + 2], [-h - 2, -h, -h, h], [h, h + 2, -h, h]]) boxes.push({ x0, x1, z0, z1, y0: -2, y1: 14, color: KIND.plain, hidden: true });
+}
+
+export function squareBoxes(): Box[] {
+  const boxes: Box[] = [];
+  walls(boxes);
+  gates(boxes);
+  clockTower(boxes);
+  boxes.push(rect(TRAM, 0, TRAM_H, SQ.tram));
+  boxes.push(rect(TERRACE, 0, TERRACE_H, SQ.terrace));
+  for (const s of STALLS) boxes.push(rect(s, 0, STALL_H, SQ.stall));
+  fieldWalls(boxes);
+  return boxes;
+}
+
+// A fresh copy each time, because the gates are state: the host and every page keep their own.
+export function buildSquare(opts: { open?: boolean } = {}): World {
+  const boxes = squareBoxes();
+  const doorCount = DOORS.length;
+  const live: LiveGates = {
+    doors: opts.open ? (1 << doorCount) - 1 : 0,
+    boards: OPENINGS.map(() => (opts.open ? 0 : BOARDS)),
+    apply(doors, boards) {
+      live.doors = doors;
+      for (let i = 0; i < live.boards.length; i++) live.boards[i] = boards[i] ?? 0;
+    },
+  };
+  const solid = (b: Box): boolean => b.gate === undefined || (b.gate < doorCount ? (live.doors & (1 << b.gate)) === 0 : (b.slat as number) < live.boards[b.gate - doorCount]);
+  const ramps: Ramp[] = [];
+  for (const r of RAMPS_SQ) addRamp({ boxes, ramps }, r);
+  const base = indexBoxes(boxes, SQUARE.fieldHalf);
+  const spawns: Spawn[] = SQUARE.hallSpawns.map(([x, z]) => ({ x, y: 0, z, yaw: spawnYaw(x, z) }));
+  return {
+    id: SQUARE.id, name: SQUARE.name, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
+    boxes, ramps, spawns, pickups: [], ziplines: [], half: SQUARE.fieldHalf, terrain: null, forest: null, live,
+    query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
+    queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),
+  };
+}

@@ -1,7 +1,7 @@
 import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { PALETTE, groundAt, type Box, type World } from '../world.ts';
-import { SURVIVAL_MAP } from '../survival/layout.ts';
+import { isSurvivalMap } from '../survival/layout.ts';
 import { crateLite, concreteWall, containerShell, gantrySlab, hollowLog } from './arenaparts.ts';
 import { HOLLOW_BARK, HOLLOWS } from '../forestcover.ts';
 import { GeoBuilder } from './geo.ts';
@@ -329,7 +329,7 @@ function arenaBuildings(p: Parts, world: World): void {
 }
 
 export function buildMap(world: World): MapMeshes {
-  if (world.id === SURVIVAL_MAP) return buildStationMeshes(world);
+  if (isSurvivalMap(world.id)) return buildStationMeshes(world);
   const rnd = mulberry32(42);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   if (world.terrain) forestBuildings(p, world, rnd);

@@ -67,9 +67,9 @@ export function raisedByDesign(s: Spot): boolean {
 }
 
 // The nav graph, flooded from the hall with every gate open, and a way to ask whether a spot is within a foe's reach.
-export function foeReach(): (s: Spot) => boolean {
+export function foeReach(from: [number, number] = HALL_SPAWNS[0]): (s: Spot) => boolean {
   const nav = stationNav();
-  const start = nodeAt(nav, HALL_SPAWNS[0][0], HALL_SPAWNS[0][1], 0);
+  const start = nodeAt(nav, from[0], from[1], 0);
   const seen = new Set<number>([start]);
   const todo = [start];
   while (todo.length) {

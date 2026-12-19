@@ -5,7 +5,7 @@ import { KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING,
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
+import { EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, STEAM, TOWER, TRAPS, steamAt } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -30,6 +30,39 @@ export function runTraps(game: SurvivalGame, dt: number): void {
     }
   }
   game.traps.step(dt);
+}
+
+const STEAM_FOE_MUL = 2.2;
+const STEAM_PULSE = 0.5;
+const pulses = new WeakMap<SurvivalGame, Map<number, number>>();
+
+// The cracked main: whoever stands over a venting grate is scalded, a crowd of foes more than a player.
+export function runSteam(game: SurvivalGame, dt: number): void {
+  let steamPulse = pulses.get(game);
+  if (!steamPulse) pulses.set(game, (steamPulse = new Map()));
+  for (const s of STEAM) {
+    if (steamAt(s, game.host.t) !== 'on') continue;
+    for (const f of game.foes) {
+      if (f.state === ST_DYING || f.state === ST_SCALE || f.state === ST_DROP || Math.hypot(f.body.x - s.x, f.body.z - s.z) > s.r || f.body.y > 1) continue;
+      game.fire.damage(f, s.dps * STEAM_FOE_MUL * dt * (f.kind === KIND_BOSS ? BEAM_BOSS : 1), -1, false);
+    }
+  }
+  for (const p of game.players.values()) {
+    const e = game.host.ents.get(p.slot);
+    const left = (steamPulse.get(p.slot) ?? 0) - dt;
+    const over = e !== undefined && p.st === 0 && STEAM.some((s) => steamAt(s, game.host.t) === 'on' && Math.hypot(e.body.x - s.x, e.body.z - s.z) < s.r && e.body.y < 0.6);
+    if (!over) {
+      steamPulse.set(p.slot, Math.min(0, left));
+      continue;
+    }
+    if (left > 0) {
+      steamPulse.set(p.slot, left);
+      continue;
+    }
+    steamPulse.set(p.slot, STEAM_PULSE);
+    const hit = STEAM.find((s) => Math.hypot(e.body.x - s.x, e.body.z - s.z) < s.r) ?? STEAM[0];
+    game.hurt(p.slot, hit.dps * STEAM_PULSE, { kind: -1, body: { x: hit.x, z: hit.z } });
+  }
 }
 
 const BEAM_DPS = 48;

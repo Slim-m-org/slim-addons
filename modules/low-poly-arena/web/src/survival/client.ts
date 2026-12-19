@@ -6,7 +6,7 @@ import { BUFFS } from './buffs.ts';
 import { hitFoe } from './foehit.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, KIND_NAMES, ST_DYING, type FoePose } from './foes.ts';
 import { SurvivalHud } from './hud.ts';
-import { DOORS, SURVIVAL_MAP } from './layout.ts';
+import { DOORS, GARAGE, STEAM, isSurvivalMap } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RULES, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
@@ -17,8 +17,15 @@ export class SurvivalClient {
 
   constructor(private readonly session: Session, private readonly audio: Audio3) {}
 
+  // A vent hisses a moment before it vents, and roars as it does; both are heard from where it is.
+  private steamChanged(index: number, now: 'on' | 'warn' | 'off'): void {
+    const s = STEAM[index];
+    if (!s || now === 'off') return;
+    this.audio.play('sv-steam', { at: [s.x, 0.6, s.z], gain: now === 'on' ? 1 : 0.35, near: 9, echo: 0.3, rate: now === 'on' ? 1 : 1.35 });
+  }
+
   get active(): boolean {
-    return this.session.world.id === SURVIVAL_MAP;
+    return isSurvivalMap(this.session.world.id);
   }
 
   // The foe a shot would touch first within `limit`, so the page can draw the tracer ending on it.
@@ -48,6 +55,7 @@ export class SurvivalClient {
     this.foes = s.foes();
     r.setFoes(this.foes, s.sv.frame?.drops ?? [], s.sv.frame?.special ?? 0, s.sv.frame?.traps ?? [], s.sv.frame?.exit ?? 0);
     r.setLamp(s.sv.frame?.power ?? 0, (s.sv.frame?.beam ?? 0) / 100);
+    r.setSteam(s.sv.frame?.steam ?? 0, (i, now) => this.steamChanged(i, now));
     for (const e of s.sv.drain()) this.sound(e);
     const me = s.me;
     const where = (slot: number): { x: number; y: number; z: number } | null => {
@@ -91,6 +99,7 @@ export class SurvivalClient {
     if (e.k === 'board') a.own(e.up ? 'sv-set' : 'sv-rip', e.up ? 0.4 : 0.55);
     else if (e.k === 'door') {
       a.own('sv-door', 0.6);
+      if (DOORS[e.id].auto === true && DOORS[e.id].cost === 0 && e.id !== GARAGE) return;
       this.hud.banner(`${DOORS[e.id].label} opened`, 'more of the town is yours, and more ways in for them', 0xffd36a);
     } else if (e.k === 'clear') {
       a.own('sv-up', 0.4);

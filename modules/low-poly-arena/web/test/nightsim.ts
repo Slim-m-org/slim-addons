@@ -1,4 +1,5 @@
 // Plays many scripted runs of Long Night and prints how far each got: node --experimental-transform-types test/nightsim.ts [players] [runs] [maxMinutes]
+import { NIGHT_MAP } from './nightmap.ts';
 import { BOTS_OFF, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
@@ -16,7 +17,7 @@ const bits = (n: number): number => n.toString(2).split('1').length - 1;
 export function playRun(players: number, seed: number, maxSecs: number): SimResult {
   const h = new Host(instanceOf(0), { rnd: mulberry32(seed), bots: BOTS_OFF });
   const hands = Array.from({ length: players }, (_, i) => new Hand(h, `p${i}`, `P${i}`));
-  h.setMode(MODES.indexOf(SURVIVAL));
+  h.setMode(MODES.indexOf(SURVIVAL), NIGHT_MAP);
   for (const hand of hands) hand.send(64);
   const sv = svOf(h);
   const hurt = FOES.map(() => 0);
