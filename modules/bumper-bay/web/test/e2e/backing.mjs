@@ -76,6 +76,7 @@ try {
   await ask();
   check(await until(() => host.eval(`!__bay.session.host.ready.has(${slots.bea})`)), 'a second tap undoes the ask');
   const enter = async () => { for (const type of ['keyDown', 'keyUp']) await phone.send('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: String.fromCharCode(13) } : {}) }); };
+  await until(() => phone.eval("!/undo/.test(document.getElementById('againBtn').textContent)"));
   await phone.eval("document.getElementById('againBtn').focus()");
   await enter();
   check(await until(() => host.eval(`__bay.session.host.ready.has(${slots.bea})`)), 'Enter asks from the keyboard');
