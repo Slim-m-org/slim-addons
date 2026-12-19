@@ -90,12 +90,14 @@ fn play<H: Host>(host: &H, input: &str, caller: &str, now_ms: i64) -> String {
             None => {}
         },
     }
-    if board.state() != before {
-        held::save(host, &board, trusted, now_ms);
+    if board.state() != before && !held::save(host, &board, trusted, now_ms) {
+        board.unverifiable = true;
+        note.get_or_insert_with(|| NOT_SAVED.to_owned());
     }
     render(&board, now_ms, note.as_deref())
 }
 
+const NOT_SAVED: &str = "this game could not be saved, so it is no longer scored";
 const HOST_ONLY: &str = "only the host can change the game while it is on";
 
 /// A new board for `level`, started by whoever pressed, keeping the access the host chose when the host did.
@@ -291,7 +293,7 @@ mod tests {
         assert_eq!(opened["status"], "10 mines left - 0:00");
         let hidden = cells_data(&opened).find('0').unwrap();
         let later = press(&opened, &format!("f:{},{}", hidden / 9, hidden % 9), "alice", 75_000);
-        assert_eq!(later["status"], "9 mines left - 1:05");
+        assert!(later["status"].as_str().unwrap().starts_with("9 mines left - 1:05"));
     }
 
     #[test]
@@ -475,6 +477,19 @@ mod shared_tests {
         fresh.start_ms = None;
         let dug = press(&host, &fresh.state(), "c:4,4", "mallory", 5_000);
         assert_eq!(Board::from_state(&state(&dug)).players, vec!["mallory".to_owned()]);
+    }
+
+    #[test]
+    fn a_game_that_cannot_be_saved_says_it_is_no_longer_scored() {
+        let host = FakeHost::default();
+        let launch = launched_by(&host, "ann");
+        host.refuse_games.set(true);
+        let frame = press(&host, &state(&launch), "c:4,4", "ann", 2_000);
+        let status = frame["status"].as_str().unwrap();
+        assert!(status.contains("no longer scored"), "{status}");
+        let next = press(&host, &state(&frame), "f:0,0", "ann", 3_000);
+        assert!(Board::from_state(&state(&next)).unverifiable);
+        assert!(next["status"].as_str().unwrap().contains("not scored"), "{}", next["status"]);
     }
 
     #[test]

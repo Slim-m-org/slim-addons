@@ -65,15 +65,15 @@ fn fresh(mut board: Board) -> Board {
 }
 
 /// Keeps `board` as the record for its key once a dig has started it; a no-op for a board that
-/// `load` could not trust, so a forged state never becomes a record.
-pub fn save<H: Host>(host: &H, board: &Board, trusted: bool, now_ms: i64) {
+/// `load` could not trust, so a forged state never becomes a record. False when the record could not be written.
+pub fn save<H: Host>(host: &H, board: &Board, trusted: bool, now_ms: i64) -> bool {
     if !trusted || !progressed(board) || board.level.preset_name().is_none() {
-        return;
+        return true;
     }
     let first = board.moves.iter().filter(|m| matches!(m, Move::Dig(_))).count() <= 1;
     if first {
         let _ = call(host, "delete", json!({"where": [{"col": "at", "op": "lt", "val": now_ms - KEEP_MS}]}));
     }
     let values = json!({"k": key(board), "state": board.state(), "at": now_ms});
-    let _ = call(host, "upsert", json!({"values": values, "on": "k"}));
+    call(host, "upsert", json!({"values": values, "on": "k"})).is_ok()
 }
