@@ -21,6 +21,16 @@ function rig(): { input: Input; key(type: 'keydown' | 'keyup', code: string): vo
 
 const idlePad = { left: false, right: false, brake: false, drift: false };
 
+test('the on screen wheel steers by how far the finger is, not on or off', () => {
+  const r = rig();
+  r.input.touch = { ...idlePad, steer: 0.4, right: true };
+  assert.equal(r.input.controls(0.016).steer, 0.4);
+  r.input.touch = { ...idlePad, steer: -0.7, left: true };
+  assert.equal(r.input.controls(0.016).steer, -0.7);
+  r.input.touch = { ...idlePad, steer: 0 };
+  assert.ok(Math.abs(r.input.controls(0.5).steer) < 0.001, 'let go, it is straight');
+});
+
 test('the automatic gas gives way to a held brake key or controller trigger', () => {
   const r = rig();
   r.input.touch = { ...idlePad };
