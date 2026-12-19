@@ -28,6 +28,8 @@ use crate::world::{size_for, World};
 
 /// The most ticks one frame runs, so a board nobody watched for an hour wakes in one bounded step.
 pub const MAX_CATCH_UP: i64 = 40;
+/// Characters of a typed name kept in the log; the name itself keeps fewer, once its odd characters are gone.
+const MAX_NAME_ARG: usize = 64;
 const SAVE_EVERY_MS: i64 = 15_000;
 
 pub struct Run<'a> {
@@ -81,6 +83,7 @@ fn move_for(pid: &str, action: &str) -> Option<Move> {
 fn take_moves<H: Host>(store: &Store<H>, (game, world): (&mut Game, &mut World), run: &Run, mv: Option<Move>) -> (Option<(String, Said)>, Option<String>) {
     let mut own = None;
     let mut trouble = None;
+    let mv = mv.map(|m| shortened(world, m));
     let logged = match &mv {
         Some(mv) => match store.log_move(&game.g, mv, run.now_ms) {
             Ok(id) => Some(id),
@@ -106,6 +109,21 @@ fn take_moves<H: Host>(store: &Store<H>, (game, world): (&mut Game, &mut World),
         Err(why) => trouble = trouble.or(Some(why)),
     }
     (own, trouble)
+}
+
+/// The move as it is worth keeping: waypoints as the few cells they reduce to and a name cut to what is read,
+/// so one press cannot fill the log's rows or the module's quota.
+fn shortened(world: &World, mut mv: Move) -> Move {
+    match mv.act.as_str() {
+        "lure" | "fruit" => {
+            let cells = crate::moves::cells_of(world, &mv.arg);
+            let at = |i: &u32| format!("{},{}", *i as usize / world.w, *i as usize % world.w);
+            mv.arg = cells.iter().map(at).collect::<Vec<_>>().join(";");
+        }
+        "name" => mv.arg = mv.arg.chars().take(MAX_NAME_ARG).collect(),
+        _ => {}
+    }
+    mv
 }
 
 /// Applies one logged move; a new season is a move too, so every frame that replays it deals the same soil.

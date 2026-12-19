@@ -490,3 +490,17 @@ fn a_link_code_a_second_run_redeemed_meanwhile_links_nothing() {
     let racing = RacingHost { inner: &host };
     assert_eq!(Store::new(&racing).take_link("ug-abcdef", T0 + 1).unwrap(), None);
 }
+
+#[test]
+fn a_huge_press_is_logged_short_so_it_cannot_fill_the_modules_quota() {
+    let host = FakeHost::default();
+    let s = launch(&host);
+    let s = state(&scene(&press(&host, "alice", "join", &s, T0)));
+    let drag = (0..2000).map(|n| format!("{},{}", n % 40, n % 64)).collect::<Vec<_>>().join(";");
+    let renamed = format!("name:{}", "x".repeat(3000));
+    let s = state(&scene(&press(&host, "alice", &format!("lure:{drag}"), &s, T0 + 10)));
+    scene(&press(&host, "alice", &renamed, &s, T0 + 20));
+    for row in host.rows("moves") {
+        assert!(row["arg"].as_str().unwrap().len() <= 100, "{} bytes", row["arg"].as_str().unwrap().len());
+    }
+}
