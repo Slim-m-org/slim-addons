@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { headline, placeOf } from '../src/standing.ts';
 import { awardText } from '../src/awards.ts';
-import { gameOutcome } from '../src/stats.ts';
+import { gameOutcome, tookPart } from '../src/stats.ts';
 
 const p = (id: string, score: number): { id: string; name: string; score: number } => ({ id, name: id.toUpperCase(), score });
 
@@ -30,4 +30,12 @@ test('award lines say one point, word and time in the singular', () => {
   assert.equal(awardText('first', 1), 'Quickest on the draw, first to guess 1 time');
   assert.equal(awardText('artist', 1), 'Best artist, 1 point from drawing');
   assert.equal(awardText('eye', 3), 'Sharpest eye, 3 words found');
+});
+
+test('someone who only watched the last turn took no part', () => {
+  assert.equal(tookPart('draw', { watching: true }), false);
+  assert.equal(tookPart('reveal', { watching: true }), false);
+  assert.equal(tookPart('draw', { watching: false }), true);
+  assert.equal(tookPart('results', { watching: false }), false);
+  assert.equal(tookPart('draw', undefined), false);
 });

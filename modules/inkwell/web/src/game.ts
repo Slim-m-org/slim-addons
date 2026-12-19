@@ -122,7 +122,7 @@ export class Game {
       known.name = clean;
       if (key) known.key = key;
     } else if (this.makeRoom()) {
-      const mid = this.phase === 'choose' || this.phase === 'draw';
+      const mid = this.phase === 'choose' || this.phase === 'draw' || this.phase === 'reveal';
       this.players.push({ id, name: clean, score: 0, gain: 0, why: '', guessed: false, here: true, watching: mid, hints: [], key });
     }
     this.dirty = true;

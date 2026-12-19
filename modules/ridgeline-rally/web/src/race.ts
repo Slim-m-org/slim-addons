@@ -437,8 +437,24 @@ export class Race {
       return { slot: r.slot, x: r.k.x, z: r.k.z, yaw: r.k.yaw, vx: r.k.vx, vz: r.k.vz, flags, prog: r.prog };
     });
     const slicks: SlickRec[] = this.slicks.map((s) => ({ id: s.id, x: s.x, z: s.z }));
-    return { phase: this.phase, clock: this.clock, karts, slicks, pods: this.pods.recs(), boxes: this.boxMask() };
+    return { phase: this.phase, clock: this.clock, karts, slicks, pods: this.pods.recs(), boxes: this.boxMask(), endsAt: this.endsAtMs() };
   }
+
+  // When checkEnd will close the race if nothing changes, on the race clock; -1 when nothing is known.
+  endsAtMs(): number {
+    if (this.phase !== PHASE_RACING) return -1;
+    let end = this.firstFinishAt >= 0 ? this.firstFinishAt + FINISH_GRACE_MS : Infinity;
+    let humansIn = 0;
+    for (const r of this.racers) {
+      if (r.bot || r.finishMs >= 0 || !r.present) continue;
+      humansIn = this.ghost(r) ? Infinity : Math.max(humansIn, this.moveAtLeft(r));
+    }
+    const humansDone = this.humansDoneAt >= 0 ? this.humansDoneAt : this.clock + humansIn;
+    end = Math.min(end, humansDone + BOTS_FINISH_WAIT_MS);
+    return Number.isFinite(end) ? end : -1;
+  }
+
+  private moveAtLeft(r: Racer): number { return Math.max(0, r.moveAt + IDLE_MS - this.nowMs); }
 
   meta(): MetaMsg {
     const racers: RacerMeta[] = this.racers.map((r) => ({

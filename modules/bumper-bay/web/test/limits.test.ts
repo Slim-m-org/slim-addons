@@ -6,6 +6,7 @@ import * as C from '../src/consts.ts';
 import { assignTeams, TEAM_BASE, verdict } from '../src/modes.ts';
 import { MODE_HILL, MODE_LAST, MODE_TEAMS, MODIFIERS, graceFor } from '../src/rules.ts';
 import { Sim } from '../src/sim.ts';
+import { RR_LIMIT } from '../src/wire.ts';
 import type { Member } from '../src/wire.ts';
 
 const IDLE = { mx: 0, my: 0, dash: false, use: false, hop: false };
@@ -83,13 +84,15 @@ test('at the limit the boat that is further from the edge wins, and a team with 
   sim.ring = 12;
   sim.boats[0]!.x = 8; sim.boats[0]!.y = 0;
   sim.boats[1]!.x = 1; sim.boats[1]!.y = 0;
-  assert.deepEqual(verdict(MODE_LAST, sim, members([0, 1])), { over: true, winner: 1 });
+  const last = verdict(MODE_LAST, sim, members([0, 1]));
+  assert.deepEqual([last.over, last.winner, last.reason], [true, 1, RR_LIMIT]);
   const ms = members([0, 1, 2]);
   ms[0].team = 0; ms[1].team = 1; ms[2].team = 1;
   sim.place([0, 1, 2]);
   sim.t = C.ROUND_LIMIT;
   sim.ring = 12;
-  assert.deepEqual(verdict(MODE_TEAMS, sim, ms), { over: true, winner: TEAM_BASE + 1 });
+  const teams = verdict(MODE_TEAMS, sim, ms);
+  assert.deepEqual([teams.over, teams.winner, teams.reason], [true, TEAM_BASE + 1, RR_LIMIT]);
 });
 
 test('king of the raft takes about half a minute to a minute at every table size', () => {

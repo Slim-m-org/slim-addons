@@ -1,5 +1,5 @@
 // Drop and return, a late spectator, and the host leaving: the table goes on from where the store has it.
-import { errorsOf, rig, screen, sleep, until, view } from './lib.mjs';
+import { errorsOf, rig, screen, sleep, until, view, pickTokens } from './lib.mjs';
 
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
@@ -29,8 +29,7 @@ try {
     const click = seat === 0 ? 'clickSel' : 'tapSel';
     if (!(await p.centerSoon('[data-act=forage]'))) console.log('DEBUG', i, seat, JSON.stringify(await view(p)), await p.eval('document.querySelector(".dock")?.innerText'));
     await p[click]('[data-act=forage]');
-    await p[click]('.tok.pick', 0);
-    await p[click]('.tok.pick', 1);
+    await pickTokens(p, seat === 0 ? 'click' : 'tap');
     await p[click]('[data-go=confirm]');
     await sleep(600);
   }

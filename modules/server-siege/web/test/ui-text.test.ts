@@ -29,3 +29,11 @@ test('a flier is explained by what can hit air, and the loss message names the w
   assert.match(leakAdvice(leaks), /9 Pop-up ads got through/);
   assert.equal(leakAdvice(new Array<number>(14).fill(0)), '');
 });
+
+test('the result names the best wave to beat, and says nothing on a first game', async () => {
+  const { bestLine } = await import('../src/ui-text.ts');
+  assert.equal(bestLine(9, 0), '');
+  assert.equal(bestLine(14, 9), 'New personal best: wave 14, up from 9.');
+  assert.equal(bestLine(9, 9), 'That ties your best, wave 9.');
+  assert.equal(bestLine(5, 9), 'Your best is wave 9.');
+});

@@ -70,13 +70,27 @@ const state = (): StateMsg => ({
     { id: 'a1', slot: 0, name: 'Ada', bot: false, wins: 2, ko: 5, falls: 1, late: false, team: -1, key: '' },
     { id: 'bot:1', slot: 1, name: 'Bolt', bot: true, wins: 0, ko: 0, falls: 3, late: true, team: 1, key: '' },
   ],
-  wait: 'Sam',
+  wait: 'Sam', rr: 2, bk: [-1, 0, -1, -1, -1, -1, -1, 3], rdy: [1, 2],
   away: [{ id: 'old', slot: 2, name: 'Cy', bot: false, wins: 1, ko: 0, falls: 0, late: false, team: 0, key: 'k9a8b7c6d5e4' }],
 });
 
 test('the roster and settings round trip', () => {
   const d = decodeState(JSON.parse(encodeState(state())))!;
   assert.deepEqual(d, state());
+});
+
+test('a backed boat, a call count and a rematch ask round trip, and bad ones are dropped', () => {
+  const st = state();
+  st.members[0].calls = 4;
+  const d = decodeState(JSON.parse(encodeState(st)))!;
+  assert.equal(d.members[0].calls, 4);
+  assert.deepEqual(d.bk, st.bk);
+  const raw = JSON.parse(encodeState(st));
+  const bad = decodeState({ ...raw, bk: [9, 'x', 1.5, null], rdy: [1, 1, 99, 'a'], rr: 77 })!;
+  assert.deepEqual([bad.bk.every((v) => v === -1), bad.rdy, bad.rr], [true, [1], 4]);
+  assert.deepEqual(decodeCmd({ c: 'back', s: 3 }), { c: 'back', s: 3 });
+  assert.equal(decodeCmd({ c: 'back', s: 8 }), null);
+  assert.deepEqual(decodeCmd({ c: 'ready', on: false }), { c: 'ready', on: false });
 });
 
 test('an arena or twist outside the list is clamped, not trusted', () => {

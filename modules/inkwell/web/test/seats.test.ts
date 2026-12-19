@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { tookPart } from '../src/stats.ts';
 import { FakeRoom, type Member } from './room.ts';
 
 const players = (room: FakeRoom): Array<{ id: string; name: string; score: number; here: boolean }> => room.host.session.state?.players ?? [];
@@ -107,4 +108,21 @@ test('a member id that is too long or missing is ignored, never trusted', async 
   assert.equal(seatKey('a'), seatKey('a'));
   assert.notEqual(seatKey('a'), seatKey('b'));
   assert.ok(seatKey('x'.repeat(128)).length <= 14);
+});
+
+test('joining while the word of a turn is being shown counts as watching it, until the next turn', () => {
+  const room = new FakeRoom();
+  for (const n of ['Ada', 'Bo', 'Cy']) room.join(n, `member-${n}`);
+  room.host.session.start();
+  room.settle();
+  const word = room.startTurnDrawing();
+  room.advance(1000);
+  for (const m of room.members.filter((x) => x !== room.drawer())) m.session.guess(word);
+  room.advance(3000);
+  assert.equal(room.host.session.state?.phase, 'reveal');
+  const late = room.join('Di', 'member-Di');
+  const seat = () => room.host.session.state?.players.find((p) => p.id === late.id);
+  assert.equal(tookPart('reveal', seat()), false);
+  for (let i = 0; i < 200 && room.host.session.state?.phase === 'reveal'; i++) room.advance(100);
+  assert.equal(tookPart('choose', seat()), true);
 });

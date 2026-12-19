@@ -2,7 +2,7 @@ import { ICON } from './icons.ts';
 import { STUCK_TEXT, leaveApp } from '../../../../web-shared/src/leave.js';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
 import { CSS } from './ui.css.ts';
-import { bannerText, boardView, closedView, confirmView, helpView, lobbyView, resultsView, settingsView, startView } from './ui-views.ts';
+import { bannerText, boardView, closedView, confirmView, helpView, lobbyView, resultsView, settingsView, startView, syncWatch } from './ui-views.ts';
 import type { UiModel } from './ui-views.ts';
 import type { Prefs } from './prefs.ts';
 import type { Action } from './play.ts';
@@ -25,6 +25,8 @@ export interface UiHandlers {
   openBoard(tab: number): void;
   cycleTarget(): void;
   rerun(): void;
+  practice(on: boolean): void;
+  cycleWatch(dir: number): void;
   hideResults(on: boolean): void;
 }
 
@@ -74,13 +76,14 @@ export class Ui {
       '<section id="closed" class="ui-overlay hidden" role="alertdialog" aria-modal="true" aria-label="Disconnected"></section>',
       '<div id="banner" class="ui-notice hidden" role="status"></div>',
       `<div id="hud" class="hidden"><button class="ui-btn ui-btn--icon" data-act="help" aria-label="How to play">${ICON.help}</button><button class="ui-btn ui-btn--icon" data-act="settings" aria-label="Settings">${ICON.gear}</button><button class="ui-btn ui-btn--icon" data-act="mute" id="mutebtn" aria-label="Sound"></button><button class="ui-btn ui-btn--icon" data-act="menu" aria-label="Menu">${ICON.home}</button></div>`,
-      '<div id="aim" class="hidden"><button class="ui-btn" data-act="aim"></button><button class="ui-btn ui-btn--primary hidden" data-act="rerun">Run it again</button></div>',
+      '<div id="aim" class="hidden"><button class="ui-btn" data-act="aim"></button><button class="ui-btn ui-btn--primary hidden" data-act="rerun">Run it again</button><button class="ui-btn hidden" data-act="practice">Practice</button><button class="ui-btn hidden" data-act="unpractice">Watch the others</button></div>',
+      '<div id="watch" class="ui-hud hidden" role="status"></div>',
       '<div id="chip" class="ui-hud hidden" role="status"></div>',
       '<button id="resultschip" class="ui-btn ui-btn--primary results-chip hidden" data-act="showresults">Show results</button>',
       `<div id="pad" data-kind="bottom"><div class="cl l"></div><div class="cl r"></div></div>`,
     ].join('');
     document.body.appendChild(root);
-    for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'board', 'confirm', 'closed', 'banner', 'hud', 'aim', 'chip', 'resultschip', 'pad', 'mutebtn']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
+    for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'board', 'confirm', 'closed', 'banner', 'hud', 'aim', 'watch', 'chip', 'resultschip', 'pad', 'mutebtn']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
     this.buildPad();
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('input', (e) => this.onInput(e));
@@ -168,6 +171,10 @@ export class Ui {
       mute: () => this.h.mute(),
       aim: () => this.h.cycleTarget(),
       rerun: () => this.h.rerun(),
+      practice: () => this.h.practice(true),
+      unpractice: () => this.h.practice(false),
+      wprev: () => this.h.cycleWatch(-1),
+      wnext: () => this.h.cycleWatch(1),
       start: () => this.h.command({ c: 'start' }),
       again: () => this.h.command({ c: 'again' }),
       tolobby: () => this.h.command({ c: 'lobby' }),
@@ -182,7 +189,9 @@ export class Ui {
       showresults: () => this.h.hideResults(false),
     };
     simple[act]?.();
-    if (act !== 'close' && !t.closest('.ui-sheet')) t.blur?.();
+    // Space must go back to the game after a click, but someone stepping through players by keyboard stays on the arrow.
+    const stepping = e.detail === 0 && (act === 'wprev' || act === 'wnext');
+    if (act !== 'close' && !stepping && !t.closest('.ui-sheet')) t.blur?.();
   }
 
   private onInput(e: Event): void {
@@ -246,6 +255,10 @@ export class Ui {
     this.hud(m, playing);
   }
 
+  private fillWatch(w: NonNullable<UiModel['watch']>): void {
+    syncWatch(this.el.watch, w);
+  }
+
   private show(id: string, on: boolean): void {
     this.el[id].classList.toggle('hidden', !on);
   }
@@ -260,10 +273,15 @@ export class Ui {
     const ph = m.st?.ph ?? 0;
     const showAim = playing && m.st?.mode === 0 && m.playing && !m.knocked && (ph === 1 || ph === 2);
     const again = playing && m.knocked && m.canRerun;
-    this.show('aim', showAim || again);
-    const [aim, rerun] = Array.from(this.el.aim.querySelectorAll('button'));
+    const practise = playing && m.canPractice && !m.practicing;
+    this.show('aim', showAim || again || practise || m.practicing);
+    const [aim, rerun, practice, unpractice] = Array.from(this.el.aim.querySelectorAll('button'));
     aim.classList.toggle('hidden', !showAim);
     rerun.classList.toggle('hidden', !again);
+    practice.classList.toggle('hidden', !practise);
+    unpractice.classList.toggle('hidden', !m.practicing);
+    this.show('watch', playing && !!m.watch);
+    if (m.watch) this.fillWatch(m.watch);
     aim.innerHTML = `${ICON.target} <span></span>`;
     aim.querySelector('span')!.textContent = m.targetName;
     const chip = this.el.chip;

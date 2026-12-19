@@ -26,6 +26,8 @@ export interface Member {
   key: string;
   // Set by the host while the page has gone quiet.
   gone?: boolean;
+  // Rounds this match in which the boat they backed after going out went on to win.
+  calls?: number;
 }
 
 export interface Settings {
@@ -57,7 +59,20 @@ export interface StateMsg {
   away: Member[];
   // The name of the away player the match is paused for, or empty.
   wait: string;
+  // Why the round ended: one of the RR_ codes.
+  rr: number;
+  // Per seat, the slot that seat is backing from the water, or -1.
+  bk: number[];
+  // Seats that asked for another match on the results screen.
+  rdy: number[];
 }
+
+export const RR_NONE = 0;
+export const RR_LAST = 1;
+export const RR_LIMIT = 2;
+export const RR_RAFT = 3;
+export const RR_RAFT_LIMIT = 4;
+export const RR_COUNT = 5;
 
 export interface Snap {
   ep: number;
@@ -81,6 +96,8 @@ export type Cmd =
   | { c: 'start' }
   | { c: 'again' }
   | { c: 'lobby' }
+  | { c: 'back'; s: number }
+  | { c: 'ready'; on: boolean }
   | { c: 'set'; bots?: number; fill?: number; target?: number; arena?: number; mode?: number; mod?: number };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -105,6 +122,36 @@ function decodeRows(rows: unknown, cap: number): Member[] | null {
   return out;
 }
 
+// Calls ride beside the member rows, never inside them, so a page from before them still reads every row.
+const callsBySeat = (members: Member[]): number[] => {
+  const out = new Array<number>(C.MAX_PLAYERS).fill(0);
+  for (const m of members) out[m.slot] = Math.min(99, m.calls ?? 0);
+  return out;
+};
+
+function decodeCalls(v: unknown): number[] {
+  const out = new Array<number>(C.MAX_PLAYERS).fill(0);
+  if (!Array.isArray(v)) return out;
+  for (let i = 0; i < C.MAX_PLAYERS; i++) if (isNum(v[i]) && v[i] > 0) out[i] = Math.min(99, Math.floor(v[i]));
+  return out;
+}
+
+// Eight seats, each -1 or the seat it backs.
+function decodeBacks(v: unknown): number[] {
+  const out = new Array<number>(C.MAX_PLAYERS).fill(-1);
+  if (!Array.isArray(v)) return out;
+  for (let i = 0; i < C.MAX_PLAYERS; i++) {
+    const n = v[i];
+    if (isNum(n) && Number.isInteger(n) && n >= 0 && n < C.MAX_PLAYERS) out[i] = n;
+  }
+  return out;
+}
+
+function decodeSeats(v: unknown): number[] {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((n): n is number => isNum(n) && Number.isInteger(n) && n >= 0 && n < C.MAX_PLAYERS))];
+}
+
 export function encodeState(s: StateMsg): string {
   return JSON.stringify({
     m: 'st', ep: s.ep, ph: s.ph, rd: s.rd, rw: s.rw, win: s.win, ar: s.ar, md: s.md,
@@ -112,6 +159,10 @@ export function encodeState(s: StateMsg): string {
     mem: s.members.map(row),
     aw: s.away.map(row),
     wt: s.wait,
+    rr: s.rr,
+    bk: s.bk,
+    rdy: s.rdy,
+    cl: callsBySeat(s.members),
   });
 }
 
@@ -126,6 +177,8 @@ export function decodeState(o: unknown): StateMsg | null {
   const members = decodeRows(r.mem, C.MAX_PLAYERS);
   const away = r.aw === undefined ? [] : decodeRows(r.aw, C.MAX_PLAYERS);
   if (!members || !away) return null;
+  const cl = decodeCalls(r.cl);
+  for (const m of members) if (cl[m.slot] > 0) m.calls = cl[m.slot];
   return {
     ep: r.ep, ph: r.ph, rd: r.rd, rw: r.rw, win: r.win,
     ar: clampId(r.ar, ARENAS.length - 1), md: clampId(r.md, MODIFIERS.length - 1),
@@ -133,6 +186,9 @@ export function decodeState(o: unknown): StateMsg | null {
     members,
     away,
     wait: typeof r.wt === 'string' ? cut(r.wt, 24) : '',
+    rr: isNum(r.rr) ? clampId(r.rr, RR_COUNT - 1) : RR_NONE,
+    bk: decodeBacks(r.bk),
+    rdy: decodeSeats(r.rdy),
   };
 }
 
@@ -206,6 +262,8 @@ export function encodeCmd(c: Cmd): string {
 
 export function decodeCmd(o: Record<string, unknown>): Cmd | null {
   if (o.c === 'start' || o.c === 'again' || o.c === 'lobby') return { c: o.c };
+  if (o.c === 'back') return isNum(o.s) && Number.isInteger(o.s) && o.s >= 0 && o.s < C.MAX_PLAYERS ? { c: 'back', s: o.s } : null;
+  if (o.c === 'ready') return { c: 'ready', on: o.on !== false };
   if (o.c !== 'set') return null;
   const out: { c: 'set'; bots?: number; fill?: number; target?: number; arena?: number; mode?: number; mod?: number } = { c: 'set' };
   if (isNum(o.bots) && [0, 1, 2].includes(o.bots)) out.bots = o.bots;

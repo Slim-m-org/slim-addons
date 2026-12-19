@@ -12,6 +12,7 @@ An engine building board game about welcoming birds to a valley, for one to five
 - Saved tables are kept up to six per person, a resume moves the save instead of copying it, and only people who sat at a table can resume it.
 - A returning player gets their own seat back by the relay's member id, so two people with one name keep their own seats. Older servers fall back to the name, only when it is unambiguous. Undo works until something hidden is revealed.
 - A short interactive lesson, a rules page, and a table saved in the space so it can be resumed or taken over when the host leaves.
+- On a phone a short feed under the turn line says what just happened, a card sums up each round's goal and standings, and the first turns explain each action.
 - Works with a mouse, a keyboard and touch. Sound is synthesised.
 
 The host's page holds the deck and every hand, so a modified page can cheat. It is meant for games among friends.

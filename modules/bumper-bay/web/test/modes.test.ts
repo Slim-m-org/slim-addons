@@ -8,6 +8,7 @@ import { Sim } from '../src/sim.ts';
 import { BOTS_OFF, PH_LOBBY, PH_MATCH_END, PH_PLAYING, PH_ROUND_END } from '../src/wire.ts';
 import type { Member } from '../src/wire.ts';
 
+const decided = (v: { over: boolean; winner: number }): { over: boolean; winner: number } => ({ over: v.over, winner: v.winner });
 const member = (slot: number, bot = false): Member => ({ id: bot ? `bot:${slot}` : `p${slot}`, slot, name: `P${slot}`, bot, wins: 0, ko: 0, falls: 0, late: false, team: -1, key: '' });
 
 function room(humans: string[], mode: number, seed = 6): Host {
@@ -50,10 +51,10 @@ test('a teams round is over when only one team has a boat afloat', () => {
   sim.boats[2]!.alive = false;
   assert.equal(verdict(MODE_TEAMS, sim, list).over, false, 'one navy boat still afloat');
   sim.boats[3]!.alive = false;
-  assert.deepEqual(verdict(MODE_TEAMS, sim, list), { over: true, winner: TEAM_BASE });
+  assert.deepEqual(decided(verdict(MODE_TEAMS, sim, list)), { over: true, winner: TEAM_BASE });
   sim.boats[0]!.alive = false;
   sim.boats[1]!.alive = false;
-  assert.deepEqual(verdict(MODE_TEAMS, sim, list), { over: true, winner: -1 });
+  assert.deepEqual(decided(verdict(MODE_TEAMS, sim, list)), { over: true, winner: -1 });
 });
 
 test('last boat standing ends on the last boat, and a sunk pair is a draw', () => {
@@ -61,9 +62,9 @@ test('last boat standing ends on the last boat, and a sunk pair is a draw', () =
   sim.place([0, 1]);
   assert.equal(verdict(MODE_LAST, sim, []).over, false);
   sim.boats[1]!.alive = false;
-  assert.deepEqual(verdict(MODE_LAST, sim, []), { over: true, winner: 0 });
+  assert.deepEqual(decided(verdict(MODE_LAST, sim, [])), { over: true, winner: 0 });
   sim.boats[0]!.alive = false;
-  assert.deepEqual(verdict(MODE_LAST, sim, []), { over: true, winner: -1 });
+  assert.deepEqual(decided(verdict(MODE_LAST, sim, [])), { over: true, winner: -1 });
 });
 
 test('king of the raft is won at the goal, not by being the last afloat', () => {
@@ -73,7 +74,7 @@ test('king of the raft is won at the goal, not by being the last afloat', () => 
   sim.boats[1]!.alive = false;
   assert.equal(verdict(MODE_HILL, sim, []).over, false);
   sim.hillScore[1] = sim.hillGoal;
-  assert.deepEqual(verdict(MODE_HILL, sim, []), { over: true, winner: 1 });
+  assert.deepEqual(decided(verdict(MODE_HILL, sim, [])), { over: true, winner: 1 });
 });
 
 test('only a boat alone on the raft scores, and a crowd scores nothing', () => {

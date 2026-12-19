@@ -58,6 +58,8 @@ export class Session {
   pods: PodRec[] = [];
   podsAt = 0;
   boxes = 0xffffffff;
+  // The host's own end time for the race on its clock, or -1 from a host that does not say.
+  endsAt = -1;
   input: Controls = { throttle: 0, steer: 0, drift: false };
   watchSlot = -1;
   // Lets the bot driver steer this page's kart; used by tests and after the finish.
@@ -285,6 +287,7 @@ export class Session {
     this.back.state();
     const now = this.clock();
     this.boxes = s.boxes;
+    this.endsAt = s.endsAt ?? -1;
     this.slickHits.ingest(s.slicks, now);
     this.slicks = s.slicks;
     this.pods = s.pods;

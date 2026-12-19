@@ -9,7 +9,7 @@ import { CSS } from './ui.css.ts';
 import { dot, mainHtml, playersHtml, sideSig, waveHtml, waveSig } from './ui-side.ts';
 import { leftOut } from './seating.ts';
 import { nextSpeedVote } from './speed.ts';
-import { enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
+import { bestLine, enemyAdvice, esc, leakAdvice, shortMoney } from './ui-text.ts';
 import type { SideModel } from './ui-side.ts';
 import type { Prefs, Stats } from './prefs.ts';
 import type { Frame } from './view.ts';
@@ -28,6 +28,7 @@ export interface UiModel {
   hostId: string;
   prefs: Prefs;
   stats: Stats;
+  bestBefore: number;
   muted: boolean;
   shop: number;
   cell: [number, number] | null;
@@ -307,8 +308,10 @@ export class Ui {
     const won = f?.phase === 'won';
     const host = m.you === m.hostId;
     const rows = st.members.filter((x) => x.slot >= 0).sort((a, b) => b.dealt - a.dealt).map((x: Member) => `<tr class="${x.slot === m.slot ? 'me' : ''}"><td>${dot(x.slot)} ${esc(x.name)}</td><td>${x.kills}</td><td>${Math.round(x.dealt)}</td></tr>`).join('');
+    const advice = leakAdvice(st.leaks);
+    const best = m.slot >= 0 && f ? bestLine(f.wave, m.bestBefore) : '';
     const where = st.settings.endless ? `Held out to wave ${f?.wave ?? 0}` : won ? `All ${C.WAVES} waves held` : `Fell on wave ${f?.wave ?? 0} of ${C.WAVES}`;
-    this.put('results', `<div class="ui-sheet"><h2>${won ? 'The server held' : 'The server went down'}</h2><p>${esc(where)}. Uptime left: ${f?.lives ?? 0}.</p>${won ? '' : `<p class="ui-notice">${esc(leakAdvice(st.leaks) || 'Nothing got through to explain this.')}</p>`}
+    this.put('results', `<div class="ui-sheet"><h2>${won ? 'The server held' : 'The server went down'}</h2><p>${esc(where)}. Uptime left: ${f?.lives ?? 0}.${best ? ` ${esc(best)}` : ''}</p>${won || !advice ? '' : `<p class="ui-notice">${esc(advice)}</p>`}
       <table class="ui-table res-table"><thead><tr><th>Player</th><th>Sent home</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="row" style="margin-top:12px">${host ? `<button class="ui-btn ui-btn--primary" data-act="again">Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button>` : '<span class="ui-muted">Waiting for the host.</span>'}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div></div>`);
   }
@@ -397,6 +400,7 @@ export class Ui {
     this.put('help', `<div class="ui-sheet"><h2>How to play</h2>
       <p>Enemies walk the road toward the server. Each one that gets through costs uptime. Hold ${C.WAVES} waves to win, or play endless.</p>
       <ul><li>Pick a tower in the shop, then a free spot. You pay from your own money.</li>
+      <li>Two different towers hitting the same enemy close together set off a COMBO, a bonus hit. Mix your towers, and your crew's.</li>
       <li>Tap a tower to upgrade it. It has two paths of three steps, five steps in all, so pick a plan.</li>
       <li>Kills pay the owner most of the reward and share the rest. Waves pay everyone. Send money to a teammate with the buttons under their name.</li>
       <li>Start the next wave early only when every human is ready. Speed is the slowest vote.</li>

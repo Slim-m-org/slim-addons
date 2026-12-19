@@ -1,6 +1,7 @@
 import * as C from './consts.ts';
 import { ENEMIES, TOWERS, canUpgrade, priceOf, spentOn } from './content.ts';
 import { ICON, enemyIcon, towerIcon } from './icons.ts';
+import { needsFirstTower } from './hint.ts';
 import { LEVELS, laneOf } from './levels.ts';
 import { SHORT, esc, groundOnly, statRows, upgradeDiff } from './ui-text.ts';
 import { TGT_NAMES } from './sim-types.ts';
@@ -37,7 +38,8 @@ export function waveHtml(m: SideModel): string {
 function shopHtml(m: SideModel): string {
   const own = (k: number): number => (m.frame?.towers ?? []).filter((r) => r[1] === m.slot && r[2] === k).length;
   const tiles = TOWERS.map((t) => `<button class="tile${m.shop === t.id ? ' on' : ''}${groundOnly(t.id) ? ' ground' : ''}" data-act="shop" data-v="${t.id}" data-cost="${priceOf(t.id, own(t.id))}" aria-pressed="${m.shop === t.id}"><img alt="" src="${towerIcon(t.id)}"><b>${esc(t.name.replace('The ', ''))}</b><span class="ui-num">$${priceOf(t.id, own(t.id))}</span></button>`).join('');
-  let info = `<p class="blurb">Pick a tower, then tap a free square. A tower hits what is inside its range circle.</p>`;
+  const first = needsFirstTower(m.frame, m.slot);
+  let info = `<p class="blurb">${first ? 'Build your first tower on the glowing square. The gamer works anywhere, so start there.' : 'Pick a tower, then tap a free square. A tower hits what is inside its range circle.'}</p>`;
   if (m.shop >= 0) {
     const d = TOWERS[m.shop];
     const place = m.cell
@@ -46,7 +48,7 @@ function shopHtml(m: SideModel): string {
     const noDefender = d.attack === 'support' && !m.frame?.towers.some((t) => t[1] === m.slot && t[2] !== 3);
     const warn = noDefender ? '<div class="ui-notice ui-notice--bad">The streamer does not fight. Build a defender first.</div>' : '';
     const air = groundOnly(d.id) ? '<span class="tag warn">Ground only, cannot hit fliers</span>' : '';
-    info = `<div class="card"><div class="card-head"><img alt="" src="${towerIcon(d.id)}"><div><b>${esc(d.name)}</b><span class="sub">${esc(d.role)} - ${esc(SHORT[d.id])}</span>${air}</div></div>${warn}<p class="blurb">${esc(d.blurb)}</p>${rows(statRows(d.id, 0, 0))}${place}<button class="ui-btn ui-btn--ghost ui-btn--sm" data-act="cancel">Cancel</button></div>`;
+    info = `<div class="card"><div class="card-head"><img alt="" src="${towerIcon(d.id)}"><div><b>${esc(d.name)}</b><span class="sub">${esc(d.role)} - ${esc(SHORT[d.id])}</span>${air}</div></div>${warn}${first ? '<p class="blurb">The glowing square is a good first spot.</p>' : ''}<p class="blurb">${esc(d.blurb)}</p>${rows(statRows(d.id, 0, 0))}${place}<button class="ui-btn ui-btn--ghost ui-btn--sm" data-act="cancel">Cancel</button></div>`;
   }
   return `<div class="shopwrap"><div class="shop">${tiles}</div>${info}</div>`;
 }
@@ -85,10 +87,10 @@ export function playersHtml(m: SideModel): string {
       ? `<button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="25" title="Send $25 to ${esc(x.name)}">${ICON.send} 25</button><button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="100" title="Send $100 to ${esc(x.name)}">100</button>`
       : '';
     const tag = x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
-    return `<div class="prow">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
+    return `<div class="prow${x.slot === m.slot ? ' mine' : ''}">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
   const watching = m.slot < 0 ? `<div class="ui-notice">${watchText(m.st, m.frame?.wave ?? 0)}</div>` : '';
-  return `${watching}<div class="players"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
+  return `${watching}<div class="players${list.length < 2 ? ' solo' : ''}"><h3>Crew (send money to a teammate)</h3>${list.map(row).join('')}</div>`;
 }
 
 export function mainHtml(m: SideModel): string {

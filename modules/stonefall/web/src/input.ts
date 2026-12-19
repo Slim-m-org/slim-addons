@@ -47,6 +47,8 @@ export interface InputHooks {
   // Menus and dialogs hold the keys while they are up.
   blocked(): boolean;
   menu(): void;
+  // Out, watching or practising: Tab belongs to the page so its buttons can be reached.
+  tabFree?(): boolean;
   // A tap at page coordinates; true when it landed on something that took it.
   tap(x: number, y: number): boolean;
   // The own board, and the strip around it where a finger counts as playing it.
@@ -121,6 +123,7 @@ export class Input {
       return;
     }
     if (t?.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
+    if (e.code === 'Tab' && this.hooks.tabFree?.()) return;
     const acts = this.actionsOf(e.code);
     if (acts.length === 0) return;
     e.preventDefault();

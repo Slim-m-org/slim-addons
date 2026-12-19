@@ -5,7 +5,7 @@ import { DEFAULTS, RANGES, type Settings } from '../prefs.ts';
 import type { Session } from '../session.ts';
 import { Track } from '../track.ts';
 import { TRACKS } from '../trackdefs.ts';
-import { fmtTime, ordinal } from '../util.ts';
+import { fmtGap, fmtTime, ordinal } from '../util.ts';
 import { plural } from '../../../../../web-shared/src/util.ts';
 import { ITEM_NAMES } from '../wire.ts';
 import { STUCK_TEXT, leaveApp } from '../../../../../web-shared/src/leave.js';
@@ -244,6 +244,7 @@ export class Menus {
     el('h2', 'title', me && me.finishMs >= 0 ? (me.place === 1 ? 'You won' : `You finished ${ordinal(me.place)}`) : 'Race results', box);
     el('div', 'sub', `${TRACKS[s.meta?.track ?? 0].name}, ${plural(s.meta?.laps ?? 3, 'lap')}`, box);
     if (this.api.newBest() > 0) el('div', 'newbest', `New best lap  ${fmtTime(this.api.newBest())}`, box);
+    const winner = rows.find((r) => r.finishMs >= 0);
     const table = el('table', '', '', box);
     const head = el('tr', '', '', table);
     for (const h of ['', 'Driver', 'Time', 'Best lap', 'Pts']) el('th', '', h, head);
@@ -256,7 +257,8 @@ export class Menus {
       chip.style.cssText = `display:inline-block;vertical-align:middle;margin-right:9px;background:${hex(COLORS[r.color % COLORS.length])}`;
       name.append(r.name.replace(' (bot)', ''));
       if (r.bot) el('span', 'pill', 'Bot', name);
-      el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : r.present ? 'DNF' : 'Left', tr);
+      const time = el('td', 't', r.finishMs >= 0 ? fmtTime(r.finishMs) : r.present ? 'DNF' : 'Left', tr);
+      if (r.finishMs >= 0 && winner) el('small', 'gap', fmtGap(r.finishMs - winner.finishMs), time);
       el('td', 't', r.best >= 0 && (r.present || r.finishMs >= 0) ? fmtTime(r.best) : '-', tr);
       el('td', 't', r.finishMs >= 0 ? String(POINTS[r.place - 1] ?? 0) : '0', tr);
     }

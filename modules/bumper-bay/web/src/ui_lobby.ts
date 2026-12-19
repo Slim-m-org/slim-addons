@@ -34,17 +34,22 @@ export function startReason(host: boolean, enough = false): string {
   return 'Start needs a second boat. Turn bots on above, or wait for a friend.';
 }
 
+// The roster is edited where it stands, so people joining or changing never rebuild the Start button under a press.
+export function rosterHtml(m: UiModel, st: StateMsg): { head: string; list: string } {
+  const mem = [...st.members].sort((a, b) => a.slot - b.slot);
+  return { head: `Players (${mem.length}/${C.MAX_PLAYERS})`, list: mem.map((x) => memberRow(x, m.you, m.hostId)).join('') };
+}
+
 export function lobbyHtml(m: UiModel, st: StateMsg): string {
   const cfg = st.settings;
   const can = st.members.length >= 2;
-  const mem = [...st.members].sort((a, b) => a.slot - b.slot);
   const alone = m.humans < 2 && cfg.bots === BOTS_OFF;
   const size = cfg.fill;
   const host = m.you === m.hostId;
   return `<div class="scroll">
       <div><h2>Lobby</h2><p class="sub">Anyone who opens Bumper Bay here joins.</p></div>
-      <div><h3>Players (${mem.length}/${C.MAX_PLAYERS})</h3>
-        <ul class="roster">${mem.map((x) => memberRow(x, m.you, m.hostId)).join('')}</ul>
+      <div><h3 id="rosterHead"></h3>
+        <ul class="roster" id="rosterList"></ul>
         ${alone ? '<div class="wait"><i></i>Waiting for another player</div>' : ''}
         ${cfg.bots === BOTS_ALONE && m.humans >= 2 ? '<p class="hint">Bots sit out while two or more people are here. Pick Always to keep them.</p>' : ''}
       </div>

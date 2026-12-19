@@ -5,7 +5,7 @@ import { FOOD_NAME, FOODS, HAB_NAME, HABS } from '../rules/types.ts';
 import type { PubView } from '../view.ts';
 
 export type LineKind = 'act' | 'react' | 'gain' | 'round';
-export interface Line { kind: LineKind; seat: number; text: string }
+export interface Line { kind: LineKind; seat: number; text: string; ver?: number }
 export interface Float { seat: number; row: number; slot: number; text: string }
 
 const num = (n: Note[number]): number => Number(n);

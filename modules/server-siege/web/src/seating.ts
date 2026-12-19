@@ -32,7 +32,8 @@ export function joinNotice(before: CrewSeen | null, st: StateMsg, you: string): 
   const fresh = st.members.filter((x) => x.slot >= before.crew).sort((a, b) => Number(b.id === you) - Number(a.id === you) || a.slot - b.slot);
   const names = fresh.map((x) => (x.id === you ? 'You' : x.name));
   const last = names.pop() ?? 'Someone';
-  return `${names.length ? `${names.join(', ')} and ${last}` : last} joined the crew. Waves are now sized for ${st.crew} players.`;
+  const who = names.length ? `${names.join(', ')} and ${last}` : last;
+  return `${who} joined the crew. Waves are now sized for ${st.crew} players.`;
 }
 
 export interface PageLook { hidden: boolean; onMenu: boolean; played: boolean; seated: boolean }
