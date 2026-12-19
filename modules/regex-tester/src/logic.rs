@@ -5,6 +5,10 @@ use regex::RegexBuilder;
 const MAX_INPUT: usize = 20_000;
 const MAX_MATCHES: usize = 50;
 const MAX_SHOWN_CHARS: usize = 60;
+/// The most characters slim lets one message hold; a longer reply is refused whole.
+const MAX_MESSAGE_CHARS: usize = 4000;
+/// Room kept for the closing "... and 49 more" line.
+const MORE_LINE: usize = 24;
 const COMPILED_SIZE_LIMIT: usize = 1 << 20;
 
 pub fn apply(command: &str, input: &str) -> Result<String, String> {
@@ -44,17 +48,26 @@ fn test(input: &str) -> Result<String, String> {
     }
     let names: Vec<Option<&str>> = re.capture_names().collect();
     let mut out = vec![format!("{total} {}", if total == 1 { "match" } else { "matches" })];
+    let mut used = out[0].chars().count();
+    let mut listed = 0;
     for (n, caps) in re.captures_iter(subject).take(MAX_MATCHES).enumerate() {
         let whole = caps.get(0).expect("group 0 always matches");
-        out.push(format!("{}: {} at {}", n + 1, show(whole.as_str()), char_range(subject, whole.range())));
+        let mut lines = vec![format!("{}: {} at {}", n + 1, show(whole.as_str()), char_range(subject, whole.range()))];
         for (i, name) in names.iter().enumerate().skip(1) {
             let label = name.map_or_else(|| i.to_string(), str::to_string);
             let value = caps.get(i).map_or_else(|| "(unset)".to_string(), |m| show(m.as_str()));
-            out.push(format!("   {label} = {value}"));
+            lines.push(format!("   {label} = {value}"));
         }
+        let size: usize = lines.iter().map(|line| line.chars().count() + 1).sum();
+        if used + size + MORE_LINE > MAX_MESSAGE_CHARS {
+            break;
+        }
+        used += size;
+        listed += 1;
+        out.extend(lines);
     }
-    if total > MAX_MATCHES {
-        out.push(format!("... and {} more", total - MAX_MATCHES));
+    if total > listed {
+        out.push(format!("... and {} more", total - listed));
     }
     Ok(out.join("\n"))
 }
@@ -76,6 +89,15 @@ mod tests {
 
     fn run(input: &str) -> String {
         apply("test", input).unwrap()
+    }
+
+    #[test]
+    fn many_matches_with_many_groups_still_fit_in_one_message() {
+        let subject = "abcdefgh ".repeat(50);
+        let out = run(&format!("(\\w)(\\w)(\\w)(\\w)(\\w)(\\w) :: {subject}"));
+        assert!(out.chars().count() <= MAX_MESSAGE_CHARS, "{} chars", out.chars().count());
+        assert!(out.starts_with("50 matches"), "{out}");
+        assert!(out.ends_with(" more"), "{out}");
     }
 
     #[test]
