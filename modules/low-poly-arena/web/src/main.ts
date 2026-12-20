@@ -40,6 +40,7 @@ import { Ui } from './ui/ui.ts';
 import { BLAST_R, FUSE_MS } from './grenades.ts';
 import { ZipRide } from './zipline.ts';
 import { dirFrom } from './util.ts';
+import { Spectator, watchLine } from './spectate.ts';
 import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
@@ -127,8 +128,6 @@ let sprinting = false;
 let zoomStep = 0;
 let fovNow = 0;
 let lookFov = 0;
-let watchIdx = 0;
-let watchHeld = false;
 let autoQuality = true;
 let cameraOverride: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null;
 
@@ -475,7 +474,7 @@ function startNet(): void {
 
 function boot(): void {
   session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
-  survival = new SurvivalClient(session, audio);
+  survival = new SurvivalClient(session, audio, { top: ui.topCol, team: ui.leftCol, corner: ui.cornerL });
   if (!hasWebGl()) {
     ui.fatal('WebGL is not available', 'This game draws in 3D with WebGL, and this browser or device has it turned off or does not support it. Try another browser, or enable hardware acceleration.');
     return;
@@ -506,7 +505,7 @@ function boot(): void {
     },
     now: () => session.time,
   });
-  gear = new GearHud(ui.root);
+  gear = new GearHud(ui.root, ui.cornerR);
   input = new Input(ui.canvas, {
     onLockChange: onLockChange,
     onToggleScore: (on) => (showScore = on),
@@ -611,6 +610,8 @@ function whoRows(): Array<{ name: string; bot: boolean; color: string; team: num
 
 function playerInput(dt: number): PlayerInput {
   const polled = input.poll(dt);
+  lastWatch = polled.watchStep;
+  lastWatchView = polled.watchView;
   lastDyaw = polled.dyaw;
   lastDpitch = polled.dpitch;
   const me = session.me;
@@ -634,7 +635,8 @@ function playerInput(dt: number): PlayerInput {
 
 function cameraState(alpha: number): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
   const me = session.me;
-  if (!me.placed) return session.queued && started ? followCamera() : overviewCamera();
+  if (spectating()) return spectateCamera();
+  if (!me.placed) return overviewCamera();
   const x = me.prev.x + (me.body.x - me.prev.x) * alpha;
   const z = me.prev.z + (me.body.z - me.prev.z) * alpha;
   const y = me.prev.y + (me.body.y - me.prev.y) * alpha;
@@ -688,16 +690,30 @@ function overviewCamera(): { x: number; y: number; z: number; yaw: number; pitch
   return { x, y: w.terrain ? groundAt(w, x, z) + 21 : w.id === 2 ? 15 : 13, z, yaw: a, pitch: w.terrain ? -0.28 : -0.45, roll: 0 };
 }
 
-// Waiting for a seat: look over the shoulder of somebody who is playing.
-function followCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
-  const playing = views.filter((v) => v.alive && !v.watching);
-  if (playing.length === 0) return overviewCamera();
-  const v = playing[watchIdx % playing.length];
-  const d = dirFrom(v.yaw, v.pitch * 0.5);
-  const eye = v.y + 2.1;
-  const wall = raycastWorld(session.world, v.x, eye, v.z, -d[0], -d[1], -d[2], 4.5);
-  const back = Math.max(0.3, (wall?.t ?? 4.5) - 0.3);
-  return { x: v.x - d[0] * back, y: eye - d[1] * back, z: v.z - d[2] * back, yaw: v.yaw, pitch: v.pitch * 0.5, roll: 0 };
+const spectator = new Spectator();
+let lastWatch = 0;
+let lastWatchView = false;
+
+// Out for the wave, or waiting for a seat: watching somebody else play.
+function spectating(): boolean {
+  if (!started) return false;
+  const me = session.me;
+  if (!me.placed) return session.queued || session.watching;
+  return survival.active && !me.alive && session.sv.players.get(session.mySlot)?.st === 2;
+}
+
+function spectateCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
+  const t = spectator.target(views, session.mySlot);
+  if (t) return spectator.follow(t, session.world);
+  const me = session.me;
+  return me.placed ? spectator.lastLook({ x: me.body.x, y: me.body.y, z: me.body.z }, session.time) : overviewCamera();
+}
+
+// The line for somebody watching, naming the player on screen.
+function watchText(): string | null {
+  if (!spectating()) return null;
+  const t = spectator.target(views, session.mySlot);
+  return watchLine(t ? t.name : null, session.me.placed);
 }
 
 function frame(nowMs: number): void {
@@ -724,14 +740,16 @@ function frame(nowMs: number): void {
   }
 
   input.active = started && !ui.overlayVisible();
-  touchPad?.setPlaying(input.active, session.me.alive);
+  touchPad?.setPlaying(input.active, session.me.alive || spectating());
   const pin = playerInput(dt);
-  if (pin.fire && !watchHeld && session.queued) watchIdx++;
-  watchHeld = pin.fire;
   sprinting = pin.sprint && pin.fwd > 0 && !pin.aim;
   session.me.lungeAt = nearestEnemy();
   session.update(dt, pin);
   views = session.views();
+  if (spectating()) {
+    if (lastWatch !== 0 && spectator.swallow(nowMs)) spectator.step(views, session.mySlot, lastWatch);
+    if (lastWatchView) spectator.toggleView();
+  }
   const me = session.me;
   const body = bodyNews();
   head.update(dt, body, me.body.crouch ? 1.1 : 1.62);
@@ -746,7 +764,7 @@ function frame(nowMs: number): void {
     if (!started || !input.locked) refreshOverlay();
   }
   if (netStatus === 'reconnecting') ui.setBanner('Reconnecting...');
-  else if (session.queued && started) ui.setBanner(`Waiting for your turn. ${touchPad?.mode.on ? 'Tap' : 'Click'} to switch player`);
+  else if (spectating() && !survival.active) ui.setBanner(watchText());
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
 
@@ -774,7 +792,8 @@ function frame(nowMs: number): void {
   audio.listen([cam.x, cam.y, cam.z], cam.yaw, cam.pitch);
   if (me.alive && me.body.onGround && !me.body.sliding) audio.walk(me.walked, speed, underfoot(), me.body.crouch);
   if (me.alive && me.placed) audio.heartbeat(session.hp, dt);
-  r.hurt = !me.placed ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
+  r.hurt = !me.placed || spectating() ? 0 : me.alive ? clamp((40 - session.hp) / 40, 0, 1) * 0.7 : 0.9;
+  survival.view = { yaw: cam.yaw, watch: survival.active ? watchText() : null, detail: showScore };
   survival.frame(r, views, Math.ceil(session.clockLeftMs() / 1000), input.pad.inUse);
   const w = WEAPONS[me.weapon];
   r.showNades(session.nades.poses(session.time));
@@ -800,7 +819,6 @@ function frame(nowMs: number): void {
 function updateGear(camYaw: number, speed: number, dt: number): void {
   const me = session.me;
   const live = me.alive && me.placed;
-  gear.setMelee(input.pad.inUse ? 'R3' : survival.active ? 'F' : 'V', me.weapon === BLADE ? 'Cut, or aim to thrust' : 'Melee');
   gear.setGrenades(me.hand.count, live, me.hand.busy ? Math.max(0, 1 - me.hand.cookMs / FUSE_MS) : -1);
   const riding = me.rope.active;
   const grab = live && !riding && ZipRide.reach(session.world, me.body, me.yaw) !== null;
@@ -859,7 +877,7 @@ function flecks(at: number[]): number {
 function updateHud(weaponName: string): void {
   const me = session.me;
   const rows = session.scoreboard();
-  ui.setPlaced(me.placed);
+  ui.setPlaced(me.placed && !spectating());
   arcs.update(me.yaw, performance.now());
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   feedback.health(me.alive ? session.hp : 0, me.alive);

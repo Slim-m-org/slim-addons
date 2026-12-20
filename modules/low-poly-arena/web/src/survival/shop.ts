@@ -96,6 +96,7 @@ export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
   if (s.kind === 'wall') {
     const bit = 1 << s.item;
     const have = (p.owned & bit) !== 0;
+    if (have && WEAPONS[s.item]?.melee === true) return false;
     if (!spend(p, have ? Math.round((s.cost / 2) * ammoMul(p.cards)) : s.cost)) return false;
     p.owned |= bit;
     refill(p, ent);

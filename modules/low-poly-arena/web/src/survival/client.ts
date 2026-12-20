@@ -5,17 +5,21 @@ import type { Session } from '../session.ts';
 import { BUFFS } from './buffs.ts';
 import { hitFoe } from './foehit.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, ST_DYING, type FoePose } from './foes.ts';
-import { SurvivalHud } from './hud.ts';
+import { SurvivalHud, type HudSlots } from './hud.ts';
 import { DOORS, GARAGE, STEAM, STRIKE_NONE, bossName, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, specialRule, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
 // What the survival mode needs from the page each frame, kept out of main.ts: foes to the renderer, sounds for what happened, the HUD.
 export class SurvivalClient {
-  private readonly hud = new SurvivalHud();
+  private readonly hud: SurvivalHud;
   private foes: FoeView[] = [];
+  // Set by the page each frame: where the camera looks, the line for a watcher, and whether Tab is held.
+  view = { yaw: 0, watch: null as string | null, detail: false };
 
-  constructor(private readonly session: Session, private readonly audio: Audio3) {}
+  constructor(private readonly session: Session, private readonly audio: Audio3, slots: HudSlots) {
+    this.hud = new SurvivalHud(slots);
+  }
 
   // A vent hisses a moment before it vents, and roars as it does; both are heard from where it is.
   private steamChanged(index: number, now: 'on' | 'warn' | 'off'): void {
@@ -84,9 +88,9 @@ export class SurvivalClient {
       where,
       project: (x, y, z) => r.project(x, y, z),
       prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon) : null,
-      held: me.weapon,
       summaryLeftSec: secondsLeft,
       pad,
+      ...this.view,
     });
   }
 

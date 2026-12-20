@@ -158,7 +158,7 @@ export class Input {
   }
 
   // Look deltas are applied by the caller per frame; arrow keys cover the case where pointer lock is unavailable.
-  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number; streak: number } {
+  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number; streak: number; watchStep: number; watchView: boolean } {
     let dyaw = this.lookYaw;
     let dpitch = this.lookPitch;
     this.lookYaw = 0;
@@ -203,6 +203,9 @@ export class Input {
       pick: this.pick,
     };
     if (touched) applyTouch(input, touched.frame);
+    const watchStep = this.watchEdges(k, input.fire, g.grenade, g.zip, this.weapon === -2);
+    const watchView = k.has('KeyV') && !this.prevV;
+    this.prevV = k.has('KeyV');
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
@@ -214,6 +217,22 @@ export class Input {
     const tapped = touched && !this.h.picking() ? touched.frame.streak : -1;
     const streak = this.streak >= 0 ? this.streak : tapped >= 0 ? tapped : padPick ? -1 : g.streak;
     this.streak = -1;
-    return { input, dyaw, dpitch, switchToggle, wheel, streak };
+    return { input, dyaw, dpitch, switchToggle, wheel, streak, watchStep, watchView };
+  }
+
+  private prevE = false;
+  private prevFire = false;
+  private prevLb = false;
+  private prevV = false;
+
+  // Whom to watch while out: a click, E or the right bumper steps on, Q or the left bumper steps back.
+  private watchEdges(k: Set<string>, fire: boolean, lb: boolean, rb: boolean, q: boolean): number {
+    const e = k.has('KeyE');
+    const next = (e && !this.prevE) || (fire && !this.prevFire) || rb;
+    const back = q || (lb && !this.prevLb);
+    this.prevE = e;
+    this.prevFire = fire;
+    this.prevLb = lb;
+    return (next ? 1 : 0) - (back ? 1 : 0);
   }
 }

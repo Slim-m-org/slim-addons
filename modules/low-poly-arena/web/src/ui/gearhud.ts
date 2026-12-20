@@ -2,16 +2,15 @@ import { el } from './ui.ts';
 import { BLAST_R } from '../grenades.ts';
 
 const CSS = `
-#gear{position:absolute;right:22px;bottom:122px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;padding:7px 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-#gear .row{display:flex;align-items:center;gap:8px}
-#gear kbd{font-size:11px;padding:0 6px}
+#gear{display:flex;align-items:center;gap:5px}
+#gear .row{display:flex;align-items:center;gap:5px}
 #gear .pip{width:12px;height:19px;border-radius:5px 5px 4px 4px;background:#6c7a52;box-shadow:inset 0 -5px 0 rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.5);position:relative;transition:opacity .15s,transform .15s}
 #gear .pip::before{content:"";position:absolute;left:3px;top:-5px;width:6px;height:5px;border-radius:2px 2px 0 0;background:#9aa2ad}
 #gear .pip.off{opacity:.18;transform:scale(.8)}
 #gear .fuse{width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
 #gear .fuse div{height:100%;width:100%;background:var(--warm);transform-origin:left}
 #gear .fuse.hot div{background:var(--danger)}
-#zipHint{position:absolute;left:50%;bottom:168px;transform:translateX(-50%);padding:6px 14px;font-size:14px;white-space:nowrap}
+#zipHint{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);font-size:14px;white-space:nowrap}
 #zipHint kbd{margin-right:6px}
 .nm{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 .nm b{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:3px solid var(--warm);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 14px rgba(245,160,74,.7);animation:nm .5s ease-in-out infinite alternate}
@@ -29,27 +28,27 @@ export interface Threat { x: number; y: number; visible: boolean; bearing: numbe
 
 // What the grenade hand and the zipline put on screen: the count, the fuse while cooking, a prompt, and a marker for each live grenade near you.
 export class GearHud {
-  private readonly box = el('div', 'gear', 'panel hidden');
+  private readonly box = el('div', 'gear', 'hidden');
   private readonly pips = [el('i', '', 'pip'), el('i', '', 'pip')];
   private readonly fuse = el('div', '', 'fuse');
-  private readonly meleeKey = el('kbd', '', '', 'V');
-  private readonly meleeText = el('span');
   private readonly fuseBar = el('div');
-  private readonly hint = el('div', 'zipHint', 'panel hidden');
+  private readonly hint = el('div', 'zipHint', 'hidden');
   private readonly marks: HTMLElement[] = [];
   private readonly layer = el('div', '', 'hud');
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, corner: HTMLElement) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
     const row = el('div', '', 'row');
-    row.append(el('kbd', '', '', 'G'), ...this.pips);
+    row.append(...this.pips);
     this.fuse.appendChild(this.fuseBar);
-    const melee = el('div', '', 'row');
-    melee.append(this.meleeKey, this.meleeText);
-    this.box.append(row, this.fuse, melee);
-    this.layer.append(this.box, this.hint);
+    this.box.append(row, this.fuse);
+    this.box.dataset.slot = 'grenades';
+    this.hint.dataset.slot = 'hint';
+    this.layer.dataset.layer = 'world';
+    corner.prepend(this.box);
+    this.layer.append(this.hint);
     parent.appendChild(this.layer);
   }
 
@@ -62,12 +61,6 @@ export class GearHud {
       this.fuseBar.style.transform = `scaleX(${Math.max(0, Math.min(1, cook))})`;
       this.fuse.classList.toggle('hot', cook < 0.34);
     }
-  }
-
-  // The key of the quick melee, named where the weapon is.
-  setMelee(key: string, text: string): void {
-    if (this.meleeKey.textContent !== key) this.meleeKey.textContent = key;
-    if (this.meleeText.textContent !== text) this.meleeText.textContent = text;
   }
 
   setHint(key: string, text: string | null): void {

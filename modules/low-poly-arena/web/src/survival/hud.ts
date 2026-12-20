@@ -1,19 +1,18 @@
-import { WEAPONS } from '../combat.ts';
 import { BUFFS } from './buffs.ts';
-import { CARDS } from './cards.ts';
-import { KIND_BOSS, KIND_WAILER, ST_DYING } from './foes.ts';
-import { BANNER_MS, CSS, POP_MS } from './hudcss.ts';
-import { clearZones, declutter, promptVisible, downText, recapLine, type Box } from './hudlayout.ts';
-import { marksOf, MARK_POOL } from './hudmarks.ts';
-import { SQUARE_MAP, UPGRADES, bossName, exitGateName, exitName, exitPlaceName, layoutId, placeName } from './layout.ts';
+import { KIND_BOSS, ST_DYING } from './foes.ts';
+import { CSS, DETAIL_MS, POP_MS } from './hudcss.ts';
+import { clearZones, declutter, downLine, facing, turnTo, type Box } from './hudlayout.ts';
+import { marksOf, MARK_POOL, tornWindows } from './hudmarks.ts';
+import { Hints } from './hints.ts';
+import { UPGRADES, bossName, exitName, exitPlaceName, placeName } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
-import { forgeLevel } from './shop.ts';
-import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE, specialRule } from './waves.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
 
-const el = (cls: string, parent?: HTMLElement): HTMLDivElement => {
+const el = (cls: string, parent?: HTMLElement, slot = ''): HTMLDivElement => {
   const d = document.createElement('div');
   d.className = cls;
+  if (slot) d.dataset.slot = slot;
   parent?.appendChild(d);
   return d;
 };
@@ -25,94 +24,101 @@ export interface HudFeed {
   where: (slot: number) => { x: number; y: number; z: number } | null;
   project: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean };
   prompt: Prompt | null;
-  // The weapon in this player's hands, so the forge level can be shown.
-  held: number;
   summaryLeftSec: number;
   // True while the player uses a controller, whose arrows pick a reward.
   pad: boolean;
+  // Where the camera looks, so a prompt can wait until its target is in front.
+  yaw: number;
+  // The line for somebody who is out and watching a teammate, or null.
+  watch: string | null;
+  // Tab is held: show the numbers.
+  detail: boolean;
 }
+
+// Where the parts that share the screen with the rest of the game go.
+export interface HudSlots { top: HTMLElement; team: HTMLElement; corner: HTMLElement }
 
 const KEY_PICKS = ['1', '2', '3'];
 const PAD_PICKS = ['Up', 'Left', 'Right'];
-
-const COLORS = ['#ff8a4a', '#58d3ff', '#ffd36a', '#7dff9a'];
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 // Names come from other people, and these lines are set as HTML.
 const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 
-// What the team is trying to do right now, in one line that stays on screen.
-export function goalOf(z: SvFrame, me: SvPlayer | undefined): { text: string; hot: boolean } {
-  if (me && me.offer.length > 0) return { text: 'Pick a reward', hot: true };
-  if (z.exit === 1) return { text: z.pad > 0 ? 'Hold the pad: everyone stays on it' : `Everyone to the ${exitName()} pad past the ${exitGateName()}, or stay on`, hot: true };
-  const wailer = z.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
-  if (z.phase !== PHASE_PREP && wailer) return { text: 'Kill the Wailer first: its cry drives the pack', hot: true };
-  if (z.phase !== PHASE_PREP && z.foes.some((f) => f.kind === KIND_BOSS && f.state !== ST_DYING)) return { text: `Bring down ${bossName()}: dodge the red floor, shoot the glowing chest`, hot: true };
-  if (z.phase === PHASE_PREP) return { text: z.wave === 0 ? (layoutId() === SQUARE_MAP ? 'Spend your points, then watch the street ends: foes come out of the fog, tear the barricades down and climb the walls' : 'Spend your points, then hold the windows: foes pull the boards off and climb in') : 'Repair boards, spend points, open a door. Revive anyone down', hot: false };
-  if (z.wave >= WIN_WAVE) return { text: `Endless night: wave ${z.wave}. The ${exitName()} waits at the ${exitPlaceName()}`, hot: false };
-  return { text: `Survive to wave ${WIN_WAVE}, then reach the ${exitName()}`, hot: false };
+// What the team is trying to do, in a few words; shown on Tab and for a moment when the wave changes.
+export function goalOf(z: SvFrame, me: SvPlayer | undefined): string {
+  if (me && me.offer.length > 0) return 'Pick a reward';
+  if (z.exit === 1) return `Everyone to the ${exitName()} pad`;
+  if (z.wave >= WIN_WAVE) return `Endless night. The ${exitName()} waits at the ${exitPlaceName()}`;
+  return `Reach wave ${WIN_WAVE}, then the ${exitName()}`;
 }
 
-// The survival screen furniture: wave, goal, points, what the use key would do, the team, labels in the world, and the end of the run.
+
+
+// The survival screen: wave line, boss, status, the team, points, the reward strip, the prompt, labels in the world, and the end of the run.
 export class SurvivalHud {
   private readonly root: HTMLDivElement;
-  private readonly col: HTMLDivElement;
-  private readonly slot: HTMLDivElement;
   private readonly wave: HTMLDivElement;
-  private readonly goal: HTMLDivElement;
-  private readonly count: HTMLDivElement;
-  private readonly pts: HTMLDivElement;
+  private readonly boss: HTMLDivElement;
+  private readonly status: HTMLDivElement;
+  private readonly detail: HTMLDivElement;
   private readonly team: HTMLDivElement;
+  private readonly pts: HTMLDivElement;
+  private readonly pops: HTMLDivElement;
   private readonly prompt: HTMLDivElement;
-  private readonly down: HTMLDivElement;
+  private readonly world: HTMLDivElement;
+  private readonly edges: HTMLDivElement[];
   private readonly over: HTMLDivElement;
   private readonly mood: HTMLDivElement;
-  private readonly buffs: HTMLDivElement;
-  private readonly boss: HTMLDivElement;
-  private readonly note: HTMLDivElement;
-  private readonly pops: HTMLDivElement;
-  private readonly cards: HTMLDivElement;
   private readonly marks: HTMLDivElement[] = [];
+  private readonly mine: HTMLElement[];
+  private readonly hints = new Hints();
   private last = new Map<string, string>();
   private base = new Map<number, { kills: number; repairs: number; revives: number }>();
   private baseWave = -1;
-  private noteTimer = 0;
+  private changeKey = '';
+  private detailUntil = 0;
 
-  constructor() {
+  constructor(slots: HudSlots) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
     this.root = el('sv');
     this.root.hidden = true;
     this.mood = el('mood', this.root);
-    this.col = el('col', this.root);
-    this.wave = el('wave', this.col);
-    this.slot = el('slot', this.col);
-    this.goal = el('goal', this.slot);
-    this.note = el('banner', this.slot);
-    this.count = el('count', this.col);
-    this.team = el('team', this.col);
-    this.buffs = el('buffs', this.col);
-    this.boss = el('boss', this.col);
-    this.down = el('dnote', this.col);
+    this.wave = el('svt-wave', slots.top, 'wave');
+    this.boss = el('svt-boss', slots.top, 'boss');
+    this.status = el('svt-status', slots.top, 'status');
+    this.detail = el('svt-detail', slots.top, 'detail');
+    this.team = el('svt-team', slots.team, 'team');
+    this.pts = el('svt-pts', slots.corner, 'points');
+    slots.corner.prepend(this.pts);
+    this.mine = [this.wave, this.boss, this.status, this.detail, this.team, this.pts];
     this.pops = el('pops', this.root);
-    this.pts = el('pts', this.root);
-    this.cards = el('cards', this.root);
-    this.prompt = el('prompt', this.root);
-    for (let i = 0; i < MARK_POOL; i++) this.marks.push(el('tag', this.root));
+    this.pops.dataset.layer = 'pop';
+    this.prompt = el('svt-prompt', this.root, 'prompt');
+    this.world = el('', this.root);
+    this.world.dataset.layer = 'world';
+    for (let i = 0; i < MARK_POOL; i++) this.marks.push(el('tag', this.world));
+    this.edges = [el('edge left', this.world), el('edge right', this.world)];
     this.over = el('over', this.root);
+    this.over.dataset.layer = 'over';
     document.body.appendChild(this.root);
   }
 
   hide(): void {
     this.root.hidden = true;
-    this.root.classList.remove('offering');
+    for (const n of [...this.mine, this.prompt]) n.style.display = 'none';
   }
 
   private text(key: string, node: HTMLElement, html: string): void {
     if (this.last.get(key) === html) return;
     this.last.set(key, html);
     node.innerHTML = html;
+  }
+
+  private shown(node: HTMLElement, on: boolean): void {
+    node.style.display = on ? '' : 'none';
   }
 
   update(f: HudFeed): void {
@@ -124,19 +130,27 @@ export class SurvivalHud {
     this.root.hidden = false;
     const me = f.mirror.players.get(f.slot);
     const over = z.phase === PHASE_OVER;
-    this.showWave(z);
+    const now = performance.now();
+    this.noteChange(z, now);
+    const showMore = f.detail || now < this.detailUntil;
     this.mood.className = `mood${z.phase === PHASE_PREP ? '' : z.special === SPECIAL_WHITEOUT ? ' white' : z.special === SPECIAL_BLACKOUT ? ' black' : z.special === SPECIAL_RUSH ? ' rush' : ''}`;
-    this.showGoal(z, me);
-    this.showCount(z);
-    this.text('buffs', this.buffs, z.buffs.map((b) => `<span style="border-color:${hex(BUFFS[b.type].color)}">${BUFFS[b.type].name} ${b.sec}</span>`).join(''));
+    this.showWave(z);
     this.showBoss(z.foes);
-    this.showPoints(me, f.held);
-    this.showTeam(f, z);
-    this.showCards(me, f.pad);
-    this.showPrompt(f.prompt, (me?.offer.length ?? 0) > 0);
-    this.showDown(over ? 0 : me?.st ?? 0, me?.rem ?? 0);
+    this.showStatus(over ? 0 : me?.st ?? 0, me?.rem ?? 0, f.watch);
+    this.showDetail(z, me, showMore);
+    this.showPoints(me);
+    this.showTeam(f, z, showMore);
+    this.showPrompt(f, me);
     this.showMarks(f, z, me, over);
     this.showOver(f, z, over);
+  }
+
+  // The extra lines come up for a moment whenever the wave or its phase changes.
+  private noteChange(z: SvFrame, now: number): void {
+    const key = `${z.wave}.${z.phase}`;
+    if (key === this.changeKey) return;
+    this.changeKey = key;
+    this.detailUntil = now + DETAIL_MS;
   }
 
   // A short line that floats up from the middle of the screen and goes: points earned, armour broken.
@@ -147,62 +161,49 @@ export class SurvivalHud {
     window.setTimeout(() => p.remove(), POP_MS);
   }
 
-  // Called when something worth announcing happens: a boss, a special wave, a gift.
-  banner(title: string, sub: string, color: number): void {
-    this.note.innerHTML = `<b style="color:${hex(color)}">${plain(title)}</b><i>${plain(sub)}</i>`;
-    this.note.classList.remove('show');
-    void this.note.offsetWidth;
-    this.slot.classList.add('noting');
-    this.note.classList.add('show');
-    window.clearTimeout(this.noteTimer);
-    this.noteTimer = window.setTimeout(() => {
-      this.slot.classList.remove('noting');
-      this.note.classList.remove('show');
-      this.note.textContent = '';
-    }, BANNER_MS);
-  }
+  // The announcement banners are cut: the wave line, the team list and the story lines say it.
+  banner(_title: string, _sub: string, _color: number): void {}
 
   private showWave(z: SvFrame): void {
-    const prep = z.phase === PHASE_PREP;
-    const tag = z.special > 0 && !prep ? ` - ${SPECIAL_NAMES[z.special]}` : '';
-    const head = z.wave === 0 ? 'GET READY' : `WAVE ${z.wave}<span> / ${WIN_WAVE}${tag}</span>`;
-    const sub = prep ? (z.wave === 0 ? 'the night begins' : 'wave cleared') : `${z.left} left${z.special > 0 ? `. ${specialRule(z.special)}` : ''}`;
-    this.text('wave', this.wave, `<b>${head}</b><i>${plain(sub)}</i>`);
-  }
-
-  private showGoal(z: SvFrame, me: SvPlayer | undefined): void {
-    const g = goalOf(z, me);
-    this.goal.className = `goal${g.hot ? ' hot' : ''}`;
-    this.text('goal', this.goal, plain(g.text));
-  }
-
-  private showCount(z: SvFrame): void {
-    const on = z.phase === PHASE_PREP && z.breakMs > 0;
-    this.count.style.display = on ? '' : 'none';
-    if (!on) return;
-    const total = z.wave === 0 ? 30000 : 18000;
-    this.text('count', this.count, `${z.wave === 0 ? 'First wave' : 'Next wave'} in <b>${Math.ceil(z.breakMs / 1000)}</b><div class="bar"><div style="width:${Math.min(100, Math.round((z.breakMs / total) * 100))}%"></div></div>`);
+    this.shown(this.wave, true);
+    if (z.phase === PHASE_PREP && z.breakMs > 0) {
+      const total = z.wave === 0 ? 30000 : 18000;
+      const head = z.wave === 0 ? 'Get ready' : `Wave ${z.wave} cleared`;
+      this.text('wave', this.wave, `<b>${head}</b> <i>- next wave in ${Math.ceil(z.breakMs / 1000)}</i><div class="bar"><div style="width:${Math.min(100, Math.round((z.breakMs / total) * 100))}%"></div></div>`);
+      return;
+    }
+    const tag = z.special > 0 ? ` - ${SPECIAL_NAMES[z.special]}` : '';
+    this.text('wave', this.wave, `<b>Wave ${z.wave}</b> <i>/ ${WIN_WAVE} - ${z.left} left${tag}</i>`);
   }
 
   private showBoss(foes: Array<{ kind: number; state: number; hp: number }>): void {
     const boss = foes.find((f) => f.kind === KIND_BOSS && f.state !== ST_DYING);
-    this.boss.style.display = boss ? '' : 'none';
+    this.shown(this.boss, boss !== undefined);
     if (boss) this.text('boss', this.boss, `${bossName().toUpperCase()}<div><div style="width:${Math.round((boss.hp / 15) * 100)}%"></div><i style="left:33%"></i><i style="left:66%"></i></div>`);
   }
 
-  private showPoints(me: SvPlayer | undefined, held: number): void {
-    const owned = me?.upg ?? 0;
-    const chips = UPGRADES.slice(0, 4).map((u, i) => `<span title="${u.name}" style="background:${(owned & (1 << i)) !== 0 ? COLORS[i] : 'transparent'}"></span>`).join('');
-    const lives = me && me.lives > 0 ? `<u>Last Stand x${me.lives}</u>` : '';
-    const level = me ? forgeLevel(me.wl, held) : 0;
-    const gun = level > 0 ? `<small>${WEAPONS[held]?.name ?? ''} +${level}</small>` : '';
-    const cards = me ? CARDS.filter((c) => (me.cards & (1 << c.id)) !== 0).map((c) => c.name).join(', ') : '';
-    this.text('pts', this.pts, `<small>POINTS</small><b>${me?.points ?? 0}</b><div class="chips">${chips}${lives}</div>${gun}${cards ? `<small>${plain(cards)}</small>` : ''}`);
+  private showStatus(st: number, rem: number, watch: string | null): void {
+    const hint = st === 1 ? this.hints.once('down', 'Crawl, shoot, wait for a hand') : '';
+    this.shown(this.status, st !== 0 || watch !== null);
+    this.status.className = `svt-status${watch !== null ? ' watch' : ''}`;
+    if (watch !== null) this.text('status', this.status, plain(watch));
+    else if (st !== 0) this.text('status', this.status, st === 1 ? `${downLine(st, rem)}<div class="bar"><div style="width:${Math.round((rem / 45) * 100)}%"></div></div>${hint ? `<small>${hint}</small>` : ''}` : downLine(st, rem));
   }
 
-  private recapOf(z: SvFrame, p: SvPlayer): string {
-    const line = z.phase === PHASE_PREP && z.wave > 0 && this.baseWave === z.wave ? recapLine(this.base.get(p.slot), p) : '';
-    return line ? `<span class="recap">${line}</span>` : '';
+  private showDetail(z: SvFrame, me: SvPlayer | undefined, on: boolean): void {
+    this.shown(this.detail, on);
+    if (!on) return;
+    const buffs = z.buffs.map((b) => `${BUFFS[b.type].name} ${b.sec}`).join(', ');
+    const cards = '';
+    const lives = me && me.lives > 0 ? `Last Stand ${me.lives}` : '';
+    const first = z.wave === 0 && z.phase === PHASE_PREP ? this.hints.once('prep', 'Buy at the walls, then hold the windows') : '';
+    const rows = [first, [lives, cards, buffs].filter(Boolean).join(' - ')].filter(Boolean);
+    this.text('detail', this.detail, rows.map((r) => `<div>${plain(r)}</div>`).join(''));
+  }
+
+  private showPoints(me: SvPlayer | undefined): void {
+    this.shown(this.pts, true);
+    this.text('pts', this.pts, `<b>${me?.points ?? 0}</b><i>points</i>`);
   }
 
   private trackWave(z: SvFrame): void {
@@ -211,49 +212,45 @@ export class SurvivalHud {
     this.base = new Map(z.players.map((p) => [p.slot, { kills: p.kills, repairs: p.repairs, revives: p.revives }]));
   }
 
-  private showTeam(f: HudFeed, z: SvFrame): void {
+  private showTeam(f: HudFeed, z: SvFrame, more: boolean): void {
     this.trackWave(z);
+    const many = z.players.length > 1;
+    this.shown(this.team, many);
+    if (!many) return;
     const rows = z.players.map((p) => {
-      const state = p.st === 1 ? `DOWN ${p.rem} s` : p.st === 2 ? 'out till next wave' : `${p.points}`;
-      return `<div class="${p.st === 1 ? 'dn' : p.st === 2 ? 'out' : ''}${p.slot === f.slot ? ' me' : ''}"><span>${plain(f.name(p.slot))}</span><span>${state}</span>${this.recapOf(z, p)}</div>`;
+      const state = p.st === 1 ? `Down ${p.rem}` : p.st === 2 ? 'Out' : '';
+      const num = more ? `<small>${p.points} - ${p.kills} kills</small>` : '';
+      return `<div class="${p.st === 1 ? 'dn' : p.st === 2 ? 'out' : ''}${p.slot === f.slot ? ' me' : ''}"><span>${plain(f.name(p.slot))}</span><span>${state}${num}</span></div>`;
     });
-    this.text('team', this.team, z.players.length > 1 ? rows.join('') : '');
+    this.text('team', this.team, rows.join(''));
   }
 
-  private showCards(me: SvPlayer | undefined, pad: boolean): void {
-    const offer = me?.offer ?? [];
-    this.cards.style.display = offer.length ? '' : 'none';
-    this.root.classList.toggle('offering', offer.length > 0);
-    if (!offer.length) return;
-    this.text('cards', this.cards, offer.map((id, i) => `<div><kbd>${(pad ? PAD_PICKS : KEY_PICKS)[i]}</kbd><b>${CARDS[id].name}</b><span class="gain">${CARDS[id].gain}</span><br><span class="cost">but ${CARDS[id].cost}</span></div>`).join(''));
-  }
-
-  private showPrompt(p: Prompt | null, raised: boolean): void {
-    this.prompt.style.display = promptVisible(p !== null, raised) ? '' : 'none';
-    if (!p) return;
-    this.prompt.className = `prompt${p.ok ? '' : ' no'}`;
+  private showPrompt(f: HudFeed, me: SvPlayer | undefined): void {
+    const p = f.prompt;
+    const here = f.where(f.slot);
+    const show = p !== null && !p.idle && here !== null && facing(f.yaw, here, p.at);
+    this.shown(this.prompt, show);
+    if (!show || !p) return;
+    this.prompt.className = `svt-prompt${p.ok ? '' : ' no'}`;
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
     const price = p.price === null ? '' : `<b>${p.price}</b>`;
-    this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${p.key.startsWith('Hold') ? 'hold ' : ''}${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
-  }
-
-  private showDown(st: number, rem: number): void {
-    this.down.style.display = st === 0 ? 'none' : '';
-    if (st === 0) return;
-    this.text('down', this.down, downText(st, rem));
+    this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
   }
 
   private showMarks(f: HudFeed, z: SvFrame, me: SvPlayer | undefined, over: boolean): void {
     const here = f.where(f.slot);
-    const list = over || !me || !here ? [] : marksOf({ frame: z, me, slot: f.slot, held: f.held, at: here, name: f.name, where: f.where, project: f.project });
+    const list = over || !me || !here ? [] : marksOf({ frame: z, me, slot: f.slot, at: here, name: f.name, where: f.where });
     const spots = this.marks.map((_, i) => {
       const s = list[i] ? f.project(list[i].x, list[i].y, list[i].z) : null;
       return s?.visible ? s : null;
     });
-    const shown = declutter(spots, [...clearZones(globalThis.innerWidth, globalThis.innerHeight), ...this.panelZones()]);
+    const mid = { x: globalThis.innerWidth / 2, y: globalThis.innerHeight / 2 };
+    const looking = (i: number): boolean => list[i]?.cls === 'torn' && spots[i] !== null && Math.hypot(spots[i]!.x - mid.x, spots[i]!.y - mid.y) < globalThis.innerHeight * 0.3;
+    const wanted = spots.map((s, i) => (looking(i) ? null : s));
+    const shown = declutter(wanted, [...clearZones(globalThis.innerWidth, globalThis.innerHeight), ...this.panelZones()]);
     this.marks.forEach((node, i) => {
       const m = list[i];
-      const s = spots[i];
+      const s = wanted[i];
       node.style.display = shown[i] ? '' : 'none';
       if (!m || !s || !shown[i]) return;
       node.style.left = `${s.x}px`;
@@ -261,13 +258,20 @@ export class SurvivalHud {
       node.className = `tag ${m.cls}`;
       this.text(`mk${i}`, node, m.html);
     });
+    this.showEdges(f, z, over || !me ? null : here);
   }
 
-  // Everything else this screen draws that a world label must not sit under.
+  // A window being torn open behind the player gets an arrow at the edge of the screen.
+  private showEdges(f: HudFeed, z: SvFrame, here: { x: number; z: number } | null): void {
+    const behind = here ? tornWindows(z, here).filter((o) => !f.project(o.x, 2.9, o.z).visible) : [];
+    const turn = behind[0] && here ? turnTo(f.yaw, here, behind[0]) : 0;
+    this.edges[0].style.display = behind.length > 0 && turn > 0 ? '' : 'none';
+    this.edges[1].style.display = behind.length > 0 && turn <= 0 ? '' : 'none';
+  }
+
+  // Everything else on the screen that a world label must not sit under.
   private panelZones(): Box[] {
-    const panels = [this.wave, this.slot, this.count, this.team, this.buffs, this.boss, this.down, this.pts, this.cards, this.prompt];
-    const hud = ['vitals', 'ammo'].map((id) => document.getElementById(id));
-    return [...panels, ...hud].flatMap((n) => {
+    return [...this.mine, this.prompt, document.getElementById('vitals'), document.getElementById('ammo')].flatMap((n) => {
       if (!n || n.style.display === 'none') return [];
       const r = n.getBoundingClientRect();
       return r.width > 0 ? [{ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }] : [];
@@ -281,7 +285,7 @@ export class SurvivalHud {
     const best = rows[0]?.slot;
     const body = rows.map((p) => `<tr${p.slot === best ? ' class="best"' : ''}><td>${plain(f.name(p.slot))}</td><td>${p.kills}</td><td>${Math.round(p.dmg)}</td><td>${p.revives}</td><td>${p.repairs}</td><td>${p.downs}</td><td>${p.points}</td></tr>`).join('');
     const title = z.won ? 'YOU MADE IT OUT' : `THE NIGHT TOOK THE ${placeName().toUpperCase()}`;
-    const line = z.won ? `The ${exitName()} took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
-    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
+    const line = z.won ? `Out on wave ${Math.max(1, z.wave)}` : `Wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
+    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
   }
 }

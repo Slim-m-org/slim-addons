@@ -16,6 +16,7 @@ import type { Plan } from '../ballot.ts';
 import { SLIM_UI_CSS } from '../../../../../web-shared/src/slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
+import { SLOTS_CSS } from './slots.ts';
 import { ladderWeaponName } from './ladderhud.ts';
 import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
@@ -47,6 +48,9 @@ export class Ui {
   private stuck = '';
   // Everything that wants the top left corner, stacked so nothing covers anything else.
   readonly leftCol = el('div', 'leftcol');
+  readonly topCol = el('div', 'topcol');
+  readonly cornerL = el('div', 'cornerL');
+  readonly cornerR = el('div', 'cornerR');
   private readonly escHint = el('div', 'eschint');
   private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Leave game');
   private readonly keysPanel = el('div', 'keysPanel', 'hidden');
@@ -54,8 +58,8 @@ export class Ui {
   private readonly cardBody = el('div', '', 'cardbody');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
-  private readonly vitals = el('div', 'vitals', 'panel');
-  readonly ammo = el('div', 'ammo', 'panel');
+  private readonly vitals = el('div', 'vitals');
+  readonly ammo = el('div', 'ammo');
   private readonly hpnum = el('div', 'hpnum');
   private readonly hpbar = el('div');
   private readonly ammonum = el('div', 'ammonum');
@@ -64,8 +68,8 @@ export class Ui {
   private readonly clock = el('div', 'clock');
   private readonly lead = el('div', 'lead');
   private readonly feed = el('div', 'feed');
-  private readonly notice = el('div', 'notice', 'panel');
-  private readonly death = el('div', 'death', 'panel hidden');
+  private readonly notice = el('div', 'notice');
+  private readonly death = el('div', 'death', 'hidden');
   private readonly medal = el('div', 'medal');
   private medalTimer = 0;
   private readonly banner = el('div', 'banner', 'hidden');
@@ -92,7 +96,7 @@ export class Ui {
     this.start = new StartScreen({ option: onOption, kit: onKit, suggest: onSuggest });
     this.vote = new VoteHud(onVote, (text) => this.showNotice(text));
     const style = document.createElement('style');
-    style.textContent = SLIM_UI_CSS + CSS + START_CSS + CAMO_CSS + VOTE_CSS;
+    style.textContent = SLIM_UI_CSS + CSS + START_CSS + CAMO_CSS + VOTE_CSS + SLOTS_CSS;
     document.head.appendChild(style);
     if (theme === 'light') document.documentElement.classList.add('light');
     parent.appendChild(this.root);
@@ -107,14 +111,21 @@ export class Ui {
     const rlWrap = el('div', 'rl');
     rlWrap.appendChild(this.rl);
     ammo.append(this.wname, this.ammonum, rlWrap);
-    const match = el('div', 'match', 'panel');
+    const match = el('div', 'match');
     match.append(this.clock, this.lead);
+    this.topCol.append(match, this.banner);
+    this.cornerL.append(vitals);
+    this.cornerR.append(ammo);
     this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, vitals, ammo, match, this.feed, this.notice, this.death, this.medal, this.banner, this.score, this.end);
+    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.topCol, this.cornerL, this.cornerR, this.feed, this.notice, this.death, this.medal, this.score, this.end);
+    for (const [n, slot] of [[this.topCol, 'top'], [this.cornerL, 'vitals'], [this.cornerR, 'ammo'], [this.feed, 'feed'], [this.notice, 'notice'], [this.death, 'death'], [this.vitals, 'health'], [this.ammo, 'weapon'], [match, 'match'], [this.banner, 'banner']] as const) n.dataset.slot = slot;
+    this.medal.dataset.layer = 'pop';
     this.hud.append(this.extras);
     this.hits = new HitMarker(this.hud);
     this.buildOverlay(onSettings);
-    this.escHint.append(el('kbd', '', '', 'Esc'), 'Menu and leave');
+    this.escHint.append(el('kbd', '', '', 'Esc'), 'Menu');
+    this.escHint.dataset.slot = 'esc';
+    this.vote.root.dataset.slot = 'vote';
     this.leftCol.append(this.escHint, this.vote.root);
     this.hud.append(this.leftCol, this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
@@ -361,9 +372,9 @@ export class Ui {
 
   setAmmo(mag: number, reserve: number, name: string, reloadFrac: number): void {
     this.ammonum.textContent = '';
-    // A blade has no ammo, which comes in as -1.
-    if (mag < 0) this.ammonum.append(document.createTextNode('-'));
-    else this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
+    // A blade has no ammo, which comes in as -1, and shows its name alone.
+    this.ammo.classList.toggle('blade', mag < 0);
+    if (mag >= 0) this.ammonum.append(document.createTextNode(String(mag)), Object.assign(el('small'), { textContent: ` / ${reserve}` }));
     setText(this.wname, name);
     this.rl.style.width = `${Math.round(reloadFrac * 100)}%`;
   }
