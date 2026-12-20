@@ -117,6 +117,10 @@ export class Tutorial implements Model {
     // Nobody to nudge in the lesson.
   }
 
+  cover(): void {
+    // Nobody is away in the lesson.
+  }
+
   nudgeLine(): string {
     return '';
   }

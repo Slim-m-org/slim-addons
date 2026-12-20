@@ -87,6 +87,7 @@ export function fly(world: World, th: GrenadeThrow): Flight {
         rebound(n[0], n[1], n[2]);
       }
       for (const b of world.query(x - RADIUS, z - RADIUS, x + RADIUS, z + RADIUS)) {
+        if (b.pane) continue;
         const cx = Math.max(b.x0, Math.min(b.x1, x));
         const cy = Math.max(b.y0, Math.min(b.y1, y));
         const cz = Math.max(b.z0, Math.min(b.z1, z));

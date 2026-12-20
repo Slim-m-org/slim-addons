@@ -9,6 +9,7 @@ import { SQUARE_MAP, UPGRADES, bossName, exitGateName, exitName, exitPlaceName, 
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { forgeLevel } from './shop.ts';
+import { clock } from './nights.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE, specialRule } from './waves.ts';
 
 const el = (cls: string, parent?: HTMLElement): HTMLDivElement => {
@@ -165,7 +166,7 @@ export class SurvivalHud {
   private showWave(z: SvFrame): void {
     const prep = z.phase === PHASE_PREP;
     const tag = z.special > 0 && !prep ? ` - ${SPECIAL_NAMES[z.special]}` : '';
-    const head = z.wave === 0 ? 'GET READY' : `WAVE ${z.wave}<span> / ${WIN_WAVE}${tag}</span>`;
+    const head = z.wave === 0 ? 'GET READY' : `WAVE ${z.wave}<span>${z.wave > WIN_WAVE ? ' endless' : ` / ${WIN_WAVE}`}${tag}</span>`;
     const sub = prep ? (z.wave === 0 ? 'the night begins' : 'wave cleared') : `${z.left} left${z.special > 0 ? `. ${specialRule(z.special)}` : ''}`;
     this.text('wave', this.wave, `<b>${head}</b><i>${plain(sub)}</i>`);
   }
@@ -281,7 +282,8 @@ export class SurvivalHud {
     const best = rows[0]?.slot;
     const body = rows.map((p) => `<tr${p.slot === best ? ' class="best"' : ''}><td>${plain(f.name(p.slot))}</td><td>${p.kills}</td><td>${Math.round(p.dmg)}</td><td>${p.revives}</td><td>${p.repairs}</td><td>${p.downs}</td><td>${p.points}</td></tr>`).join('');
     const title = z.won ? 'YOU MADE IT OUT' : `THE NIGHT TOOK THE ${placeName().toUpperCase()}`;
-    const line = z.won ? `The ${exitName()} took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
-    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
+    const line = z.won ? `The ${exitName()} took everyone off on wave ${Math.max(1, z.wave)}` : `You held out to wave ${Math.max(1, z.wave)}${z.wave > WIN_WAVE ? '' : ` of ${WIN_WAVE}`}`;
+    const took = z.time > 0 ? ` in ${clock(z.time)}` : '';
+    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}${took}</p><p>${z.kills} foes brought down, ${z.earned} points earned</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
   }
 }

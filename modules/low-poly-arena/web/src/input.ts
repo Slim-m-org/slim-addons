@@ -12,6 +12,7 @@ export interface InputHandlers {
   lookScale(): number;
   // V is the use key where there is something to use; elsewhere it is the main melee key.
   meleeOnV(): boolean;
+  inspect(): void;
   // True while a reward is on offer: the number keys and the pad's arrows choose it instead of a weapon.
   picking(): boolean;
 }
@@ -142,6 +143,7 @@ export class Input {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
+      if (!chord && code === 'KeyI' && !e.repeat) this.h.inspect();
       if (!chord && !e.repeat && (code === 'KeyB' || code === 'KeyF' || (code === 'KeyV' && this.h.meleeOnV()))) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       const picks = this.h.picking() && ['Digit1', 'Digit2', 'Digit3'].includes(code);

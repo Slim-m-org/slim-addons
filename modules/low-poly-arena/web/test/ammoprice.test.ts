@@ -6,13 +6,18 @@ import { ammoPrice, loadValue } from '../src/survival/shop.ts';
 const idx = (name: string): number => WEAPONS.findIndex((w) => w.name === name);
 
 test('a refill costs more for a gun whose full load is worth more', () => {
-  const pistol = ammoPrice(idx('Tern Pistol'), 0);
-  const rifle = ammoPrice(idx('VX-7 Rifle'), 0);
-  const lmg = ammoPrice(idx('Bulwark LMG'), 0);
+  const pistol = ammoPrice(1 << idx('Tern Pistol'), 0);
+  const rifle = ammoPrice(1 << idx('VX-7 Rifle'), 0);
+  const lmg = ammoPrice(1 << idx('Bulwark LMG'), 0);
   assert.ok(pistol < rifle && rifle < lmg, `${pistol} ${rifle} ${lmg}`);
   assert.deepEqual([pistol, rifle, lmg], [125, 250, 500]);
 });
 
+test('a refill fills both guns, so the better of the two sets its price', () => {
+  const both = (1 << idx('Tern Pistol')) | (1 << idx('Bulwark LMG'));
+  assert.equal(ammoPrice(both, 0), 500);
+});
+
 test('every carried gun lands in one of three prices', () => {
-  for (let i = 0; i < 7; i++) assert.ok([125, 250, 500].includes(ammoPrice(i, 0)), `${WEAPONS[i].name} ${loadValue(i)}`);
+  for (let i = 0; i < 7; i++) assert.ok([125, 250, 500].includes(ammoPrice(1 << i, 0)), `${WEAPONS[i].name} ${loadValue(i)}`);
 });

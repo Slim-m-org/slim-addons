@@ -102,6 +102,8 @@ export class LocalPlayer {
   private pressedMs = -1e9;
   // How long the current reload has run.
   private reloadedFor = 0;
+  // Reloads begun, so the host sees a new one that follows another within a single message.
+  reloads = 0;
   private wasGround = true;
 
   get reloading(): boolean {
@@ -159,6 +161,11 @@ export class LocalPlayer {
     this.placed = false;
     this.aim = 0;
     this.refill();
+  }
+
+  // Every gun carried is full, in the magazine and out of it.
+  get stocked(): boolean {
+    return this.loadout.every((w) => WEAPONS[w].melee === true || (this.mag[w] >= WEAPONS[w].mag && this.reserve[w] >= WEAPONS[w].reserve));
   }
 
   // The weapons chosen for this life: the first is in hand.
@@ -362,6 +369,7 @@ export class LocalPlayer {
       this.reloadLen = reloadSeconds(w, this.mag[this.weapon]) * this.reloadScale;
       this.reloadLeft = this.reloadLen;
       this.reloadedFor = 0;
+      this.reloads = (this.reloads + 1) & 255;
       this.burstLeft = 0;
       res.reloadStarted = true;
     }

@@ -187,3 +187,29 @@ test('mines that went off just before someone joined do not come back on the gue
   room.run(10);
   assert.equal(minesOf(guest), 0);
 });
+
+test('nobody builds with the money of a person who is in another window or has dropped out', () => {
+  const { room, seats, host } = started(1, [['Ada', 'ma'], ['Ben', 'mb'], ['Cy', 'mc']]);
+  const money = (id: string): number => host.session.host!.sim!.players[slotOf(host, id)].money;
+  const bySlot = (slot: number): number => host.session.host!.sim!.towers.filter((t) => t.slot === slot).length;
+  const [, ben, cy] = seats;
+  const slots = [slotOf(host, ben.id), slotOf(host, cy.id)];
+  const was = money(ben.id);
+  ben.session.command({ c: 'vis', hidden: true });
+  room.leave(cy.id);
+  room.run(30);
+  assert.ok(money(ben.id) >= was, `${was} became ${money(ben.id)}`);
+  assert.deepEqual(slots.map(bySlot), [0, 0], 'no tower was built for them');
+  const bot = members(host).find((m) => m.bot)!;
+  assert.ok(bySlot(bot.slot) > 0, 'the bot plays its own seat');
+  host.session.command({ c: 'cover', slot: slots[0] });
+  host.session.command({ c: 'cover', slot: slots[1] });
+  room.run(30);
+  assert.equal(bySlot(slots[0]), 0, 'a person who is only in another window cannot be covered');
+  assert.ok(bySlot(slots[1]) > 0, 'one who left can, when a teammate says so');
+  room.join('Cy', 7, 'mc');
+  room.run(1);
+  const back = bySlot(slots[1]);
+  room.run(20);
+  assert.equal(bySlot(slots[1]), back, 'and the seat is theirs again');
+});

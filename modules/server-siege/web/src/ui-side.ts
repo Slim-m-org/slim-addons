@@ -85,8 +85,8 @@ export function playersHtml(m: SideModel): string {
   const row = (x: Member): string => {
     const give = me && x.slot !== m.slot && !x.away
       ? `<button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="25" title="Send $25 to ${esc(x.name)}">${ICON.send} 25</button><button class="ui-btn ui-btn--sm" data-act="give" data-to="${x.slot}" data-amt="100" title="Send $100 to ${esc(x.name)}">100</button>`
-      : '';
-    const tag = x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
+      : me && x.away && !x.bot && !x.cov ? `<button class="ui-btn ui-btn--sm" data-act="cover" data-v="${x.slot}" title="A bot plays for ${esc(x.name)} until they are back">Let a bot play</button>` : '';
+    const tag = x.cov ? '<span class="tag">bot plays</span>' : x.bot ? '<span class="tag">bot</span>' : x.away ? '<span class="tag warn">away</span>' : '';
     return `<div class="prow${x.slot === m.slot ? ' mine' : ''}">${dot(x.slot)}<span class="nm">${esc(x.name)}${x.slot === m.slot ? ' (you)' : ''}</span>${tag}<span class="tag hidden" data-vote="${x.slot}" title="Speed vote"></span><span class="ui-num" data-money="${x.slot}"></span>${give}</div>`;
   };
   const watching = m.slot < 0 ? `<div class="ui-notice">${watchText(m.st, m.frame?.wave ?? 0)}</div>` : '';
@@ -101,7 +101,7 @@ export function mainHtml(m: SideModel): string {
 export const sideSig = (m: SideModel): string => {
   const t = m.frame?.towers.find((x) => x[0] === m.selected);
   const key = t ? t.join(',') : `shop${m.shop}:${m.cell ? 1 : 0}`;
-  const mem = m.st.members.map((x) => `${x.slot}${x.name}${x.bot ? 'b' : ''}${x.away ? 'a' : ''}`).join('|');
+  const mem = m.st.members.map((x) => `${x.slot}${x.name}${x.bot ? 'b' : ''}${x.away ? 'a' : ''}${x.cov ? 'c' : ''}`).join('|');
   return `${m.slot}/${key}/${mem}/${m.frame?.wave ?? 0}/${m.frame?.towers.length ?? 0}/${m.st.settings.level}/${m.st.crew}`;
 };
 
