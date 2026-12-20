@@ -6,6 +6,8 @@ export type Career = Record<(typeof COUNTS)[number], number> & { best: number[];
 export interface Ranked { name: string; ms: number; me: boolean }
 
 const KEY = 'career';
+// The fast times live under a key of their own: a page from before them rewrites `career` without the field.
+const FAST_KEY = 'career-fast';
 const MAX = 1e9;
 const SEND_AFTER_MS = 15000;
 
@@ -30,6 +32,13 @@ export function cleanCareer(raw: unknown): Career {
   }
   return out;
 }
+
+export function cleanFast(raw: unknown): number[] {
+  const list = typeof raw === 'object' && raw !== null ? (raw as { fast?: unknown }).fast : null;
+  return cleanCareer({ fast: list }).fast;
+}
+
+const withoutFast = (c: Career): Career => ({ ...c, fast: TRACKS.map(() => -1) });
 
 export function addCareer(old: Career, more: Career): Career {
   const out: Career = { ...old, best: [...old.best], fast: [...old.fast] };
@@ -56,6 +65,7 @@ export class Stats {
   private sentAt = 0;
   private busy = false;
   total: Career = emptyCareer();
+  private fastKnown: number[] = emptyCareer().fast;
 
   constructor(private readonly store: () => CareerStore | null) {}
 
@@ -100,8 +110,13 @@ export class Stats {
     const sending = this.fresh;
     this.fresh = emptyCareer();
     try {
-      const done = await store.update(KEY, (old) => addCareer(cleanCareer(old), sending));
+      const done = await store.update(KEY, (old) => withoutFast(addCareer(cleanCareer(old), withoutFast(sending))));
       this.total = cleanCareer(done.value);
+      if (sending.fast.some((b) => b > 0)) {
+        const fast = await store.update(FAST_KEY, (old) => ({ fast: addCareer({ ...emptyCareer(), fast: cleanFast(old) }, sending).fast }));
+        this.total.fast = cleanFast(fast.value);
+      } else this.total.fast = this.fastKnown;
+      this.fastKnown = this.total.fast;
       for (const key of ['best', 'fast'] as const) {
         sending[key].forEach((b, i) => {
           if (b > 0 && b <= this.total[key][i]) void store.shared.set(`${key}/${i}`, { ms: b }).catch(() => undefined);
@@ -120,8 +135,11 @@ export class Stats {
     const store = this.store();
     if (!store) return;
     try {
-      const got = await store.update(KEY, (old) => cleanCareer(old));
+      const got = await store.update(KEY, (old) => withoutFast(cleanCareer(old)));
+      const fast = await store.update(FAST_KEY, (old) => ({ fast: cleanFast(old) }));
       this.total = cleanCareer(got.value);
+      this.total.fast = cleanFast(fast.value);
+      this.fastKnown = this.total.fast;
     } catch {
       // No store on this server: the totals stay local to this page.
     }
