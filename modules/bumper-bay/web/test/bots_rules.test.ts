@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS } from '../src/arena.ts';
+import { ALL_ARENAS, arenaById } from '../src/arena.ts';
 import { newMind, thinkBot } from '../src/bots.ts';
 import * as C from '../src/consts.ts';
 import { verdict } from '../src/modes.ts';
@@ -13,7 +13,7 @@ const member = (slot: number): Member => ({ id: `bot:${slot}`, slot, name: `B${s
 
 function play(arenaId: number, mode: number, seed: number, slots = [0, 1, 2, 3]): { done: boolean; t: number; hops: number; selfFalls: number } {
   const sim = new Sim(seed);
-  sim.arena = ARENAS[arenaId];
+  sim.arena = arenaById(arenaId);
   sim.mode = mode;
   sim.place(slots);
   const members = slots.map(member);
@@ -37,7 +37,7 @@ function play(arenaId: number, mode: number, seed: number, slots = [0, 1, 2, 3])
 }
 
 test('a bots only round ends in every arena before the water is gone', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     for (const seed of [1, 2, 3]) {
       const r = play(a.id, MODE_LAST, seed);
       assert.ok(r.done, `${a.name} seed ${seed} never ended`);
@@ -47,7 +47,7 @@ test('a bots only round ends in every arena before the water is gone', () => {
 
 test('bots playing king of the raft finish a round by holding it', () => {
   let finished = 0;
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     for (const seed of [1, 2]) if (play(a.id, MODE_HILL, seed).done) finished++;
   }
   assert.ok(finished >= 8, `${finished} of 10`);
@@ -60,10 +60,10 @@ test('bots hop to dodge and also hop now and then', () => {
 });
 
 test('bots do not drive themselves off the edge in the narrow arenas', () => {
-  for (const id of [1, 2, 3, 4]) {
+  for (const id of [1, 2, 3, 4, 6, 7]) {
     let falls = 0;
     for (let seed = 1; seed <= 4; seed++) falls += play(id, MODE_LAST, seed).selfFalls;
-    assert.ok(falls <= 4, `${ARENAS[id].name}: ${falls} falls with no one to blame`);
+    assert.ok(falls <= 4, `${arenaById(id).name}: ${falls} falls with no one to blame`);
   }
 });
 
@@ -129,7 +129,7 @@ test('a bot heads for the raft when nobody is on it', () => {
 
 test('a bot beside the whirlpool drain turns away from it', () => {
   const sim = new Sim(1);
-  sim.arena = ARENAS[1];
+  sim.arena = arenaById(1);
   sim.place([0, 1]);
   sim.boats[0] = newBoat(0, 4.6, 0, 0);
   sim.boats[1] = newBoat(1, -8, 6, 0);

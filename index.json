@@ -214,7 +214,7 @@
     {
       "id": "bumper-bay",
       "name": "Bumper Bay",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "summary": "A top-down bumper boat brawl for 2 to 8 players on a pond that keeps shrinking: shove everyone off the edge, with or without bots."
     },
     {
