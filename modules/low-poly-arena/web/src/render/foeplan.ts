@@ -7,11 +7,12 @@ export type Clip = 'Walk' | 'Run' | 'Crawl' | 'Idle' | 'Idle_Attack' | 'Punch' |
 export interface Plan { clip: Clip; rate: number; at: number | null; fade: number }
 
 export const CLIP_LENGTH: Record<Clip, number> = { Walk: 1.33, Run: 0.67, Crawl: 1.67, Idle: 1, Idle_Attack: 1.67, Punch: 0.75, Run_Attack: 0.67, HitReact: 0.58, Death: 0.75 };
-// Metres a foot travels over the ground in one second of each travelling clip, for a body of scale 1.
-export const GROUND: Partial<Record<Clip, number>> = { Walk: 1.75, Run: 4.3, Crawl: 1.85 };
+// Metres a foot travels over the ground in one second of each travelling clip once its legs are held to a stride, for a body of scale 1.
+export const GROUND: Partial<Record<Clip, number>> = { Walk: 1.1, Run: 1.75, Crawl: 1.85 };
 // Above this share of a walk's pace the clip turns into the run.
 const RUN_FROM = 1.7;
 const STILL = 0.12;
+const HOLD = 0.85;
 
 // The walk and run were keyed for a zombie whose hips sit 0.378 up; a person's hips sit higher, so the hip track is lifted by the ratio.
 export const ZOMBIE_HIPS = 0.378;
@@ -40,7 +41,7 @@ export const crawls = (kind: number): boolean => kind === KIND_SKITTER || kind =
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 // `scale` is how big the body is drawn, so a larger one takes longer strides and the feet keep to the ground.
-export function plan(v: FoeView, scale: number): Plan {
+export function plan(v: FoeView, scale: number, pace = v.speed, running = false): Plan {
   const s = FOES[v.kind];
   switch (v.state) {
     case ST_WINDUP: return { clip: 'Punch', rate: 0, at: clamp(v.age / s.windup, 0, 1) * 0.3, fade: 0.12 };
@@ -55,16 +56,17 @@ export function plan(v: FoeView, scale: number): Plan {
     case ST_SCALE:
     case ST_DROP: return { clip: crawls(v.kind) ? 'Crawl' : 'Run', rate: 1.4, at: null, fade: 0.2 };
     case ST_WALK:
-    case ST_CHASE: return travel(v, scale);
+    case ST_CHASE: return travel(v, scale, pace, running);
     default: return { clip: 'Idle', rate: 1, at: null, fade: 0.25 };
   }
 }
 
 // The speed it is really moving at sets the clip and how fast it plays, which is what keeps a foot from sliding.
-function travel(v: FoeView, scale: number): Plan {
-  if (v.speed < STILL) return { clip: crawls(v.kind) ? 'Crawl' : 'Idle', rate: crawls(v.kind) ? 0.2 : 1, at: null, fade: 0.25 };
-  if (crawls(v.kind)) return { clip: 'Crawl', rate: clamp(v.speed / (GROUND.Crawl! * scale), 0.5, 3), at: null, fade: 0.2 };
-  const run = v.speed > RUN_FROM * GROUND.Walk! * scale;
+// A foe near the pace where it breaks into a run keeps the gait it has, so that a jittery speed does not swap walk and run every few frames.
+function travel(v: FoeView, scale: number, pace: number, running: boolean): Plan {
+  if (pace < STILL) return { clip: crawls(v.kind) ? 'Crawl' : 'Idle', rate: crawls(v.kind) ? 0.2 : 1, at: null, fade: 0.25 };
+  if (crawls(v.kind)) return { clip: 'Crawl', rate: clamp(pace / (GROUND.Crawl! * scale), 0.5, 3), at: null, fade: 0.2 };
+  const run = pace > RUN_FROM * GROUND.Walk! * scale * (running ? HOLD : 1);
   const clip: Clip = run ? 'Run' : 'Walk';
-  return { clip, rate: clamp(v.speed / (GROUND[clip]! * scale), 0.35, 2.2), at: null, fade: 0.25 };
+  return { clip, rate: clamp(pace / (GROUND[clip]! * scale), 0.35, run ? 1.6 : 1.9), at: null, fade: 0.25 };
 }

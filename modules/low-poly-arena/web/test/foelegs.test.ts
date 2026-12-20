@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { AnimationMixer, Matrix4, Quaternion, Vector3, type AnimationClip, type Bone, type Object3D } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { lifted, ZOMBIE_HIPS, type Clip } from '../src/render/foeplan.ts';
+import { LegSolver } from '../src/render/foelegs.ts';
+
+interface Loaded { scene: Object3D; animations: AnimationClip[] }
+const load = (file: string): Promise<Loaded> => {
+  const bytes = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
+  return new Promise((ok, bad) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '', ok as never, bad));
+};
+const clips = (await load('clips.glb')).animations;
+const bodies = await Promise.all(['people-a.glb', 'people-b.glb', 'people-c.glb'].map(load));
+
+// The clips the foes play on two legs; the crawl and the fall lay the legs out on purpose.
+const UPRIGHT: Clip[] = ['Idle', 'Walk', 'Run', 'Idle_Attack', 'Run_Attack', 'Punch', 'HitReact'];
+const LAID: Clip[] = ['Crawl', 'Death'];
+const FRAMES = 16;
+const RAW = process.env.RAW === '1';
+const DEG = 180 / Math.PI;
+
+interface Sample { clip: string; frame: number; thigh: number; bend: number; kneeAhead: number; footDrop: number; stride: number; gap: number; floor: number; hips: number }
+
+// Every upright clip on every body over a full cycle, the legs measured in the model's own frame: +z ahead, +y up.
+function sample(names: Clip[], tidy: (solver: LegSolver) => void): Sample[] {
+  const out: Sample[] = [];
+  for (const { scene } of bodies) {
+    scene.updateMatrixWorld(true);
+    const k = scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y / ZOMBIE_HIPS;
+    const solver = new LegSolver(scene);
+    const mixer = new AnimationMixer(scene);
+    const at = (n: string): Vector3 => scene.getObjectByName(n)!.getWorldPosition(new Vector3());
+    for (const name of names) {
+      const clip = lifted(clips.find((a) => a.name === name)!, k);
+      const act = mixer.clipAction(clip).play();
+      for (let i = 0; i < FRAMES; i++) {
+        solver.release();
+        act.time = (clip.duration * i) / FRAMES;
+        mixer.update(0);
+        scene.updateMatrixWorld(true);
+        if (!RAW) tidy(solver);
+        scene.updateMatrixWorld(true);
+        for (const s of ['L', 'R']) {
+          const h = at(`UpperLeg${s}`);
+          const kn = at(`LowerLeg${s}`);
+          const shin = scene.getObjectByName(`LowerLeg${s}`) as Bone;
+          const len = kn.distanceTo(at(`Foot${s}`));
+          const ankle = kn.clone().addScaledVector(new Vector3(0, 1, 0).applyQuaternion(shin.getWorldQuaternion(new Quaternion())), len);
+          const foot = at(`Foot${s}`);
+          const thigh = kn.clone().sub(h).normalize();
+          const calf = ankle.clone().sub(kn).normalize();
+          const line = ankle.clone().sub(h);
+          const t = Math.min(1, Math.max(0, kn.clone().sub(h).dot(line) / line.lengthSq()));
+          const off = kn.clone().sub(h.clone().addScaledVector(line, t));
+          out.push({
+            clip: name, frame: i, thigh: Math.atan2(thigh.z, -thigh.y) * DEG, bend: Math.acos(Math.min(1, Math.max(-1, thigh.dot(calf)))) * DEG,
+            kneeAhead: off.z, footDrop: h.y - ankle.y, stride: ankle.z - h.z, gap: ankle.distanceTo(foot), floor: Math.min(foot.y, ankle.y), hips: at('Body').y,
+          });
+        }
+      }
+      act.stop();
+      mixer.uncacheAction(clip);
+    }
+  }
+  return out;
+}
+let rows = sample(UPRIGHT, (s) => s.solve());
+const worst = (pick: (s: Sample) => number, bad: (v: number) => boolean): string => {
+  const hit = rows.filter((r) => bad(pick(r))).sort((a, b) => Math.abs(pick(b)) - Math.abs(pick(a)))[0];
+  return hit ? `${hit.clip} frame ${hit.frame} = ${pick(hit).toFixed(2)}` : '';
+};
+
+test('a thigh never swings further than a person walking fast would swing it', () => {
+  assert.equal(worst((r) => r.thigh, (v) => v > 80 || v < -40), '');
+});
+test('a knee only bends forward, and never folds the leg right up', () => {
+  assert.equal(worst((r) => r.bend, (v) => v > 110), '');
+  assert.equal(worst((r) => r.kneeAhead, (v) => v < -0.01), '');
+});
+test('a foot stays well below the hip and under the body', () => {
+  assert.equal(worst((r) => r.footDrop, (v) => v < 0.55), '');
+  assert.equal(worst((r) => r.stride, (v) => Math.abs(v) > 0.7), '');
+});
+test('the shin reaches the foot, so the foot is not dragged off the leg', () => {
+  assert.equal(worst((r) => r.gap, (v) => v > 0.03), '');
+});
+test('no foot sinks through the ground, and the hips keep to a height a leg can hold', () => {
+  assert.equal(worst((r) => r.floor, (v) => v < -0.03), '');
+  assert.equal(worst((r) => r.hips, (v) => v > 1.1), '');
+});
+
+test('a crawler or a body on the ground keeps its feet on the ends of its shins', () => {
+  rows = sample(LAID, (s) => s.attach());
+  assert.equal(worst((r) => r.gap, (v) => v > 0.03), '');
+});
