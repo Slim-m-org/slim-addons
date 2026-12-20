@@ -10,11 +10,25 @@ const scale = (kind: number): number => (KINDS[kind].scale[1] / SCALE_BASE) * FI
 
 test('a foe that is not moving stands, and one that moves plays the clip at the pace that keeps its feet on the ground', () => {
   assert.equal(plan(view(KIND_COMMON, ST_CHASE), scale(0)).clip, 'Idle');
-  for (const speed of [0.6, 1.2, 2.4, 4]) {
+  for (const speed of [0.6, 1.2, 2.4]) {
     const p = plan(view(KIND_COMMON, ST_CHASE, { speed }), scale(0));
     const ground = GROUND[p.clip]! * scale(0) * p.rate;
-    assert.ok(Math.abs(ground - speed) < 0.01 || p.rate <= 0.35 || p.rate >= 2.2, `${p.clip} at ${speed} m/s covers ${ground}`);
+    assert.ok(Math.abs(ground - speed) < 0.01, `${p.clip} at ${speed} m/s covers ${ground}`);
   }
+});
+
+test('a speed that is measured badly cannot make the legs run at a pace no body keeps', () => {
+  for (const speed of [8, 30, 200]) {
+    const p = plan(view(KIND_COMMON, ST_CHASE, { speed }), scale(0));
+    assert.ok(p.rate <= 1.9, `${p.clip} at ${speed} m/s plays at ${p.rate}`);
+  }
+});
+
+test('a foe at the pace where the run begins keeps the gait it has instead of swapping every frame', () => {
+  const edge = 1.7 * GROUND.Walk! * scale(0);
+  const near = view(KIND_COMMON, ST_CHASE, { speed: edge * 0.93 });
+  assert.equal(plan(near, scale(0), near.speed, false).clip, 'Walk');
+  assert.equal(plan(near, scale(0), near.speed, true).clip, 'Run');
 });
 
 test('the fast foes switch to the run and the crawlers crawl', () => {

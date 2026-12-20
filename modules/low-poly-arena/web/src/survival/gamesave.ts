@@ -3,7 +3,7 @@ import type { HostEnt } from '../host.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
-import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
@@ -14,17 +14,17 @@ import { planOf, queueOf } from './waves.ts';
 export function recOfPlayer(p: Pl, showOffer: boolean): SvPlayer {
   return {
     slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
-    cards: p.cards, offer: showOffer ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
+    cards: p.cards, offer: showOffer ? p.offer : [], lives: p.lives, ready: p.ready, box: p.box, boxSec: Math.max(0, Math.ceil(p.boxT)), kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
   };
 }
 
 // What a saved record puts back on a player.
 export function fillPlayer(p: Pl, sp: SvPlayer & { earned: number }): void {
-  Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs });
+  Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs, box: sp.box, boxT: sp.boxSec });
 }
 
 function recOf(f: Foe): FoeRec {
-  return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
+  return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : f.state === ST_RISE ? Math.min(15, Math.floor(riseOf(f.t) * 16)) : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
 }
 
 // A reward can only be picked between waves, so that is when pages hear of it; the keys belong to the weapons the rest of the time.

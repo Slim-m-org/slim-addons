@@ -53,7 +53,7 @@ export class Ui {
   readonly cornerL = el('div', 'cornerL');
   readonly cornerR = el('div', 'cornerR');
   private readonly escHint = el('div', 'eschint');
-  private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Leave game');
+  private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Quit game');
   private readonly keysPanel = el('div', 'keysPanel');
   private menu!: Menu;
   private readonly camoHost = el('div');
@@ -276,7 +276,7 @@ export class Ui {
   showOverlay(sub: string, button: string, enabled: boolean, started: boolean, warning = ''): void {
     const fresh = this.overlay.classList.contains('hidden');
     this.overlay.classList.remove('hidden');
-    this.menu.setKind(!started);
+    this.menu.setKind(!started, fresh);
     if (fresh) {
       this.menu.show('home');
       this.play.focus({ preventScroll: true });

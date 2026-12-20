@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { NIGHT_MAP } from './nightmap.ts';
 import { test } from 'node:test';
+import { CINDER, COMET, SUNLANCE, WEAPONS } from '../src/combat.ts';
 import { BOTS_OFF } from '../src/consts.ts';
 import { overlapping } from '../src/physics.ts';
 import { Host } from '../src/host.ts';
@@ -16,7 +17,7 @@ import { svOf, SurvivalGame } from '../src/survival/game.ts';
 import { CRATE_COST, EXIT_PAD, FROSTLINE_MAP, GARAGE, LOFT_Y, OPENINGS, PAD_SECS, STATIONS, TRAPS, VENTS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
-import { reloadShare } from '../src/survival/shop.ts';
+import { BOX_NONE, BOX_ROLLING, BOX_ROLL_SECS, BOX_WAIT_SECS, reloadShare } from '../src/survival/shop.ts';
 import { ASSIST_SHARE, READY_SKIP_MS, REVIVE_POINTS, WIN_WAVE } from '../src/survival/waves.ts';
 import { advance, Hand } from './survivalbot.ts';
 
@@ -152,7 +153,7 @@ test('the Chill vents slow whoever stands in them', () => {
   assert.ok(f.chill > 0, 'chilled');
 });
 
-test('the mystery crate sells a weapon you do not have for its price and never twice the same', () => {
+test('the mystery crate holds a weapon out for its price, and it is taken or left', () => {
   const { h, hands, sv } = room(1);
   powered(sv);
   const p = [...sv.players.values()][0];
@@ -163,15 +164,28 @@ test('the mystery crate sells a weapon you do not have for its price and never t
   const before = p.owned;
   press(h, hands[0]);
   assert.equal(p.points, CRATE_COST * 2);
-  assert.notEqual(p.owned, before, 'a new weapon');
-  const first = p.owned;
+  assert.equal(p.box, BOX_ROLLING);
+  assert.equal(p.owned, before, 'nothing changes hands while it picks');
   press(h, hands[0]);
-  assert.notEqual(p.owned, first, 'and another');
-  p.points = CRATE_COST - 1;
+  assert.equal(p.points, CRATE_COST * 2, 'a press while it picks pays nothing');
+  advance(h, BOX_ROLL_SECS);
+  const first = p.box;
+  assert.equal(sv.frame().players[0].box, first, 'pages hear what it holds');
+  assert.equal(p.owned, before, 'still not taken');
+  press(h, hands[0]);
+  assert.ok((p.owned & (1 << first)) !== 0, 'the next press takes it');
+  assert.equal(p.points, CRATE_COST * 2, 'taking it is paid already');
+  assert.equal(p.box, BOX_NONE);
+  press(h, hands[0]);
+  advance(h, BOX_ROLL_SECS);
+  assert.notEqual(p.box, first, 'never one they carry');
   const kept = p.owned;
+  advance(h, BOX_WAIT_SECS + 0.2);
+  assert.equal(p.box, BOX_NONE, 'left alone, it shuts');
+  assert.equal(p.owned, kept, 'and their guns are as they were');
+  p.points = CRATE_COST - 1;
   press(h, hands[0]);
   assert.equal(p.points, CRATE_COST - 1, 'a point short buys nothing');
-  assert.equal(p.owned, kept);
 });
 
 test('the iron straps make every board take longer to tear and pay double to repair', () => {
@@ -470,7 +484,7 @@ test('every opening lets a foe in onto clear floor, and none starts inside a roc
   }
 });
 
-test('the mystery crate only ever gives a weapon you can hold', () => {
+test('the mystery crate only ever gives a weapon you can hold and no wall sells', () => {
   const { h, hands, sv } = room(1);
   powered(sv);
   const p = [...sv.players.values()][0];
@@ -478,14 +492,22 @@ test('the mystery crate only ever gives a weapon you can hold', () => {
   sv.doors |= 4;
   sv.applyWorld();
   stand(hands[0], ...near(s));
+  const seen = new Set<number>();
   for (let i = 0; i < 60; i++) {
     p.owned = 1;
     p.points = CRATE_COST;
     press(h, hands[0]);
     if (p.points !== 0) continue;
-    const gained = p.owned & ~1;
-    assert.ok(gained > 0 && gained < 1 << 15 && (gained & 0b11100000000) === 0, `gained ${gained.toString(2)}`);
+    advance(h, BOX_ROLL_SECS);
+    seen.add(p.box);
+    press(h, hands[0]);
+    assert.equal(p.box, BOX_NONE);
   }
+  for (const w of seen) {
+    assert.ok(w > 0 && WEAPONS[w] && ![8, 9, 10].includes(w), `gave ${w}`);
+    assert.ok(!STATIONS.some((o) => o.kind === 'wall' && o.item === w), `${WEAPONS[w].name} is on a wall`);
+  }
+  assert.ok([CINDER, COMET, SUNLANCE].every((w) => seen.has(w)), 'all three of its own guns come up');
   assert.equal(p.points, 0, 'the crate was used');
 });
 

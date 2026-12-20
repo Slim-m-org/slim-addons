@@ -34,6 +34,10 @@ export const ST_CHARGE = 9;
 export const ST_SCALE = 10;
 export const ST_DROP = 11;
 export const ST_STUN = 12;
+// Clawing up out of the ground: it cannot hurt anybody yet, can be shot, and goes on as its `was` state once it is out.
+export const ST_RISE = 13;
+// Seconds from the first hand to standing on the ground.
+export const RISE_S = 3.4;
 
 export interface FoePart {
   // x0 y0 z0 x1 y1 z1 in the foe's own frame, which faces -z with its feet at y 0.
@@ -87,17 +91,23 @@ export const FOES: FoeSpec[] = [
 ];
 
 // The body leans about its hips: back as it winds up, hard forward as it strikes, and a little forward while it climbs.
-const TILT = new Map<number, number>([[ST_WINDUP, 0.42], [ST_CAST, 0.3], [ST_STRIKE, -0.55], [ST_CLIMB, -0.3], [ST_TEAR, -0.12], [ST_STAGGER, 0.35], [ST_CHARGE, -0.4], [ST_STUN, -0.8], [ST_WALK, -0.06], [ST_CHASE, -0.06]]);
+const TILT = new Map<number, number>([[ST_WINDUP, 0.42], [ST_CAST, 0.3], [ST_STRIKE, -0.55], [ST_CLIMB, -0.3], [ST_TEAR, -0.12], [ST_STAGGER, 0.35], [ST_CHARGE, -0.4], [ST_STUN, -0.8], [ST_RISE, -0.3], [ST_WALK, -0.06], [ST_CHASE, -0.06]]);
 export const tiltOf = (state: number): number => TILT.get(state) ?? 0;
 
-export interface FoePose { x: number; y: number; z: number; yaw: number; state: number }
+// How far through its rise a foe is, from 0 to 1, by the time it has been rising.
+export const riseOf = (t: number): number => Math.min(1, Math.max(0, t / RISE_S));
+// How deep the body is still buried: all of it at the start, none once it is out; hands and head come last.
+export const sinkOf = (kind: number, rise: number): number => FOES[kind].height * 0.95 * (1 - rise * rise * (3 - 2 * rise));
+
+// `rise` is how far through its rise a foe in that state is, and is left out for one that is not rising.
+export interface FoePose { x: number; y: number; z: number; yaw: number; state: number; rise?: number }
 export interface FoeHit { t: number; head: boolean; mul: number }
 
 // A ray taken into a foe's own frame, where it faces -z with its feet at y 0 and leans as its state does; null when it passes too far off to touch.
 export function foeFrame(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, kind: number, p: FoePose): { o: number[]; d: number[] } | null {
   const spec = FOES[kind];
   const rx = ox - p.x;
-  const ry = oy - p.y;
+  const ry = oy - p.y + (p.state === ST_RISE ? sinkOf(kind, p.rise ?? 1) : 0);
   const rz = oz - p.z;
   const cy = spec.height > 2.5 ? 1.5 : 1;
   const along = -(rx * dx + (ry - cy) * dy + rz * dz);

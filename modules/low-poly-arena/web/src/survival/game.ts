@@ -18,8 +18,9 @@ import { newPlayer, reviveSeconds, startLives, type Pl } from './shop.ts';
 import { BELL_DAWN, BELL_TOLLS, Quest, SILENT_BOSS, listen, listens, tollPace } from './quest.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
+import { riseFoe } from './groundspawn.ts';
 import { Stash } from './stash.ts';
-import { isRope, useBoards, useStation } from './gameuse.ts';
+import { isRope, stepCrate, useBoards, useStation } from './gameuse.ts';
 import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
@@ -239,6 +240,7 @@ export class SurvivalGame {
       const ent = this.host.ents.get(p.slot);
       if (!ent) continue;
       p.lastHurt += dt;
+      stepCrate(this, p, dt);
       if (p.st === 1) {
         p.down -= dt;
         if (p.down <= 0) {
@@ -345,7 +347,7 @@ export class SurvivalGame {
     this.spawnIn -= dt;
     // A fallen foe holds its number until it is gone; with none free the next one waits its turn.
     if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n) && this.freeId() >= 0) {
-      this.spawnFoe(this.queue.shift() as number);
+      riseFoe(this, this.queue.shift() as number);
       this.spawnIn = spawnGap(this.wave, n);
     }
   }
@@ -442,10 +444,21 @@ export class SurvivalGame {
     return this.fields;
   }
 
+  private gateKey(): string {
+    return `${this.doors}|${this.boards.map((b) => (b <= 0 ? 1 : 0)).join('')}`;
+  }
+
+  // Whether somebody can be walked to from a node, with the doors and boards as they stand.
+  reaches(): (node: number) => boolean {
+    const nav = stationNav();
+    const fields = this.targets().map((t) => this.fieldCache().forTarget(nodeAt(nav, t.x, t.z, t.y), this.gates, this.gateKey()));
+    return (node) => fields.some((f) => f.cost[node] < Infinity);
+  }
+
   private foeCtx(): FoeCtx {
     const nav = stationNav();
     const cache = this.fieldCache();
-    const gateKey = `${this.doors}|${this.boards.map((b) => (b <= 0 ? 1 : 0)).join('')}`;
+    const gateKey = this.gateKey();
     const wailing = this.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
     return {
       world: this.host.world.foeView ?? this.host.world, nav, gates: this.gates,

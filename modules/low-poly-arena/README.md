@@ -71,7 +71,7 @@ The host's page can run bots, so there is something to play alone.
 | I | Look at the weapon in your hands |
 | Y, N | Answer a vote |
 | Tab (hold) | Scoreboard |
-| Esc | Menu, with Leave game |
+| Esc | Menu, with Return to main menu and Quit game |
 | F3 | Performance readout |
 | F4 | Stress test: many extra bots and objects |
 

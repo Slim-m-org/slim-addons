@@ -2,7 +2,7 @@ import { lineOfSight } from '../combat.ts';
 import { newBody, type Body } from '../physics.ts';
 import { TAU, wrapAngle } from '../util.ts';
 import type { World } from '../world.ts';
-import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
+import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_RISE, RISE_S, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
 import { bossBrain, skirmish, stepCast } from './casting.ts';
 import { brutish, stepCharge, stepCrawler, stepStun } from './foebrain.ts';
 import { SILL_H } from './planks.ts';
@@ -125,6 +125,7 @@ export function setState(f: Foe, s: number): void {
 }
 
 export function stagger(f: Foe): void {
+  if (f.state === ST_RISE) return;
   if (f.state !== ST_STAGGER) f.was = f.state;
   setState(f, ST_STAGGER);
 }
@@ -136,6 +137,10 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
   f.chill = Math.max(0, f.chill - dt);
   f.guard = Math.max(0, f.guard - dt);
   if (f.state === ST_DYING) return;
+  if (f.state === ST_RISE) {
+    if (f.t >= RISE_S) setState(f, f.was);
+    return;
+  }
   if (f.kind === KIND_CRAWLER && stepCrawler(f, dt, c)) return;
   if (f.state === ST_STAGGER) {
     if (f.t >= 0.5) setState(f, f.was === ST_WALK || f.was === ST_TEAR ? f.was : ST_CHASE);

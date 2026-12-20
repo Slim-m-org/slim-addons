@@ -1,5 +1,6 @@
 import { Kit, rail, rifle, shotgun, sniper, type Gun, type GunMaterials } from './guns.ts';
 import { anvil, hush, spindle, triad } from './guns3.ts';
+import { cinder, comet, sunlance } from './guns4.ts';
 
 const BLACK = 0x30343b;
 const GREY = 0x565d67;
@@ -141,4 +142,4 @@ export function blade(m: GunMaterials): Gun {
 }
 
 // By weapon number; the sentry, strike and thrust (8 to 10) are never held, so they stand in with the blade.
-export const GUN_MAKERS = [rifle, shotgun, sniper, pistol, smg, marksman, lmg, blade, blade, blade, blade, triad, anvil, hush, spindle];
+export const GUN_MAKERS = [rifle, shotgun, sniper, pistol, smg, marksman, lmg, blade, blade, blade, blade, triad, anvil, hush, spindle, cinder, comet, sunlance];

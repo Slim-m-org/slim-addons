@@ -3,10 +3,10 @@ import type { LocalPlayer } from '../player.ts';
 import { lerpAngle } from '../util.ts';
 import { lerp } from '../../../../../web-shared/src/util.ts';
 
-import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
+import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_RISE, RISE_S, ST_STRIKE, ST_WINDUP } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS, UPGRADES } from './layout.ts';
 import { PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
-import { forgeLevel, reloadShare, ownedList } from './shop.ts';
+import { BOX_NONE, BOX_ROLLING, LAST_STAND, forgeLevel, reloadShare, ownedList } from './shop.ts';
 import { CRAWL_GUN, CRAWL_PACE } from './crawl.ts';
 import { promptFor, type Prompt } from './prompt.ts';
 import type { UseState } from './use.ts';
@@ -30,6 +30,8 @@ export interface FoeView {
   // Which telegraphed attack it is making, and how long ago it began.
   cast: number;
   age: number;
+  // How far through clawing out of the ground it is, from 0 to 1; 1 for a foe that is out, or never went in.
+  rise?: number;
 }
 
 interface Sample { t: number; x: number; y: number; z: number; yaw: number; rec: FoeRec }
@@ -54,6 +56,14 @@ class FoeTrack {
     this.kind = rec.kind;
     this.samples.push({ t, x: rec.x, y: rec.y, z: rec.z, yaw: rec.yaw, rec });
     while (this.samples.length > 3 && t - this.samples[1].t > 1500) this.samples.shift();
+  }
+
+  // When the host's latest sixteenth of a rise began, so the page can fill in the time between two of them.
+  private stepStart(a: Sample): number {
+    let i = this.samples.indexOf(a);
+    let start = a.t;
+    while (i > 0 && this.samples[i - 1].rec.state === ST_RISE && this.samples[i - 1].rec.ph === a.rec.ph) start = this.samples[--i].t;
+    return start;
   }
 
   at(t: number): FoeView | null {
@@ -89,7 +99,7 @@ class FoeTrack {
       speed = (Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1, b.t - a.t)) * 1000;
     }
     const r = a.rec;
-    return { id: r.id, kind: r.kind, x, y, z, yaw, state: r.state, hp: r.hp / 15, phase: (r.ph / 16) * Math.PI * 2, speed, dying: this.dyingSince < 0 ? 0 : Math.max(0, (t - this.dyingSince) / 1000), cast: r.state === ST_CAST ? r.ph : 0, age: Math.max(0, (t - this.stateSince) / 1000) };
+    return { id: r.id, kind: r.kind, x, y, z, yaw, state: r.state, hp: r.hp / 15, phase: (r.ph / 16) * Math.PI * 2, speed, dying: this.dyingSince < 0 ? 0 : Math.max(0, (t - this.dyingSince) / 1000), cast: r.state === ST_CAST ? r.ph : 0, age: Math.max(0, (t - this.stateSince) / 1000), rise: r.state === ST_RISE ? Math.min(1, (r.ph + Math.min(1, Math.max(0, t - this.stepStart(a)) / ((RISE_S * 1000) / 16))) / 16) : 1 };
   }
 }
 
@@ -105,6 +115,7 @@ export type SvEvent =
   | { k: 'exit' }
   | { k: 'forge'; level: number }
   | { k: 'bought'; what: string }
+  | { k: 'box'; what: 'roll' | 'show' | 'shut' }
   | { k: 'spent'; amount: number }
   | { k: 'over' }
   | { k: 'foe'; cast?: number; what: 'windup' | 'strike' | 'die' | 'climb' | 'cast' | 'drop'; kind: number; x: number; y: number; z: number }
@@ -130,8 +141,8 @@ function boughtWhat(was: SvPlayer, now: SvPlayer): string {
   const gun = ownedList(now.owned & ~was.owned)[0];
   if (gun !== undefined) return WEAPONS[gun].name;
   const perk = UPGRADES.find((_, i) => (now.upg & ~was.upg & (1 << i)) !== 0);
-  if (perk) return perk.name;
-  return now.lives > was.lives ? 'Last Stand' : 'Guns full';
+  if (perk) return `${perk.name}: ${perk.text}`;
+  return now.lives > was.lives ? `Last Stand: ${UPGRADES[LAST_STAND].text}` : 'Guns full';
 }
 
 export class SvMirror {
@@ -227,6 +238,7 @@ export class SvMirror {
       else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick || p.lives > was.lives)) this.events.push({ k: 'bought', what: boughtWhat(was, p) });
       if (was && p.slot === this.mine && p.points < was.points) this.events.push({ k: 'spent', amount: was.points - p.points });
       if (was && p.slot === this.mine && p.lives < was.lives && p.st === 0) this.events.push({ k: 'wind' });
+      if (was && p.slot === this.mine && p.box !== was.box && (p.box !== BOX_NONE || p.owned === was.owned)) this.events.push({ k: 'box', what: p.box === BOX_ROLLING ? 'roll' : p.box === BOX_NONE ? 'shut' : 'show' });
       if (was && p.slot === this.mine && p.cards !== was.cards) this.events.push({ k: 'card' });
     }
   }

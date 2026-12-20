@@ -11,7 +11,7 @@ test('every weapon index up to the last gun fits in the packed word with the upg
   assert.equal(word & all, all);
   assert.equal(word >> OWNED_BITS & 31, 31);
   assert.equal(word >> (OWNED_BITS + 5) & 15, 15);
-  assert.ok(word < 2 ** 24);
+  assert.ok(word < 2 ** 31);
   assert.ok(WEAPONS.length <= OWNED_BITS);
 });
 

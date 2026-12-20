@@ -2,7 +2,7 @@ import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_RISE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
@@ -91,7 +91,7 @@ export function runBurst(game: SurvivalGame, f: Foe, credit: number): void {
 
 // A hard hit rocks a foe back and cuts short whatever it was winding up; heavy ones shrug off all but the hardest, and a boss does not stagger at all.
 export function runFlinch(f: Foe, dmg: number): void {
-  if (f.kind === KIND_BOSS || f.guard > 0 || f.state === ST_CAST || f.state === ST_CHARGE || f.state === ST_STUN || f.state === ST_STAGGER || f.state === ST_CLIMB || f.state === ST_SCALE || f.state === ST_DROP) return;
+  if (f.kind === KIND_BOSS || f.guard > 0 || f.state === ST_CAST || f.state === ST_CHARGE || f.state === ST_STUN || f.state === ST_STAGGER || f.state === ST_CLIMB || f.state === ST_SCALE || f.state === ST_DROP || f.state === ST_RISE) return;
   if (dmg < f.max * STAGGER_SHARE * (f.kind === KIND_BRUTE ? 2.2 : 1)) return;
   stagger(f);
   f.guard = 1.6;

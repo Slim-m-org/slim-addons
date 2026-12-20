@@ -1,4 +1,4 @@
-import { FORGE_BASE } from './shop.ts';
+import { BOX_NONE, BOX_ROLLING, FORGE_BASE } from './shop.ts';
 import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
 import { FIELD_HALF, OPENINGS, STRIKE_NONE } from './layout.ts';
@@ -34,6 +34,9 @@ export interface SvPlayer {
   offer: number[];
   lives: number;
   ready: boolean;
+  // What the mystery crate holds out to them (see shop.ts), and the whole seconds before it shuts.
+  box: number;
+  boxSec: number;
   // For the end screen.
   kills: number;
   dmg: number;
@@ -147,8 +150,9 @@ const parseBoards = (v: unknown): number[] => {
   if (ints.length === boardInts()) return unpackBoards(ints);
   return Array.from({ length: Math.max(ints.length, 1) * PER_INT }, (_, i) => ((ints[Math.floor(i / PER_INT)] ?? 0) >> (3 * (i % PER_INT))) & 7);
 };
-// Fifteen bits for the weapons, then the five upgrades and the four ticks.
-export const OWNED_BITS = 15;
+// Eighteen bits for the weapons, then the five upgrades and the four ticks. A save from before the crate's own guns has fifteen.
+export const OWNED_BITS = 18;
+const OLD_OWNED_BITS = 15;
 export const packOwned = (owned: number, upg: number, tick: number): number => (owned & ((1 << OWNED_BITS) - 1)) | ((upg & 31) << OWNED_BITS) | ((tick & 15) << (OWNED_BITS + 5));
 
 const DROP_MAX = FIELD_HALF * 20;
@@ -160,7 +164,7 @@ export const KEY_MAX = 16;
 export const cutKey = (key: string): string => Array.from(key).slice(0, KEY_MAX).join('');
 
 const packPlayer = (p: SvPlayer): number[] => [
-  p.slot, clampInt(p.points, 0, 99999999), p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl, (p.cards & 255) | ((p.lives & 7) << 8) | (p.ready ? 1 << 11 : 0), packOffer(p.offer),
+  p.slot, clampInt(p.points, 0, 99999999), p.st, p.rem, p.prog, packOwned(p.owned, p.upg, p.tick), p.wl, (p.cards & 255) | ((p.lives & 7) << 8) | (p.ready ? 1 << 11 : 0) | ((p.box + 1) << 12) | (clampInt(p.boxSec, 0, 15) << 17), packOffer(p.offer),
   clampInt(p.kills, 0, 999999), clampInt(Math.round(p.dmg / 10), 0, 9999999), clampInt(p.revives, 0, 99999), clampInt(p.repairs, 0, 99999), clampInt(p.downs, 0, 99999),
 ];
 
@@ -193,14 +197,16 @@ function tuple(v: unknown, n: number): unknown[] {
   return v;
 }
 
-function parsePlayer(v: unknown): SvPlayer {
+const boxOf = (n: number): number => (n === BOX_ROLLING || n < OWNED_BITS ? n : BOX_NONE);
+
+function parsePlayer(v: unknown, width = OWNED_BITS): SvPlayer {
   const a = tuple(v, 14);
-  const bits = int(a[5], 0, 0xffffff);
-  const flags = int(a[7], 0, 0xfff);
+  const bits = int(a[5], 0, 2 ** (width + 9) - 1);
+  const flags = int(a[7], 0, 0x1fffff);
   const offer = unpackOffer(int(a[8], 0, 0x7ff));
   return {
-    slot: int(a[0], 0, 47), points: int(a[1], 0, 99999999), st: int(a[2], 0, 2), rem: int(a[3], 0, 120), prog: int(a[4], 0, 100), owned: bits & ((1 << OWNED_BITS) - 1), upg: (bits >> OWNED_BITS) & 31, tick: (bits >> (OWNED_BITS + 5)) & 15, wl: int(a[6], 0, FORGE_BASE ** OWNED_BITS),
-    cards: flags & 255, lives: (flags >> 8) & 7, ready: (flags & (1 << 11)) !== 0, offer, kills: int(a[9], 0, 999999), dmg: int(a[10], 0, 9999999) * 10, revives: int(a[11], 0, 99999), repairs: int(a[12], 0, 99999), downs: int(a[13], 0, 99999),
+    slot: int(a[0], 0, 47), points: int(a[1], 0, 99999999), st: int(a[2], 0, 2), rem: int(a[3], 0, 120), prog: int(a[4], 0, 100), owned: bits & ((1 << width) - 1), upg: (bits >> width) & 31, tick: (bits >> (width + 5)) & 15, wl: int(a[6], 0, FORGE_BASE ** OWNED_BITS),
+    cards: flags & 255, lives: (flags >> 8) & 7, ready: (flags & (1 << 11)) !== 0, box: boxOf(((flags >> 12) & 31) - 1), boxSec: (flags >> 17) & 15, offer, kills: int(a[9], 0, 999999), dmg: int(a[10], 0, 9999999) * 10, revives: int(a[11], 0, 99999), repairs: int(a[12], 0, 99999), downs: int(a[13], 0, 99999),
   };
 }
 
@@ -240,14 +246,14 @@ export function parseFrame(d: unknown): SvFrame {
     ...parseQuest(d),
     special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999), time: int(d.rt ?? 0, 0, MAX_TIME), crew: int(d.cr ?? 0, 0, 12),
-    boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), foes, players: list(d.p, 12).map(parsePlayer),
+    boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), foes, players: list(d.p, 12).map((p) => parsePlayer(p)),
   };
 }
 
 export function saveToWire(s: SvSave): unknown {
   return {
     sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: clampInt(s.wave, 0, 9999), ph: s.phase, tm: clampInt(s.breakMs, 0, 600000), k: clampInt(s.kills, 0, 999999), ea: clampInt(s.earned, 0, 99999999), rt: clampInt(s.time, 0, MAX_TIME), cr: s.crew, bd: packBoards(s.boards), dr: s.doors, q: s.queue,
-    p: s.players.map((p) => [...packPlayer(p), clampInt(p.earned, 0, 99999999)]),
+    ow: OWNED_BITS, p: s.players.map((p) => [...packPlayer(p), clampInt(p.earned, 0, 99999999)]),
     ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike, qu: s.lanterns | (s.bell << 3),
     ...(s.stash && s.stash.length > 0 ? { sh: s.stash.map((e) => [cutKey(e.key), ...packPlayer(e.p), clampInt(e.p.earned, 0, 99999999)]) } : {}),
   };
@@ -256,6 +262,7 @@ export function saveToWire(s: SvSave): unknown {
 export function parseSave(d: unknown): SvSave {
   if (!isObj(d)) throw new Error('sv');
   const q = tuple(d.q, KIND_COUNT);
+  const width = d.ow === OWNED_BITS ? OWNED_BITS : OLD_OWNED_BITS;
   const ex = int(d.ex, 0, 31);
   return {
     ...parseQuest(d),
@@ -265,13 +272,13 @@ export function parseSave(d: unknown): SvSave {
     players: list(d.p, 12).map((v) => {
       const a = list(v, 15);
       if (a.length !== 15) throw new Error('tuple');
-      return { ...parsePlayer(a.slice(0, 14)), earned: int(a[14], 0, 99999999) };
+      return { ...parsePlayer(a.slice(0, 14), width), earned: int(a[14], 0, 99999999) };
     }),
     keys: list(d.pk ?? [], 12).map((k) => (typeof k === 'string' ? cutKey(k) : '')),
     stash: list(d.sh ?? [], 8).map((v) => {
       const a = list(v, 16);
       if (a.length !== 16 || typeof a[0] !== 'string') throw new Error('stash');
-      return { key: cutKey(a[0]), p: { ...parsePlayer(a.slice(1, 15)), earned: int(a[15], 0, 99999999) } };
+      return { key: cutKey(a[0]), p: { ...parsePlayer(a.slice(1, 15), width), earned: int(a[15], 0, 99999999) } };
     }),
   };
 }
