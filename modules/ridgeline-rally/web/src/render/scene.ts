@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { KartView } from '../session.ts';
 import type { PodRec } from '../wire.ts';
+import { LEGACY_TOP_SPEED } from '../kart.ts';
 import { Track, type Near } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
 import { nearCamera, wrapAngle } from '../util.ts';
@@ -12,8 +13,8 @@ import { Particles } from './fx.ts';
 import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
 import { PodLayer } from './pods.ts';
-import { chaseYaw } from './chaseyaw.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
+import { chaseYaw } from './chaseyaw.ts';
 import { surfaceAt, type Surface } from './surface.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
@@ -48,7 +49,9 @@ export class Scene3D {
   private readonly surf: Surface = { y: 0, yaw: 0, pitch: 0 };
   private readonly surfNear = {} as Near;
   private readonly slicks = new SlickLayer((x, z, out) => surfaceAt(this.track, (a, b) => this.terrain?.heightAt(a, b) ?? 0, x, z, out, this.surfNear));
-  private readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
+  // The room's top speed, set by the page each frame from what the host decided.
+  top = LEGACY_TOP_SPEED;
+  readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
   private podList: readonly PodRec[] = [];
   private podAge = 0;
   private camYaw = 0;
@@ -188,16 +191,18 @@ export class Scene3D {
   }
 
   chase(v: KartView, dt: number, boost: boolean, shakeOn: boolean): void {
-    const speedFrac = clamp(Math.abs(v.speed) / 34, 0, 1.4);
+    const speedFrac = clamp(Math.abs(v.speed) / this.top, 0, 1.4);
+    // A faster room gets a wider view and a longer chase, so the speed still reads as speed.
+    const extra = clamp((this.top - LEGACY_TOP_SPEED) / 12, 0, 1);
     const target = chaseYaw(v.yaw, v.drift);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
     const portrait = this.camera.aspect < 0.8;
     const push = clamp((speedFrac - 0.3) / 0.9, 0, 1);
-    const dist = (portrait ? 9.4 : 7.6) + push * 1.7 + (boost ? 0.8 : 0);
+    const dist = (portrait ? 9.4 : 7.6) + push * (1.7 + 0.9 * extra) + (boost ? 0.8 : 0);
     const wantX = v.x - Math.sin(this.camYaw) * dist;
     const wantZ = v.z - Math.cos(this.camYaw) * dist;
     const wantY = v.y + (portrait ? 4.6 : 3.5) - push * 0.25;
-    const k = 1 - Math.exp(-dt * (14 - 6 * push));
+    const k = 1 - Math.exp(-dt * (14 - (6 - 2 * extra) * push));
     this.camPos.x += (wantX - this.camPos.x) * k;
     this.camPos.z += (wantZ - this.camPos.z) * k;
     this.camPos.y += (wantY - this.camPos.y) * (1 - Math.exp(-dt * 9));
@@ -207,8 +212,8 @@ export class Scene3D {
     const sh = shakeOn ? this.shake : 0;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * sh * 0.5, y + (Math.random() - 0.5) * sh * 0.5, this.camPos.z + (Math.random() - 0.5) * sh * 0.5);
     this.camera.lookAt(v.x + Math.sin(this.camYaw) * 4.5, v.y + 1.3, v.z + Math.cos(this.camYaw) * 4.5);
-    const wantFov = 62 + Math.pow(Math.min(1.2, speedFrac), 1.5) * 17 + (boost ? 10 : 0);
-    this.wind.update(dt, speedFrac, boost);
+    const wantFov = 62 + Math.pow(Math.min(1.2, speedFrac), 1.5) * (17 + 5 * extra) + (boost ? 10 : 0);
+    this.wind.update(dt, speedFrac, boost, this.top);
     this.fov += (wantFov - this.fov) * (1 - Math.exp(-dt * 5));
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;

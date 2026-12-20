@@ -13,7 +13,7 @@ import { RaceEvents } from './raceevents.ts';
 import { GRID_FIRST, GRID_ROW, KartViews, type KartView } from './kartviews.ts';
 import { ItemUse } from './itemuse.ts';
 import { threatFor, type Threat } from './items.ts';
-import { bump, giveBoost, type Controls } from './kart.ts';
+import { bump, giveBoost, LEGACY_TOP_SPEED, RULES_VERSION, type Controls } from './kart.ts';
 import { SlickHits } from './slickhits.ts';
 import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import { Race } from './race.ts';
@@ -85,6 +85,7 @@ export class Session {
   private readonly pump: HostPump;
   private acc = 0;
   private throttleSince = -1;
+  private verKey = '';
   private readonly items = new ItemUse({
     racing: () => this.phase === PHASE_RACING && this.mySlot >= 0, rec: () => this.rec(), clock: () => this.clock(), kart: () => this.driver.k,
     fire: (item) => {
@@ -137,6 +138,7 @@ export class Session {
   onWelcome(w: WelcomeInfo & { maxPlayers: number }): void {
     this.selfId = w.you;
     this.hostId = w.host;
+    this.verKey = '';
     this.maxPlayers = w.maxPlayers;
     const reconnect = this.wasDown;
     this.setLine(true);
@@ -395,6 +397,7 @@ export class Session {
     this.nowMs = now;
     dt = Math.min(dt, 0.25);
     this.seat.step();
+    this.syncRules();
     if (this.phase === PHASE_COUNTDOWN && !this.placed && this.mySlot >= 0 && this.meta?.phase === PHASE_COUNTDOWN) this.place();
     const countdown = this.phase === PHASE_COUNTDOWN;
     if (this.phase === PHASE_RACING && !this.placed && !(this.isHost ? this.seat.waiting : this.back.waiting(now)) && this.mySlot >= 0) this.rejoin();
@@ -413,6 +416,7 @@ export class Session {
         this.acc -= SIM_DT;
         steps++;
         this.driverStep(countdown, done);
+        if (racing) this.slickStep(now);
       }
       if (steps === 16) this.acc = 0;
       if (!this.isHost && racing && now - this.reportAt >= REPORT_MS) {
@@ -425,6 +429,21 @@ export class Session {
     }
     if (this.hosting) this.pump.step(this.race!, now, dt * 1000, this.mySlot >= 0 && this.placed ? reportOf(this.driver.k) : null);
     this.updateClocks(now);
+  }
+
+  // The room's top speed is the host's call; this page tells the host which rules it knows, once for each host it has.
+  get top(): number { return this.isHost && this.race ? this.race.top : this.meta?.top ?? LEGACY_TOP_SPEED; }
+
+  private syncRules(): void {
+    this.driver.top = this.top;
+    this.announceRules();
+  }
+
+  private announceRules(): void {
+    const key = this.isHost ? (this.race ? 'self' : '') : this.hostId;
+    if (!key || key === this.verKey) return;
+    this.verKey = key;
+    this.sendCmd({ c: 'ver', v: RULES_VERSION });
   }
 
   private driverStep(countdown: boolean, done: boolean): void {
@@ -446,7 +465,8 @@ export class Session {
     }
   }
 
-  private localRules(now: number): void {
+  // Once a physics step, so a fast kart cannot jump clean over a slick between two frames.
+  private slickStep(now: number): void {
     const k = this.driver.k;
     for (const id of this.slickHits.touched(this.slicks, k, now, this.items.slickAt)) {
       const spun = this.driver.hitSlick();
@@ -454,6 +474,10 @@ export class Session {
       else this.fx.shieldBlock?.();
       this.sendCmd({ c: 'h', id });
     }
+  }
+
+  private localRules(now: number): void {
+    const k = this.driver.k;
     const poses = remotePoses(this.interps, this.mySlot, now, this.sink);
     for (const v of poses) {
       if (bump(k, v.x, v.z, v.vx, v.vz, 0.5)) this.fx.bump?.();

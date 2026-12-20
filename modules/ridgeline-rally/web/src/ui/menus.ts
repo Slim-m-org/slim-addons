@@ -376,12 +376,13 @@ export class Menus {
       el('h3', '', def.name, rec);
       const list = el('ul', '', '', rec);
       const rows = await a.records(def.id);
-      if (rows.length === 0) el('li', '', c.best[def.id] > 0 ? `Your best: ${fmtTime(c.best[def.id])}` : 'No lap times yet', list);
+      if (rows.length === 0) el('li', '', c.fast[def.id] > 0 ? `Your best: ${fmtTime(c.fast[def.id])}` : 'No lap times yet', list);
       rows.forEach((r, i) => {
         const li = el('li', r.me ? 'me' : '', '', list);
         el('span', '', `${i + 1}. ${r.name}`, li);
         el('span', '', fmtTime(r.ms), li);
       });
+      if (c.best[def.id] > 0) el('li', '', `Older, slower karts: ${fmtTime(c.best[def.id])}`, list);
     }
     this.refocus(this.records);
   }

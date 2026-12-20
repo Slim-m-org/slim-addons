@@ -1,6 +1,8 @@
 import { clamp } from '../../../../web-shared/src/util.ts';
 
-export const TOP_SPEED = 34;
+// What every page ran at before the faster karts; a room with an older page in it still races at this.
+export const LEGACY_TOP_SPEED = 34;
+export const TOP_SPEED = 46;
 export const REVERSE_SPEED = 9;
 export const KART_R = 1.15;
 export const VERGE = 6;
@@ -18,6 +20,8 @@ export const SHIELD_S = 7;
 export const SLICK_R = 2.4;
 export const BOX_R = 2.6;
 const ACCEL = 24;
+// Pages from before the faster karts send no version; this one and later do.
+export const RULES_VERSION = 2;
 
 export interface Kart {
   x: number;
@@ -40,6 +44,8 @@ export interface Kart {
   shieldT: number;
   offroad: boolean;
   wheel: number;
+  // The room's top speed in metres a second; every speed in the physics scales with it.
+  top: number;
 }
 
 export interface Controls { throttle: number; steer: number; drift: boolean }
@@ -55,8 +61,8 @@ export interface KartEvents {
   turbo: number;
 }
 
-export const newKart = (x = 0, z = 0, yaw = 0, y = 0): Kart => ({
-  x, z, yaw, vx: 0, vz: 0, y, pitch: 0, steerV: 0, drift: 0, driftT: 0, flipT: 0, boostT: 0, boostMul: 1, spinT: 0, shieldT: 0, offroad: false, wheel: 0,
+export const newKart = (x = 0, z = 0, yaw = 0, y = 0, top = TOP_SPEED): Kart => ({
+  x, z, yaw, vx: 0, vz: 0, y, pitch: 0, steerV: 0, drift: 0, driftT: 0, flipT: 0, boostT: 0, boostMul: 1, spinT: 0, shieldT: 0, offroad: false, wheel: 0, top,
 });
 
 export const speedOf = (k: Kart): number => Math.hypot(k.vx, k.vz);
@@ -131,11 +137,12 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   }
 
   // Steering: slower to bite at a crawl, a little less sharp at speed, and a fixed lean into a drift.
-  const speedFrac = clamp(Math.abs(vf) / TOP_SPEED, 0, 1);
+  const reach = k.top / LEGACY_TOP_SPEED;
+  const speedFrac = clamp(Math.abs(vf) / k.top, 0, 1);
   const bite = Math.min(1, Math.abs(vf) / 6);
   let steer = steerIn;
   if (k.drift !== 0) steer = k.drift * (0.62 + 0.38 * steerIn * k.drift);
-  const rate = (2.3 - 1.0 * speedFrac) * bite * (k.drift !== 0 ? 1.25 : 1) * (vf < -0.5 ? -1 : 1);
+  const rate = (2.4 - 0.8 * speedFrac) * bite * (k.drift !== 0 ? 1.25 : 1) * (vf < -0.5 ? -1 : 1);
   k.yaw -= steer * rate * dt;
   k.steerV += (steerIn - k.steerV) * Math.min(1, dt * 12);
 
@@ -147,18 +154,18 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   // Speed along the kart: accelerate towards the top speed, which the grass and the boost change.
   const boosting = k.boostT > 0;
   const dirt = k.offroad && !boosting;
-  const top = TOP_SPEED * (boosting ? k.boostMul : 1) * (dirt ? OFFROAD_TOP : 1);
+  const top = k.top * (boosting ? k.boostMul : 1) * (dirt ? OFFROAD_TOP : 1);
   if (throttle > 0) {
     const gap = 1 - Math.max(0, vf) / top;
-    const a = boosting ? 60 * gap : ACCEL * gap * (1 + 0.8 * gap);
-    vf += Math.max(a, vf > top ? 0 : 1.5) * throttle * dt;
+    const a = boosting ? 60 * reach * gap : ACCEL * reach * gap * (1 + 0.8 * gap);
+    vf += Math.max(a, vf > top ? 0 : 1.5 * reach) * throttle * dt;
   } else if (throttle < 0) {
-    vf -= (vf > 0 ? 42 : 16) * -throttle * dt;
+    vf -= (vf > 0 ? 42 : 16) * reach * -throttle * dt;
     vf = Math.max(vf, -REVERSE_SPEED);
   } else {
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), (3 + 0.05 * Math.abs(vf)) * dt);
   }
-  if (boosting && throttle >= 0) vf = Math.max(vf, Math.min(top, vf + 40 * dt));
+  if (boosting && throttle >= 0) vf = Math.max(vf, Math.min(top, vf + 40 * reach * dt));
   if (vf > top) vf -= (vf - top) * Math.min(1, (dirt ? 3.2 : 1.4) * dt);
   if (dirt) vf -= vf * 0.08 * dt;
 
@@ -174,13 +181,15 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
   k.vz = vf * cosN - vl * sinN;
   k.x += k.vx * dt;
   k.z += k.vz * dt;
+  // The wall is judged where the kart ends up this step, so a fast kart is stopped at it and never a step late.
+  const latNow = g.lat + k.vx * dt * g.nx + k.vz * dt * g.nz;
   k.wheel += vf * dt;
 
   // The wall at the edge of the verge turns the kart back.
   const limit = g.hw + VERGE;
-  const over = absLat - limit;
+  const over = Math.abs(latNow) - limit;
   if (over > 0) {
-    const side = g.lat > 0 ? 1 : -1;
+    const side = latNow > 0 ? 1 : -1;
     k.x -= g.nx * over * side;
     k.z -= g.nz * over * side;
     const vn = (k.vx * g.nx + k.vz * g.nz) * side;
@@ -190,7 +199,7 @@ export function stepKart(k: Kart, c: Controls, dt: number, g: Ground): KartEvent
       k.vx *= 0.94;
       k.vz *= 0.94;
       EV.wall = vn;
-      if (vn > 9) k.drift = 0;
+      if (vn > 9 * reach) k.drift = 0;
     }
   }
   k.y += (g.y - k.y) * Math.min(1, dt * 18);
