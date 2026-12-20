@@ -39,9 +39,9 @@ The host's page can run bots, so there is always someone to bump.
   - Bounce pad (item): dropped where you are, flings any rival who rolls over it (never you or your team).
   - Shockwave (item): pushes every nearby boat away, including from under a hop.
   - Anchor (item): holds you still and heavy for a moment, so nothing moves you and a rammer is thrown back.
-- Five arenas, each with its own shape and hazard: Pond, Whirlpool (a drain and a current), Crossroads (four wide arms round an open middle that shorten and round off with the tide), Rapids (a river whose banks run opposite ways and swing, a still middle and four rocks) and Twin isles (two islands and a plank that gives way).
+- Five arenas, each with its own shape and hazard: Pond, Whirlpool (a drain and a current), Crossroads (four wide arms round an open middle that shorten and round off with the tide), Rapids (a river whose banks run opposite ways and swing, a still middle and four rocks) and Twin isles (two big pools joined by a wide neck that closes, then slide together into one pool as the tide drops).
 - Pages of different versions can share a room.
-  Crossroads and Rapids were reworked under new ids (6 and 7); the old shapes stay in the code as ids 2 and 3 for rooms an older page leads.
+  Crossroads and Rapids were reworked under new ids (6, 7 and 8); the old shapes stay in the code as ids 2, 3 and 4 for rooms an older page leads.
   Every page sends the arena set it can draw (`ca`) with its input, and the host plays a reworked map only when every page in the room has said it knows it, otherwise the map it replaced, so an older page is never shown a shape the host is not playing.
   A page that is handed an id it does not know shows "Newer map" and the pond outline instead of another shape.
   A new map must get a new id, a `gen` and an `older` id, and `ARENA_GEN` goes up with it.
