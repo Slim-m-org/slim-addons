@@ -10,6 +10,7 @@ It lives outside `modules/` because the scripts glob `modules/*` for manifests.
 src/net.ts           the relay socket: hello, resume, rate limit, frame caps, peers, the store and save frames
 src/store.js         the Space's key-value store over the same socket
 src/leave.js         leaveApp(): the way out of a page that fills the screen
+src/hostvisible.js   makes document.hidden true while the app hides the page; import it first in main
 src/slim-ui.css.js   the shared look: tokens and components that match the slim app
 src/util.ts          clamp, lerp, rounders, the seeded generator, shuffle, plural, cut (code points, no half emoji)
 src/dom.ts           h, svg, setText, toggle and syncList for the games that build their page by hand
