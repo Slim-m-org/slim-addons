@@ -163,6 +163,11 @@ export class LocalPlayer {
     this.refill();
   }
 
+  // Every gun carried is full, in the magazine and out of it.
+  get stocked(): boolean {
+    return this.loadout.every((w) => WEAPONS[w].melee === true || (this.mag[w] >= WEAPONS[w].mag && this.reserve[w] >= WEAPONS[w].reserve));
+  }
+
   // The weapons chosen for this life: the first is in hand.
   arm(loadout: number[]): void {
     this.loadout = loadout;

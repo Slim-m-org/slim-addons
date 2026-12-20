@@ -1,7 +1,8 @@
+import { WEAPONS } from '../combat.ts';
 import { ammoMul, MAX_LIVES } from './cards.ts';
-import { BOARDS, CRATE_COST, DOORS, STATIONS, TRAPS, UPGRADES } from './layout.ts';
+import { BOARDS, CRATE_COST, DOORS, LAMP_COST, STATIONS, TRAPS, UPGRADES } from './layout.ts';
 import { PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
-import { ammoPrice, FORGE_COSTS, forgeCost, forgeLevel } from './shop.ts';
+import { GUNS_CARRIED, ammoPrice, gunsOf, swapsOut, FORGE_COSTS, forgeCost, forgeLevel } from './shop.ts';
 import { LAST_STAND } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
 
@@ -17,7 +18,9 @@ const make = (action: string, o: { price?: number | null; why?: string | null; o
 
 const afford = (me: SvPlayer, price: number): { ok: boolean; why: string | null } => (me.points >= price ? { ok: true, why: null } : { ok: false, why: `${price - me.points} more points` });
 
-export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer, f: SvFrame, use: UseState, name: (slot: number) => string, weapon: string, held: number): Prompt | null {
+const NO_POWER = 'start the generator first';
+
+export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer, f: SvFrame, use: UseState, name: (slot: number) => string, weapon: string, held: number, stocked = false): Prompt | null {
   const target = pickUse(at.x, at.z, at.y, use);
   if (!target) {
     if (f.phase !== PHASE_PREP) return null;
@@ -38,16 +41,26 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     return make(`sharpen the ${weapon} to +${level + 1}`, { price: forgeCost(level), ...afford(me, forgeCost(level)) });
   }
   if (s.kind === 'ammo') {
-    const price = ammoPrice(held, me.cards);
-    return make(`refill the ${weapon}`, { price, ...afford(me, price) });
+    if (stocked) return make('your guns are full', { ok: false });
+    const price = ammoPrice(me.owned, me.cards);
+    return make('fill up your guns', { price, ...afford(me, price) });
   }
   if (s.kind === 'wall') {
     const have = (me.owned & (1 << s.item)) !== 0;
     const price = have ? Math.round((s.cost / 2) * ammoMul(me.cards)) : s.cost;
-    return make(have ? `refill ammunition for the ${s.label}` : `buy the ${s.label}`, { price, ...afford(me, price) });
+    if (have && WEAPONS[s.item].melee === true) return make(`${s.label}: yours`, { ok: false });
+    if (have && stocked) return make('your guns are full', { ok: false });
+    const out = swapsOut(me.owned, held, s.item);
+    return make(have ? 'fill up your guns' : out >= 0 ? `swap the ${WEAPONS[out].name} for the ${s.label}` : `buy the ${s.label}`, { price, ...afford(me, price) });
   }
-  if (s.kind === 'crate') return make('open the crate: a weapon you do not have', { price: CRATE_COST, ...afford(me, CRATE_COST) });
+  if (s.kind === 'crate') return make(gunsOf(me.owned).length < GUNS_CARRIED ? 'open the crate: a random weapon' : `open the crate: a random weapon for the ${WEAPONS[gunsOf(me.owned).includes(held) ? held : gunsOf(me.owned)[0]].name}`, { price: CRATE_COST, ...afford(me, CRATE_COST) });
   if (s.kind === 'plate') return f.iron ? make('Iron straps: fitted, boards hold longer', { ok: false }) : make('fit iron straps: boards hold 70% longer, repairs pay double', { price: s.cost, ...afford(me, s.cost) });
+  if (s.kind === 'power') return f.power >= 1 ? make('Generator is running', { ok: false }) : make('start the generator: lights and traps', { price: s.cost, ...afford(me, s.cost) });
+  if (s.kind === 'lamp') {
+    if (f.power < 1) return make('turn the tower lamp', { why: NO_POWER, ok: false });
+    return f.power > 1 ? make('The tower lamp is turning', { ok: false }) : make('turn the tower lamp', { price: LAMP_COST, ...afford(me, LAMP_COST) });
+  }
+  if (s.kind === 'trap' && f.power < 1) return make(`pull the lever: ${TRAPS[s.item].name}`, { why: NO_POWER, ok: false });
   if (s.kind === 'trap') {
     const t = TRAPS[s.item];
     const wire = f.traps[s.item];
@@ -66,15 +79,19 @@ export function tagOf(sid: number, me: SvPlayer, f: SvFrame, held: number): { na
   const price = (n: number): { sub: string; ok: boolean } => ({ sub: String(n), ok: me.points >= n });
   if (s.kind === 'wall') {
     const have = (me.owned & (1 << s.item)) !== 0;
+    if (have && WEAPONS[s.item].melee === true) return { name: s.label, sub: 'yours', ok: false };
     return { name: have ? `${s.label} ammo` : s.label, ...price(have ? Math.round((s.cost / 2) * ammoMul(me.cards)) : s.cost) };
   }
-  if (s.kind === 'ammo') return { name: 'Ammo', ...price(ammoPrice(held, me.cards)) };
+  if (s.kind === 'ammo') return { name: 'Ammo', ...price(ammoPrice(me.owned, me.cards)) };
   if (s.kind === 'forge') {
     const level = forgeLevel(me.wl, held);
     return level >= FORGE_COSTS.length ? { name: 'Whetstone', sub: 'maxed', ok: false } : { name: `Whetstone +${level + 1}`, ...price(forgeCost(level)) };
   }
   if (s.kind === 'crate') return { name: 'Mystery crate', ...price(CRATE_COST) };
   if (s.kind === 'plate') return f.iron ? { name: s.label, sub: 'fitted', ok: false } : { name: s.label, ...price(s.cost) };
+  if (s.kind === 'power') return f.power >= 1 ? { name: s.label, sub: 'running', ok: false } : { name: s.label, ...price(s.cost) };
+  if ((s.kind === 'trap' || s.kind === 'lamp') && f.power < 1) return { name: s.label, sub: NO_POWER, ok: false };
+  if (s.kind === 'lamp') return f.power > 1 ? { name: s.label, sub: 'on', ok: false } : { name: s.label, ...price(LAMP_COST) };
   if (s.kind === 'trap') {
     const wire = f.traps[s.item];
     if (wire > 100) return { name: s.label, sub: 'running', ok: false };

@@ -4,9 +4,9 @@ import { lerpAngle } from '../util.ts';
 import { lerp } from '../../../../../web-shared/src/util.ts';
 
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
-import { BOARDS, DOORS, OPENINGS } from './layout.ts';
+import { BOARDS, DOORS, OPENINGS, UPGRADES } from './layout.ts';
 import { PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
-import { reloadShare, ownedList } from './shop.ts';
+import { forgeLevel, reloadShare, ownedList } from './shop.ts';
 import { CRAWL_GUN, CRAWL_PACE } from './crawl.ts';
 import { promptFor, type Prompt } from './prompt.ts';
 import type { UseState } from './use.ts';
@@ -103,8 +103,9 @@ export type SvEvent =
   | { k: 'trap'; id: number }
   | { k: 'card' }
   | { k: 'exit' }
-  | { k: 'forge' }
-  | { k: 'bought' }
+  | { k: 'forge'; level: number }
+  | { k: 'bought'; what: string }
+  | { k: 'spent'; amount: number }
   | { k: 'over' }
   | { k: 'foe'; cast?: number; what: 'windup' | 'strike' | 'die' | 'climb' | 'cast' | 'drop'; kind: number; x: number; y: number; z: number }
   | { k: 'down'; slot: number }
@@ -120,6 +121,15 @@ const BREAKS = [0.66, 0.33];
 const MIN_EARN = 10;
 // A hidden tab gets frames but never draws, so what waits to be drawn must not grow without end.
 const MAX_EVENTS = 96;
+
+// What a purchase gave, in a word or two.
+function boughtWhat(was: SvPlayer, now: SvPlayer): string {
+  const gun = ownedList(now.owned & ~was.owned)[0];
+  if (gun !== undefined) return WEAPONS[gun].name;
+  const perk = UPGRADES.find((_, i) => (now.upg & ~was.upg & (1 << i)) !== 0);
+  if (perk) return perk.name;
+  return now.lives > was.lives ? 'Last Stand' : 'Guns full';
+}
 
 export class SvMirror {
   frame: SvFrame | null = null;
@@ -204,8 +214,9 @@ export class SvMirror {
       if (was && was.st === 0 && p.st === 1) this.events.push({ k: 'down', slot: p.slot });
       if (was && was.st === 1 && p.st === 0) this.events.push({ k: 'up', slot: p.slot });
       if (was && p.slot === this.mine && p.st === 0 && p.points - was.points >= MIN_EARN) this.events.push({ k: 'earn', amount: p.points - was.points });
-      if (was && p.slot === this.mine && p.wl > was.wl) this.events.push({ k: 'forge' });
-      else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick || p.lives > was.lives)) this.events.push({ k: 'bought' });
+      if (was && p.slot === this.mine && p.wl > was.wl) this.events.push({ k: 'forge', level: WEAPONS.reduce((n, _, w) => n + (forgeLevel(p.wl, w) > forgeLevel(was.wl, w) ? forgeLevel(p.wl, w) : 0), 0) });
+      else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick || p.lives > was.lives)) this.events.push({ k: 'bought', what: boughtWhat(was, p) });
+      if (was && p.slot === this.mine && p.points < was.points) this.events.push({ k: 'spent', amount: was.points - p.points });
       if (was && p.slot === this.mine && p.lives < was.lives && p.st === 0) this.events.push({ k: 'wind' });
       if (was && p.slot === this.mine && p.cards !== was.cards) this.events.push({ k: 'card' });
     }
@@ -276,10 +287,10 @@ export class SvMirror {
   }
 
   // The line shown near something the use key works on, and whether this player can afford it.
-  prompt(x: number, z: number, y: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string, held = 0): Prompt | null {
+  prompt(x: number, z: number, y: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string, held = 0, stocked = false): Prompt | null {
     const me = this.players.get(slot);
     if (!me || me.st !== 0 || !this.frame) return null;
-    return promptFor({ x, z, y }, me, this.frame, this.useState(posOf), name, WEAPONS[held]?.name ?? '', held);
+    return promptFor({ x, z, y }, me, this.frame, this.useState(posOf), name, WEAPONS[held]?.name ?? '', held, stocked);
   }
 
   get time(): number {

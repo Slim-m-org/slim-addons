@@ -60,6 +60,23 @@ export function ownedList(owned: number): number[] {
   return WEAPONS.map((_, i) => i).filter((i) => (owned & (1 << i)) !== 0);
 }
 
+// Two guns and a blade: a third gun takes the place of the one in hand.
+export const GUNS_CARRIED = 2;
+export const gunsOf = (owned: number): number[] => ownedList(owned).filter((i) => WEAPONS[i].melee !== true);
+
+// The gun that would be put down to take this one, or -1 when there is room.
+export function swapsOut(owned: number, held: number, taking: number): number {
+  const guns = gunsOf(owned);
+  if (WEAPONS[taking].melee === true || guns.includes(taking) || guns.length < GUNS_CARRIED) return -1;
+  return guns.includes(held) ? held : guns[0];
+}
+
+export function takeWeapon(p: { owned: number }, held: number, taking: number): void {
+  const out = swapsOut(p.owned, held, taking);
+  if (out >= 0) p.owned &= ~(1 << out);
+  p.owned |= 1 << taking;
+}
+
 function spend(p: Pl, cost: number): boolean {
   if (p.points < cost) return false;
   p.points -= cost;
@@ -71,6 +88,7 @@ export const buyDoor = (p: Pl, cost: number): boolean => spend(p, cost);
 export function refill(p: Pl, ent: HostEnt): void {
   ent.mag = WEAPONS.map((w) => w.mag);
   ent.reloadUntil = WEAPONS.map(() => 0);
+  ent.spent = false;
   p.tick = (p.tick + 1) & 15;
 }
 
@@ -83,29 +101,28 @@ export const loadValue = (weapon: number): number => {
   return w.damage * w.pellets * (w.mag + w.reserve);
 };
 
-// An ammunition crate refills the weapon in hand at one of three prices by what a full load is worth.
-export function ammoPrice(weapon: number, cards: number): number {
-  const v = loadValue(weapon);
+// An ammunition crate fills every gun carried, at one of three prices by what a full load of the best of them is worth.
+export function ammoPrice(owned: number, cards: number): number {
+  const v = Math.max(0, ...gunsOf(owned).map(loadValue));
   const base = v < TIER_LOW ? 125 : v < TIER_HIGH ? 250 : 500;
   return Math.round(base * ammoMul(cards));
 }
 
-// A wall sells its weapon once and its ammunition at half price after that; a crate sells ammunition; a bench sells an upgrade once; the forge sharpens the weapon in hand, five times at most.
+// A wall sells its weapon once and ammunition at half price after that; a crate sells ammunition; nobody pays for ammunition with every gun full; a bench sells an upgrade once; the forge sharpens the weapon in hand, five times at most.
 export function buyStation(p: Pl, ent: HostEnt, id: number): boolean {
   const s = STATIONS[id];
   if (s.kind === 'wall') {
     const bit = 1 << s.item;
     const have = (p.owned & bit) !== 0;
+    if (have && (WEAPONS[s.item].melee === true || !ent.spent)) return false;
     if (!spend(p, have ? Math.round((s.cost / 2) * ammoMul(p.cards)) : s.cost)) return false;
-    p.owned |= bit;
+    if (!have) takeWeapon(p, ent.weapon, s.item);
     refill(p, ent);
     return true;
   }
   if (s.kind === 'ammo') {
-    if (!spend(p, ammoPrice(ent.weapon, p.cards))) return false;
-    ent.mag[ent.weapon] = WEAPONS[ent.weapon].mag;
-    ent.reloadUntil[ent.weapon] = 0;
-    p.tick = (p.tick + 1) & 15;
+    if (!ent.spent || !spend(p, ammoPrice(p.owned, p.cards))) return false;
+    refill(p, ent);
     return true;
   }
   if (s.kind === 'forge') {
