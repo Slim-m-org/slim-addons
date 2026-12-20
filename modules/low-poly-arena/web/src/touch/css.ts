@@ -19,7 +19,7 @@ html.touch #card{touch-action:pan-y;overscroll-behavior:contain}
 }
 html.touch{--tl:calc(12px + env(safe-area-inset-left))}
 html.touch #cornerL{left:var(--tl);top:calc(10px + env(safe-area-inset-top));bottom:auto;gap:2px}
-html.touch #leftcol{left:var(--tl);top:calc(96px + env(safe-area-inset-top));max-width:230px}
+html.touch #leftcol{left:var(--tl);top:calc(122px + env(safe-area-inset-top));max-width:230px}
 html.touch #cornerR{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));align-items:center}
 html.touch #topcol{top:calc(8px + env(safe-area-inset-top));max-width:calc(100vw - 480px)}
 html.touch #hpnum,html.touch #ammonum{font-size:var(--fs-title)}

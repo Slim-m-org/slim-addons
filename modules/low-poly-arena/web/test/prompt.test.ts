@@ -60,3 +60,29 @@ test('away from everything the calm offers to start the wave and counts who is r
   assert.equal(p.action, 'Start the wave now');
   assert.equal(p.why, '0 of 1 ready');
 });
+
+test('a wall for a blade you own never offers ammunition', () => {
+  const { ask, sv } = setup();
+  const wall = STATIONS.find((s) => s.kind === 'wall' && s.label === 'Kestrel Blade');
+  if (!wall) return;
+  const p = [...sv.players.values()][0];
+  p.owned |= 1 << wall.item;
+  sv.doors = 0xffff;
+  const at = [wall.x - Math.sin(wall.yaw) * 0.9, wall.z - Math.cos(wall.yaw) * 0.9] as const;
+  const got = ask(at[0], at[1], 5000)!;
+  assert.equal(got.ok, false);
+  assert.ok(!/ammo/i.test(got.action));
+  assert.equal(got.price, null);
+});
+
+test('a trap says it needs power while the generator is off', () => {
+  const { sv } = setup();
+  const trap = STATIONS.find((s) => s.kind === 'trap');
+  if (!trap) return;
+  const f = sv.frame();
+  f.power = 0;
+  const me = f.players[0];
+  const got = promptFor({ x: trap.x - Math.sin(trap.yaw) * 0.9, z: trap.z - Math.cos(trap.yaw) * 0.9, y: 0 }, me, f, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+  assert.equal(got?.why, 'needs power');
+  assert.equal(got?.ok, false);
+});

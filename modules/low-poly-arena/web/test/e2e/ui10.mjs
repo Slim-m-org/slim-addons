@@ -88,6 +88,7 @@ try {
   const sv = (code) => host.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);
   const mine = await guest.eval('__arena.session().mySlot');
   await sv('sv.breakMs = 600000; return 0;');
+  for (let i = 0; i < 40 && !(await sv(`return sv.players.has(${mine});`)); i++) await sleep(500);
   await sv(`sv.players.get(${mine}).upg = 7; return 0;`);
   await sleep(1500);
   await state(guest, 'prep');

@@ -12,7 +12,8 @@ export const SLOTS_CSS = `
 .hud #vitals{width:150px}
 #hpnum{font:600 30px/1.1 var(--mono)}
 #vitals .bar{height:4px;margin-top:4px}
-#ammo{text-align:right}
+#ammo{text-align:right;white-space:nowrap}
+#cornerR{width:max-content}
 #ammonum{font:600 30px/1.1 var(--mono)}
 #ammonum:empty{display:none}
 #wname{font-size:12px;color:var(--muted);letter-spacing:.06em}
