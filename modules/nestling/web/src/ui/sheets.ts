@@ -52,63 +52,6 @@ export class CardSheet {
   }
 }
 
-const HOVER_MS = 380;
-const PRESS_MS = 450;
-
-// Hover shows the card on a mouse, a long press opens it on touch; the tap itself stays for the game.
-export function previewable(el: HTMLElement, idx: number, hab: Hab, cards: CardSheet): void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let hover: HTMLElement | null = null;
-  const clear = (): void => {
-    clearTimeout(timer);
-    hover?.remove();
-    hover = null;
-  };
-  const arm = (): void => {
-    clearTimeout(timer);
-    timer = globalThis.setTimeout(() => {
-      for (const old of document.querySelectorAll('.hover-card')) old.remove();
-      hover = h('div', { class: 'hover-card' }, fullCard(idx, hab));
-      document.body.append(hover);
-      const r = el.getBoundingClientRect();
-      const box = hover.getBoundingClientRect();
-      const left = Math.min(innerWidth - box.width - 8, Math.max(8, r.left + r.width / 2 - box.width / 2));
-      const below = r.bottom + box.height + 8 < innerHeight;
-      hover.style.left = `${left}px`;
-      hover.style.top = `${Math.max(8, below ? r.bottom + 6 : r.top - box.height - 6)}px`;
-    }, HOVER_MS);
-  };
-  el.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse') arm();
-  });
-  el.addEventListener('pointerleave', clear);
-  el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return clear();
-    timer = globalThis.setTimeout(() => {
-      cards.show(idx, hab);
-      el.dataset.pressed = '1';
-    }, PRESS_MS);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'pointermove'] as const) {
-    el.addEventListener(ev, (e) => {
-      const moved = ev === 'pointermove' ? (e as PointerEvent) : null;
-      if (moved?.pointerType === 'mouse') {
-        if (!hover) arm();
-        return;
-      }
-      if (moved && Math.abs(moved.movementX) + Math.abs(moved.movementY) < 3) return;
-      clearTimeout(timer);
-    });
-  }
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-  el.addEventListener('click', (e) => {
-    if (el.dataset.pressed) {
-      delete el.dataset.pressed;
-      e.stopImmediatePropagation();
-    }
-  }, true);
-}
-
 export function settingsSheet(s: Settings, change: () => void, cue: () => void): Sheet {
   const slider = (label: string, key: 'sfx' | 'music'): HTMLElement => {
     const input = h('input', { attrs: { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': label } });

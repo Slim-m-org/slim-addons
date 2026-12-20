@@ -16,7 +16,8 @@ import { marksOn, whyNot } from './hints.ts';
 import { recentEl } from './recent.ts';
 import { StepPlayer } from './steps.ts';
 import { btn, foodChoiceEl, hintEl, keepEl, payEl, yesNoEl } from './prompts.ts';
-import { previewable } from './sheets.ts';
+import { previewable, settlePreview } from './hover.ts';
+import { needsMe } from '../attention.ts';
 import { goalValue } from '../rules/score.ts';
 import { boardOf, NO_MODE, seatLike, stockOf, type Env, type Mode } from './types.ts';
 import { ACTION_ICON } from './icons.ts';
@@ -26,7 +27,7 @@ function pipClass(i: number, round: number): string {
   return i < round ? 'done' : '';
 }
 
-export interface Hooks { menu(): void; rule(title: string, text: string): void }
+export interface Hooks { menu(): void; rule(title: string, text: string): void; deck(): void }
 
 const WIDE = '(min-width:1000px) and (min-height:600px)';
 
@@ -49,9 +50,7 @@ export class PlayScreen {
   private readonly dock = h('div', { class: 'dock' });
   private readonly recentBox = h('div', { class: 'recentbox' });
   private readonly wide = matchMedia(WIDE);
-  private pulseUntil = 0;
   private reason = '';
-  private lastKey = '';
   private wasMine = false;
   private tid = '';
   readonly steps: StepPlayer = new StepPlayer({ screen: this.el, board: this.boardWrap, opponents: this.oppsBox, cue: (n) => this.env.cue(n), refresh: () => this.refreshLog() });
@@ -141,18 +140,12 @@ export class PlayScreen {
     const v = this.v;
     if (!v) return;
     this.syncTable(v);
-    const key = `${v.v}.${v.pend?.kind}.${v.pend?.seat}.${this.env.model.nudgeLine()}`;
     if (!this.canAct()) this.mode = { ...NO_MODE };
-    if (key !== this.lastKey) {
-      this.lastKey = key;
-      if (this.canAct()) {
-        if (!this.wasMine) this.dock.scrollTop = 0;
-        this.announce();
-      }
-    }
-    this.wasMine = this.canAct();
+    const mine = this.mine1();
+    if (mine && !this.wasMine) this.dock.scrollTop = 0;
+    this.wasMine = mine;
+    this.el.classList.toggle('myturn', mine);
     const tray = this.dock.querySelector('.tray')?.scrollLeft ?? 0;
-    for (const old of document.querySelectorAll('.hover-card')) old.remove();
     this.place();
     this.buildTop(v);
     this.buildMine(v);
@@ -162,12 +155,20 @@ export class PlayScreen {
     const t = this.dock.querySelector('.tray');
     if (t) t.scrollLeft = tray;
     this.measure();
+    settlePreview();
     this.onUpdated();
   }
 
-  private announce(): void {
-    this.env.cue('turn');
-    this.pulseUntil = Date.now() + 1800;
+  private mine1(): boolean {
+    return needsMe(this.v, this.env.model.priv, this.me);
+  }
+
+  // A short ring around the table when it becomes the person's turn or they are nudged; still when motion is off.
+  pulse(): void {
+    this.el.classList.remove('arrive');
+    if (!this.steps.motion) return;
+    void this.el.offsetWidth;
+    this.el.classList.add('arrive');
   }
 
   // The wide layout keeps the other players above the market; the narrow ones give them a row of their own.
@@ -252,7 +253,9 @@ export class PlayScreen {
     const studying = own && mode.k === 'study';
     return h('div', { class: 'market' },
       h('div', { class: 'panel' }, h('h3', { text: 'Pantry' }), pantry),
-      h('div', { class: 'panel' }, h('h3', { text: 'Cards to study' }), displayEl(this.env, v, mode.picks, studying, (i) => this.pickDisplay(v, i), () => this.pickDeck(v))));
+      h('div', { class: 'panel' },
+        h('div', { class: 'panelhead' }, h('h3', { text: 'Cards to study' }), btn(`Deck (${v.deckN})`, () => this.hooks.deck(), false, 'ui-btn--sm deckbtn')),
+        displayEl(this.env, v, mode.picks, studying, (i) => this.pickDisplay(v, i), () => this.deckTap(v))));
   }
 
   private eggTargets(v: PubView): number[] {
@@ -297,6 +300,11 @@ export class PlayScreen {
     if (picks.length <= this.sizes(v).study) this.setMode({ ...this.mode, picks });
   }
 
+  private deckTap(v: PubView): void {
+    if (this.mode.k !== 'study') this.hooks.deck();
+    else this.pickDeck(v);
+  }
+
   private pickDeck(v: PubView): void {
     if (this.mode.k !== 'study' || this.mode.picks.length >= this.sizes(v).study || this.mode.picks.filter((x) => x < 0).length >= v.deckN) return;
     this.setMode({ ...this.mode, picks: [...this.mode.picks, -1] });
@@ -333,7 +341,7 @@ export class PlayScreen {
 
   private buildDock(v: PubView): void {
     const kids: HTMLElement[] = [];
-    const turn = h('div', { class: `turn${this.canAct() ? ' yours' : ''}${this.canAct() && Date.now() < this.pulseUntil && this.steps.motion ? ' pulse' : ''}` });
+    const turn = h('div', { class: `turn${this.mine1() ? ' yours' : ''}` });
     turn.append(h('span', { class: 'msg', text: this.statusLine(v) }));
     const left = v.seats[this.me]?.turns ?? 0;
     if (this.canAct() && this.mode.k === 'none' && left > 0) turn.append(h('span', { class: 'left', text: `${left} ${left === 1 ? 'turn' : 'turns'} left` }));
@@ -351,7 +359,7 @@ export class PlayScreen {
     const pendPantry = !this.wide.matches && v.pend?.kind === 'pantry' && v.pend.seat === this.me;
     if (needMarket || pendPantry) kids.push(this.marketEl(v));
     const nudge = this.env.model.nudgeLine();
-    if (nudge && this.canAct()) kids.push(h('div', { class: 'reason', attrs: { role: 'status' }, text: nudge }));
+    if (nudge && this.mine1()) kids.push(h('div', { class: 'reason nudged', attrs: { role: 'status' }, text: nudge }));
     if (this.me < 0) kids.push(...watching(v, this.env.model));
     else kids.push(...this.prompts(v));
     const paying = this.mode.k === 'welcome' && this.mode.card >= 0;
@@ -474,6 +482,7 @@ export class PlayScreen {
     if (!v) return;
     this.buildSide(v);
     this.refreshRecent();
+    settlePreview();
   }
 
   private refreshRecent(): void {

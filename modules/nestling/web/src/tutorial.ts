@@ -125,6 +125,14 @@ export class Tutorial implements Model {
     return '';
   }
 
+  nudgeWait(): number {
+    return 0;
+  }
+
+  nudgeNote(): string {
+    return '';
+  }
+
   tick(dt: number): void {
     this.clock += dt;
     if (this.table.tick()) this.afterMove();

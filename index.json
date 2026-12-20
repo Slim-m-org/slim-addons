@@ -232,7 +232,7 @@
     {
       "id": "nestling",
       "name": "Nestling",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "summary": "An engine building board game for 1 to 5 players about welcoming birds to a valley, with bots, goals and a Short or Full game."
     }
   ]

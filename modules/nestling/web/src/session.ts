@@ -1,10 +1,11 @@
-import { ASK_MS, BEAT_MS, HOST_QUIET_MS, LOST_SHOW_MS, SYNC_GAP_MS } from './consts.ts';
+import { ASK_MS, BEAT_MS, HOST_QUIET_MS, LOST_SHOW_MS, NUDGE_GAP_MS, SYNC_GAP_MS } from './consts.ts';
 import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import type { Entry } from './rules/codec.ts';
 import type { Act, Config } from './rules/game.ts';
 import type { Loaded } from './save.ts';
 import type { Settings } from './table.ts';
 import type { Note } from './rules/state.ts';
+import { needsMe } from './attention.ts';
 import { Limits } from './limits.ts';
 import { decide, newer, type Claim } from './takeover.ts';
 import { Table } from './table.ts';
@@ -47,6 +48,10 @@ export class Session {
   lostAt = 0;
   nudgedBy = '';
   nudgedAt = -1e9;
+  private nudgeReadyAt = -1e9;
+  private nudgeSent = false;
+  private nudgeNoOne = -1e9;
+  private nudgeFor = '';
   viewAt = 0;
   private readonly asm = new Assembler();
   private lastPublish = 0;
@@ -192,6 +197,60 @@ export class Session {
     return this.nudgedBy && this.o.clock() - this.nudgedAt < LOST_SHOW_MS ? `${this.nudgedBy} is waiting for you` : '';
   }
 
+  // Milliseconds until this page may nudge again; the button stays off until then.
+  nudgeWait(): number {
+    if (this.nudgeFor !== this.nudgeTargets()) return 0;
+    return Math.max(0, Math.ceil(this.nudgeReadyAt - this.o.clock()));
+  }
+
+  // What the person who nudged is told: that it went out, or that it was held back, and when to try again.
+  nudgeNote(): string {
+    const now = this.o.clock();
+    const wait = this.nudgeWait();
+    if (wait > 0) return `${this.nudgeSent ? 'Nudge sent' : 'Nudged a moment ago'}. You can nudge again in ${Math.ceil(wait / 1000)} s.`;
+    return now - this.nudgeNoOne < LOST_SHOW_MS / 2 ? 'There is nobody to nudge right now.' : '';
+  }
+
+  private nudgeResult(sent: boolean, wait: number): void {
+    const now = this.o.clock();
+    this.nudgeSent = sent;
+    this.nudgeReadyAt = now + wait;
+    if (!sent && wait === 0) this.nudgeNoOne = now;
+  }
+
+  // A nudge says which seat and which version of the table it was for; one that crossed a move is dropped.
+  private nudgeMeantForMe(m: { seat?: number; v?: number }): boolean {
+    if (m.seat !== undefined && m.seat !== this.seat) return false;
+    return m.v === undefined || !this.view || m.v >= this.view.v;
+  }
+
+  // A nudge belongs to one turn: once the table no longer waits on this person it is forgotten.
+  private dropStaleNudge(): void {
+    if (this.nudgedBy && !needsMe(this.view, this.priv, this.seat)) this.nudgedBy = '';
+  }
+
+  private nudgeTargets(): string {
+    return (this.view?.waiting ?? []).filter((i) => i !== this.seat).join(',');
+  }
+
+  private gotNudge(by: string): void {
+    this.nudgedBy = cleanName(by);
+    this.nudgedAt = this.o.clock();
+  }
+
+  // Tells each person who may be nudged now; the host reaches itself without the relay.
+  private nudgeFrom(by: string, t: Table, meant?: number): void {
+    const r = t.nudgeBy(by, meant);
+    const name = t.nameOf(by);
+    for (const pid of r.sent) {
+      if (pid === this.selfId) this.gotNudge(name);
+      else this.sendTo(pid, { t: 'Z', by: name, seat: t.seatOf(pid), v: t.g?.v ?? 0 });
+    }
+    if (by === this.selfId) this.nudgeResult(r.sent.length > 0, r.wait);
+    else if (!this.limits.replyTooSoon(by, this.o.clock(), 'nudge')) this.sendTo(by, { t: 'Y', sent: r.sent.length > 0, wait: r.wait });
+    this.o.events?.changed();
+  }
+
   // A short-lived line for the banner after a takeover that found an older copy.
   get lostNote(): string {
     if (this.lost <= 0 || this.o.clock() - this.lostAt > LOST_SHOW_MS) return '';
@@ -256,6 +315,7 @@ export class Session {
       if (notes.length) this.o.events?.notes(notes, view.v);
       this.o.saved?.(t);
     }
+    this.dropStaleNudge();
     this.o.events?.changed();
   }
 
@@ -354,7 +414,7 @@ export class Session {
         if (t.cover(from, m.i)) this.publish(true);
         return;
       case 'nudge':
-        for (const pid of t.nudge(from)) this.sendTo(pid, { t: 'Z', by: t.nameOf(from) });
+        this.nudgeFrom(from, t, m.seat);
         return;
     }
   }
@@ -397,10 +457,13 @@ export class Session {
         this.lostAt = this.o.clock();
         break;
       case 'Z':
-        this.nudgedBy = cleanName(m.by);
-        this.nudgedAt = this.o.clock();
+        if (this.nudgeMeantForMe(m)) this.gotNudge(m.by);
+        break;
+      case 'Y':
+        this.nudgeResult(m.sent, m.wait);
         break;
     }
+    this.dropStaleNudge();
     this.o.events?.changed();
   }
 
@@ -434,9 +497,12 @@ export class Session {
   }
 
   nudge(): void {
-    if (this.isHost && this.table) {
-      for (const pid of this.table.nudge(this.selfId)) this.sendTo(pid, { t: 'Z', by: this.table.nameOf(this.selfId) });
-    } else this.send({ t: 'nudge' });
+    if (this.nudgeWait() > 0) return;
+    const targets = this.nudgeTargets();
+    this.nudgeFor = targets;
+    const meant = /^\d$/.test(targets) ? Number(targets) : undefined;
+    if (this.isHost && this.table) this.nudgeFrom(this.selfId, this.table, meant);
+    else if (this.send(meant === undefined ? { t: 'nudge' } : { t: 'nudge', seat: meant })) this.nudgeResult(true, NUDGE_GAP_MS);
   }
 
   claim(i: number): void {
