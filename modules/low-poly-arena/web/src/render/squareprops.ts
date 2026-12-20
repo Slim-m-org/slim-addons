@@ -35,14 +35,6 @@ function sheeted(p: Parts, x: number, z: number, along: 'x' | 'z'): void {
   box(-0.8, -0.05, -0.74, 0.05, 0.22, 0x6f2a22);
 }
 
-// A pale slab of fog four metres outside a window, so that what stands in the gap is a dark shape on a lighter ground.
-function fogCard(p: Parts, o: (typeof OPENINGS)[number]): void {
-  const x = o.x - o.dx * 4;
-  const z = o.z - o.dz * 4;
-  if (o.dz !== 0) p.glow.box(x - 1.3, 0.1, z - 0.02, x + 1.3, 2.7, z + 0.02, 0x4a5568, -0.15);
-  else p.glow.box(x - 0.02, 0.1, z - 1.3, x + 0.02, 2.7, z + 1.3, 0x4a5568, -0.15);
-}
-
 // The bell rope hangs in the tower from an iron hook, with a wooden pull at its end.
 function rope(p: Parts): void {
   for (const s of STATIONS) {
@@ -91,7 +83,6 @@ export function props(p: Parts, rnd: () => number): void {
   rope(p);
   lanterns(p);
   generator(p);
-  OPENINGS.forEach((o) => fogCard(p, o));
   OPENINGS.forEach((o, i) => {
     const n = i % 3 === 0 ? 3 : 2;
     for (let k = 0; k < n; k++) {
