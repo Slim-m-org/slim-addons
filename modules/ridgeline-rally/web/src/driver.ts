@@ -1,6 +1,6 @@
 import { botDrive, newBotMem, SKILL, type BotCfg, type BotMem } from './bot.ts';
 import { groundAt, newGround } from './ground.ts';
-import { BOOST_PAD_S, giveBoost, newKart, spinOut, stepKart, type Controls, type Ground, type Kart, type KartEvents } from './kart.ts';
+import { BOOST_PAD_S, giveBoost, newKart, TOP_SPEED, spinOut, stepKart, type Controls, type Ground, type Kart, type KartEvents } from './kart.ts';
 import { loopDelta, type Near, type Track } from './track.ts';
 import type { TrackDef } from './trackdefs.ts';
 
@@ -16,6 +16,8 @@ export interface PadSpot { x: number; z: number; yaw: number }
 
 // The kart this page drives: the player's own, with the road under it, lap progress and the rest of the local rules.
 export class Driver {
+  // The room's top speed; the host decides it and every page drives at it.
+  top = TOP_SPEED;
   k: Kart = newKart();
   px = 0;
   pz = 0;
@@ -50,7 +52,7 @@ export class Driver {
   // Parks the kart on the grid spot `s` metres from the line (negative is behind it).
   place(s: number, lateral: number): void {
     const at = this.track.at(s, lateral);
-    this.k = newKart(at.x, at.z, at.yaw, at.y);
+    this.k = newKart(at.x, at.z, at.yaw, at.y, this.top);
     this.snapPrev();
     this.track.nearest(at.x, at.z, 0, this.near);
     this.hint = this.near.i;
@@ -104,6 +106,7 @@ export class Driver {
   // One fixed step. `auto` drives the kart itself, for after the finish.
   step(dt: number, input: Controls, frozen: boolean, auto: boolean): StepNews {
     this.snapPrev();
+    this.k.top = this.top;
     const n = this.news;
     n.wall = 0;
     n.driftStarted = false;

@@ -1,6 +1,11 @@
 import { MAX_RACERS } from './consts.ts';
 import { clamp, cut } from '../../../../web-shared/src/util.ts';
+import { LEGACY_TOP_SPEED } from './kart.ts';
 import { TRACKS } from './trackdefs.ts';
+
+// What a host may ask of every page: nothing outside this range reaches the physics.
+const MIN_TOP = 20;
+const MAX_TOP = 60;
 
 export const FLAG_DRIFT_L = 1;
 export const FLAG_DRIFT_R = 2;
@@ -37,9 +42,13 @@ export interface KartRec { slot: number; x: number; z: number; yaw: number; vx: 
 export interface SlickRec { id: number; x: number; z: number }
 export interface StateMsg { phase: number; clock: number; karts: KartRec[]; slicks: SlickRec[]; pods: PodRec[]; boxes: number; endsAt?: number }
 export interface RacerMeta { slot: number; id: string; name: string; bot: boolean; color: number; grid: number; lap: number; finishMs: number; place: number; best: number; last: number; present: boolean; member: string }
-export interface PersonMeta { id: string; name: string; color: number; member: string }
+export interface PersonMeta { id: string; name: string; color: number; member: string; ver: number }
 export interface MetaMsg {
   phase: number; track: number; laps: number; bots: number; level: number; clock: number;
+  // The top speed the room races at, which the host decides; a host from before it was a rule sends none.
+  top: number;
+  // True when the sender said nothing about the top speed, which only a page from before it was a rule does.
+  noTop?: boolean;
   racers: RacerMeta[]; people: PersonMeta[]; watchers: string[]; seq: number;
 }
 export type Cmd =
@@ -51,7 +60,8 @@ export type Cmd =
   | { c: 'again' }
   | { c: 'me'; color: number }
   | { c: 'away'; on: boolean }
-  | { c: 'ping'; n: number };
+  | { c: 'ping'; n: number }
+  | { c: 'ver'; v: number };
 export interface EventMsg { e: string; a: number[] }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
@@ -73,9 +83,9 @@ export const encodeState = (m: StateMsg): string =>
   });
 export const encodeMeta = (m: MetaMsg): string =>
   JSON.stringify({
-    t: 'M', p: m.phase, tr: m.track, l: m.laps, b: m.bots, lv: m.level, c: Math.round(m.clock), q: m.seq,
+    t: 'M', p: m.phase, tr: m.track, l: m.laps, b: m.bots, lv: m.level, c: Math.round(m.clock), q: m.seq, v: m.top,
     r: m.racers.map((r) => [r.slot, r.id, r.name, r.bot ? 1 : 0, r.color, r.grid, r.lap, Math.round(r.finishMs), r.place, Math.round(r.best), Math.round(r.last), r.present ? 1 : 0, r.member]),
-    pe: m.people.map((p) => [p.id, p.name, p.color, p.member]),
+    pe: m.people.map((p) => [p.id, p.name, p.color, p.member, p.ver]),
     w: m.watchers,
   });
 export const encodeEvents = (list: EventMsg[]): string => JSON.stringify({ t: 'E', v: list.map((x) => [x.e, ...x.a]) });
@@ -109,6 +119,7 @@ export function parseCmd(d: unknown): Cmd | null {
     case 'me': return { c: 'me', color: int(o.color, 0, MAX_RACERS - 1) };
     case 'away': return { c: 'away', on: o.on === true };
     case 'ping': return { c: 'ping', n: int(o.n, 0, 1e9) };
+    case 'ver': return { c: 'ver', v: int(o.v, 1, 99, 1) };
     default: return null;
   }
 }
@@ -145,10 +156,10 @@ export function parseMeta(o: Record<string, unknown>): MetaMsg | null {
   }
   const people: PersonMeta[] = [];
   for (const p of o.pe) {
-    if (Array.isArray(p) && p.length >= 3) people.push({ id: str(p[0], 64), name: str(p[1], 24), color: int(p[2], 0, MAX_RACERS - 1), member: typeof p[3] === 'string' ? p[3].slice(0, 16) : '' });
+    if (Array.isArray(p) && p.length >= 3) people.push({ id: str(p[0], 64), name: str(p[1], 24), color: int(p[2], 0, MAX_RACERS - 1), member: typeof p[3] === 'string' ? p[3].slice(0, 16) : '', ver: int(p[4], 1, 99, 1) });
   }
   const watchers = Array.isArray(o.w) ? o.w.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 32) : [];
-  return { phase: int(o.p, 0, 3), track: int(o.tr, 0, TRACKS.length - 1), laps: int(o.l, 1, 9), bots: int(o.b, 0, 2), level: int(o.lv, 0, 2), clock: num(o.c, 0, 1e9), racers, people, watchers, seq: int(o.q, 0, 1e9) };
+  return { phase: int(o.p, 0, 3), track: int(o.tr, 0, TRACKS.length - 1), laps: int(o.l, 1, 9), bots: int(o.b, 0, 2), level: int(o.lv, 0, 2), clock: num(o.c, 0, 1e9), top: num(o.v, MIN_TOP, MAX_TOP, LEGACY_TOP_SPEED), ...(o.v === undefined ? { noTop: true } : {}), racers, people, watchers, seq: int(o.q, 0, 1e9) };
 }
 
 export function parseEvents(o: Record<string, unknown>): EventMsg[] {

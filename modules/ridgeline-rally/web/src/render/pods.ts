@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, TorusGeometry, type Material,
 } from 'three';
-import { FLARE_SPEED, MINE_ARM_S, QUAKE_REACH, QUAKE_WINDUP_S, SEEKER_SPEED } from '../items.ts';
+import { FLARE_SPEED, MINE_ARM_S, podScale, QUAKE_REACH, QUAKE_WINDUP_S, SEEKER_SPEED } from '../items.ts';
 import { ITEM_FLARE, ITEM_MINE, ITEM_QUAKE, ITEM_SEEKER, type PodRec } from '../wire.ts';
 import type { Particles } from './fx.ts';
 
@@ -71,9 +71,9 @@ function models(): Shared {
 }
 
 // How far a pod has flown since the host last sent it.
-function travelled(p: PodRec, age: number): number {
-  if (p.kind === ITEM_FLARE) return FLARE_SPEED * age;
-  if (p.kind === ITEM_SEEKER) return Math.min(SEEKER_SPEED, 28 + 36 * p.age) * age;
+function travelled(p: PodRec, age: number, scale: number): number {
+  if (p.kind === ITEM_FLARE) return FLARE_SPEED * scale * age;
+  if (p.kind === ITEM_SEEKER) return Math.min(SEEKER_SPEED, 28 + 36 * p.age) * scale * age;
   return 0;
 }
 
@@ -86,6 +86,8 @@ export class PodLayer {
   private readonly acc = new Map<number, number>();
   private time = 0;
   private frameNo = 0;
+  // The room's top speed, which the host's flares and seekers fly faster by.
+  top = 34;
 
   constructor(private readonly groundAt: (x: number, z: number) => number) {}
 
@@ -138,7 +140,7 @@ export class PodLayer {
       const t = p.age + age;
       const sin = Math.sin(p.yaw);
       const cos = Math.cos(p.yaw);
-      const run = travelled(p, age);
+      const run = travelled(p, age, podScale(this.top));
       let x = p.x + sin * run;
       let z = p.z + cos * run;
       let y = this.groundAt(x, z);
