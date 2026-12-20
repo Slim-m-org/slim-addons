@@ -13,7 +13,8 @@
         "Long Night: the mystery crate and the whetstone work without the generator, and the generator and traps say what they need.",
         "Long Night: you carry two guns and a blade. A third gun takes the place of the one in your hand.",
         "Long Night: ammunition fills both guns, and you cannot pay for it when they are full. What you bought and what it cost show on the screen.",
-        "Long Night: nobody walks out through a window or the exit gate, boards have gaps to shoot through and nobody gets stuck in them, and the dead run straight at you.",
+        "Nobody climbs out of a map any more, or walks out through a window or the exit gate. The outer walls on both Long Night maps are taller.",
+        "Boards have gaps to shoot through, nobody gets stuck in them, and the dead run straight at you.",
         "Slides can be cut short and started again at once.",
         "Press I to look at your weapon and its camo.",
         "The Spindle has a ring sight, and a gun fired on the run is held level.",
@@ -191,7 +192,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/low-poly-arena/0.9.1/app.html",
-      "sha256": "aeeb3f4684cb9131b90a235a9cc63df4caf8f08b36177636d8cbd302b81cda7e"
+      "sha256": "093d005615d77ccc65a0fecf887c2ce857f09d837a91687ab37ed0780394ff42"
     }
   },
   "permissions": [
