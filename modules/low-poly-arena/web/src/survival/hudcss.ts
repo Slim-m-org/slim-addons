@@ -35,6 +35,9 @@ export const CSS = `
 .svt-pts{font-size:13px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
 .svt-pts b{font-size:22px;margin-right:6px}
 .svt-pts i{font-style:normal;opacity:.7;font-weight:500}
+.svt-pts .perks{display:flex;gap:6px;align-items:center;margin-top:4px}
+.svt-pts small{font-size:12px}
+.perk{vertical-align:middle;margin-right:6px;filter:drop-shadow(0 1px 2px #000)}
 .svt-prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);white-space:nowrap;font-size:16px}
 .svt-prompt.no{color:#ff9b8f}
 .svt-prompt b{color:var(--accent);margin-left:8px}

@@ -41,6 +41,8 @@ import { BLAST_R, FUSE_MS } from './grenades.ts';
 import { ZipRide } from './zipline.ts';
 import { dirFrom } from './util.ts';
 import { Spectator, watchLine } from './spectate.ts';
+import { heldPerks, perkIcon } from './survival/icons.ts';
+import { UPGRADES } from './survival/layout.ts';
 import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
@@ -511,6 +513,7 @@ function boot(): void {
     onToggleScore: (on) => (showScore = on),
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
+    onInspect: () => (renderer?.vm as { inspect?: () => void } | undefined)?.inspect?.(),
     meleeOnV: () => !survival.active,
     picking: () => survival.active && (session.sv.players.get(session.mySlot)?.offer.length ?? 0) > 0,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
@@ -594,9 +597,7 @@ function toggleStress(): void {
 function refreshOverlay(): void {
   if (ui.fatalVisible()) return;
   const connected = session.ready() || netStatus === 'online';
-  const text = started ? 'Paused. The match keeps running.' : 'Pick a map, then play with friends or bots.';
-  const tap = touchPad?.mode.on ? 'Tap' : 'Click';
-  ui.showOverlay(text, started ? `${tap} to resume` : connected ? `${tap} to play` : 'Connecting...', connected);
+  ui.showOverlay(started ? 'Paused' : '', started ? 'Resume' : connected ? 'Play' : 'Connecting...', connected, started);
 }
 
 function whoRows(): Array<{ name: string; bot: boolean; color: string; team: number; me: boolean }> {
@@ -878,6 +879,8 @@ function updateHud(weaponName: string): void {
   const me = session.me;
   const rows = session.scoreboard();
   ui.setPlaced(me.placed && !spectating());
+  const mineSv = survival.active ? session.sv.players.get(session.mySlot) : undefined;
+  ui.setPerks(mineSv ? heldPerks(mineSv.upg, mineSv.lives).map((i) => ({ icon: perkIcon(i, 18), name: UPGRADES[i].name, text: UPGRADES[i].text })) : []);
   arcs.update(me.yaw, performance.now());
   ui.setHealth(me.alive ? session.hp : 0, session.protect && me.alive);
   feedback.health(me.alive ? session.hp : 0, me.alive);

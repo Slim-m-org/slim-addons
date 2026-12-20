@@ -8,6 +8,7 @@ export const CONTROLS: Array<[string, string]> = [
   ['Ctrl or C', 'Crouch, or slide from a sprint'],
   ['1  2  Wheel', 'Weapon, or scope zoom'],
   ['R', 'Reload'],
+  ['I', 'Inspect your weapon'],
   ['V, F, B or middle button', 'Melee with any weapon (V is use in Long Night)'],
   ['Knife', 'Left cut, right thrust that kills'],
   ['G', 'Grenade: hold to cook, let go to throw'],

@@ -10,6 +10,7 @@ import { RANGES, type Settings } from '../prefs.ts';
 import type { FeedEntry, ScoreRow } from '../session.ts';
 import { TEAM_DEFS } from '../teamdefs.ts';
 import { StartScreen } from './start.ts';
+import { Menu } from './menu.ts';
 import { leaveApp } from './leave.ts';
 import { VOTE_CSS, VoteHud } from './votehud.ts';
 import type { Plan } from '../ballot.ts';
@@ -53,8 +54,9 @@ export class Ui {
   readonly cornerR = el('div', 'cornerR');
   private readonly escHint = el('div', 'eschint');
   private readonly leaveBtn = el('button', 'leaveBtn', 'ui-btn ui-btn--sm', 'Leave game');
-  private readonly keysPanel = el('div', 'keysPanel', 'hidden');
-  private readonly controlsBtn = el('button', 'controlsBtn', 'ui-btn ui-btn--sm', 'Controls');
+  private readonly keysPanel = el('div', 'keysPanel');
+  private menu!: Menu;
+  private readonly camoHost = el('div');
   private readonly cardBody = el('div', '', 'cardbody');
   private readonly vig = el('div', 'vig');
   private readonly prot = el('div', 'prot');
@@ -79,6 +81,7 @@ export class Ui {
   private readonly sub = el('div', 'sub');
   readonly play = el('button', 'play', 'ui-btn ui-btn--primary ui-btn--lg ui-btn--block', 'Click to play');
   private readonly who = el('div', 'who');
+  private readonly perks = el('div', 'perklist');
   private readonly warn = el('div', 'warn');
   private readonly fatalBox = el('div', 'fatal', 'hidden');
   readonly perfBox = el('div', 'perf', 'panel hidden');
@@ -138,30 +141,16 @@ export class Ui {
     const head = el('div', '', 'cardhead');
     const h1 = el('h1', '', '', 'Low Poly ');
     h1.appendChild(el('span', '', '', 'Arena'));
-    this.controlsBtn.type = 'button';
-    this.controlsBtn.setAttribute('aria-expanded', 'false');
-    this.controlsBtn.setAttribute('aria-controls', 'keysPanel');
-    this.controlsBtn.addEventListener('click', () => this.showControls(this.keysPanel.classList.contains('hidden')));
-    this.leaveBtn.type = 'button';
-    this.leaveBtn.addEventListener('click', () => leaveApp(() => {
+    const leave = (): void => leaveApp(() => {
       this.stuck = 'To leave, use the back button at the top left of the window, or close this tab.';
-    }));
-    const heads = el('div', '', 'heads');
-    heads.append(this.controlsBtn, this.leaveBtn);
-    head.append(h1, heads);
+    });
+    this.leaveBtn.type = 'button';
+    this.leaveBtn.addEventListener('click', leave);
+    head.append(h1, this.leaveBtn);
     const keys = el('div', '', 'keys');
     for (const [k, v] of CONTROLS) keys.append(el('kbd', '', '', k), el('span', '', '', v));
-    const back = el('button', '', 'ui-btn', 'Back to the game');
-    back.type = 'button';
-    back.addEventListener('click', () => this.showControls(false));
-    const rejoin = el('p', '', '', 'If you close the page and come back, you get your seat, score, team and arms race level back, even when someone else has the same name. A hidden tab counts as away for votes until you return.');
-    rejoin.style.cssText = 'margin:0 0 16px;color:var(--muted);font-size:var(--fs-caption)';
-    this.keysPanel.append(el('h3', '', '', 'Controls'), keys, rejoin, back);
-    this.keysPanel.addEventListener('keydown', (e) => e.key === 'Escape' && this.showControls(false));
-    const side = el('div', '', 'side');
-    side.append(el('h3', '', '', 'Players'), this.who);
-    const sets = el('div', '', 'pick');
-    sets.appendChild(el('h3', '', '', 'Settings'));
+    this.keysPanel.append(keys);
+    const sets = el('div', '', 'pick menupage');
     this.slider(sets, 'Sensitivity', 0.05, 'sens', onSettings);
     this.slider(sets, 'Scope sens.', 0.05, 'zoomSens', onSettings);
     this.slider(sets, 'Touch look', 0.05, 'touchSens', onSettings);
@@ -183,23 +172,17 @@ export class Ui {
       this.settings.damageNumbers = v === 1;
       onSettings();
     });
-    side.appendChild(sets);
-    const grid = el('div', '', 'startgrid');
-    grid.append(this.start.root, side);
-    this.cardBody.append(this.sub, this.play, this.warn, grid, this.board.box);
-    card.append(head, this.cardBody, this.keysPanel);
+    this.camoHost.className = 'menupage';
+    this.board.box.classList.add('menupage');
+    this.keysPanel.classList.add('menupage');
+    this.menu = new Menu({
+      play: this.play, who: this.who, perks: this.perks, ask: this.start.askBar, modes: this.start.modeBox, maps: this.start.mapBox, gameRest: [this.start.root],
+      settings: sets, board: this.board.box, camo: this.camoHost, controls: this.keysPanel, leave,
+    });
+    this.cardBody.append(this.sub, this.warn, this.menu.root);
+    card.append(head, this.cardBody);
     card.addEventListener('click', (e) => e.stopPropagation());
     this.overlay.appendChild(card);
-  }
-
-  // The long controls list sits behind a button, so the match choices have the room.
-  private showControls(on: boolean): void {
-    this.keysPanel.classList.toggle('hidden', !on);
-    this.cardBody.classList.toggle('hidden', on);
-    this.controlsBtn.setAttribute('aria-expanded', String(on));
-    this.controlsBtn.textContent = on ? 'Close' : 'Controls';
-    if (on) (this.keysPanel.querySelector('button') as HTMLElement | null)?.focus({ preventScroll: true });
-    else this.controlsBtn.focus({ preventScroll: true });
   }
 
   qualitySelect: HTMLSelectElement | null = null;
@@ -271,7 +254,7 @@ export class Ui {
   // The weapon choice, shown only where the mode and map hand out a choice.
   // A section under the match choices, for parts that live in their own files.
   addPick(section: HTMLElement): void {
-    this.cardBody.insertBefore(section, this.board.box);
+    this.camoHost.appendChild(section);
   }
 
   setKit(kit: Kit, shown: boolean): void {
@@ -290,11 +273,12 @@ export class Ui {
     this.play.addEventListener('click', fn);
   }
 
-  showOverlay(sub: string, button: string, enabled: boolean, warning = ''): void {
+  showOverlay(sub: string, button: string, enabled: boolean, started: boolean, warning = ''): void {
     const fresh = this.overlay.classList.contains('hidden');
     this.overlay.classList.remove('hidden');
+    this.menu.setKind(!started);
     if (fresh) {
-      this.showControls(false);
+      this.menu.show('home');
       this.play.focus({ preventScroll: true });
     }
     setText(this.sub, sub);
@@ -314,6 +298,15 @@ export class Ui {
 
   overlayVisible(): boolean {
     return !this.overlay.classList.contains('hidden');
+  }
+
+  // The perks held, each with its icon, name and effect; nothing held draws nothing.
+  setPerks(rows: Array<{ icon: string; name: string; text: string }>): void {
+    const html = rows.map((r) => `<div>${r.icon}<b>${r.name}</b><span>${r.text}</span></div>`).join('');
+    if (this.perks.dataset.key === html) return;
+    this.perks.dataset.key = html;
+    this.perks.innerHTML = html;
+    this.perks.hidden = rows.length === 0;
   }
 
   setWho(listed: Array<{ name: string; bot: boolean; color: string; team?: number; me?: boolean }>): void {

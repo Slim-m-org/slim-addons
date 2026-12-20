@@ -4,6 +4,7 @@ import { CSS, DETAIL_MS, POP_MS } from './hudcss.ts';
 import { clearZones, declutter, downLine, facing, turnTo, type Box } from './hudlayout.ts';
 import { marksOf, MARK_POOL, tornWindows } from './hudmarks.ts';
 import { Hints } from './hints.ts';
+import { heldPerks, perkIcon } from './icons.ts';
 import { UPGRADES, bossName, exitName, exitPlaceName, placeName } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
@@ -195,7 +196,7 @@ export class SurvivalHud {
     if (!on) return;
     const buffs = z.buffs.map((b) => `${BUFFS[b.type].name} ${b.sec}`).join(', ');
     const cards = '';
-    const lives = me && me.lives > 0 ? `Last Stand ${me.lives}` : '';
+    const lives = '';
     const first = z.wave === 0 && z.phase === PHASE_PREP ? this.hints.once('prep', 'Buy at the walls, then hold the windows') : '';
     const rows = [first, [lives, cards, buffs].filter(Boolean).join(' - ')].filter(Boolean);
     this.text('detail', this.detail, rows.map((r) => `<div>${plain(r)}</div>`).join(''));
@@ -203,7 +204,8 @@ export class SurvivalHud {
 
   private showPoints(me: SvPlayer | undefined): void {
     this.shown(this.pts, true);
-    this.text('pts', this.pts, `<b>${me?.points ?? 0}</b><i>points</i>`);
+    const perks = me ? heldPerks(me.upg, me.lives).map((i) => perkIcon(i) + (i === 4 && me.lives > 1 ? `<small>${me.lives}</small>` : '')).join('') : '';
+    this.text('pts', this.pts, `<b>${me?.points ?? 0}</b><i>points</i>${perks ? `<div class="perks">${perks}</div>` : ''}`);
   }
 
   private trackWave(z: SvFrame): void {
@@ -234,7 +236,8 @@ export class SurvivalHud {
     this.prompt.className = `svt-prompt${p.ok ? '' : ' no'}`;
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
     const price = p.price === null ? '' : `<b>${p.price}</b>`;
-    this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
+    const icon = p.perk >= 0 ? perkIcon(p.perk, 16) : '';
+    this.text('prompt', this.prompt, `<kbd>${p.key.replace('Hold ', '')}</kbd>${icon}${plain(p.action)}${price}${p.why ? `<small>${p.ok ? '' : 'need '}${plain(p.why)}</small>` : ''}${bar}`);
   }
 
   private showMarks(f: HudFeed, z: SvFrame, me: SvPlayer | undefined, over: boolean): void {

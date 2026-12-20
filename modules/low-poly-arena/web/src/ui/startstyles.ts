@@ -1,6 +1,6 @@
 // The start and pause screen's match choices. It follows the theme variables of styles.ts, so both themes use the same rules.
 export const START_CSS = `
-#card{width:min(1040px,96vw);padding:var(--s5) var(--s6);position:relative}
+#card{width:min(600px,94vw);padding:var(--s5) var(--s6);position:relative}
 .cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #sub{margin:2px 0 12px;font-size:14px}
 #warn{margin-top:8px;min-height:0}
@@ -45,4 +45,30 @@ export const START_CSS = `
 #who i.mark.triangle{border-radius:0}
 .teamrow td{text-align:left;font-weight:600;background:var(--surface-sunken);border-top:2px solid var(--line)}
 .teamrow b{float:right;font-variant-numeric:tabular-nums}
+#sub{margin:0 0 10px}
+#sub:empty{display:none}
+.menuhome{display:flex;flex-direction:column;gap:16px}
+.menuhome[hidden],.pagehead[hidden],.menupage[hidden]{display:none}
+#play{min-height:56px;font-size:var(--fs-heading)}
+.menupicks{display:flex;flex-direction:column;gap:12px}
+.menupicks .pick,.menupage .pick{margin:0}
+.menulist{display:flex;flex-direction:column;gap:8px}
+.menulist .ui-btn{min-height:44px}
+.menutabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.menutabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.choice.cards,.choice.cards3{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+.opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:var(--s2)}
+.swatch{display:block;width:100%;height:30px;border-radius:5px;margin-bottom:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.opt.on .swatch{box-shadow:inset 0 0 0 2px var(--accent)}
+.pagehead{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.pagehead h2{margin:0;font-size:var(--fs-heading);font-weight:600}
+.menupage .pick{margin-bottom:14px}
+#who{display:flex;flex-wrap:wrap;gap:4px 14px;max-height:none;overflow:visible;color:var(--muted);font-size:13px}
+#keysPanel{margin-top:0}
+#keysPanel .keys{margin-bottom:0}
+#card:has(.menu.pausehome) #leaveBtn{display:none}
+.perklist{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.perklist[hidden]{display:none}
+.perklist div{display:flex;align-items:center;gap:8px}
+.perklist span{color:var(--muted)}
 `;

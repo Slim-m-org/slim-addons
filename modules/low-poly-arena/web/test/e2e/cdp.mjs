@@ -53,7 +53,7 @@ async function browserCall(port, method, params) {
 }
 
 // Every page gets a window of its own, so that none of them is hidden and throttled.
-export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
+export async function openPage(port, url, { width = 1280, height = 720, touch = false } = {}) {
   const made = await browserCall(port, 'Target.createTarget', { url: 'about:blank', newWindow: true, width, height });
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const target = list.find((t) => t.id === made.result.targetId);
@@ -85,7 +85,8 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Page.navigate', { url });
   const api = {

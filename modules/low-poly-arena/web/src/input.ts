@@ -9,6 +9,7 @@ export interface InputHandlers {
   onToggleScore(on: boolean): void;
   onTogglePerf(): void;
   onToggleStress(): void;
+  onInspect?(): void;
   lookScale(): number;
   // V is the use key where there is something to use; elsewhere it is the main melee key.
   meleeOnV(): boolean;
@@ -136,6 +137,7 @@ export class Input {
       this.h.onToggleStress();
       return;
     }
+    if (code === 'KeyI' && down && !e.repeat && !chord && this.active) this.h.onInspect?.();
     if (!this.active) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     if (down) {
@@ -203,6 +205,7 @@ export class Input {
       pick: this.pick,
     };
     if (touched) applyTouch(input, touched.frame);
+    if (g.inspect) this.h.onInspect?.();
     const watchStep = this.watchEdges(k, input.fire, g.grenade, g.zip, this.weapon === -2);
     const watchView = k.has('KeyV') && !this.prevV;
     this.prevV = k.has('KeyV');

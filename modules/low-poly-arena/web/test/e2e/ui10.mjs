@@ -65,16 +65,19 @@ async function state(page, name, { checkIt = true } = {}) {
   return w.n;
 }
 
+const clickText = (page, text) => page.eval(`(() => { const b = [...document.querySelectorAll('#overlay button')].find((x) => x.textContent.trim() === ${JSON.stringify(text)} && x.offsetParent); if (b) b.click(); return !!b; })()`);
+
 try {
-  const a = await r.open('ui10', 'u1', 'Ada', { width: W, height: H });
-  const b = await r.open('ui10', 'u2', 'Bea', { width: W, height: H });
-  if (process.env.TOUCH) for (const p of [a, b]) {
-    await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await p.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
-    await p.eval('location.reload()');
-  }
+  const a = await r.open('ui10', 'u1', 'Ada', { width: W, height: H, touch: !!process.env.TOUCH });
+  const b = await r.open('ui10', 'u2', 'Bea', { width: W, height: H, touch: !!process.env.TOUCH });
   await sleep(4000);
   const mainWords = await state(b, 'menu-main');
+  await clickText(b, 'Settings');
+  await state(b, 'menu-main-settings');
+  await clickText(b, 'Back');
+  await clickText(b, 'Leaderboard');
+  await state(b, 'menu-main-board', { checkIt: false });
+  await clickText(b, 'Back');
   const hostsA = await a.eval('!!__arena.session().host');
   const host = hostsA ? a : b;
   const guest = hostsA ? b : a;
@@ -85,6 +88,7 @@ try {
   const sv = (code) => host.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);
   const mine = await guest.eval('__arena.session().mySlot');
   await sv('sv.breakMs = 600000; return 0;');
+  await sv(`sv.players.get(${mine}).upg = 7; return 0;`);
   await sleep(1500);
   await state(guest, 'prep');
   await sv('sv.breakMs = 18000; sv.wave = 3; return 0;');
@@ -119,6 +123,12 @@ try {
   await guest.eval('__arena.overlay(true)');
   await sleep(600);
   const pauseWords = await state(guest, 'menu-pause');
+  await clickText(guest, 'Change game');
+  await state(guest, 'menu-pause-game');
+  await clickText(guest, 'Back');
+  await clickText(guest, 'Settings');
+  await state(guest, 'menu-pause-settings');
+  await clickText(guest, 'Back');
   console.log(`WORDS main menu ${mainWords}, pause menu ${pauseWords}`);
   const errs = [host, guest].flatMap((p) => p.logs.filter((l) => /error|exception/.test(l.type) && !/webrtc/.test(l.text)));
   check(errs.length === 0, `console is clean ${errs.length ? JSON.stringify(errs).slice(0, 500) : ''}`);

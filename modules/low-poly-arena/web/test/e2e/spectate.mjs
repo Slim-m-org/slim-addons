@@ -50,21 +50,24 @@ try {
   check(/^Watching (Ada|Bea|Cy) - back next wave/.test(line), `the line says who is watched: "${line}"`);
   const first = dHost < dMate ? 'host' : 'mate';
   await watcher.key('KeyE');
+  await sleep(200);
   await watcher.key('KeyE', 'keyUp');
   await sleep(1500);
   const after = (await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate';
   check(after !== first, `E switches the player watched (${first} to ${after})`);
   await watcher.shot(`${OUT}/${TAG}-spectate-2.png`);
   await watcher.key('KeyQ');
+  await sleep(200);
   await watcher.key('KeyQ', 'keyUp');
   await sleep(1500);
   const back = (await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate';
   check(back === first, `Q switches back (${back})`);
   // Everybody else goes out.
-  await sv(`for (const slot of [${hSlot}, ${mSlot}]) { const p = sv.players.get(slot); const e = __arena.session().host.ents.get(slot); e.protectUntil = 0; p.lives = 0; e.hp = 0; sv.hurt(slot, 5, { body: { x: 0, z: 0 } }); } return 0;`);
+  await sv(`for (const slot of [${hSlot}, ${mSlot}]) { const p = sv.players.get(slot); const e = __arena.session().host.ents.get(slot); e.protectUntil = 0; p.lives = 0; e.hp = 0; sv.hurt(slot, 5, { body: { x: 0, z: 0 } }); p.down = 0.01; } return 0;`);
   await sleep(500);
   await sv(`sv.phase = 1; for (const p of sv.players.values()) if (p.st === 0) { p.st = 0; } return 0;`);
   await sleep(2500);
+  console.log('states', await sv(`return JSON.stringify([...sv.players.values()].map((p) => [p.slot, p.st, p.down]));`));
   const c2 = await cam(watcher);
   await sleep(1500);
   const c3 = await cam(watcher);
