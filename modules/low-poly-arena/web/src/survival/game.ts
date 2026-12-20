@@ -435,7 +435,7 @@ export class SurvivalGame {
     const gateKey = `${this.doors}|${this.boards.map((b) => (b <= 0 ? 1 : 0)).join('')}`;
     const wailing = this.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
     return {
-      world: this.host.world, nav, gates: this.gates,
+      world: this.host.world.foeView ?? this.host.world, nav, gates: this.gates,
       fieldTo: (f, x, z, y) => {
         const node = nodeAt(nav, x, z, y);
         return f.state === ST_WALK || f.state === ST_TEAR ? cache.forSpot(node) : cache.forTarget(node, this.gates, gateKey);

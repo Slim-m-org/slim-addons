@@ -5,6 +5,7 @@ import type { World } from '../world.ts';
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
 import { bossBrain, skirmish, stepCast } from './casting.ts';
 import { brutish, stepCharge, stepCrawler, stepStun } from './foebrain.ts';
+import { SILL_H } from './planks.ts';
 import { insideOf, OPENINGS, waitSpot } from './layout.ts';
 import type { Field } from './flow.ts';
 import { dist2, walkTo } from './foewalk.ts';
@@ -92,6 +93,8 @@ export interface FoeCtx {
 }
 
 const ARRIVE = 0.4;
+// High enough at the middle of the climb to bring the feet over the sill.
+const CLIMB_H = SILL_H + 0.1;
 // How far above or below itself a foe can hit: higher than anything in the station you can climb onto but the loft.
 export const REACH_UP = 1.8;
 export const CHILL_PACE = 0.45;
@@ -164,7 +167,7 @@ export function stepFoe(f: Foe, dt: number, c: FoeCtx): void {
     const k = Math.min(1, f.t / dur);
     b.x = f.from[0] + (ix - f.from[0]) * k;
     b.z = f.from[1] + (iz - f.from[1]) * k;
-    b.y = Math.sin(k * Math.PI) * 0.45;
+    b.y = Math.sin(k * Math.PI) * CLIMB_H;
     f.yaw = Math.atan2(-op.dx, -op.dz);
     f.phase = (f.phase + dt * 5) % TAU;
     if (k >= 1) {
