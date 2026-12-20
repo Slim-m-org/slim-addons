@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // @ts-check
 // Keeps what a person saved in the relay's per-person store: a small level-start entry, and one save of their own cut into pieces.
+// Every write of this page goes through one queue, one request at a time.
 
 import { DATA_ID, ENGINE_SAVE_VERSION, META_KEY, PIECE_BYTES, START_KEY, isPieceKey, packSave, pieceKey, tokenOf, unpackSave } from './saves.js';
 
@@ -10,28 +11,40 @@ const VALUE_BYTES = 2048;
 // What one piece takes from the store's byte budget: its text, quotes and key.
 const PIECE_COST = Math.ceil(PIECE_BYTES / 3) * 4 + 2 + 14;
 const RESERVE = 2400;
-// Pieces of another copy of the game this young may still be on their way to a meta, so they are left alone.
+const MAX_PIECES = 200;
+// A piece no meta names is only taken for a leftover after this page has seen it unnamed this long, by its own clock.
 const STRAY_AFTER_MS = 60000;
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const newToken = () => Date.now().toString(36).padStart(9, '0') + Array.from({ length: 3 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
-const ageOf = (name) => (/^[0-9a-z]{9}/.test(name) ? Date.now() - parseInt(name.slice(0, 9), 36) : Infinity);
+const newToken = () => Array.from({ length: 9 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 const sameGame = (meta) => meta?.eng === ENGINE_SAVE_VERSION && meta?.data === DATA_ID;
 const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
 const transient = (error) => error === 'busy' || error === 'offline';
+const metaToken = (d) => (d?.v === 2 && typeof d.token === 'string' ? d.token : null);
 
 export const MISMATCH = 'This save was made with a different version of the game, so it cannot be loaded.';
 export const OFFLINE = 'Not connected to the server right now.';
 export const NO_STORE = 'This server does not keep saved games.';
+const LATER = 'The server did not answer, so your progress was not kept yet.';
 
-export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}) {
-  let sweeping = Promise.resolve();
-  /** The newest level-start entry the server has not taken yet. */
-  let unsent = null;
-  /** Every token this page wrote pieces under: its own leftovers can be cleared at once. */
-  const written = new Set();
+export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock = () => Date.now() } = {}) {
+  let queue = Promise.resolve();
+  /** The level start the page wants kept, until the server has taken it or a newer one replaces it. */
+  let wanted = null;
+  /** The connection (welcome) on which the stored entry was last read. */
+  let readOn = null;
+  /** Tokens known to be leftovers: ones this page replaced or gave up on. */
+  const garbage = new Set();
+  /** When this page first saw each unnamed token, by its own clock. */
+  const firstSeen = new Map();
 
-  /** A read that asks again when the server is busy or silent; `{ error }` when it stays so. */
+  /** Runs `job` after every earlier write of this page; the queue never stops on an error. */
+  function enqueue(job) {
+    const run = queue.then(job).catch(() => ({ ok: false, reason: 'The save did not work. Try again.' }));
+    queue = run.then(() => {});
+    return run;
+  }
+
   async function read(key) {
     let last = { error: 'offline' };
     for (let i = 0; i < RETRIES; i++) {
@@ -60,25 +73,139 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}
     return false;
   }
 
-  async function dropPieces(tokenName, count) {
-    for (let i = 0; i < count; i++) await remove(pieceKey(tokenName, i));
-  }
-
-  /** Deletes the pieces no meta names, except the tokens in `keep` and, with `onlyOld`, other copies' young ones. */
-  async function sweepExcept(keep, onlyOld = false) {
-    const keepSet = new Set([keep].flat().filter(Boolean));
-    const keys = await relay.storeKeys();
-    for (const key of keys ?? []) {
-      if (!isPieceKey(key)) continue;
-      const name = tokenOf(key);
-      const young = onlyOld && !written.has(name) && ageOf(name) < STRAY_AFTER_MS;
-      if (!keepSet.has(name) && !young) await remove(key);
+  /** The keys of the store, or null when the server stays silent. */
+  async function keys() {
+    for (let i = 0; i < RETRIES; i++) {
+      const found = await relay.storeKeys();
+      if (found) return found;
+      await pause(retryMs);
     }
+    return null;
   }
 
   const limits = () => relay.storeLimits ?? {};
   const budget = () => limits().max_bytes ?? 65536;
-  const metaToken = (d) => (d?.v === 2 && typeof d.token === 'string' ? d.token : null);
+  const connection = () => relay.epoch ?? 0;
+
+  /** Deletes the pieces that no meta names and that are known leftovers or have stayed unnamed for a minute. */
+  async function sweepStrays() {
+    const meta = await read(META_KEY);
+    const listed = await keys();
+    if (meta.error || !listed) return;
+    const named = metaToken(meta.d);
+    const byToken = new Map();
+    for (const key of listed) if (isPieceKey(key)) byToken.set(tokenOf(key), [...(byToken.get(tokenOf(key)) ?? []), key]);
+    for (const name of [...firstSeen.keys()]) if (!byToken.has(name) || name === named) firstSeen.delete(name);
+    for (const [name, own] of byToken) {
+      if (name === named) continue;
+      if (!firstSeen.has(name)) firstSeen.set(name, clock());
+      if (!garbage.has(name) && clock() - firstSeen.get(name) < STRAY_AFTER_MS) continue;
+      let all = true;
+      for (const key of own) all = (await remove(key)) && all;
+      if (all) {
+        firstSeen.delete(name);
+        garbage.delete(name);
+      }
+    }
+  }
+
+  /** Makes sure every piece of the save is in the store, writing back the ones a sweep took. */
+  async function piecesComplete(mine, packed) {
+    for (let round = 0; round < 3; round++) {
+      const listed = await keys();
+      if (!listed) return false;
+      const there = new Set(listed);
+      const missing = packed.pieces.map((_, i) => i).filter((i) => !there.has(pieceKey(mine, i)));
+      if (!missing.length) return true;
+      for (const i of missing) if (!(await write(pieceKey(mine, i), packed.pieces[i])).ok) return false;
+    }
+    return false;
+  }
+
+  async function giveUp(mine, count) {
+    garbage.add(mine);
+    for (let i = 0; i < count; i++) await remove(pieceKey(mine, i));
+  }
+
+  async function saveJob(bytes, label, span) {
+    const current = await read(META_KEY);
+    if (current.error) return { ok: false, reason: 'The server did not answer, so nothing was saved. Try again.' };
+    await sweepStrays();
+    const old = metaToken(current.d);
+    const oldCount = old ? Number(current.d.n) || 0 : 0;
+    const free = budget() - RESERVE - oldCount * PIECE_COST;
+    const packed = await packSave(bytes, label, Math.min(Math.floor(free / PIECE_COST), MAX_PIECES), span);
+    if (packed.tooBig) {
+      const needed = Math.ceil(packed.tooBig / PIECE_BYTES) * PIECE_COST;
+      const text = oldCount ? `only ${kb(Math.max(free, 0))} is free beside your earlier save. Nothing was saved; delete your earlier save to make room.` : `a person gets ${kb(budget() - RESERVE)} here. Nothing was saved.`;
+      return { ok: false, reason: `This save needs ${kb(needed)} and ${text}` };
+    }
+    const mine = newToken();
+    for (let i = 0; i < packed.pieces.length; i++) {
+      let done = await write(pieceKey(mine, i), packed.pieces[i]);
+      if (!done.ok && done.error === 'full') {
+        await sweepStrays();
+        done = await write(pieceKey(mine, i), packed.pieces[i]);
+      }
+      if (!done.ok) {
+        await giveUp(mine, i + 1);
+        return { ok: false, reason: done.error === 'full' ? 'The server has no room for this save next to your earlier one. Nothing was changed.' : 'The server did not take the save. Your earlier save is unchanged.' };
+      }
+    }
+    if (!(await piecesComplete(mine, packed))) {
+      await giveUp(mine, packed.pieces.length);
+      return { ok: false, reason: 'The server did not keep every part of the save. Your earlier save is unchanged.' };
+    }
+    const meta = { ...packed.meta, token: mine, at: Date.now(), eng: ENGINE_SAVE_VERSION, data: DATA_ID };
+    const switched = await write(META_KEY, meta, current.ver);
+    let landed = switched.ok;
+    if (!landed && (switched.error === 'changed' || transient(switched.error))) {
+      // An answer can be lost after the write went through, so look before throwing anything away.
+      const again = await read(META_KEY);
+      if (again.error) return { ok: false, reason: 'The server stopped answering while saving. Check your saved game before trying again.' };
+      landed = metaToken(again.d) === mine;
+    }
+    if (!landed) {
+      await giveUp(mine, packed.pieces.length);
+      return { ok: false, reason: switched.error === 'changed' ? 'Another copy of this game saved at the same moment, so this save was not kept. Try again.' : 'The server did not take the save. Your earlier save is unchanged.' };
+    }
+    // Another copy's sweep may have run between the check and the switch, so the parts are checked once more now they are named.
+    if (!(await piecesComplete(mine, packed))) return { ok: false, reason: 'The save was made but some of it could not be confirmed. Check your saved game.' };
+    if (old) garbage.add(old);
+    enqueue(sweepStrays);
+    return { ok: true };
+  }
+
+  async function deleteJob() {
+    const current = await read(META_KEY);
+    if (current.error) return { ok: false, reason: 'The server did not answer, so nothing was deleted. Try again.' };
+    const old = metaToken(current.d);
+    if (current.d && !(await remove(META_KEY))) return { ok: false, reason: 'The server did not delete your earlier save. Nothing was changed.' };
+    if (old) garbage.add(old);
+    await sweepStrays();
+    return { ok: true };
+  }
+
+  /** Writes `entry` if it is still the newest wanted; a newer one that arrives meanwhile replaces it. */
+  async function startJob(entry) {
+    if (wanted !== entry) return { ok: false, superseded: true };
+    if (!api.available) return { ok: false, reason: api.unavailable };
+    if (readOn !== connection() && (await api.readStart())?.unknown) return { ok: false, reason: LATER };
+    for (let i = 0; i < RETRIES; i++) {
+      if (wanted !== entry) return { ok: false, superseded: true };
+      const done = await relay.storeWrite(START_KEY, { v: 2, eng: ENGINE_SAVE_VERSION, data: DATA_ID, ...entry, at: Date.now() });
+      if (done.ok) {
+        if (wanted === entry) wanted = null;
+        return { ok: true };
+      }
+      if (!transient(done.error)) {
+        if (wanted === entry) wanted = null;
+        return { ok: false, reason: 'The server did not take your progress.' };
+      }
+      await pause(retryMs);
+    }
+    return wanted === entry ? { ok: false, reason: LATER } : { ok: false, superseded: true };
+  }
 
   const api = {
     get available() {
@@ -91,35 +218,30 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}
     },
 
     /** Records the start of a level: where it is, the skill and what the player carries. Small, so it always fits. */
-    async storeStart(entry) {
+    storeStart(entry) {
       if (!api.available) {
-        if (!relay.ready) unsent = entry;
-        return { ok: false, reason: api.unavailable };
+        if (!relay.ready) wanted = entry;
+        return Promise.resolve({ ok: false, reason: api.unavailable });
       }
-      const done = await write(START_KEY, { v: 2, eng: ENGINE_SAVE_VERSION, data: DATA_ID, ...entry, at: Date.now() });
-      if (done.ok) {
-        if (unsent === entry) unsent = null;
-        return { ok: true };
-      }
-      if (transient(done.error)) unsent = entry;
-      return { ok: false, reason: transient(done.error) ? 'The server did not answer, so your progress was not kept yet.' : 'The server did not take your progress.' };
+      wanted = entry;
+      return enqueue(() => startJob(entry));
     },
-    /** Writes the level-start entry that could not be sent earlier, if there is one: `{ ok, entry }`, or null. */
-    async flushUnsent() {
-      const entry = unsent;
-      if (!entry || !api.available) return null;
-      unsent = null;
-      const result = await api.storeStart(entry);
-      return { ...result, entry };
+    /** Writes the level start that is still wanted after a failure, if there is one: `{ ok, entry }`, or null. */
+    flushUnsent() {
+      const entry = wanted;
+      if (!entry || !api.available) return Promise.resolve(null);
+      return enqueue(() => startJob(entry)).then((result) => ({ ...result, entry }));
     },
     get hasUnsent() {
-      return unsent !== null;
+      return wanted !== null;
     },
     /** The level-start entry, `{ incompatible: true }` for other game data, `{ unknown: true }` when it could not be checked, or null. */
     async readStart() {
       if (!api.available) return api.unavailable === OFFLINE ? { unknown: true } : null;
+      const on = connection();
       const held = await read(START_KEY);
       if (held.error) return { unknown: true };
+      readOn = on;
       const d = held.d;
       if (!d || d.v !== 2) return null;
       if (!sameGame(d)) return { incompatible: true, label: String(d.label ?? ''), at: Number(d.at) || 0 };
@@ -127,42 +249,18 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}
       return ok ? d : null;
     },
 
-    /**
-     * `{ ok: true }` or `{ ok: false, reason }`; `needsReplace` says the save fits only once the earlier one is gone.
-     * The earlier save stays whole until the meta is switched to the new one.
-     */
-    async storeManual(bytes, label, span = null, { replace = false } = {}) {
-      if (!api.available) return { ok: false, reason: api.unavailable };
-      const current = await read(META_KEY);
-      if (current.error) return { ok: false, reason: 'The server did not answer, so nothing was saved. Try again.' };
-      const keepToken = metaToken(current.d);
-      await sweepExcept(keepToken, true);
-      const oldCount = keepToken ? Number(current.d.n) || 0 : 0;
-      const free = budget() - RESERVE - oldCount * PIECE_COST;
-      const packed = await packSave(bytes, label, Math.min(Math.floor(free / PIECE_COST), 200), span);
-      if (packed.tooBig) {
-        const needed = Math.ceil(packed.tooBig / PIECE_BYTES) * PIECE_COST;
-        const aloneFree = budget() - RESERVE;
-        if (!oldCount || needed > aloneFree) return { ok: false, reason: `This save needs ${kb(needed)}, more than the ${kb(aloneFree)} a person gets here. Nothing was saved.` };
-        if (!replace) return { ok: false, needsReplace: true, reason: `This save needs ${kb(needed)} and only ${kb(free)} is free beside your earlier save, so it can only be kept by replacing the earlier one.` };
-        const gone = await api.deleteManual();
-        if (!gone.ok) return gone;
-        return api.storeManual(bytes, label, span);
-      }
-      return writePacked(packed, current, keepToken);
+    /** `{ ok: true }` or `{ ok: false, reason }`. The earlier save stays whole until the meta is switched to the new one. */
+    storeManual(bytes, label, span = null) {
+      if (!api.available) return Promise.resolve({ ok: false, reason: api.unavailable });
+      return enqueue(() => saveJob(bytes, label, span));
     },
-
     /** Removes the save of your own: the meta first, so there is never a meta without its pieces. */
-    async deleteManual() {
-      if (!api.available) return { ok: false, reason: api.unavailable };
-      if (!(await remove(META_KEY))) return { ok: false, reason: 'The server did not delete your earlier save. Nothing was changed.' };
-      await sweepExcept(null);
-      return { ok: true };
+    deleteManual() {
+      if (!api.available) return Promise.resolve({ ok: false, reason: api.unavailable });
+      return enqueue(deleteJob);
     },
-    /** Resolves when the clearing of old pieces after the last save is over. */
-    idle: () => sweeping,
-    /** Deletes pieces that no meta points to, left by a save that was cut short. */
-    sweep: (keep) => sweepExcept(keep),
+    /** Resolves when every write queued so far, sweeps included, is over. */
+    idle: () => queue,
     /** `{ label, at, incompatible }` for the save of your own, `{ unknown: true }` when it could not be checked, or null. */
     async describeManual() {
       if (!api.available) return api.unavailable === OFFLINE ? { unknown: true } : null;
@@ -181,7 +279,7 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}
         const meta = held.d;
         if (meta?.v !== 2) return null;
         if (!sameGame(meta)) return { incompatible: true };
-        if (!(meta.n >= 1 && meta.n <= 200) || typeof meta.token !== 'string') return null;
+        if (!(meta.n >= 1 && meta.n <= MAX_PIECES) || typeof meta.token !== 'string') return null;
         const pieces = [];
         for (let i = 0; i < meta.n; i++) {
           const piece = await read(pieceKey(meta.token, i));
@@ -194,39 +292,5 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait } = {}
       return null;
     },
   };
-
-  /** Writes the pieces, then switches the meta to them. */
-  async function writePacked(packed, current, keepToken) {
-    const mine = newToken();
-    written.add(mine);
-    for (let i = 0; i < packed.pieces.length; i++) {
-      let done = await write(pieceKey(mine, i), packed.pieces[i]);
-      if (!done.ok && done.error === 'full') {
-        await sweepExcept([keepToken, mine], true);
-        done = await write(pieceKey(mine, i), packed.pieces[i]);
-      }
-      if (!done.ok) {
-        await dropPieces(mine, i + 1);
-        return { ok: false, reason: done.error === 'full' ? 'The server has no room for this save next to your earlier one. Nothing was changed.' : 'The server did not take the save. Your earlier save is unchanged.' };
-      }
-    }
-    const meta = { ...packed.meta, token: mine, at: Date.now(), eng: ENGINE_SAVE_VERSION, data: DATA_ID };
-    const switched = await write(META_KEY, meta, current.ver);
-    let landed = switched.ok;
-    if (!landed && (switched.error === 'changed' || transient(switched.error))) {
-      // An answer can be lost after the write went through, so look before throwing anything away.
-      const again = await read(META_KEY);
-      if (again.error) return { ok: false, reason: 'The server stopped answering while saving. Check your saved game before trying again.' };
-      landed = metaToken(again.d) === mine;
-    }
-    if (!landed) {
-      await dropPieces(mine, packed.pieces.length);
-      return { ok: false, reason: switched.error === 'changed' ? 'Another copy of this game saved at the same moment, so this save was not kept. Try again.' : 'The server did not take the save. Your earlier save is unchanged.' };
-    }
-    // The old pieces are cleared behind the person's back: the new save is already the one that counts.
-    sweeping = sweepExcept(mine).catch(() => {});
-    return { ok: true };
-  }
-
   return api;
 }

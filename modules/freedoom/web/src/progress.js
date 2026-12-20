@@ -3,11 +3,13 @@
 // What the start screen knows about the person's saved progress, kept current as levels are reached.
 
 const TOAST_GAP_MS = 30000;
+const SETTLE_MS = 10000;
 
 /**
- * @param {{ saves: any, now?: () => number }} deps
+ * `ready` resolves once the stored progress has been read on the first connection, or the connection is given up.
+ * @param {{ saves: any, ready?: Promise<any>, now?: () => number }} deps
  */
-export function createProgress({ saves, now = () => Date.now() }) {
+export function createProgress({ saves, ready = Promise.resolve(), now = () => Date.now() }) {
   let entry = null;
   let manual = null;
   let generation = 0;
@@ -33,9 +35,14 @@ export function createProgress({ saves, now = () => Date.now() }) {
       })();
       return refreshing;
     },
-    /** Resolves when the read in progress is over, or after `ms` whichever is first. */
-    settled(ms = 5000) {
-      return Promise.race([refreshing.catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+    /** Resolves when the first read after connecting is over, or the connection was given up, or `ms` ran out. Play waits for this before it decides. */
+    async settled(ms = SETTLE_MS) {
+      let timer = 0;
+      const cap = new Promise((resolve) => {
+        timer = Number(setTimeout(resolve, ms));
+      });
+      await Promise.race([ready.then(() => refreshing).catch(() => {}), cap]);
+      clearTimeout(timer);
     },
     /** The entry the server has just taken is the progress now, whatever an older read still says. */
     adopt(written) {
@@ -58,7 +65,7 @@ export function createProgress({ saves, now = () => Date.now() }) {
 export function createFailureNotice({ toast, now = () => performance.now() }) {
   let last = -Infinity;
   return (result) => {
-    if (result.ok || now() - last < TOAST_GAP_MS) return false;
+    if (result.ok || result.superseded || now() - last < TOAST_GAP_MS) return false;
     last = now();
     toast(`Your progress was not kept: ${result.reason}`);
     return true;

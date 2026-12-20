@@ -195,13 +195,18 @@ test('a save leaves out the pointers the engine rebuilds on load, so the records
   const start = e.state('spanStart');
   const stride = e.state('spanStride');
   const count = e.state('spanCount');
-  // Columns of one monster record, after its class byte: thinker links and function, the sector and block links, the subsector, info.
-  const pointerWords = [4, 8, 12, 28, 32, 48, 52, 56, 96];
+  // Columns of one monster record, after its class byte: thinker links, the sector and block links, the subsector, info.
+  const pointerWords = [4, 8, 28, 32, 48, 52, 56, 96];
+  const functionWord = 12;
+  const view = Buffer.from(bytes.buffer, bytes.byteOffset);
   let nonzero = 0;
+  let notAFlag = 0;
   for (let r = 0; r < count; r++) {
-    for (const w of pointerWords) if (Buffer.from(bytes.buffer, bytes.byteOffset).readUInt32LE(start + r * stride + w) !== 0) nonzero++;
+    for (const w of pointerWords) if (view.readUInt32LE(start + r * stride + w) !== 0) nonzero++;
+    if (view.readUInt32LE(start + r * stride + functionWord) > 1) notAFlag++;
   }
   assert.equal(nonzero, 0);
+  assert.equal(notAFlag, 0, 'the function is saved as a flag for set or not, never as an address');
 });
 
 test('a save made while the player is dead does not bring the player back', async () => {

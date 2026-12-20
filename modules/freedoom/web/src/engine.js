@@ -3,7 +3,7 @@
 // The Doom engine compiled to wasm, behind the few calls the page needs.
 
 export const GAMESTATE = { LEVEL: 0, INTERMISSION: 1, FINALE: 2, DEMOSCREEN: 3 };
-const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9, skill: 10, spanStart: 11, spanCount: 12, spanStride: 13, angle: 14, message: 15, flickers: 16, targets: 17 };
+const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9, skill: 10, spanStart: 11, spanCount: 12, spanStride: 13, angle: 14, message: 15, flickers: 16, targets: 17, leveltime: 18 };
 
 function cString(heap, ptr) {
   let end = ptr;
@@ -28,6 +28,7 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
   mod._slim_names(freedoomNames ? 1 : 0);
   let dead = null;
   let fill = null;
+  let heights = null;
 
   const lastError = () => {
     try {
@@ -91,6 +92,16 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
     volumes: guard((sfx, music) => mod._slim_volumes(sfx, music)),
     newGame: guard((skill, episode, map) => mod._slim_new_game(skill, episode, map)),
     saveToSlot: guard((slot) => mod._slim_save(slot)),
+    /** The floor and ceiling height of every sector, as pairs, to see what is moving. */
+    sectorHeights() {
+      const count = mod._slim_sector_count();
+      if (heights?.count !== count) {
+        if (heights) mod._free(heights.ptr);
+        heights = { count, ptr: mod._malloc(count * 8) };
+      }
+      mod._slim_sector_heights(heights.ptr);
+      return new Int32Array(mod.HEAPU8.buffer, heights.ptr, count * 2).slice();
+    },
     /** Takes all the player's health at once, for tests of what a dead player can do. */
     kill: guard(() => mod._slim_kill()),
     loadFromSlot: guard((slot) => mod._slim_load(slot)),

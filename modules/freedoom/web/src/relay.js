@@ -53,6 +53,8 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   let opening = { ticket };
 
   const api = {
+    /** Counts the connections that have been welcomed, so a reader can tell a fresh one from the one it knew. */
+    epoch: 0,
     get available() {
       return Boolean(address);
     },
@@ -116,6 +118,7 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   function receive(frame) {
     if (frame.t === 'welcome') {
       welcomed = true;
+      api.epoch++;
       droppedAt = 0;
       resume = frame.resume;
       limits = frame.store ?? null;

@@ -3,13 +3,13 @@
 // The pause menu: sound, turning speed, saved games, a new game, leave.
 
 import { MISMATCH } from './savestore.js';
-import { slotLine as describeSlot } from './slotinfo.js';
+import { slotLine as describeSlot, startRow } from './slotinfo.js';
 import { $, fillSelect } from './startscreen.js';
 import { SKILLS } from './text.js';
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 
-export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey, mayReplaceProgress, onSaved }) {
+export function createPauseMenu({ askConfirm, getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey, mayReplaceProgress, onSaved }) {
   const root = $('pause');
   const state = { openedAt: 0 };
 
@@ -54,7 +54,7 @@ export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves,
       return;
     }
     if (!saves.available) {
-      note.textContent = 'This server does not keep saved games.';
+      note.textContent = saves.unavailable;
       return;
     }
     note.textContent = 'Your progress is kept when each level starts. Your save is the one you make here.';
@@ -67,7 +67,7 @@ export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves,
 
   async function describeStart() {
     const entry = await saves.readStart();
-    return entry ? { label: entry.label, at: entry.at, incompatible: entry.incompatible } : null;
+    return startRow(entry);
   }
 
   async function readStart() {
@@ -134,7 +134,7 @@ export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves,
 
   async function deleteNow(button) {
     button.disabled = true;
-    if (!(await askReplace('Delete your save? This cannot be undone.', 'Delete it', 'Keep it'))) {
+    if (!(await askConfirm('Delete your save? This cannot be undone.', 'Delete it', 'Keep it'))) {
       button.disabled = false;
       return;
     }
@@ -144,21 +144,15 @@ export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves,
     if (result.ok) onSaved();
   }
 
-  function saveNow(button, replace = false) {
+  function saveNow(button) {
     button.disabled = true;
     const levelName = `E${session.engine.state('episode')}M${session.engine.state('map')}`;
-    const started = session.saveManual(levelName, async (result) => {
-      if (result.needsReplace && !replace) {
-        const sure = await askReplace(result.reason, 'Replace it', 'Keep it');
-        if (sure) saveNow(button, true);
-        else button.disabled = false;
-        return;
-      }
+    const started = session.saveManual(levelName, (result) => {
       toast(result.ok ? 'Saved' : result.reason);
       button.disabled = false;
       drawSlots();
       if (result.ok) onSaved();
-    }, replace);
+    });
     if (started !== true) {
       toast(started);
       button.disabled = false;

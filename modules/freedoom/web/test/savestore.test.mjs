@@ -149,21 +149,22 @@ test('a save too big for the space says how big it is and changes nothing', asyn
   assert.deepEqual((await saves.readManual()).bytes, small);
 });
 
-test('a save over half the space can be replaced once the person agrees, and the message counts what the check counts', async (t) => {
+test('a save that does not fit beside the earlier one says so, keeps the earlier one, and Delete makes room', async (t) => {
   const { r, saves } = rig(t);
   const first = pieces(20);
   assert.deepEqual(await saves.storeManual(first, 'E1M1'), { ok: true });
   const next = pieces(20);
-  const asked = await saves.storeManual(next, 'E1M2');
-  assert.equal(asked.ok, false);
-  assert.equal(asked.needsReplace, true);
-  const [, needs, free] = /needs (\d+) KB and only (\d+) KB/.exec(asked.reason);
-  assert.ok(Number(needs) > Number(free), asked.reason);
-  assert.deepEqual((await saves.readManual()).bytes, first, 'asking changes nothing');
-  assert.deepEqual(await saves.storeManual(next, 'E1M2', null, { replace: true }), { ok: true });
+  const refused = await saves.storeManual(next, 'E1M2');
+  assert.equal(refused.ok, false);
+  assert.equal(refused.needsReplace, undefined);
+  const [, needs, free] = /needs (\d+) KB and only (\d+) KB/.exec(refused.reason);
+  assert.ok(Number(needs) > Number(free), refused.reason);
+  assert.match(refused.reason, /delete your earlier save/);
+  assert.deepEqual((await saves.readManual()).bytes, first, 'the earlier save is untouched');
+  assert.equal(r.pieceKeys().length, 20, 'nothing was written');
+  assert.deepEqual(await saves.deleteManual(), { ok: true });
+  assert.deepEqual(await saves.storeManual(next, 'E1M2'), { ok: true });
   assert.deepEqual((await saves.readManual()).bytes, next);
-  await saves.idle();
-  assert.equal(r.pieceKeys().length, 20);
 });
 
 test('the save of your own can be deleted, meta first, and takes its pieces with it', async (t) => {

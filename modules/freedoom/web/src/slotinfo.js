@@ -21,3 +21,10 @@ export function slotLine(name, d) {
   if (d.unknown) return { text: `${name}: could not check, try Load`, canLoad: true };
   return { text: `${name}: ${d.label}, ${ago(d.at)}${d.incompatible ? ', from another version' : ''}`, canLoad: d.incompatible !== true };
 }
+
+/** The row for the level start, from what `readStart` returned: only a real entry has a label and a time. */
+export function startRow(entry) {
+  if (!entry) return null;
+  if (entry.unknown) return { unknown: true };
+  return { label: entry.label, at: entry.at, incompatible: entry.incompatible };
+}

@@ -170,6 +170,7 @@ EMSCRIPTEN_KEEPALIVE int slim_state(int field)
         case 15: return players[consoleplayer].message != NULL;
         case 16: return slim_count_thinkers(0);
         case 17: return slim_count_thinkers(1);
+        case 18: return leveltime;
         default: return -1;
     }
 }
@@ -205,6 +206,22 @@ EMSCRIPTEN_KEEPALIVE void slim_save(int slot)
     extern int slim_quiet_save;
     slim_quiet_save = slot == 0;
     G_SaveGame(slot, "SLIM");
+}
+
+EMSCRIPTEN_KEEPALIVE int slim_sector_count(void)
+{
+    return numsectors;
+}
+
+EMSCRIPTEN_KEEPALIVE void slim_sector_heights(int *out)
+{
+    int i;
+
+    for (i = 0; i < numsectors; i++)
+    {
+        out[i * 2] = sectors[i].floorheight;
+        out[i * 2 + 1] = sectors[i].ceilingheight;
+    }
 }
 
 EMSCRIPTEN_KEEPALIVE void slim_kill(void)

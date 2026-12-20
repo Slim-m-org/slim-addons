@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAsk } from '../src/progressask.js';
 import { announceEnd, createFailureNotice, createProgress } from '../src/progress.js';
-import { slotLine } from '../src/slotinfo.js';
+import { slotLine, startRow } from '../src/slotinfo.js';
+import { OFFLINE, NO_STORE, createSaveStore } from '../src/savestore.js';
 import { readPickedWad } from '../src/wadscan.js';
 
 const entry = (map) => ({ v: 2, episode: 1, map, skill: 3, carry: [], label: `E1M${map}`, at: 1 });
@@ -122,4 +123,50 @@ test('a picked game file that is over 64 MB or cannot be read gets a sentence of
   assert.match(broken.reason, /could not be read/);
   const fine = await readPickedWad({ size: 4, arrayBuffer: async () => Uint8Array.of(1, 2, 3, 4).buffer });
   assert.deepEqual([...fine.bytes], [1, 2, 3, 4]);
+});
+
+test('a level start that could not be checked is a row that says so, not one with an undefined label', () => {
+  const row = startRow({ unknown: true });
+  assert.deepEqual(row, { unknown: true });
+  assert.match(slotLine('Level start', row).text, /could not check/);
+  assert.doesNotMatch(slotLine('Level start', row).text, /undefined/);
+  assert.equal(startRow(null), null);
+  assert.equal(slotLine('Level start', startRow({ label: 'E1M2', at: Date.now() })).text.startsWith('Level start: E1M2'), true);
+});
+
+test('the note of the saves list says why there is nothing: the line is down, or the server keeps no saves', () => {
+  const down = createSaveStore({ ready: false, storeLimits: null });
+  const none = createSaveStore({ ready: true, storeLimits: null });
+  assert.equal(down.unavailable, OFFLINE);
+  assert.equal(none.unavailable, NO_STORE);
+  assert.notEqual(down.unavailable, none.unavailable);
+});
+
+test('Play pressed before the server has welcomed the page waits for the stored progress, however late it comes', async () => {
+  for (const delay of [30, 60, 150]) {
+    const saves = fakeSaves(entry(6));
+    let welcomed = () => {};
+    const progress = createProgress({ saves, ready: new Promise((resolve) => (welcomed = resolve)) });
+    let decided = null;
+    const play = progress.settled().then(() => (decided = progress.entry));
+    setTimeout(async () => {
+      await progress.refresh();
+      welcomed();
+    }, delay);
+    await later();
+    assert.equal(decided, null, `still waiting at ${delay}`);
+    await play;
+    assert.equal(decided.map, 6, `Play knew E1M6 after a welcome at ${delay}`);
+  }
+});
+
+test('Play does not wait for a connection that was given up, and not for ever for one that says nothing', async () => {
+  const saves = fakeSaves(entry(6));
+  const gone = createProgress({ saves, ready: Promise.resolve() });
+  await gone.settled();
+  assert.equal(gone.entry, null);
+  const silent = createProgress({ saves, ready: new Promise(() => {}) });
+  const began = Date.now();
+  await silent.settled(40);
+  assert.ok(Date.now() - began < 1000);
 });

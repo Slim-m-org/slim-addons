@@ -45,16 +45,24 @@ const toast = (text) => {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), Math.max(2600, text.length * 60));
 };
 
+/** @type {() => void} */
+let firstReadDone = () => {};
+/** Resolves when the saved progress has been read on the first connection, or the connection is given up. */
+const firstRead = new Promise((resolve) => {
+  firstReadDone = () => resolve(undefined);
+});
+
 const relay = openRelay({
   hash: location.hash,
   host: location.host,
   on: {
-    welcome: () => restoreFromRelay(),
-    end: (sentence) => announceEnd({ mode, say: (t) => say($('start-status'), t, true), toast }, sentence),
+    welcome: () => restoreFromRelay().finally(firstReadDone),
+    end: (sentence) => (firstReadDone(), announceEnd({ mode, say: (t) => say($('start-status'), t, true), toast }, sentence)),
   },
 });
 const saves = createSaveStore(relay);
-const progress = createProgress({ saves });
+const progress = createProgress({ saves, ready: firstRead });
+if (!relay.available) firstReadDone();
 const ask = createAsk({ root: $('ask'), text: $('ask-text'), yes: $('ask-yes'), no: $('ask-no') });
 const failureNotice = createFailureNotice({ toast });
 
@@ -229,7 +237,7 @@ const pauseMenu = createPauseMenu({
   touch: () => touch,
   sendMenuKey: () => engineMenuKey(),
   mayReplaceProgress,
-  askReplace: (question, yes, no) => ask.confirm(question, yes, no),
+  askConfirm: (question, yes, no) => ask.confirm(question, yes, no),
   onSaved: () => refreshSaves(),
 });
 
@@ -323,7 +331,9 @@ document.addEventListener('visibilitychange', () => {
 $('play').addEventListener('click', async () => {
   audio.start();
   const level = selected.level;
+  say($('start-status'), 'Checking your saved progress');
   await progress.settled();
+  say($('start-status'), '');
   if (!(await mayReplaceProgress(level.warp.length === 2 ? level.warp[0] : 1, level.warp.at(-1)))) return;
   await begin({ warp: level.warp });
 });

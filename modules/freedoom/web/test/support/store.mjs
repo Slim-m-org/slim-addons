@@ -9,13 +9,24 @@ export function storeRig({ ms = 150, user = 'u1' } = {}) {
   Date.now = () => now;
   const store = new StoreStandIn(false);
   const calls = [];
-  const seen = { busy: 0 };
+  const seen = { busy: 0, writesAtOnce: 0 };
+  let writing = 0;
   /** @type {Array<(call: { n: number, op: string, key?: string }) => ('lose' | 'cut' | undefined)>} */
   const faults = [];
 
-  const connect = ({ ready = true, limits = store.limits() } = {}) => {
+  const connect = ({ ready = true, limits = store.limits(), ms: own = ms } = {}) => {
     const send = async (op, extra) => {
-      now += ms;
+      const writes = op === 'set' || op === 'delete';
+      if (writes) seen.writesAtOnce = Math.max(seen.writesAtOnce, ++writing);
+      try {
+        return await sendOne(op, extra);
+      } finally {
+        if (writes) writing--;
+      }
+    };
+    const sendOne = async (op, extra) => {
+      await null;
+      now += own;
       const call = { n: calls.length, op, key: extra.key };
       calls.push(call);
       const fault = faults.map((f) => f(call)).find(Boolean);

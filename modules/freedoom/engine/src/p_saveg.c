@@ -1,4 +1,4 @@
-// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save holds only the sectors and lines that changed since the level loaded, a save format version, the span of the monster records, no pointers that are rebuilt on load, monsters keep their target, and fire flicker lights keep running after a load.
+// Changed 2026-12-19 and 2026-12-20 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save holds only the sectors and lines that changed since the level loaded, with their heights to the fraction, a save format version, the span of the monster records, no pointers that are rebuilt on load (a moving plat or ceiling is saved as a flag), monsters keep their target, and fire flicker lights keep running after a load.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -255,8 +255,8 @@ static void saveg_read_actionf_t(actionf_t *str)
 
 static void saveg_write_actionf_t(actionf_t *str)
 {
-    // actionf_p1 acp1; rebuilt on load, so zero to keep the save small
-    saveg_write32(0);
+    // actionf_p1 acp1; the load only asks whether it is set (a moving plat or ceiling) and puts the function back
+    saveg_write32(str->acp1 ? 1 : 0);
 }
 
 //
@@ -1500,7 +1500,7 @@ void P_UnArchivePlayers (void)
 //
 // P_ArchiveWorld
 //
-#define SECTOR_FIELDS 7
+#define SECTOR_FIELDS 9
 #define LINE_FIELDS 13
 
 static short *base_sectors;
@@ -1517,6 +1517,9 @@ static void sector_fields(sector_t *sec, short *out)
     out[4] = sec->lightlevel;
     out[5] = sec->special;
     out[6] = sec->tag;
+    // The whole units go first and the fraction after, so a stair that rises a quarter at a time loads exactly as it was.
+    out[7] = sec->floorheight & 0xffff;
+    out[8] = sec->ceilingheight & 0xffff;
 }
 
 static void line_fields(line_t *li, short *out)
@@ -1635,8 +1638,8 @@ void P_UnArchiveWorld (void)
         if (i >= numsectors)
             continue;
         sec = &sectors[i];
-        sec->floorheight = in[0] << FRACBITS;
-        sec->ceilingheight = in[1] << FRACBITS;
+        sec->floorheight = (in[0] << FRACBITS) | (in[7] & 0xffff);
+        sec->ceilingheight = (in[1] << FRACBITS) | (in[8] & 0xffff);
         sec->floorpic = in[2];
         sec->ceilingpic = in[3];
         sec->lightlevel = in[4];

@@ -1,4 +1,4 @@
-// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): declarations and the version number for the above.
+// Changed 2026-12-19 and 2026-12-20 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): declarations and the version number for the above.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -53,7 +53,7 @@ void P_ArchiveWorld (void);
 void P_SlimSnapshotWorld (void);
 
 // The layout of what P_Archive* write; bump it with any change to them.
-#define SLIM_SAVE_VERSION 2
+#define SLIM_SAVE_VERSION 3
 void P_UnArchiveWorld (void);
 void P_ArchiveThinkers (void);
 void P_UnArchiveThinkers (void);

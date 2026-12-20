@@ -8,7 +8,7 @@ import { deflate, inflate } from './inflate.js';
 export const PIECE_BYTES = 1500;
 
 /** The layout of what the engine's save code writes; the engine's own `slim_save_version` must say the same. */
-export const ENGINE_SAVE_VERSION = 2;
+export const ENGINE_SAVE_VERSION = 3;
 
 /** Which game data a save belongs to: the build stamps the hash of the data the page carries. */
 export const DATA_ID = typeof __DATA_ID__ === 'undefined' ? 'unbuilt' : __DATA_ID__;

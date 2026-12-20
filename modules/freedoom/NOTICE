@@ -40,8 +40,8 @@ with a note of the date, 2026-12-19, as section 2a of the GPL asks):
   - g_game.c, g_game.h: a call to change weapons, a snapshot of what the player carries into a level,
     and no savegame size limit
   - hu_stuff.c, d_englsh.h: Freedoom's level names
-  - p_saveg.c, p_saveg.h: a save holds only the sectors and lines that changed, leaves out pointers that are
-    rebuilt on load, keeps each monster's target, keeps fire flicker lights running after a load, and has a format version
+  - p_saveg.c, p_saveg.h: a save holds only the sectors and lines that changed (heights to the fraction), leaves out pointers that are
+    rebuilt on load (a moving plat or ceiling is kept as a flag), keeps each monster's target, keeps fire flicker lights running after a load, and has a format version
   - p_user.c: a save command does not bring a dead player back to life
   - p_spec.h: T_FireFlicker is declared
   - i_system.c: the last error is kept for the page, and quitting leaves the engine

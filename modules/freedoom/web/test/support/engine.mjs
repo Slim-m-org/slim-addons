@@ -23,8 +23,8 @@ const silent = { sfxStart() {}, sfxParams() {}, sfxStop() {}, sfxPlaying: () => 
 export const quietAudio = { ...silent, attachMusic() {}, reset() {} };
 
 /** The engine alone, ticking by `run(n)` at the clock the page uses. */
-export async function boot({ warp = [1, 1], skill = 3, data = wad, file = 'freedoom1.wad', log, createDoom = globalThis.createDoom } = {}) {
-  const engine = await bootEngine({ createDoom, wasm, wad: data, file, args: engineArgs({ file, skill, warp }), freedoomNames: true, slim: silent, log });
+export async function boot({ warp = [1, 1], skill = 3, data = wad, file = 'freedoom1.wad', log, createDoom = globalThis.createDoom, extraArgs = [] } = {}) {
+  const engine = await bootEngine({ createDoom, wasm, wad: data, file, args: [...engineArgs({ file, skill, warp }), ...extraArgs], freedoomNames: true, slim: silent, log });
   let n = 0;
   engine.run = (tics) => {
     for (let i = 0; i < tics; i++) engine.tick(engineTimeOf(++n));
@@ -33,6 +33,24 @@ export async function boot({ warp = [1, 1], skill = 3, data = wad, file = 'freed
 }
 
 export const describe = (e) => Object.fromEntries(['gamestate', 'episode', 'map', 'tic', 'health', 'menu', 'levelStart', 'action', 'skill'].map((k) => [k, e.state(k)]));
+
+/** The Freedoom data with every line of one level given one special, so walking or using anything starts it; `sector` aims them all at that one sector. */
+export function dataWithSpecial(level, special, sector = -1) {
+  const parsed = parseWad(wad);
+  const at = parsed.lumps.findIndex((l) => l.name === level);
+  const lines = Buffer.from(parsed.lumps[at + 2].data);
+  for (let o = 0; o < lines.length; o += 14) {
+    lines.writeUInt16LE(special, o + 6);
+    lines.writeUInt16LE(sector < 0 ? 0 : 1, o + 8);
+  }
+  parsed.lumps[at + 2].data = lines;
+  if (sector >= 0) {
+    const sectors = Buffer.from(parsed.lumps[at + 8].data);
+    for (let o = 0; o < sectors.length; o += 26) sectors.writeUInt16LE(o / 26 === sector ? 1 : 0, o + 24);
+    parsed.lumps[at + 8].data = sectors;
+  }
+  return writeWad('IWAD', parsed.lumps);
+}
 
 /** The Freedoom data with every line of one level made a walk-over exit, to reach what follows it. */
 export function dataWithExits(level) {

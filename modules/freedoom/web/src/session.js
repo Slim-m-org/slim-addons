@@ -51,7 +51,7 @@ export function createSession({ audio, video, saves, hooks }) {
       const done = pendingSave;
       pendingSave = null;
       const bytes = engine.readFile(engine.savePath(done.slot));
-      if (bytes) saves.storeManual(bytes, done.label, spanNow(), { replace: done.replace }).then(done.then);
+      if (bytes) saves.storeManual(bytes, done.label, spanNow()).then(done.then);
       else done.then({ ok: false, reason: 'The game did not make a save file. Try again.' });
     }
     if (levelKeyNow() !== levelKey && tic - engine.state('levelStart') >= SETTLE_TICS) {
@@ -65,12 +65,12 @@ export function createSession({ audio, video, saves, hooks }) {
   }
 
   /** True when the save was started, otherwise the sentence that says why not. */
-  function requestSave(slot, label, then, replace = false) {
+  function requestSave(slot, label, then) {
     if (engine.state('gamestate') !== GAMESTATE.LEVEL || pendingSave) return 'Nothing to save right now.';
     if (engine.state('health') <= 0) return 'You cannot save while you are dead. Load a save or start the level again.';
     engine.removeFile(engine.savePath(slot));
     engine.saveToSlot(slot);
-    pendingSave = { slot, label, replace, tic: engine.state('tic'), then: then ?? (() => {}) };
+    pendingSave = { slot, label, tic: engine.state('tic'), then: then ?? (() => {}) };
     return true;
   }
 
@@ -140,7 +140,7 @@ export function createSession({ audio, video, saves, hooks }) {
       checkDead();
       if (engine) paint();
     },
-    saveManual: (label, then, replace = false) => requestSave(MANUAL_SLOT, label, then, replace),
+    saveManual: (label, then) => requestSave(MANUAL_SLOT, label, then),
     load(bytes) {
       engine.writeFile(engine.savePath(MANUAL_SLOT), bytes);
       engine.loadFromSlot(MANUAL_SLOT);
