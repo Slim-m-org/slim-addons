@@ -60,7 +60,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; al
 
 #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 body.portrait #stage { align-items: flex-start; }
-#view { display: block; background: #000; touch-action: none; cursor: crosshair; }
+#view { display: block; outline: none; background: #000; touch-action: none; cursor: crosshair; }
 #hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #fff; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
 #hint.show { opacity: 1; }
 #toast { position: fixed; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); z-index: 30; padding: 8px 14px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 90vw; }

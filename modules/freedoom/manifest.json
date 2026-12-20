@@ -36,10 +36,10 @@
   "web_app": {
     "title": "Freedoom",
     "permission": "play",
-    "max_players": 4,
+    "max_players": 1,
     "artifact": {
       "path": "modules/freedoom/0.1.0/app.html",
-      "sha256": "7194905a06e14fefb67aeabb5ada22da68e4462ad458f9376ab05e644102b0e6"
+      "sha256": "e58a9612e75ae4e148f4dda133f9257cc5fb3c346c96f672fefde9e360617f42"
     }
   },
   "permissions": [

@@ -17,15 +17,14 @@ This module, page included, is licensed under the GPL, version 2 or later (`LICE
 
 ## The page
 
-One `app.html` of about 5 MiB, in a sandboxed frame or a native web view with no network except the relay's socket.
+One `app.html` of 5.57 MB (5.3 MiB), in a sandboxed frame or a native web view with no network except the relay's socket.
 
 | Part | Size |
 | --- | --- |
-| Freedoom data, trimmed, deflated, base64 | 4.74 MB |
+| Freedoom data, trimmed, deflated, base64 | 5.18 MB |
 | Engine wasm, deflated, base64 | 0.25 MB |
-| Engine glue (emscripten) | 0.03 MB |
-| Page code and markup | 0.07 MB |
-| Licence texts | 0.04 MB |
+| Engine glue (emscripten) | 0.05 MB |
+| Page code, markup and licence texts | 0.09 MB |
 
 Why this engine: doomgeneric asks for almost nothing of the platform (a clock, a key queue, a frame), runs one tic at a time under the page's control, has no threads or SDL, and keeps Chocolate Doom's network and save code, which co-op will need.
 cloudflare/doom-wasm is a good port, but it needs SDL2 and its main loop, which cannot be paused or stepped from the page.
@@ -72,3 +71,10 @@ node web/tools/pack.mjs path/to/freedoom1.wad     # re-trims the data and writes
 cd web && npm test                                # unit tests, and the checks on the packaged page
 ~/.slimm-scratch/tools/gpu.sh node test/e2e/play.mjs    # drives the page in headless Chrome, under the relay's real page policy
 ```
+
+## Not done yet
+
+- Co-op over the relay. The engine keeps Chocolate Doom's lockstep hooks (`d_loop.c`, the `NET_CL_*` stubs in `dummy.c`), so the plan is the host as arbiter, each page sending its inputs for a tic in one small frame under the 4096 byte and 60 per second limits, and a notice naming whoever is holding the others up. None of it is written, which is why `max_players` is 1.
+- Real phones and the native web views (WebView2, WebKitGTK) are untested. Everything here was run in headless Chrome under the relay's page policy.
+- Freedoom's DeHackEd fixes (full bright gun flashes, the super shotgun timing) are not applied.
+- Brotli would take the data from 3.9 MB to about 3.1 MB, but it needs a decoder in the page.

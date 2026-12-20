@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { frameText, openRelay, socketAddress } from '../src/relay.js';
+import { frameText, leaveApp, openRelay, socketAddress } from '../src/relay.js';
 
 class FakeSocket {
   static last = null;
@@ -96,4 +96,26 @@ test('the page yields when told and learns when it is host', async () => {
   relay.send({ t: 'yield' });
   assert.deepEqual(s.sent.at(-1), { t: 'yield' });
   assert.deepEqual(frames, ['welcome', 'host']);
+});
+
+test('leaving asks the app to close the page, or closes it when there is no app', async () => {
+  const sent = [];
+  const keep = { parent: globalThis.parent, close: globalThis.close };
+  const me = globalThis;
+  try {
+    me.parent = { postMessage: (m, to) => sent.push([m, to]) };
+    let stuck = 0;
+    leaveApp(() => stuck++);
+    assert.deepEqual(sent, [['slimm:leave', '*']]);
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(stuck, 1);
+    me.parent = me;
+    let closed = 0;
+    me.close = () => closed++;
+    leaveApp();
+    assert.equal(closed, 1);
+  } finally {
+    me.parent = keep.parent;
+    me.close = keep.close;
+  }
 });
