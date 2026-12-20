@@ -3,7 +3,7 @@ import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
+import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
@@ -12,6 +12,7 @@ import { FoeRenderer } from './foemesh.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from '../survival/layout.ts';
+import { PLANK_T, planksOf } from '../survival/planks.ts';
 
 const FLAKES = 1100;
 const DEBRIS = 10;
@@ -96,6 +97,16 @@ export class SurvivalView {
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
       this.gates.push({ mesh, gate: b.gate, slat: b.slat ?? 0, was: true });
+    }
+    for (const o of OPENINGS) {
+      for (const p of planksOf(o)) {
+        const mesh = new Mesh(new BoxGeometry(p.w, p.h, PLANK_T), planks[p.slat % 2]);
+        mesh.position.set(o.x + (o.dx === 0 ? p.u : p.out), p.v, o.z + (o.dx === 0 ? p.out : p.u));
+        mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+        this.gates.push({ mesh, gate: gateOfOpening(o.id), slat: p.slat, was: true });
+      }
     }
     const chipMesh = new BoxGeometry(1.4, 0.14, 0.16);
     for (let i = 0; i < DEBRIS; i++) {

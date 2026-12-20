@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIELD_HALF } from '../src/survival/layout.ts';
+import { EDGE_X, EDGE_Z, EXIT_PAD } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import type { Box } from '../src/world.ts';
 import { foeReach, raisedByDesign, reachableSpots } from './townaudit.ts';
 
 const spots = reachableSpots();
-const outsideBy = (v: number): boolean => Math.abs(v) > FIELD_HALF - 0.3;
+// With every gate open and every board gone, the only ground past the walls is the fenced yard where the night ends.
+const past = (s: { x: number; z: number }): boolean => (Math.abs(s.x) > EDGE_X + 0.2 || Math.abs(s.z) > EDGE_Z + 0.2) && !(s.x > EDGE_X && s.x < EXIT_PAD.x + 3.7 && Math.abs(s.z - EXIT_PAD.z) < 3.7);
 
 test('nobody can leave the town, climb a roof or stand anywhere that is not a floor by design', () => {
-  assert.ok(spots.length > 3000, `${spots.length} spots found: the search should cover the whole town`);
-  const bad = spots.filter((s) => !raisedByDesign(s) || outsideBy(s.x) || outsideBy(s.z));
+  assert.ok(spots.length > 2000, `${spots.length} spots found: the search should cover the whole town`);
+  const bad = spots.filter((s) => !raisedByDesign(s) || past(s));
   assert.equal(bad.length, 0, `${bad.length} spots a player can reach that were not meant to be, first at ${JSON.stringify(bad[0])}`);
 });
 

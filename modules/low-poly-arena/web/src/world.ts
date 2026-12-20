@@ -13,6 +13,10 @@ export interface Box {
   hidden?: boolean;
   // Solid to a body, but made of bars: shots and sight pass through.
   open?: boolean;
+  // Solid to a body only: a thrown grenade goes through as well.
+  pane?: boolean;
+  // In the way of people only: foes climb through a window that a player may not leave by.
+  people?: boolean;
   // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
   gate?: number;
   slat?: number;
@@ -74,8 +78,16 @@ export interface World extends MapRules {
   terrain: Terrain | null;
   forest: ForestProps | null;
   live?: LiveGates;
+  // The same place as a foe finds it, where that differs.
+  foeView?: World;
   query(minx: number, minz: number, maxx: number, maxz: number): Box[];
   queryRay(ox: number, oz: number, dx: number, dz: number, maxT: number): Box[];
+}
+
+// What a foe walks through: everything but what stops only people.
+export function withFoeView(w: World): World {
+  w.foeView = { ...w, query: (a, b, c, d) => w.query(a, b, c, d).filter((x) => !x.people) };
+  return w;
 }
 
 export const groundAt = (w: World, x: number, z: number): number => (w.terrain ? w.terrain.height(x, z) : 0);
