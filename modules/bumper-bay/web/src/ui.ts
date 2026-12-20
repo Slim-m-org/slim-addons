@@ -105,10 +105,10 @@ export class Ui {
 
   get reserve(): { left: number; right: number; bottom: number } {
     const wide = globalThis.innerWidth > 900;
-    const shortWide = !wide && globalThis.innerWidth >= 700 && globalThis.innerHeight <= 560;
+    const shortWide = !wide && globalThis.innerWidth >= 600 && globalThis.innerHeight <= 560;
     if (!this.el.start.classList.contains('hidden')) return wide ? { left: Math.min(620, Math.round(globalThis.innerWidth * 0.46)), right: 0, bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.36) };
     if (this.el.lobby.classList.contains('hidden')) return { left: 0, right: 0, bottom: 0 };
-    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(globalThis.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.5) };
+    return wide || shortWide ? { left: 0, right: Math.min(352, Math.max(300, Math.round(globalThis.innerWidth * 0.42)) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.5) };
   }
 
   openModal(name: ModalName): void {

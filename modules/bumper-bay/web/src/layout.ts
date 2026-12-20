@@ -45,7 +45,7 @@ const BARS_ROW_H = 36;
 // The topbar CSS switches with the same widths, so these tests and the page agree.
 export function topbarRect(w: number, h: number, touch = false): Rect {
   if (touch && w >= h * 1.2) return { x: w - 12 - TOPBAR_W, y: 8, w: TOPBAR_W, h: TOPBAR.btn };
-  const shortWide = w >= 700 && h <= 560;
+  const shortWide = w >= 600 && h <= 560;
   if (w <= 900 && !shortWide) return { x: w - 8 - TOPBAR_W, y: TOPBAR_TOP_PORTRAIT, w: TOPBAR_W, h: TOPBAR.btn };
   return { x: w - 12 - TOPBAR_W, y: h - 12 - TOPBAR.btn, w: TOPBAR_W, h: TOPBAR.btn };
 }
