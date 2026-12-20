@@ -11,7 +11,7 @@ export function bindCues(a: Audio3): void {
 
 // The tower's one deep bell. The caller says where it is only if it is not simply everywhere.
 export function toll(at?: Spot): void {
-  audio?.play('toll', { gain: 1.35, at, near: 70, echo: 1.3, exact: true });
+  audio?.play('toll', { gain: 0.9, at, near: 70, echo: 1.8, exact: true });
 }
 
 // All creature voices cut for the toll; the 3 s freeze is the caller's, and a timer opens them again if the caller forgets.

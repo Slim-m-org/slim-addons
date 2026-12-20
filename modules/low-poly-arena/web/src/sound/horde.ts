@@ -14,14 +14,14 @@ export interface Talk { name: string; rate: number; gain: number }
 
 // Which sound each kind of creature makes when it is just standing in the world.
 export const IDLE: Record<number, Talk> = {
-  0: { name: 'zm-idle', rate: 1, gain: 0.8 },
-  [KIND_SKITTER]: { name: 'zm-run', rate: 1.05, gain: 0.7 },
-  [KIND_BRUTE]: { name: 'zm-brute', rate: 0.85, gain: 0.95 },
-  [KIND_CASTER]: { name: 'zm-idle', rate: 1.22, gain: 0.7 },
-  [KIND_BOSS]: { name: 'zm-brute', rate: 0.62, gain: 1.2 },
-  [KIND_WAILER]: { name: 'sv-wail', rate: 1, gain: 0.8 },
-  [KIND_BLISTER]: { name: 'zm-gurgle', rate: 0.9, gain: 0.9 },
-  [KIND_CRAWLER]: { name: 'zm-crawl', rate: 1, gain: 0.7 },
+  0: { name: 'zm-idle', rate: 1, gain: 1.1 },
+  [KIND_SKITTER]: { name: 'zm-run', rate: 1.05, gain: 1 },
+  [KIND_BRUTE]: { name: 'zm-brute', rate: 0.85, gain: 1.3 },
+  [KIND_CASTER]: { name: 'zm-idle', rate: 1.22, gain: 1 },
+  [KIND_BOSS]: { name: 'zm-brute', rate: 0.62, gain: 1.6 },
+  [KIND_WAILER]: { name: 'sv-wail', rate: 1, gain: 1.1 },
+  [KIND_BLISTER]: { name: 'zm-gurgle', rate: 0.9, gain: 1.2 },
+  [KIND_CRAWLER]: { name: 'zm-crawl', rate: 1, gain: 1 },
 };
 
 // How a death sounds, by kind: smaller things higher, big things slower.
@@ -134,7 +134,7 @@ export class Horde {
   private hurt(f: FoeView, t: Track): void {
     t.pain = this.clock + 0.9;
     t.voice?.stop(0.03);
-    t.voice = this.stage.voice(f.kind === KIND_WAILER ? 'sv-wail' : 'zm-pain', { at: this.spot(f), gain: 0.8, rate: DEATH_RATE[f.kind] ?? 1, near: 5, bus: 'voices', echo: 0.25 });
+    t.voice = this.stage.voice(f.kind === KIND_WAILER ? 'sv-wail' : 'zm-pain', { at: this.spot(f), gain: 1.1, rate: DEATH_RATE[f.kind] ?? 1, near: 5, bus: 'voices', echo: 0.25 });
     t.ends = this.clock + 0.6;
     t.next = Math.max(t.next, 1.2);
   }
@@ -147,7 +147,7 @@ export class Horde {
     t.step = this.between(0.5, 0.65);
     const s = this.surfaceAt(f.x, f.y, f.z);
     const heavy = f.kind === KIND_BRUTE || f.kind === KIND_BOSS;
-    this.stage.voice(`step-${s === 'water' || s === 'metal' ? 'stone' : s}`, { at: [f.x, f.y + 0.1, f.z], gain: heavy ? 1.1 : 0.55, rate: heavy ? 0.62 : f.kind === KIND_SKITTER ? 1.2 : 0.9, near: 4, bus: 'voices', echo: 0.1 });
+    this.stage.voice(`step-${s === 'water' || s === 'metal' ? 'stone' : s}`, { at: [f.x, f.y + 0.1, f.z], gain: heavy ? 1.3 : 0.8, rate: heavy ? 0.62 : f.kind === KIND_SKITTER ? 1.2 : 0.9, near: 4, bus: 'voices', echo: 0.1 });
   }
 
   private noises(f: FoeView, t: Track, dt: number): void {
@@ -179,7 +179,7 @@ export class Horde {
     if (!this.stage.voicesOpen) return;
     const rate = DEATH_RATE[kind] ?? 1;
     if (kind === KIND_WAILER) this.stage.voice('sv-wail', { at, gain: 0.9, rate: 0.8, near: 6, bus: 'voices' });
-    else if (kind !== KIND_BLISTER) this.stage.voice('zm-die', { at, gain: 1, rate, near: 5, bus: 'voices', echo: 0.3 });
+    else if (kind !== KIND_BLISTER) this.stage.voice('zm-die', { at, gain: 1.25, rate, near: 5, bus: 'voices', echo: 0.3 });
     this.stage.voice('sv-thud', { at: [at[0], 0.2, at[2]], gain: kind === KIND_BRUTE || kind === KIND_BOSS ? 1.2 : 0.7, rate: rate * 0.9, near: 5, delay: 0.3 + this.rnd() * 0.3, bus: 'voices', echo: 0.2 });
   }
 }
