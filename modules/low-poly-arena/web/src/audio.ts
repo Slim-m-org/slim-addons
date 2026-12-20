@@ -1,6 +1,9 @@
 import { ANVIL, BLADE, HUSH, MELEE, SNIPER, SPINDLE, TRIAD, WEAPONS } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
+import { aliasOf, FALLBACK } from './sound/aliases.ts';
+import { Samples } from './sound/samples.ts';
+import { bindCues } from './sound/cues.ts';
 import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
@@ -19,13 +22,20 @@ interface PlayOpts {
   // How much of it the surroundings answer with.
   echo?: number;
   delay?: number;
+  // Ambience sounds follow the Ambience slider and the ducking; everything else follows Effects.
+  bus?: 'ambience' | 'voices';
+  // Skips the random pitch drift, for a sound that must be the same each time.
+  exact?: boolean;
 }
+
+// A sound that can be cut short, like a creature's moan when it dies.
+export interface Voice { src: AudioBufferSourceNode; stop: (fade?: number) => void }
 
 const MAX_VOICES = 56;
 const REAL_SOUND = 343;
 const SHOT_NEAR: Record<number, number> = { 1: 10, 2: 26, 5: 18, 6: 12, 11: 8, 12: 14, 13: 3.5, 14: 10 };
 const ECHO: Record<number, number> = { [SNIPER]: 0.75, [ANVIL]: 0.6 };
-const ACTION = /^(shot|boom|hit|head|kill|armor|foe|hurt|thwack|swing)/;
+const ACTION = /^(shot|boom|hit|head|kill|armor|foe|hurt|thwack|swing|sv-(strike|slam|burst)|zm-die)/;
 
 export class Audio3 {
   private ctx: AudioContext | null = null;
@@ -35,6 +45,10 @@ export class Audio3 {
   private ducker: GainNode | null = null;
   private echoes: GainNode | null = null;
   private hall: ConvolverNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private readonly samples = new Samples();
+  private readonly loops = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; base: number }>();
+  private fwd: Spot = [0, 0, -1];
   private readonly waves = new Map<string, AudioBuffer[]>();
   private readonly lastTake = new Map<string, number>();
   private voices = 0;
@@ -49,6 +63,10 @@ export class Audio3 {
   private spinRun = 0;
   private spinLast = 0;
   private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  constructor() {
+    bindCues(this);
+  }
+
   volume = DEFAULT_VOLUME;
   ambienceLevel = DEFAULT_AMBIENCE;
 
@@ -81,6 +99,9 @@ export class Audio3 {
       this.hall = c.createConvolver();
       this.echoes.connect(this.hall);
       this.hall.connect(this.master);
+      this.voiceBus = c.createGain();
+      this.voiceBus.connect(this.master);
+      this.samples.load(c);
       this.warm([...SOUNDS]);
     } catch {
       this.ctx = null;
@@ -91,7 +112,7 @@ export class Audio3 {
   private warm(left: string[]): void {
     const name = left.shift();
     if (!name || !this.ctx) return;
-    this.take(name, 0);
+    if (!this.samples.ready(name)) this.take(name, 0);
     window.setTimeout(() => this.warm(left), 12);
   }
 
@@ -142,21 +163,43 @@ export class Audio3 {
   }
 
   play(name: string, o: PlayOpts = {}): AudioBufferSourceNode | null {
+    return this.begin(name, o)?.src ?? null;
+  }
+
+  // Like play, but the caller can cut the sound off.
+  voice(name: string, o: PlayOpts = {}): Voice | null {
+    return this.begin(name, o);
+  }
+
+  // The recording when its sheet has been decoded, the synth until then and if it never is.
+  private begin(wanted: string, o: PlayOpts): Voice | null {
     const c = this.ctx;
     if (!c || !this.master || !this.echoes || this.voices >= MAX_VOICES) return null;
-    const { gain = 1, rate = 1, at, near = 3, muffled = false, echo = 0.25, delay = 0 } = o;
+    const name = aliasOf(wanted);
+    const { gain = 1, rate = 1, at, near = 3, muffled = false, echo = 0.25, delay = 0, bus, exact = false } = o;
     const d = at ? this.distance(at) : 0;
     if (ACTION.test(name) && d < 45) this.duck();
     if (at && (gain * near) / Math.max(near, d) < 0.006) return null;
+    const clip = this.samples.pick(name);
     const src = c.createBufferSource();
-    src.buffer = this.pick(name);
-    src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
-    const level = c.createGain();
-    level.gain.value = gain * (muffled ? 0.5 : 1);
+    let level: GainNode;
+    let length = 0;
+    if (clip) {
+      src.buffer = clip.buffer;
+      length = clip.dur;
+      src.playbackRate.value = rate * clip.rate * (exact ? 1 : 0.96 + Math.random() * 0.08);
+      level = c.createGain();
+      level.gain.value = gain * clip.gain * (muffled ? 0.5 : 1);
+    } else {
+      src.buffer = this.pick(FALLBACK[name] ?? name);
+      src.playbackRate.value = rate * (exact ? 1 : 0.97 + Math.random() * 0.06);
+      level = c.createGain();
+      level.gain.value = gain * (muffled ? 0.5 : 1);
+    }
     src.connect(level);
     let end: AudioNode = level;
-    // Air takes the top off distant sounds, and walls take more.
-    const open = Math.min(muffled ? 850 : 20000, 20000 / (1 + (d / 55) ** 1.4));
+    // Air takes the top off distant sounds, and walls take more; a source behind the listener loses its top too.
+    const open = Math.min(muffled ? 850 : 20000, 20000 / (1 + (d / 55) ** 1.4), at ? this.behindOpen(at) : 20000);
     if (open < 15000) {
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
@@ -169,8 +212,8 @@ export class Audio3 {
       end.connect(p);
       end = p;
     }
-    end.connect(this.master);
-    if (echo > 0) {
+    end.connect(bus === 'ambience' ? this.ducker! : bus === 'voices' ? this.voiceBus! : this.master);
+    if (echo > 0 && bus !== 'ambience') {
       const send = c.createGain();
       // Far things are heard mostly by what comes back off the walls.
       send.gain.value = echo * (1 + Math.min(2, d / 40));
@@ -178,12 +221,98 @@ export class Audio3 {
       send.connect(this.echoes);
     }
     this.voices++;
+    const key = clip?.key;
     src.onended = () => {
       this.voices--;
+      if (key) this.samples.release(key);
       end.disconnect();
     };
-    src.start(c.currentTime + delay);
-    return src;
+    const when = c.currentTime + delay;
+    if (clip) src.start(when, clip.start, length);
+    else src.start(when);
+    const stop = (fade = 0.06): void => {
+      const now = c.currentTime;
+      level.gain.cancelScheduledValues(now);
+      level.gain.setTargetAtTime(0, now, fade / 3);
+      try {
+        src.stop(now + fade);
+      } catch {
+        // Already finished.
+      }
+    };
+    return { src, stop };
+  }
+
+  // 20000 in front of the listener, falling to a muffled 1800 Hz straight behind.
+  private behindOpen(at: Spot): number {
+    const dx = at[0] - this.ear[0];
+    const dy = at[1] - this.ear[1];
+    const dz = at[2] - this.ear[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1.5) return 20000;
+    const cos = (dx * this.fwd[0] + dy * this.fwd[1] + dz * this.fwd[2]) / len;
+    return cos > 0 ? 20000 : 20000 * Math.pow(1800 / 20000, Math.min(1, -cos));
+  }
+
+  // Cuts or restores every creature voice at once, as the tower's toll does.
+  gateVoices(open: boolean, fade = 0.08): void {
+    const c = this.ctx;
+    if (!c || !this.voiceBus) return;
+    this.voicesOpen = open;
+    this.voiceBus.gain.cancelScheduledValues(c.currentTime);
+    this.voiceBus.gain.setTargetAtTime(open ? 1 : 0, c.currentTime, fade / 3);
+  }
+
+  get position(): Spot {
+    return this.ear;
+  }
+
+  voicesOpen = true;
+
+  // A named loop under the ambience bus, started when its recording is ready and faded to `level`.
+  bedLevel(name: string, level: number, secs = 1.5): void {
+    const c = this.ctx;
+    if (!c || !this.ducker) return;
+    let loop = this.loops.get(name);
+    if (!loop) {
+      if (level <= 0) return;
+      const clip = this.samples.pick(name);
+      if (!clip) return;
+      const src = c.createBufferSource();
+      src.buffer = clip.buffer;
+      src.loop = true;
+      src.loopStart = clip.start;
+      src.loopEnd = clip.start + clip.dur;
+      src.playbackRate.value = clip.rate;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this.ducker);
+      src.start(0, clip.start);
+      loop = { src, gain, base: clip.gain };
+      this.loops.set(name, loop);
+    }
+    loop.gain.gain.setTargetAtTime(level * loop.base, c.currentTime, Math.max(0.05, secs / 3));
+  }
+
+  // Lets every named loop go, as the page does between runs.
+  endBeds(): void {
+    const c = this.ctx;
+    if (!c) return;
+    for (const l of this.loops.values()) {
+      l.gain.gain.setTargetAtTime(0, c.currentTime, 0.3);
+      l.src.stop(c.currentTime + 1.5);
+    }
+    this.loops.clear();
+  }
+
+  get now(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  // For tests and the demo: how much memory the decoded sheets take.
+  get decodedBytes(): number {
+    return this.samples.decodedBytes();
   }
 
   private panner(at: Spot, near: number): PannerNode {
@@ -206,9 +335,10 @@ export class Audio3 {
 
   listen(at: Spot, yaw: number, pitch: number): void {
     this.ear = at;
+    const f: Spot = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    this.fwd = f;
     const l = this.ctx?.listener;
     if (!l) return;
-    const f: Spot = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
     if (l.positionX) {
       l.positionX.value = at[0];
       l.positionY.value = at[1];
