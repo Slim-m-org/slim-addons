@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // @ts-check
 // Builds the committed data: the trimmed Freedoom WAD and the engine wasm, each deflated once and kept as a file.
-// Usage: node tools/pack.mjs [freedoom1.wad from the freedoom-0.13.0 zip]
-// With no file it packs the engine alone, which is all that a change to engine/ needs.
+// Usage: node tools/pack.mjs [--wad < freedoom1.wad from the freedoom-0.13.0 zip]
+// Without --wad it packs the engine alone, which is all that a change to engine/ needs.
 // The page build only reads these files, so its output does not depend on the zlib in the node that runs it.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -17,14 +17,13 @@ const SOURCE_WAD_SHA256 = process.env.FREEDOOM1_WAD_SHA256 ?? JSON.parse(readFil
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const deflate = (b) => deflateRawSync(b, { level: 9, memLevel: 9 });
 
-const wadPath = process.argv[2];
 let summary = {};
-if (wadPath) {
-  const original = readFileSync(wadPath);
+if (process.argv.includes('--wad')) {
+  const original = readFileSync(0);
   const originalSha = sha256(original);
   if (SOURCE_WAD_SHA256 && originalSha !== SOURCE_WAD_SHA256) throw new Error(`freedoom1.wad has sha256 ${originalSha}`);
 
-  const { wad, report } = trim(wadPath);
+  const { wad, report } = trim(original);
   const lumps = parseWad(wad).lumps.map((l) => ({ name: l.name, size: l.data.length, sha256: sha256(l.data) }));
   writeFileSync(`${root}data/freedoom1-e1.wad.z`, deflate(wad));
   summary = { wad: wad.length, wadZ: deflate(wad).length, lumps: lumps.length };

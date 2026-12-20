@@ -140,7 +140,7 @@ export function createPauseMenu({ askConfirm, getPrefs, setPrefs, levels, saves,
     }
     const result = await saves.deleteManual();
     toast(result.ok ? 'Deleted' : result.reason);
-    drawSlots();
+    void drawSlots();
     if (result.ok) onSaved();
   }
 
@@ -150,7 +150,7 @@ export function createPauseMenu({ askConfirm, getPrefs, setPrefs, levels, saves,
     const started = session.saveManual(levelName, (result) => {
       toast(result.ok ? 'Saved' : result.reason);
       button.disabled = false;
-      drawSlots();
+      void drawSlots();
       if (result.ok) onSaved();
     });
     if (started !== true) {
@@ -182,7 +182,7 @@ export function createPauseMenu({ askConfirm, getPrefs, setPrefs, levels, saves,
       state.openedAt = performance.now();
       root.hidden = false;
       $('resume').focus();
-      drawSlots();
+      void drawSlots();
     },
     close() {
       root.hidden = true;

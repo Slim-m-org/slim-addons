@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { frameText, leaveApp, openRelay, socketAddress } from '../src/relay.js';
+import { leaveApp } from '../../../../web-shared/src/leave.js';
+import { frameText, openRelay, socketAddress } from '../src/relay.js';
 
 class FakeSocket {
   static last = null;
@@ -100,9 +101,10 @@ test('the page yields when told and learns when it is host', async () => {
 
 test('leaving asks the app to close the page, or closes it when there is no app', async () => {
   const sent = [];
-  const keep = { parent: globalThis.parent, close: globalThis.close };
+  const keep = { window: globalThis.window, parent: globalThis.parent, close: globalThis.close };
   const me = globalThis;
   try {
+    me.window = me;
     me.parent = { postMessage: (m, to) => sent.push([m, to]) };
     let stuck = 0;
     leaveApp(() => stuck++);
@@ -115,6 +117,7 @@ test('leaving asks the app to close the page, or closes it when there is no app'
     leaveApp();
     assert.equal(closed, 1);
   } finally {
+    me.window = keep.window;
     me.parent = keep.parent;
     me.close = keep.close;
   }

@@ -186,10 +186,3 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   };
   return api;
 }
-
-/** Tells the app to close this page; `stuck` runs if we are still here, as on an app too old to listen. */
-export function leaveApp(stuck = () => {}) {
-  if (globalThis.parent !== /** @type {any} */ (globalThis)) globalThis.parent.postMessage('slimm:leave', '*');
-  else globalThis.close();
-  globalThis.setTimeout(stuck, 700);
-}

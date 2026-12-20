@@ -39,7 +39,7 @@
     "max_players": 8,
     "artifact": {
       "path": "modules/freedoom/0.1.0/app.html",
-      "sha256": "5dc6a85b73a0437cb90b3dc34d0090850c14c67ea4aaf8aac2a93895257806f0"
+      "sha256": "3c9e1ac8b9b164bf4c89e3bd512d980e41ad5aba7f9882eec7fe758c750b6173"
     }
   },
   "permissions": [

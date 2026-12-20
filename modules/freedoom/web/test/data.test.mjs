@@ -61,8 +61,9 @@ test('the page code reaches for no storage and no network of its own, only the r
 
 test('trimming the pinned release again gives the committed data', { skip: !process.env.FREEDOOM1_WAD && !existsSync(`${process.env.HOME}/.slimm-scratch/doom-dl/freedoom/x/freedoom-0.13.0/freedoom1.wad`) }, () => {
   const path = process.env.FREEDOOM1_WAD ?? `${process.env.HOME}/.slimm-scratch/doom-dl/freedoom/x/freedoom-0.13.0/freedoom1.wad`;
-  const again = trim(path);
-  assert.equal(again.source, record.source.wadSha256);
+  const original = readFileSync(path);
+  assert.equal(sha(original), record.source.wadSha256);
+  const again = trim(original);
   assert.equal(sha(again.wad), record.trimmedSha256);
 });
 

@@ -69,7 +69,7 @@ Saves belong to the bundled Freedoom data only.
 cd web && npm ci && node build/build.mjs          # no docker: embeds the committed wasm and data
 engine/build.sh                                   # needs docker; writes web/vendor/doom.js and doom.wasm
 node web/tools/pack.mjs                           # repacks the engine alone: vendor/doom.wasm to doom.wasm.z
-node web/tools/pack.mjs path/to/freedoom1.wad     # also re-trims the data (the file must be Freedoom 0.13.0) and writes web/data
+node web/tools/pack.mjs --wad < freedoom1.wad     # also re-trims the data (the file must be Freedoom 0.13.0) and writes web/data
 ```
 
 `scripts/package-module.sh modules/freedoom` builds the cover wasm and the page and pins both in the manifest.

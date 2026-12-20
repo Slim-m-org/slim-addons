@@ -84,8 +84,9 @@ The module template and our own shared file
 -------------------------------------------
 src/lib.rs and web/dev (the stand-in server used while developing) are from the
 slim-addons module template, MIT licence. Neither is part of the page.
-The page does include one of our own files, web-shared/src/hostvisible.js, under the MIT
-licence: it makes document.hidden follow what the app says. The MIT text is in
+The page does include two of our own files under the MIT licence:
+web-shared/src/hostvisible.js, which makes document.hidden follow what the app says, and
+web-shared/src/leave.js, which asks the app to close the page. The MIT text is in
 licenses/MIT.txt.
 
 The small cover module (module.wasm, built from src/lib.rs) is compiled with two Rust crates,

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // @ts-check
 // Cuts Freedoom Phase 1 down to its first episode and what that episode uses.
-// Usage: node trim-wad.mjs <freedoom1.wad> <out.wad> [report.json]
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadTables, spritesFor } from './engine-tables.mjs';
-import { readWad, writeWad } from './wad.mjs';
+import { parseWad, writeWad } from './wad.mjs';
 
 const ENGINE = fileURLToPath(new URL('../../engine/src', import.meta.url));
 const MAPS = ['E1M1', 'E1M2', 'E1M3', 'E1M4', 'E1M5', 'E1M6', 'E1M7', 'E1M8', 'E1M9'];
@@ -20,6 +18,8 @@ const DROP_NAMES = /^(DEMO\d|ENDOOM|HELP1|WIMAP[12]|WIA[12]\d+|TEXTURE2|DMXGUS|D
 // The background of the text after the last level of episode 1.
 const FINALE_FLATS = ['FLOOR4_8'];
 
+// Plain code order, so the report is the same on every machine.
+const codeOrder = (a, b) => (a < b ? -1 : Number(a > b));
 const name8 = (b, at) => b.toString('latin1', at, at + 8).replace(/\0.*$/, '').toUpperCase();
 
 function textureList(lump) {
@@ -46,8 +46,8 @@ function textureLump(list) {
   return out;
 }
 
-export function trim(wadPath) {
-  const wad = readWad(wadPath);
+export function trim(bytes) {
+  const wad = parseWad(bytes);
   const tables = loadTables(ENGINE);
   const lumps = wad.lumps;
   const byName = new Map();
@@ -148,16 +148,6 @@ export function trim(wadPath) {
     out.push(l);
   }
 
-  const report = { kept, textures: keptTextures.length, droppedSfx: [...sfxDrop].sort(), sprites: [...sprites].sort(), things: [...things].sort((a, b) => a - b) };
-  return { wad: writeWad('IWAD', out), report, source: sha256(readFileSync(wadPath)) };
-}
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [input, output, reportPath] = process.argv.slice(2);
-  const { wad, report, source } = trim(input);
-  writeFileSync(output, wad);
-  console.log(JSON.stringify({ ...report, source, trimmed: sha256(wad), bytes: wad.length }, null, 1).slice(0, 1500));
-  if (reportPath) writeFileSync(reportPath, JSON.stringify({ ...report, source, trimmed: sha256(wad) }, null, 1) + '\n');
+  const report = { kept, textures: keptTextures.length, droppedSfx: [...sfxDrop].sort(codeOrder), sprites: [...sprites].sort(codeOrder), things: [...things].sort((a, b) => a - b) };
+  return { wad: writeWad('IWAD', out), report };
 }

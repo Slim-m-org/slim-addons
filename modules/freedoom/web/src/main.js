@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // @ts-check
 import '../../../../web-shared/src/hostvisible.js';
+import { leaveApp } from '../../../../web-shared/src/leave.js';
 import wasmZ from '../vendor/doom.wasm.z';
 import wadZ from '../data/freedoom1-e1.wad.z';
 import { createAudio } from './audio.js';
@@ -11,7 +12,7 @@ import { createPauseMenu } from './pausemenu.js';
 import { createAsk } from './progressask.js';
 import { announceEnd, createFailureNotice, createProgress } from './progress.js';
 import { createPrefsSync } from './prefsync.js';
-import { leaveApp, openRelay } from './relay.js';
+import { openRelay } from './relay.js';
 import { MISMATCH, createSaveStore } from './savestore.js';
 import { ago } from './slotinfo.js';
 import { createSession } from './session.js';
@@ -379,7 +380,7 @@ $('unpick').addEventListener('click', () => {
   selected.level = null;
   say($('start-status'), '');
   drawStart();
-  refreshSaves();
+  void refreshSaves();
 });
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0];

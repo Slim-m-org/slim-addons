@@ -16,7 +16,7 @@ const MAX_PIECES = 200;
 const STRAY_AFTER_MS = 60000;
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const newToken = () => Array.from({ length: 9 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (n) => 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]).join('');
 const sameGame = (meta) => meta?.eng === ENGINE_SAVE_VERSION && meta?.data === DATA_ID;
 const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
 const transient = (error) => error === 'busy' || error === 'offline';
@@ -177,7 +177,7 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock
     // Another copy's sweep may have run between the check and the switch, so the parts are checked once more now they are named.
     if (!(await piecesComplete(mine, packed))) return { ok: false, reason: 'The save was made but some of it could not be confirmed. Check your saved game.' };
     if (old) garbage.add(old);
-    enqueue(sweepStrays);
+    void enqueue(sweepStrays);
     return { ok: true };
   }
 

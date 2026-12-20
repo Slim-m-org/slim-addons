@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // @ts-check
 // Reads and writes the WAD container: a header, the lump bytes, then a 16 byte directory entry per lump.
-import { readFileSync } from 'node:fs';
 
 export function parseWad(bytes) {
   const b = Buffer.from(bytes);
@@ -18,10 +17,6 @@ export function parseWad(bytes) {
     lumps.push({ name, data: b.subarray(pos, pos + size) });
   }
   return { type, lumps };
-}
-
-export function readWad(path) {
-  return parseWad(readFileSync(path));
 }
 
 export function writeWad(type, lumps) {
