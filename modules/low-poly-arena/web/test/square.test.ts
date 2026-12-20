@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BOTS_OFF, MAX_HP } from '../src/consts.ts';
+import { BOTS_OFF } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
-import { ST_CHASE, ST_DYING } from '../src/survival/foes.ts';
+import { ST_CHASE } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
 import { LOST_SECONDS, PUT_BACK_CLEAR, putFoeBack, watchProgress } from '../src/survival/gamesteps.ts';
-import { bossName, exitGateName, placeName, windLine, DOORS, FROSTLINE_MAP, NO_STRIKE, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, STRIKE_WIDEN, activateLayout, spawnSpots, STEAM, SQUARE_MAP, areaAt, areaOpen, steamAt } from '../src/survival/layout.ts';
+import { bossName, exitGateName, placeName, windLine, DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, activateLayout, spawnSpots, SQUARE_MAP, areaAt, areaOpen } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
@@ -17,7 +17,7 @@ import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { overlapping } from '../src/physics.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { pickUse } from '../src/survival/use.ts';
-import { BAR, CART } from '../src/survival/squaremap.ts';
+import { BAR, WRECK } from '../src/survival/squaremap.ts';
 import { USE_RANGE, STATIONS, doorGap } from '../src/survival/layout.ts';
 import { advance, Hand } from './survivalbot.ts';
 import { FakeRoom } from './room.ts';
@@ -34,11 +34,6 @@ function room(): { h: Host; hand: Hand; sv: ReturnType<typeof svOf> } {
   return { h, hand, sv: svOf(h) };
 }
 
-// Waits on the host clock until this vent is in the given state.
-function until(h: Host, i: number, state: 'on' | 'warn' | 'off'): void {
-  for (let n = 0; n < 4000 && steamAt(STEAM[i], h.t) !== state; n++) advance(h, 0.05);
-}
-
 test('Long Night opens on Tramway Square and the other map is a choice away', () => {
   const { h } = room();
   assert.equal(h.world.id, SQUARE_MAP);
@@ -50,45 +45,6 @@ test('Long Night opens on Tramway Square and the other map is a choice away', ()
   h.setMap(SQUARE_MAP);
   assert.equal(h.world.id, SQUARE_MAP);
   assert.equal(h.mode, MODE);
-});
-
-test('a vent scalds a player over it only while it vents, and warns before it does', () => {
-  const { h, hand } = room();
-  const s = STEAM[0];
-  const e = hand.ent;
-  e.body.x = s.x;
-  e.body.z = s.z;
-  hand.send(64);
-  until(h, 0, 'off');
-  e.hp = MAX_HP;
-  advance(h, 1);
-  assert.equal(e.hp, MAX_HP, 'nothing while quiet');
-  until(h, 0, 'warn');
-  advance(h, 0.4);
-  assert.equal(e.hp, MAX_HP, 'the warning does no harm');
-  until(h, 0, 'on');
-  advance(h, 2);
-  assert.ok(e.hp < MAX_HP - 20, `scalded: ${MAX_HP} to ${e.hp}`);
-});
-
-test('a vent hurts a foe standing over it and spares one beside it', () => {
-  const { h, sv } = room();
-  const s = STEAM[1];
-  const over = sv.spawnFoe(0, 0, [s.x, s.z], true)!;
-  const near = sv.spawnFoe(0, 0, [s.x + 4, s.z], true)!;
-  for (const f of [over, near]) { f.body.y = 0; f.state = 8; f.t = -100; }
-  const hp = [over.hp, near.hp];
-  until(h, 1, 'on');
-  advance(h, 1.5);
-  assert.ok(over.hp < hp[0] || over.state === ST_DYING, 'the one on the grate is scalded');
-  assert.equal(near.hp, hp[1], 'the one beside it is not');
-});
-
-test('the steam clock rides every frame so all pages show a vent at the same moment', () => {
-  const { h } = room();
-  advance(h, 3.2);
-  const z = parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h))));
-  assert.equal(z.steam, Math.floor(h.t / 100) % 3600);
 });
 
 test('one purchase opens both doors of a gate, and a closed area has no live openings', () => {
@@ -124,7 +80,7 @@ test('a page that joins late, and a host that hands over, stay on the square', (
   const next = new Host(instanceOf(0), { rnd: mulberry32(9), bots: BOTS_OFF });
   next.adopt(roster, new Map(snap.e.map((x) => [x.slot, x])), new Map([[a.id, 'Ada'], [b.id, 'Bea']]), 100, undefined, snap.z!.foes);
   assert.equal(next.world.id, SQUARE_MAP);
-  assert.equal(OPENINGS.length, 21);
+  assert.equal(OPENINGS.length, 14);
   r.leave(r.host());
   r.run(4);
   assert.equal(r.host().session.world.id, SQUARE_MAP);
@@ -147,37 +103,15 @@ test('the clock strikes on every third wave only, some seconds in', () => {
     sv.wave = wave - 1;
     (sv as unknown as { startWave(): void }).startWave();
     assert.equal(Number.isFinite(sv.strikeAt), wave % 3 === 0, `wave ${wave}`);
-    if (wave % 3 === 0) assert.equal(sv.strikeAt, sv.ventClock() + STRIKE_DELAY_MS);
+    if (wave % 3 === 0) assert.equal(sv.strikeAt, h.t + STRIKE_DELAY_MS);
   }
-});
-
-test('when the clock strikes every vent erupts together, wider, and scalds a player and a foe beside it', () => {
-  const { h, hand, sv } = room();
-  const s = STEAM[2];
-  const e = hand.ent;
-  const stand = (d: number): void => { e.body.x = s.x + d; e.body.z = s.z; e.hp = MAX_HP; hand.send(64); };
-  until(h, 2, 'off');
-  sv.strikeAt = NO_STRIKE;
-  stand(s.r * 1.3);
-  advance(h, 1.2);
-  assert.equal(e.hp, MAX_HP, 'just outside a quiet vent is safe');
-  sv.strikeAt = sv.ventClock() + 100;
-  stand(s.r * 1.3);
-  const near = sv.spawnFoe(0, 0, [s.x - s.r * 1.3, s.z], true)!;
-  near.body.y = 0;
-  near.state = 8;
-  const was = near.hp;
-  advance(h, 1.5);
-  assert.ok(e.hp < MAX_HP - 15, `the wider circle scalds: ${e.hp}`);
-  assert.ok(near.hp < was || near.state === ST_DYING, 'and so does a foe at the same distance');
-  assert.ok(STRIKE_WIDEN > 1);
 });
 
 test('the strike countdown rides the frame and survives parsing', () => {
   const { h, sv } = room();
   const frame = (): { strike: number } => parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h)))) as { strike: number };
   assert.equal(frame().strike, STRIKE_NONE);
-  sv.strikeAt = sv.ventClock() + 5000;
+  sv.strikeAt = h.t + 5000;
   const f = frame();
   assert.ok(f.strike > 45 && f.strike < 55, `${f.strike} tenths to go`);
 });
@@ -241,7 +175,7 @@ test('nothing behind a shut gate can be bought through the wall, and the cheapes
     if (got?.kind === 'station') assert.equal(areaAt(STATIONS[got.id].x, STATIONS[got.id].z), 0, `station ${got.id} from ${x}, ${z}`);
   }
   const near = STATIONS.filter((s) => areaAt(s.x, s.z) === 0).map((s) => s.label);
-  for (const label of ['Scatter', 'Rail current']) assert.ok(near.includes(label), label);
+  for (const label of ['Wasp SMG', 'Scatter', 'Rail current']) assert.ok(near.includes(label), label);
 });
 
 test('every part of a street gate offers the buy, from either side, and the pair is bought through the first leaf', () => {
@@ -250,7 +184,7 @@ test('every part of a street gate offers the buy, from either side, and the pair
   for (const [gate, side] of [[0, -1], [2, 1]] as const) {
     const g = DOORS[gate];
     for (const away of [-1.2, 1.2]) {
-      for (let z = g.z - 4.0; z <= g.z + 4.0; z += 0.55) {
+      for (let z = g.z - 2.0; z <= g.z + 2.0; z += 0.55) {
         const pick = pickUse(g.x + away, z, 0, shut);
         assert.deepEqual(pick, { kind: 'door', id: gate }, `gate ${gate} at z ${z.toFixed(2)}, ${away} off the line (side ${side})`);
       }
@@ -258,15 +192,15 @@ test('every part of a street gate offers the buy, from either side, and the pair
   }
 });
 
-test('the four street gates are nine metres wide, solid shut, and gone once bought', () => {
+test('the street gates are solid shut, and gone once bought', () => {
   activateLayout(SQUARE_MAP);
   const spans = DOORS.filter((d) => d.span !== undefined);
-  assert.deepEqual(spans.map((d) => [d.id, d.span]), [[0, 9], [1, 9], [2, 9], [3, 9]]);
+  assert.deepEqual(spans.map((d) => [d.id, d.span]), [[0, 4.5], [1, 4.5], [2, 4.5], [3, 4.5], [4, 4.5], [5, 3], [6, 3]]);
   const w = buildStation({ id: SQUARE_MAP });
   const solidAt = (x: number, z: number): boolean => overlapping(w, x, 0.01, z, 1.8);
-  for (const d of spans) for (let z = d.z - 3.9; z <= d.z + 3.9; z += 0.6) assert.ok(solidAt(d.x, z), `gate ${d.id} is open at z ${z.toFixed(1)} while shut`);
+  for (const d of spans.filter((o) => !o.alongX && o.span === 4.5)) for (let z = d.z - 1.8; z <= d.z + 1.8; z += 0.6) assert.ok(solidAt(d.x, z), `gate ${d.id} is open at z ${z.toFixed(1)} while shut`);
   w.live!.apply((1 << DOORS.length) - 1, OPENINGS.map(() => 0));
-  for (const d of spans) for (let z = d.z - 3.9; z <= d.z + 3.9; z += 0.6) assert.ok(!solidAt(d.x, z), `gate ${d.id} still blocks at z ${z.toFixed(1)} once bought`);
+  for (const d of spans.filter((o) => !o.alongX && o.span === 4.5)) for (let z = d.z - 1.8; z <= d.z + 1.8; z += 0.6) assert.ok(!solidAt(d.x, z), `gate ${d.id} still blocks at z ${z.toFixed(1)} once bought`);
 });
 
 test('no stand sits within reach of a street gate, so a gate prompt never competes with a stand', () => {
@@ -280,12 +214,12 @@ test('no stand sits within reach of a street gate, so a gate prompt never compet
   }
 });
 
-test('the cart, the fire bowls, the tram poles and the bar are solid, as they are drawn', () => {
+test('the wreck, the fire bowls, the tram poles and the bar are solid, as they are drawn', () => {
   activateLayout(SQUARE_MAP);
   const w = buildStation({ id: SQUARE_MAP, open: true });
   const hit = (x: number, z: number, y = 0.1): boolean => overlapping(w, x, y, z, 0.5);
   const mid = (r: number[]): [number, number] => [(r[0] + r[1]) / 2, (r[2] + r[3]) / 2];
-  assert.ok(hit(...mid(CART)), 'cart');
+  assert.ok(hit(...mid(WRECK)), 'the wreck');
   assert.ok(hit(...mid(BAR)), 'bar');
   assert.ok(hit(11.5, 1.5), 'fire bowl');
   assert.ok(hit(8.25, -9.5), 'tram pole');
@@ -345,7 +279,7 @@ test('the words on screen name the place being played', () => {
     assert.ok(!/garage gate|THE NIGHT TOOK THE STATION|waits at the garage|\$\{KIND_NAMES\[KIND_BOSS\]/.test(code), `${f} names a place or a boss that only one map has`);
   }
   activateLayout(SQUARE_MAP);
-  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('rooftops')], ['tram depot gate', 'square', 'The Bellringer', true]);
+  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('rooftops')], ['tram stop', 'square', 'The Bellringer', true]);
   activateLayout(FROSTLINE_MAP);
   assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('storm')], ['garage gate', 'station', 'Old Winter', true]);
   activateLayout(SQUARE_MAP);

@@ -293,14 +293,6 @@ export class Renderer3D {
     this.survival?.setLamp(grid, beam);
   }
 
-  // The host clock in tenths of a second, for the steam vents; and a call for when one changes.
-  setSteam(tenths: number, strike: number, changed?: (index: number, now: 'on' | 'warn' | 'off') => void): void {
-    if (!this.survival) return;
-    this.survival.steam.sync(tenths);
-    this.survival.steam.setStrike(strike);
-    if (changed) this.survival.steam.onChange = changed;
-  }
-
   // 0 in good health, 1 at death's door: the picture loses colour.
   set hurt(v: number) {
     this.post.hurt = v;

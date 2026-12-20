@@ -78,30 +78,6 @@ test('the use key away from anything toggles ready during the calm', () => {
   assert.equal(p.ready, false);
 });
 
-test('every second wave offers three different rewards and a pick takes one', () => {
-  const { h, hands, sv } = room(1);
-  const p = [...sv.players.values()][0];
-  sv.wave = OFFER_EVERY;
-  sv.phase = 1;
-  sv.queue = [];
-  sv.foes = [];
-  advance(h, 0.3);
-  assert.equal(p.offer.length, 3);
-  assert.equal(new Set(p.offer).size, 3, 'three different cards');
-  const chosen = p.offer[1];
-  hands[0].cardKey = 2;
-  hands[0].send();
-  advance(h, 0.1);
-  hands[0].cardKey = 0;
-  hands[0].send();
-  assert.ok((p.cards & (1 << chosen)) !== 0, 'the second card is taken');
-  assert.equal(p.offer.length, 0, 'and the offer is gone');
-  hands[0].cardKey = 3;
-  hands[0].send();
-  advance(h, 0.1);
-  assert.equal(p.cards, 1 << chosen, 'a pick with nothing on offer does nothing');
-  assert.equal(CARDS.length, 8);
-});
 
 test('clearing the win wave opens the garage and the sled, and the whole team on the pad wins', () => {
   const { h, hands, sv } = room(2);

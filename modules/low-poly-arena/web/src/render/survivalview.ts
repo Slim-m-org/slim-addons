@@ -1,9 +1,8 @@
 import { Embers } from './embers.ts';
-import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, SpotLight, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { SQUARE_MAP, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
+import { SQUARE_MAP, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
@@ -13,6 +12,7 @@ import { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from '../survival/layout.ts';
+import { PLANK_T, planksOf } from '../survival/planks.ts';
 
 const FLAKES = 1100;
 const DEBRIS = 10;
@@ -66,7 +66,6 @@ export class SurvivalView {
   private readonly foes = new FoeRenderer();
   private readonly rigs = new RiggedFoes(layoutId() === SQUARE_MAP);
   private readonly snow = snowfall();
-  readonly steam = new SteamFx();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
   // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
@@ -101,6 +100,16 @@ export class SurvivalView {
       this.group.add(mesh);
       this.gates.push({ mesh, gate: b.gate, slat: b.slat ?? 0, was: true });
     }
+    for (const o of OPENINGS) {
+      for (const p of planksOf(o)) {
+        const mesh = new Mesh(new BoxGeometry(p.w, p.h, PLANK_T), planks[p.slat % 2]);
+        mesh.position.set(o.x + (o.dx === 0 ? p.u : p.out), p.v, o.z + (o.dx === 0 ? p.out : p.u));
+        mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+        this.gates.push({ mesh, gate: gateOfOpening(o.id), slat: p.slat, was: true });
+      }
+    }
     const chipMesh = new BoxGeometry(1.4, 0.14, 0.16);
     for (let i = 0; i < DEBRIS; i++) {
       const mesh = new Mesh(chipMesh, plank);
@@ -122,7 +131,7 @@ export class SurvivalView {
     }
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
-    this.group.add(this.foes.group, this.rigs.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
+    this.group.add(this.foes.group, this.rigs.group, this.snow, stars(), this.night.group, this.embers.group);
   }
 
   private open(gate: number): boolean {
@@ -199,7 +208,6 @@ export class SurvivalView {
     this.beam.visible = this.lit > 0.05 && layoutId() !== SQUARE_MAP;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
-    this.steam.update(dt);
     this.embers.update(dt);
     if (this.rigs.ready) {
       this.foes.hide();

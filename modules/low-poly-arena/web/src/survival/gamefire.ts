@@ -6,7 +6,7 @@ import { BUFF_EMBER, EMBER_MUL } from './buffs.ts';
 import { damageDealt } from './cards.ts';
 import type { Foe } from './foeai.ts';
 import { hitFoe } from './foehit.ts';
-import { KIND_BLISTER, ST_DYING, ST_STUN } from './foes.ts';
+import { KIND_BLISTER, KIND_BOSS, ST_DYING, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { runBurst, runDrop, runFlinch } from './gamesteps.ts';
 import { forgeLevel, type Pl } from './shop.ts';
@@ -120,5 +120,6 @@ export class Fire {
       if (helper && helper !== p) this.game.pay(helper, Math.round(bonus * ASSIST_SHARE));
     }
     runDrop(this.game, f);
+    if (f.kind === KIND_BOSS) this.game.quest.bossFell(this.game);
   }
 }
