@@ -10,7 +10,7 @@ import { IDLE_INPUT, LocalPlayer } from '../src/player.ts';
 import { QUALITY, renderScale } from '../src/render/scene3d.ts';
 import { horizontalToVertical, zoomedFov, zoomLookScale } from '../src/view.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
-import { parseCmd, parseRoster, parseWorld } from '../src/wire.ts';
+import { parseCmd, parseRoster } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 
 const forest = worldOf(1);
@@ -258,7 +258,7 @@ test('a ray asks only the cells it crosses and finds what the area query finds',
 test('a bot duel in the forest plays out, with hits from far away', () => {
   const room = new FakeRoom();
   const far: number[] = [];
-  const a = room.join('Ada', true, { killFeed: (f) => far.push(f.metres) });
+  room.join('Ada', true, { killFeed: (f) => far.push(f.metres) });
   room.choose({ map: 1 });
   room.run(400);
   assert.ok(far.length >= 2, `kills ${far.length}`);

@@ -1,4 +1,4 @@
-// A phone page plays Long Night with emulated touch: buy from a wall, open a door, hold to mend a board, start the wave, pick a reward card, revive and be revived, and a streak chip in free for all.
+// A phone page plays Long Night with emulated touch: buy from a wall, open a door, hold to mend a board, revive and be revived, and a streak chip in free for all.
 // Run: node --experimental-transform-types --disable-warning=ExperimentalWarning test/e2e/touchnight.mjs   (SIZE=844x390 or 390x844, THEME=dark|light)
 import { mkdirSync } from 'node:fs';
 import { OPENINGS, STATIONS } from '../../src/survival/layout.ts';
@@ -110,12 +110,12 @@ try {
   // Buy from a wall.
   await sv('for (const p of sv.players.values()) p.points = 9000; return 0;');
   const wall = STATIONS[0];
-  await where('b', wall.x, wall.z - 1.0);
-  await until(() => visible('.sv .prompt'), 8000);
+  await where('b', wall.x - Math.sin(wall.yaw), wall.z - Math.cos(wall.yaw), wall.yaw + Math.PI);
+  await until(() => visible('.svt-prompt'), 8000);
   await shot('wall');
   await report('wall');
   const owned0 = await pl('b', 'p.owned');
-  await tap('.sv .prompt');
+  await tap('.svt-prompt');
   check(await until(async () => (await pl('b', 'p.owned')) !== owned0, 8000), 'tapping the prompt buys from the wall', `owned ${owned0} -> ${await pl('b', 'p.owned')}`);
 
   });
@@ -123,10 +123,10 @@ try {
   // Open a door.
   await sv('for (const p of sv.players.values()) p.points = 9000; return 0;');
   await where('b', -6, 7.2);
-  await until(() => b.eval("/door/i.test(document.querySelector('.sv .prompt')?.textContent ?? '')"), 10000);
-  await tap('.sv .prompt');
+  await until(() => b.eval("/door/i.test(document.querySelector('.svt-prompt')?.textContent ?? '')"), 10000);
+  await tap('.svt-prompt');
   const doorOk = await until(async () => (await sv('return sv.doors')) & 1, 40000);
-  check(doorOk, 'tapping the prompt opens the door', doorOk ? '' : await b.eval("JSON.stringify({ prompt: document.querySelector('.sv .prompt')?.textContent, pos: [__arena.session().me.body.x, __arena.session().me.body.z] })") + ' ' + await pl('b', 'JSON.stringify({ pts: p.points, use: p.use, up: p.usePrev })'));
+  check(doorOk, 'tapping the prompt opens the door', doorOk ? '' : await b.eval("JSON.stringify({ prompt: document.querySelector('.svt-prompt')?.textContent, pos: [__arena.session().me.body.x, __arena.session().me.body.z] })") + ' ' + await pl('b', 'JSON.stringify({ pts: p.points, use: p.use, up: p.usePrev })'));
 
   });
   await step('board', async () => {
@@ -134,64 +134,24 @@ try {
   const op = OPENINGS[9];
   await sv(`sv.boards[${op.id}] = 0; return 0;`);
   await where('b', op.x + op.dx * 0.0, op.z + 1.2);
-  await until(() => visible('.sv .prompt'), 8000);
+  await until(() => visible('.svt-prompt'), 8000);
   await shot('board');
-  const c0 = await center('.sv .prompt');
+  const c0 = await center('.svt-prompt');
   await touch.down(3, ...c0);
   const mended = await until(async () => (await sv(`return sv.boards[${op.id}]`)) > 0, 40000);
   await touch.up(3);
   check(mended, 'holding the prompt mends the board', `boards ${await sv(`return sv.boards[${op.id}]`)}`);
 
   });
-  await step('ready', async () => {
-  // Start the wave.
-  await where('b', 0, 4);
-  await until(() => visible('.sv .prompt'), 8000);
-  await shot('ready');
-  await tap('.sv .prompt');
-  check(await until(() => pl('b', 'p.ready'), 8000), 'tapping the prompt asks for the next wave');
-  await sv('for (const p of sv.players.values()) p.ready = false; sv.breakMs = 600000; return 0;');
-
-  });
-  await step('cards', async () => {
-  // Pick a reward card.
-  await pl('b', 'p.offer = [0, 2, 5]');
-  await until(() => visible('.sv .cards div'), 8000);
-  await shot('cards');
-  await report('cards');
-  const hidden = await b.eval(`(() => {
-    const box = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-    const cut = (x, y) => x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom;
-    const cards = box('.sv .cards > div');
-    const under = ['.sv .goal', '.sv .wave', '.sv .count', '.sv .team', '.sv .pts', '#ammo', '#vitals', '#gear'].filter((q) => box(q).some((r) => cards.some((c) => cut(r, c))));
-    if (!box('.sv .goal').length) under.push('no heading');
-    if (box('#vitals').some((r) => box('#gear').some((g) => cut(r, g)))) under.push('gear on vitals');
-    return under;
-  })()`);
-  check(hidden.length === 0, 'the reward cards cover nothing and keep their heading', hidden.join(' '));
-  await tap('.sv .cards > div:nth-child(2)');
-  check(await until(async () => (await pl('b', 'p.offer.length')) === 0 && (await pl('b', 'p.cards')) !== 0, 8000), 'tapping a reward card takes it', `cards ${await pl('b', 'p.cards')}`);
-
-  });
-  if (process.env.MOTION === 'reduce') {
-    // With motion turned off a banner still reads, and the goal comes back after it.
-    await b.eval("(() => { window.__note = { read: false }; setInterval(() => { const n = document.querySelector('.sv .banner'); if (n.textContent && +getComputedStyle(n).opacity === 1) window.__note.read = true; }, 50); return 0; })()");
-    await sv('sv.breakMs = 1500; return 0;');
-    check(await until(() => sv('return sv.foes.length > 0;'), 60000), 'a wave begins');
-    await sv('sv.foes = []; sv.queue = []; return 0;');
-    check(await until(() => b.eval('window.__note.read'), 60000), 'a banner reads with motion turned off');
-    check(await until(() => b.eval("getComputedStyle(document.querySelector('.sv .goal')).visibility === 'visible' && !document.querySelector('.sv .slot').classList.contains('noting')"), 30000), 'and the goal comes back');
-    check(await until(() => b.eval("document.querySelectorAll('.sv .pop').length === 0"), 15000), 'and no points are left on the screen');
-  }
   await step('revive', async () => {
   // Revive a teammate: Ada is down, Bea holds the prompt.
   await where('a', 3, 3);
   await where('b', 3, 4.2);
-  await sv(`const e = [...__arena.session().host.ents.values()].find((q) => q.slot === ${slots.a}); e.protectUntil = 0; e.hp = 0; sv.hurt(${slots.a}, 500, { body: { x: 3, z: 3 } }); return 0;`);
+  await sv(`const e = [...__arena.session().host.ents.values()].find((q) => q.slot === ${slots.a}); e.protectUntil = 0; e.hp = 1; sv.players.get(${slots.a}).lives = 0; sv.hurt(${slots.a}, 500, { body: { x: 3, z: 3 } }); return 0;`);
   check(await until(async () => (await pl('a', 'p.st')) === 1, 15000), 'the teammate is down');
-  await until(() => b.eval("/revive/i.test(document.querySelector('.sv .prompt')?.textContent ?? '')"), 10000);
+  await until(() => b.eval("/revive/i.test(document.querySelector('.svt-prompt')?.textContent ?? '')"), 10000);
   await shot('revive');
-  const rc = await center('.sv .prompt');
+  const rc = await center('.svt-prompt');
   await touch.down(4, ...rc);
   const up = await until(async () => { return (await pl('a', 'p.st')) === 0; }, 90000);
   await touch.up(4);

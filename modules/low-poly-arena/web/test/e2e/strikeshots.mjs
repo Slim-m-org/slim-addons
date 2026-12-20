@@ -21,7 +21,7 @@ try {
   await sv('sv.doors = 127; sv.applyWorld(); sv.breakMs = 600000; return 0;');
   await sleep(1200);
   if (process.env.WHAT === 'strike') {
-    await sv('sv.wave = 2; sv.breakMs = 0; sv.startWave(); sv.queue = []; sv.strikeAt = sv.ventClock() + 3300; return 0;');
+    await sv('sv.wave = 2; sv.breakMs = 0; sv.startWave(); sv.queue = []; sv.strikeAt = sv.host.t + 3300; return 0;');
     await stand(0, 0, 12, 0);
     await sleep(900);
     await page.shot(`${SHOTS}/${SET}-strike-warn.png`);

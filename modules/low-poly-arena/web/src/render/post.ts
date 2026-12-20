@@ -181,7 +181,6 @@ export class Post {
   private darkSmooth: WebGLRenderTarget | null = null;
   private beams: WebGLRenderTarget | null = null;
   private mips: WebGLRenderTarget[] = [];
-  private level: PostLevel = { occlusion: 0, bloom: false, shafts: false, samples: 0 };
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad = new Mesh(new PlaneGeometry(2, 2));
@@ -239,7 +238,6 @@ export class Post {
     const key = [w, h, sw, sh, level.occlusion, level.bloom, level.shafts, level.samples, hdr].join();
     if (key === this.key) return;
     this.key = key;
-    this.level = level;
     this.free();
     const type = hdr ? HalfFloatType : UnsignedByteType;
     const needsDepth = level.occlusion > 0 || level.shafts;

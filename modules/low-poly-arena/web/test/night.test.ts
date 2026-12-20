@@ -168,7 +168,7 @@ test('Ember Tin, Gold Lantern and Hearth Smoke change damage dealt, points earne
   a.ent.hp = MAX_HP;
   sv.gifts.grant(BUFF_HEARTH);
   sv.hurt(a.ent.slot, 40, f);
-  assert.equal(MAX_HP - a.ent.hp, plain / 2, 'Hearth halves it');
+  assert.ok(Math.abs(MAX_HP - a.ent.hp - plain / 2) <= 0.5, 'Hearth halves it, to the nearest point');
 });
 
 test('Thaw Bell slows every foe', () => {

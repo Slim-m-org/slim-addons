@@ -1,8 +1,8 @@
 import { lineOfSight } from '../combat.ts';
-import { newBody, stepBody, type Body } from '../physics.ts';
+import { newBody, type Body } from '../physics.ts';
 import { TAU, wrapAngle } from '../util.ts';
 import type { World } from '../world.ts';
-import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
+import { FOES, KIND_BLISTER, KIND_BOSS, KIND_CASTER, KIND_CRAWLER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from './foes.ts';
 import { bossBrain, skirmish, stepCast } from './casting.ts';
 import { brutish, stepCharge, stepCrawler, stepStun } from './foebrain.ts';
 import { SILL_H } from './planks.ts';
@@ -102,7 +102,6 @@ const CLIMB_H = SILL_H + 0.1;
 export const REACH_UP = 1.8;
 export const CHILL_PACE = 0.45;
 export const chillOf = (f: Foe): number => (f.chill > 0 ? CHILL_PACE : 1);
-const TURN = 9;
 // How far round the target, in radians, a foe may come in from its own line.
 const FAN = 1.1;
 
@@ -244,5 +243,5 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   const spotX = first.t.x + Math.cos(a) * ring;
   const spotZ = first.t.z + Math.sin(a) * ring;
   const spot = standable(c, spotX, spotZ, first.t.y) && lineOfSight(c.world, spotX, first.t.y + 1, spotZ, first.t.x, first.t.y + 1, first.t.z) ? ring : 0;
-  const left = walkTo(f, c, first.t.x + Math.cos(a) * spot, first.t.z + Math.sin(a) * spot, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
+  walkTo(f, c, first.t.x + Math.cos(a) * spot, first.t.z + Math.sin(a) * spot, dt, f.speed * c.slow * c.cry * chillOf(f) * (orbit ? 0.6 : 1), first.t.y);
 }

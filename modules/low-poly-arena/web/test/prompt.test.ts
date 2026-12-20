@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { WEAPONS } from '../src/combat.ts';
 import { BOTS_OFF } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { instanceOf } from '../src/maps.ts';
@@ -7,6 +8,7 @@ import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { svOf } from '../src/survival/game.ts';
 import { CRATE_COST, DOORS, STATIONS } from '../src/survival/layout.ts';
+import { QUEST_ROPE } from '../src/survival/layoutdef.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';
 import { promptFor } from '../src/survival/prompt.ts';
@@ -27,7 +29,7 @@ function setup(): { ask: (x: number, z: number, points: number) => ReturnType<ty
     const f = sv.frame();
     const me = f.players[0];
     const use = sv.useState();
-    return promptFor({ x, z, y: 0 }, me, f, use, () => 'Ada', 'VX-7 Rifle', 0);
+    return promptFor({ x, z, y: STATIONS.find((s) => Math.hypot(s.x - x, s.z - z) < 1)?.y ?? 0 }, me, f, use, () => 'Ada', 'VX-7 Rifle', 0);
   };
   return { ask, sv };
 }
@@ -83,10 +85,70 @@ test('the generator says what it does, what needs it says so, and the crate and 
     }
     const trap = ask(...front('trap'), 9000)!;
     assert.equal(trap.ok, power === 1, trap.text);
-    if (power === 0) assert.equal(trap.why, 'start the generator first');
+    if (power === 0) assert.equal(trap.why, 'needs power');
   }
   sv.grid = 0;
-  assert.match(ask(...front('power'), 9000)!.text, /start the generator/);
+  assert.match(ask(...front('power'), 9000)!.text, /Start the generator/);
   sv.grid = 1;
-  assert.equal(ask(...front('power'), 9000)!.ok, false);
+  assert.equal(ask(...front('power'), 9000), null);
+});
+
+test('a wall for a blade you own never offers ammunition', () => {
+  const { ask, sv } = setup();
+  const wall = STATIONS.find((s) => s.kind === 'wall' && s.label === 'Kestrel Blade');
+  if (!wall) return;
+  const p = [...sv.players.values()][0];
+  p.owned |= 1 << wall.item;
+  sv.doors = 0xffff;
+  const at = [wall.x - Math.sin(wall.yaw) * 0.9, wall.z - Math.cos(wall.yaw) * 0.9] as const;
+  const got = ask(at[0], at[1], 5000)!;
+  assert.equal(got.ok, false);
+  assert.ok(!/ammo/i.test(got.action));
+  assert.equal(got.price, null);
+});
+
+test('a trap says it needs power while the generator is off', () => {
+  const { sv } = setup();
+  const trap = STATIONS.find((s) => s.kind === 'trap');
+  if (!trap) return;
+  const f = sv.frame();
+  f.power = 0;
+  const me = f.players[0];
+  const got = promptFor({ x: trap.x - Math.sin(trap.yaw) * 0.9, z: trap.z - Math.cos(trap.yaw) * 0.9, y: 0 }, me, f, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+  assert.equal(got?.why, 'needs power');
+  assert.equal(got?.ok, false);
+});
+
+test('the lanterns and the rope say what is left to do, and nothing once the bell is silent', () => {
+  const { sv } = setup();
+  sv.doors = 0xffff;
+  const quest = STATIONS.filter((s) => s.kind === 'quest');
+  const rope = quest.find((s) => s.item === QUEST_ROPE)!;
+  const lantern = quest.find((s) => s.item === 1)!;
+  const me = sv.frame().players[0];
+  const say = (s: (typeof quest)[number], over: object): ReturnType<typeof promptFor> =>
+    promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y ?? 0 }, me, { ...sv.frame(), ...over }, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+  assert.equal(say(lantern, { power: 0 })?.why, 'needs power');
+  assert.equal(say(lantern, { power: 1 })?.ok, true);
+  assert.equal(say(lantern, { power: 1, lanterns: 1 }), null);
+  assert.equal(say(rope, { lanterns: 3 })?.why, '1 red lantern still lit');
+  assert.equal(say(rope, { lanterns: 7 })?.why, 'wait for the toll');
+  const now = say(rope, { lanterns: 7, strike: 10, rope: 40 })!;
+  assert.equal(now.ok, true);
+  assert.equal(now.key, 'Hold V');
+  assert.equal(now.progress, 0.4);
+  assert.equal(say(rope, { lanterns: 7, bell: 1 }), null);
+});
+
+test('a gun that takes the place of another says which one goes', () => {
+  const { ask, sv } = setup();
+  sv.doors = 0xffff;
+  const wall = STATIONS.find((s) => s.kind === 'wall' && WEAPONS[s.item].melee !== true)!;
+  const other = WEAPONS.findIndex((w, i) => i > 0 && i !== wall.item && w.melee !== true);
+  const p = [...sv.players.values()][0];
+  const at = [wall.x - Math.sin(wall.yaw) * 0.9, wall.z - Math.cos(wall.yaw) * 0.9] as const;
+  p.owned = 1;
+  assert.equal(ask(at[0], at[1], 9000)!.why, null);
+  p.owned = 1 | (1 << other);
+  assert.equal(ask(at[0], at[1], 9000)!.why, 'swaps your VX-7 Rifle');
 });

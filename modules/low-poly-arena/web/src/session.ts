@@ -18,7 +18,7 @@ import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import { Limiter, newer, recToWire, Succession, type Offer } from './succession.ts';
 import {
-  encode, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
+  encode, SQUARE_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -135,8 +135,13 @@ export class Session {
   private stateAcc = 0;
   private stateN = 0;
   private useHeld = false;
+  // A press shorter than the gap between two messages still goes out with the next one.
+  private useTapped = false;
   // Set while the use key would only buy what this page already has.
   useIdle = false;
+  // The target takes one press and not a hold: a price, a lever, the next wave.
+  useOnce = false;
+  private useSpent = false;
   private pendingShots: ShotClaim[] = [];
   private pendingThrows: GrenadeThrow[] = [];
   readonly nades = new NadeField();
@@ -313,7 +318,8 @@ export class Session {
     const recs = d.e === undefined ? null : parseRecs(d.e);
     if (recs) claim.holdRecs(from, recs);
     if (recs && d.r === undefined) return;
-    claim.answer(from, d.r === undefined ? undefined : parseRoster(d.r) ?? undefined);
+    // A night on other streets cannot be carried on here, so it counts as no answer.
+    claim.answer(from, d.r === undefined || !sameVersion(d.r) ? undefined : parseRoster(d.r) ?? undefined);
     this.stepClaim();
   }
 
@@ -336,7 +342,8 @@ export class Session {
         const w = parseWorld(d);
         if (w) this.applyWorld(w);
       } else if (t === 'r') {
-        if (!sameVersion(d)) this.wrongVersion();
+        // Another layout under the same names would put this page's walls where the host has none.
+        if (!sameVersion(d)) return this.wrongVersion();
         const r = parseRoster(d);
         if (r) this.applyRoster(r, d);
       }
@@ -464,7 +471,11 @@ export class Session {
   update(dtSec: number, now: PlayerInput): void {
     const p = this.late;
     const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
-    this.useHeld = input.use === true && !this.useIdle;
+    const pressed = input.use === true;
+    // Held through a moment in which it was not sent, the key would count as pressed again and buy a second time.
+    this.useSpent = pressed && (this.useSpent || this.useIdle);
+    this.useHeld = pressed && !this.useIdle && !(this.useSpent && this.useOnce);
+    if (this.useHeld) this.useTapped = true;
     if (input.pick) this.pickPending = input.pick;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
@@ -577,10 +588,11 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: 1, rl: me.reloads,
+      sq: SQUARE_REV, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
-      ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
+      ...(this.useTapped || this.useHeld || this.pickPending ? { v: (this.useTapped || this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
+    this.useTapped = false;
     this.pickPending = 0;
     if (this.host) {
       const parsed = parseState(msg);

@@ -74,7 +74,7 @@ test('the page is told when a wave is cleared, when points come in and when a he
   assert.equal(m.drain().filter((e) => e.k === 'break').length, 1, 'the last at a third');
 });
 
-test('a window whose boards are being pulled or nearly gone is marked', () => {
+test('only a window whose boards are being torn off is marked, and with an icon and no words', () => {
   const { sv, hand } = room();
   const o = OPENINGS[0];
   const open = (boards: number, tearing: boolean): string[] => {
@@ -86,11 +86,11 @@ test('a window whose boards are being pulled or nearly gone is marked', () => {
     if (tearing) z.foes = [{ id: 1, kind: 0, state: ST_TEAR, x: o.x, y: 0, z: o.z, yaw: 0, hp: 10, ph: 0 }];
     else z.foes = [];
     const me = z.players.find((p) => p.slot === hand.ent.slot)!;
-    return marksOf({ frame: z, me, slot: me.slot, held: 0, at: { x: o.x, y: 0, z: o.z }, name: () => 'x', where: () => null, project: () => ({ x: 0, y: 0, visible: true }) }).map((m) => m.html);
+    return marksOf({ frame: z, me, slot: me.slot, at: { x: o.x, y: 0, z: o.z }, name: () => 'x', where: () => null }).map((m) => m.html);
   };
-  assert.ok(open(3, true).some((h) => h.includes('Boards coming off')));
-  assert.ok(open(1, false).some((h) => h.includes('Last board')));
-  assert.ok(!open(3, false).some((h) => h.includes('board')));
+  assert.ok(open(3, true).some((h) => h === '<i></i>'));
+  assert.ok(!open(1, false).some((h) => h === '<i></i>'), 'a last board with nobody at it is left alone');
+  assert.ok(!open(0, false).some((h) => /window|repair/i.test(h)), 'an open window carries no tag');
 });
 
 test('events that wait for a draw are bounded when the page is hidden', () => {

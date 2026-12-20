@@ -1,5 +1,5 @@
 // Frostline Station: a frozen harbour town. Walls stand on odd multiples of 0.75 and every gap is centred on the 1.5 m grid the nav graph uses.
-import { CRATE_COST, LAMP_COST, POWER_COST, UPGRADES, BOARDS, type Door, type LayoutDef, type Lamp, type Opening, type Station, type StationKind, type Trap, type Vent } from './layoutdef.ts';
+import { CRATE_COST, LAMP_COST, POWER_COST, UPGRADES, type Door, type LayoutDef, type Lamp, type Opening, type Station, type StationKind, type Trap, type Vent } from './layoutdef.ts';
 
 export const SURVIVAL_MAP = 3;
 export const MAP_NAME = 'Frostline Station';
@@ -54,7 +54,7 @@ const AREA_DOORS: number[][] = [[], [0, 7], [1, 6], [2, 6], [5, 7], [3], [4], [0
 
 export const TRAPS: Trap[] = [
   { id: 0, name: 'Steam line', text: 'scalds the south side of the square', cost: 350, cooldown: 30, secs: 4, x0: -10.5, z0: 3.75, x1: 10.5, z1: 7.5, dps: 70, slow: 0 },
-  { id: 1, name: 'Arc plates', text: 'shocks the floor of the chapel nave', cost: 450, cooldown: 40, secs: 3, x0: -10.5, z0: -20.25, x1: -2.25, z1: -11.25, dps: 110, slow: 0 },
+  { id: 1, name: 'Arc plates', text: 'shocks the floor of the chapel nave', cost: 450, cooldown: 40, secs: 3, x0: -10.5, z0: -20.25, x1: -2.25, z1: -11.25, dps: 110, slow: 0, shock: true },
   { id: 2, name: 'Chill vents', text: 'freezes the quay, slowing every foe on it', cost: 300, cooldown: 35, secs: 8, x0: 15, z0: -10.5, x1: 32, z1: 10.5, dps: 8, slow: 0.4 },
 ];
 
@@ -121,6 +121,6 @@ function areaAt(x: number, z: number): number {
 
 export const FROSTLINE: LayoutDef = {
   id: SURVIVAL_MAP, name: MAP_NAME, fieldHalf: FIELD_HALF, wallH: WALL_H, edgeX: EDGE_X, edgeZ: EDGE_Z,
-  areaNames: AREA_NAMES, areaDoors: AREA_DOORS, areaAt, openings: OPENINGS, doors: DOORS, garage: GARAGE, traps: TRAPS, stations: STATIONS, vents: VENTS, steam: [],
-  exitPad: EXIT_PAD, tower: TOWER, lamps: LAMPS, towerLamp: 4, hallSpawns: HALL_SPAWNS, spawnFocus: SPAWN_FOCUS, dimStart: true, snow: true,
+  areaNames: AREA_NAMES, areaDoors: AREA_DOORS, areaAt, openings: OPENINGS, doors: DOORS, garage: GARAGE, traps: TRAPS, stations: STATIONS, vents: VENTS,
+  exitPad: EXIT_PAD, tower: TOWER, lamps: LAMPS, towerLamp: 4, hallSpawns: HALL_SPAWNS, spawnFocus: SPAWN_FOCUS, dimStart: true, snow: true, padSecs: 2.5, nearEntry: false, specials: { 3: 1, 7: 2, 8: 3 }, breakMs: () => 20000,
 };

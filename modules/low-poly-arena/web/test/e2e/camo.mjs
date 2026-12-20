@@ -8,7 +8,8 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 // The page draws slowly under the software renderer, so a result is waited for instead of assumed.
 const until = async (page, expr, ms = 15000) => { for (let t = 0; t < ms; t += 250) { if (await page.eval(`!!(${expr})`)) return true; await sleep(250); } return false; };
-const openMenu = (page) => page.eval(`document.querySelector('.camos').open = true`);
+const go = (page, text) => page.eval(`[...document.querySelectorAll('#overlay button')].find((x) => x.textContent.trim() === '${text}' && x.offsetParent)?.click()`);
+const openMenu = async (page) => { await go(page, 'Camo'); await until(page, "!!document.querySelector('.camos')"); await page.eval(`document.querySelector('.camos').open = true`); };
 const card = (name) => `[...document.querySelectorAll('.camocard')].find((b) => b.querySelector('b').textContent === '${name}')`;
 const tap = async (page, expr) => {
   const at = await page.eval(`(() => { const e = ${expr}; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
@@ -21,9 +22,10 @@ const tap = async (page, expr) => {
 try {
   const ada = await r.open('camo', 'u1', 'Ada');
   const bea = await r.open('camo', 'u2', 'Bea', { theme: 'light', width: 800, height: 450 });
-  await until(ada, 'document.querySelectorAll(".camocard").length === 21', 30000);
-  check(await ada.eval(`!document.querySelector('.camos').open && document.querySelector('.camosum').textContent === 'Weapon camo: None'`), 'the camo section starts folded and names the camo worn');
-  await openMenu(ada);
+  await until(ada, '!!document.querySelector("#play")', 30000);
+  await sleep(1500);
+  await go(ada, 'Camo');
+  check(await until(ada, `document.querySelector('.camos')?.open && document.querySelector('.camosum').textContent === 'Weapon camo: None'`), 'the camo page shows everything at once and names the camo worn');
   check(await ada.eval('document.querySelectorAll(".camocard").length') === 21, 'every camo and None are on offer');
   check(await until(ada, '!document.querySelector(".camocrate button").disabled'), 'the first crate can be opened');
   check(await ada.eval(`document.querySelector('.camos').textContent.includes('Odds')`), 'the odds are shown');
@@ -54,7 +56,7 @@ try {
   const back = await r.open('camo2', 'u1', 'Ada', { width: 390, height: 844, extra: '' });
   await back.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await back.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await until(back, '!!document.querySelector(".camos")');
+  await until(back, '!!document.querySelector("#play")');
   await openMenu(back);
   const came = await until(back, `__arena.session().camo === ${won}`, 90000);
   if (!came) console.log(await back.eval(`(async () => JSON.stringify([__arena.career().camos.loaded, __arena.career().camos.state, __arena.session().camo, __arena.net().status, await __arena.career().store.get('camos').then((x) => x, (e) => String(e))]))()`));

@@ -5,7 +5,7 @@ import { BOTS_OFF, SIM_DT, STAND_H } from '../src/consts.ts';
 import { BotBrain } from '../src/bot.ts';
 import { Host } from '../src/host.ts';
 import { navOf, worldOf, MAP_COUNT } from '../src/maps.ts';
-import { findPath, nearestNode, type NavNode } from '../src/nav.ts';
+import { nearestNode, type NavNode } from '../src/nav.ts';
 import { newBody, overlapping, stepBody } from '../src/physics.ts';
 import { surfaceAt } from '../src/surfaces.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';

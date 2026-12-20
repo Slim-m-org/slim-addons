@@ -1,18 +1,20 @@
 import { addRamp, capOf, indexBoxes, paneBox, paneRing, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
 import { AVENUE_X, BAND_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
 import { BOARDS, DOORS, LAMPS, GAP_H, GAP_W, OPENINGS, WALL_T, doorGap, doorSpan, gateOfOpening, spawnYaw } from './layout.ts';
-import { exitPen, plankBoxes, windowBoxes } from './planks.ts';
+import { plankBoxes, windowBoxes } from './planks.ts';
 import { KIND } from './town.ts';
 
 // New colours double as the kind of thing a box is, as they do in town.ts.
-export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0x817a6c, loft: 0x6e5a42, shelf: 0x7d7160 } as const;
+export const SQ = { tram: 0x9b3a2c, stall: 0x8a6a42, terrace: 0x8a7f72, clock: 0x817a6c, loft: 0x6e5a42, wreck: 0x5a4038 } as const;
 
-export const TERRACE: [number, number, number, number] = [-12.75, -6.75, -15.75, -11.25];
+export const TERRACE: [number, number, number, number] = [-3.75, 3.75, -18.75, -14.25];
 export const TERRACE_H = 1.8;
 export const TRAM: [number, number, number, number] = [6.75, 9.75, -3, 9];
 export const TRAM_H = 3.4;
+// Tram 9, dug out of the slide and left in the depot yard.
+export const WRECK: [number, number, number, number] = [20.25, 23.25, -3.75, 3.75];
 export const STALL_H = 3.2;
-export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [9.75, 12, -16.5, -13.5]];
+export const STALLS: Array<[number, number, number, number]> = [[-10.125, -7.875, 10.5, 13.5], [-10.125, -7.875, -7.5, -4.5], [-23.25, -20.25, -2.25, 2.25]];
 export type Side = 'n' | 's' | 'w' | 'e';
 // What each building is: its footprint, the gaps in its walls, and the name its sign gives it.
 export interface House { name: string; x0: number; x1: number; z0: number; z1: number; gaps: Array<[Side, number]> }
@@ -40,19 +42,14 @@ export const BALCONY_SILLS: Array<[number, number, number, number]> = [[bal()[0]
 // A low bar in the inn's north-east corner, short enough to step over.
 export const BAR: [number, number, number, number] = [-18.5, -17.8, -15.5, -13.3];
 export const BAR_H = 0.4;
-// The overturned cart with its barrels, and the tram line's poles: drawn solid, so they are; a player may climb onto the cart or a bowl.
-export const CART: [number, number, number, number] = [-4.4, -1.6, -18.1, -17.1];
-export const CART_H = 1.2;
-export const POLE_Z = [-17, -9.5, 15.5];
+// The tram line's poles: drawn solid, so they are.
+export const POLE_Z = [-9.5, 15.5];
 export const POLE_R = 0.12;
-// A landslip in the east wing's south lane: a slope up to a shelf under the outer wall.
-export const SHELF: [number, number, number, number] = [28.5, 30.75, 16.05, 18.6];
-export const SHELF_H = 1.2;
 
 export const RAMPS_SQ: Ramp[] = [
-  { x0: -6.75, x1: -2.25, z0: -15.75, z1: -11.25, axis: 'x', hiAt: -6.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
+  { x0: -8.25, x1: -3.75, z0: -18.6, z1: -14.25, axis: 'x', hiAt: -3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
+  { x0: 3.75, x1: 8.25, z0: -18.6, z1: -14.25, axis: 'x', hiAt: 3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
   { x0: -25.5, x1: -19.5, z0: -11.25, z1: -7.5, axis: 'x', hiAt: -25.5, yHi: LOFT_Y, yLo: 0, color: KIND.ramp },
-  { x0: 24, x1: 28.5, z0: 16.05, z1: 18.6, axis: 'x', hiAt: 28.5, yHi: SHELF_H, yLo: 0, color: KIND.ramp },
 ];
 
 interface Run { fixed: number; from: number; to: number; alongX: boolean; color: number; gaps: Array<[number, number]> }
@@ -157,13 +154,11 @@ export function squareBoxes(): Box[] {
   for (const r of BAYS) solid(r, SQ_WALL_H - 0.6, KIND.wall);
   for (const r of LOFTS) boxes.push(rect(r, LOFT_UNDER, LOFT_Y, SQ.loft));
   boxes.push(rect(BAR, 0, BAR_H, SQ.loft));
-  solid(CART, CART_H, SQ.stall);
+  solid(WRECK, TRAM_H, SQ.wreck);
   const poleX = (TRAM[0] + TRAM[1]) / 2;
   for (const z of POLE_Z) solid([poleX - POLE_R, poleX + POLE_R, z - POLE_R, z + POLE_R], 6.6, KIND.wall);
   for (const l of LAMPS) if (l.fire && l.y < 1.2) boxes.push(rect([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], 0, l.y, KIND.wall));
-  boxes.push(rect(SHELF, 0, SHELF_H, SQ.shelf));
   fieldWalls(boxes);
-  boxes.push(...exitPen(KIND.stone));
   paneRing(boxes, SQ_EDGE_X, SQ_EDGE_Z, WALL_T, SQ_WALL_H - 0.5);
   return boxes;
 }

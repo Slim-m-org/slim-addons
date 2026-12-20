@@ -7,10 +7,10 @@ import { instanceOf } from '../src/maps.ts';
 import { raycastWorld, SHOT_ANGLE } from '../src/combat.ts';
 import { DOWN_SECONDS, svOf, SurvivalGame } from '../src/survival/game.ts';
 import { KIND_BOSS, KIND_BRUTE, KIND_NAMES, KIND_SKITTER, ST_CHASE, ST_DYING, ST_TEAR, ST_WALK } from '../src/survival/foes.ts';
-import { BOARDS, DOORS, GATES, OPENINGS, SURVIVAL_MAP, STATIONS } from '../src/survival/layout.ts';
+import { BOARDS, DOORS, GATES, breakBefore, OPENINGS, SURVIVAL_MAP, STATIONS } from '../src/survival/layout.ts';
 import { SILL_H, planksOf } from '../src/survival/planks.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, parseFrame } from '../src/survival/pack.ts';
-import { MAX_ALIVE, maxAlive, planWave, queueOf, totalOf, BREAK_MS, FIRST_PREP_MS, INTRO, START_POINTS, isBossWave, specialOf, SPECIAL_BLACKOUT, SPECIAL_RUSH } from '../src/survival/waves.ts';
+import { MAX_ALIVE, maxAlive, planWave, queueOf, totalOf, FIRST_PREP_MS, INTRO, START_POINTS, isBossWave, specialOf, SPECIAL_BLACKOUT, SPECIAL_RUSH } from '../src/survival/waves.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { advance, Hand, run } from './survivalbot.ts';
@@ -31,7 +31,6 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   return { h, hands, sv: svOf(h) };
 }
 
-const toWave = (h: Host, hands: Hand[], sv: SurvivalGame, wave: number): void => run(h, hands, 120, () => sv.wave >= wave);
 
 test('choosing the mode moves the room to the station and choosing a map leaves it', () => {
   const { h } = room(1);
@@ -365,7 +364,7 @@ test('a simulated run with scripted players holds out to wave six', () => {
   assert.ok(kills >= 40);
   assert.ok(peak <= MAX_ALIVE);
   assert.ok(earned > 0);
-  assert.ok(BREAK_MS > 0 && GATES === DOORS.length + OPENINGS.length);
+  assert.ok(breakBefore(2) > 0 && GATES === DOORS.length + OPENINGS.length);
   void ST_WALK;
 });
 

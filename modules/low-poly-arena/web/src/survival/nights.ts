@@ -1,5 +1,6 @@
 // The records of Long Night: each member keeps their own fastest escape and furthest wave, for every map and team size.
 import { PHASE_OVER, type SvFrame } from './pack.ts';
+import { SQUARE_MAP } from './layout.ts';
 import { WIN_WAVE } from './waves.ts';
 
 export const CREWS = [1, 2, 3, 4];
@@ -33,7 +34,9 @@ export function clock(tenths: number): string {
   return `${h > 0 ? `${h}:${two(m)}` : m}:${two(secs % 60)}.${tenths % 10}`;
 }
 
-const slotKey = (map: number, crew: number): string => `${map}-${crew}`;
+// Records go by the streets they were run on, so a map that is laid out anew starts a new list.
+const LAYOUT: Record<number, number> = { [SQUARE_MAP]: 14 };
+export const slotKey = (map: number, crew: number): string => `${LAYOUT[map] ?? map}-${crew}`;
 const whole = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0);
 
 // Anyone can write what they like under their own name, so every number is checked before it is shown or compared.

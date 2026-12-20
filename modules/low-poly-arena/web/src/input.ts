@@ -9,10 +9,10 @@ export interface InputHandlers {
   onToggleScore(on: boolean): void;
   onTogglePerf(): void;
   onToggleStress(): void;
+  onInspect?(): void;
   lookScale(): number;
   // V is the use key where there is something to use; elsewhere it is the main melee key.
   meleeOnV(): boolean;
-  inspect(): void;
   // True while a reward is on offer: the number keys and the pad's arrows choose it instead of a weapon.
   picking(): boolean;
 }
@@ -35,6 +35,7 @@ export class Input {
   private pick = 0;
   private wheel = 0;
   private jumpQueued = false;
+  private useQueued = false;
   private zipQueued = false;
   locked = false;
   lockFailed = false;
@@ -137,13 +138,14 @@ export class Input {
       this.h.onToggleStress();
       return;
     }
+    if (code === 'KeyI' && down && !e.repeat && !chord && this.active) this.h.onInspect?.();
     if (!this.active) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     if (down) {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
+      if (code === 'KeyV' && !e.repeat && !chord) this.useQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
-      if (!chord && code === 'KeyI' && !e.repeat) this.h.inspect();
       if (!chord && !e.repeat && (code === 'KeyB' || code === 'KeyF' || (code === 'KeyV' && this.h.meleeOnV()))) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       const picks = this.h.picking() && ['Digit1', 'Digit2', 'Digit3'].includes(code);
@@ -160,7 +162,7 @@ export class Input {
   }
 
   // Look deltas are applied by the caller per frame; arrow keys cover the case where pointer lock is unavailable.
-  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number; streak: number } {
+  poll(dt: number): { input: PlayerInput; dyaw: number; dpitch: number; switchToggle: boolean; wheel: number; streak: number; watchStep: number; watchView: boolean } {
     let dyaw = this.lookYaw;
     let dpitch = this.lookPitch;
     this.lookYaw = 0;
@@ -200,14 +202,19 @@ export class Input {
       aim: this.aim || k.has('KeyE') || g.aim,
       grenade: k.has('KeyG') || g.grenade,
       zip: this.zipQueued || k.has('KeyX') || g.zip,
-      use: (k.has('KeyV') && !this.h.meleeOnV()) || g.use,
+      use: ((k.has('KeyV') || this.useQueued) && !this.h.meleeOnV()) || g.use,
       melee: this.melee || g.melee,
       pick: this.pick,
     };
     if (touched) applyTouch(input, touched.frame);
+    if (g.inspect) this.h.onInspect?.();
+    const watchStep = this.watchEdges(k, input.fire, g.grenade, g.zip, this.weapon === -2);
+    const watchView = k.has('KeyV') && !this.prevV;
+    this.prevV = k.has('KeyV');
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
+    this.useQueued = false;
     this.zipQueued = false;
     this.reload = false;
     this.melee = false;
@@ -216,6 +223,22 @@ export class Input {
     const tapped = touched && !this.h.picking() ? touched.frame.streak : -1;
     const streak = this.streak >= 0 ? this.streak : tapped >= 0 ? tapped : padPick ? -1 : g.streak;
     this.streak = -1;
-    return { input, dyaw, dpitch, switchToggle, wheel, streak };
+    return { input, dyaw, dpitch, switchToggle, wheel, streak, watchStep, watchView };
+  }
+
+  private prevE = false;
+  private prevFire = false;
+  private prevLb = false;
+  private prevV = false;
+
+  // Whom to watch while out: a click, E or the right bumper steps on, Q or the left bumper steps back.
+  private watchEdges(k: Set<string>, fire: boolean, lb: boolean, rb: boolean, q: boolean): number {
+    const e = k.has('KeyE');
+    const next = (e && !this.prevE) || (fire && !this.prevFire) || rb;
+    const back = q || (lb && !this.prevLb);
+    this.prevE = e;
+    this.prevFire = fire;
+    this.prevLb = lb;
+    return (next ? 1 : 0) - (back ? 1 : 0);
   }
 }

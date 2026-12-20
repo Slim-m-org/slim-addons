@@ -293,14 +293,6 @@ export class Renderer3D {
     this.survival?.setLamp(grid, beam);
   }
 
-  // The host clock in tenths of a second, for the steam vents; and a call for when one changes.
-  setSteam(tenths: number, strike: number, changed?: (index: number, now: 'on' | 'warn' | 'off') => void): void {
-    if (!this.survival) return;
-    this.survival.steam.sync(tenths);
-    this.survival.steam.setStrike(strike);
-    if (changed) this.survival.steam.onChange = changed;
-  }
-
   // 0 in good health, 1 at death's door: the picture loses colour.
   set hurt(v: number) {
     this.post.hurt = v;
@@ -395,6 +387,7 @@ export class Renderer3D {
     this.camera.position.set(cam.x, cam.y, cam.z);
     this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll);
     this.camera.updateMatrixWorld();
+    this.survival?.aimTorch(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
     this.aimSun(cam);
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));

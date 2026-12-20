@@ -7,7 +7,6 @@ import type { NavNode } from './nav.ts';
 export interface ZipLink { to: number; line: number; yaw: number; cost: number; tx: number; tz: number }
 
 // How far from a cable end a grab may still count as the start of its ride.
-const MOUNT_SLACK = 3;
 const LAND_REACH = 4;
 
 function nearestWalkable(nodes: NavNode[], x: number, y: number, z: number, maxXz: number, maxY: number): number {

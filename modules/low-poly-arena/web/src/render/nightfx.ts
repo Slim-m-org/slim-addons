@@ -116,8 +116,8 @@ export class NightFx {
     this.pad.position.set(EXIT_PAD.x, 0, EXIT_PAD.z);
     this.pad.visible = false;
     this.group.add(this.pad);
-    const shard = new BoxGeometry(0.16, 0.16, 0.16);
-    const shardMat = new MeshBasicMaterial({ color: 0xdff4ff });
+    const shard = new BoxGeometry(0.07, 0.07, 0.07);
+    const shardMat = new MeshBasicMaterial({ color: 0x4a3a32 });
     for (let i = 0; i < SHARDS; i++) {
       const mesh = new Mesh(shard, shardMat);
       mesh.visible = false;

@@ -157,7 +157,7 @@ export class ForestView {
   private readonly tint = new Color();
   private readonly leaves: MeshLambertMaterial;
 
-  constructor(private readonly world: World) {
+  constructor(world: World) {
     const props = world.forest!;
     const solid = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.3 });
     this.leaves = dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.009, through: 0.4 });

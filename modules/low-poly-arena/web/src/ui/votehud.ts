@@ -33,7 +33,7 @@ export const VOTE_CSS = `
 #vote .row[hidden]{display:none}
 #vote .row+p{margin-top:8px}
 #vote .ui-btn--primary kbd{color:inherit;background:transparent;border-color:currentColor}
-#card #vote{width:auto;margin-top:12px;background:var(--surface-raised)}
+#card #vote{width:auto;flex:none;margin:12px 0;background:var(--surface-raised)}
 #vote .row kbd{margin-right:6px;min-width:18px;padding:0 5px}
 #vote .time{height:3px;margin-top:10px;border-radius:2px;background:var(--line);overflow:hidden}
 #vote .time i{display:block;height:100%;background:var(--accent)}

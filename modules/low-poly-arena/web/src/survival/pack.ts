@@ -1,7 +1,7 @@
 import { FORGE_BASE } from './shop.ts';
 import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
-import { FIELD_HALF, OPENINGS, STRIKE_NONE, TRAPS } from './layout.ts';
+import { FIELD_HALF, OPENINGS, STRIKE_NONE } from './layout.ts';
 
 const KIND_COUNT = FOES.length;
 
@@ -77,10 +77,12 @@ export interface SvFrame {
   // 0 dark, 1 the generator runs, 2 the lamp is lit; and where its beam points in hundredths of a radian.
   power: number;
   beam: number;
-  // The host clock in tenths of a second, wrapped, so every page shows the steam vents in step.
-  steam: number;
   // Tenths of a second until the clock strikes, negative once it has; STRIKE_NONE when no strike is due.
   strike: number;
+  // The red lanterns that are out, as bits; whether the bell still tolls, is stopped or it is dawn; and how far the rope has been held, in percent.
+  lanterns: number;
+  bell: number;
+  rope: number;
   foes: FoeRec[];
   players: SvPlayer[];
 }
@@ -166,7 +168,7 @@ export function frameToWire(f: SvFrame): unknown {
   return {
     sp: f.special, bf: f.buffs.map(packBuff), dp: f.drops.map(packDrop), w: f.wave, ph: f.phase, n: f.left, tm: Math.round(f.breakMs), k: f.kills, ea: f.earned, rt: clampInt(f.time, 0, MAX_TIME), cr: f.crew, bd: packBoards(f.boards), dr: f.doors,
     f: f.foes.map((r) => packFoe(r)), p: f.players.map(packPlayer),
-    ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0) | (f.power << 3), bm: f.beam, sc: f.steam, sk: f.strike, pd: f.pad, tr: f.traps,
+    ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0) | (f.power << 3), bm: f.beam, sk: f.strike, pd: f.pad, tr: f.traps, qu: f.lanterns | (f.bell << 3), rp: f.rope,
   };
 }
 
@@ -202,11 +204,9 @@ function parsePlayer(v: unknown): SvPlayer {
   };
 }
 
-function parseTraps(v: unknown): number[] {
-  const a = list(v, TRAPS.length);
-  if (a.length !== TRAPS.length) throw new Error('traps');
-  return a.map((n) => int(n, 0, 199));
-}
+// A page still on the other map reads a roster with another number of traps.
+const MAX_TRAPS = 8;
+const parseTraps = (v: unknown): number[] => list(v, MAX_TRAPS).map((n) => int(n, 0, 199));
 
 function parseBuffs(v: unknown): Buff[] {
   return list(v, BUFF_TYPES).map((b) => {
@@ -222,6 +222,11 @@ function parseDrops(v: unknown): Drop[] {
   });
 }
 
+function parseQuest(d: Record<string, unknown>): Pick<SvFrame, 'lanterns' | 'bell' | 'rope'> {
+  const qu = int(d.qu ?? 0, 0, 23);
+  return { lanterns: qu & 7, bell: qu >> 3, rope: int(d.rp ?? 0, 0, 100) };
+}
+
 export function parseFrame(d: unknown): SvFrame {
   if (!isObj(d)) throw new Error('z');
   const foes = list(d.f, MAX_FOES).map((v): FoeRec => {
@@ -232,7 +237,8 @@ export function parseFrame(d: unknown): SvFrame {
   if (new Set(foes.map((f) => f.id)).size !== foes.length) throw new Error('dup');
   const ex = int(d.ex, 0, 31);
   return {
-    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
+    ...parseQuest(d),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999), time: int(d.rt ?? 0, 0, MAX_TIME), crew: int(d.cr ?? 0, 0, 12),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), foes, players: list(d.p, 12).map(parsePlayer),
   };
@@ -242,7 +248,7 @@ export function saveToWire(s: SvSave): unknown {
   return {
     sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: clampInt(s.wave, 0, 9999), ph: s.phase, tm: clampInt(s.breakMs, 0, 600000), k: clampInt(s.kills, 0, 999999), ea: clampInt(s.earned, 0, 99999999), rt: clampInt(s.time, 0, MAX_TIME), cr: s.crew, bd: packBoards(s.boards), dr: s.doors, q: s.queue,
     p: s.players.map((p) => [...packPlayer(p), clampInt(p.earned, 0, 99999999)]),
-    ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike, sc: s.steam,
+    ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike, qu: s.lanterns | (s.bell << 3),
     ...(s.stash && s.stash.length > 0 ? { sh: s.stash.map((e) => [cutKey(e.key), ...packPlayer(e.p), clampInt(e.p.earned, 0, 99999999)]) } : {}),
   };
 }
@@ -252,7 +258,8 @@ export function parseSave(d: unknown): SvSave {
   const q = tuple(d.q, KIND_COUNT);
   const ex = int(d.ex, 0, 31);
   return {
-    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
+    ...parseQuest(d),
+    special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
     wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999), time: int(d.rt ?? 0, 0, MAX_TIME), crew: int(d.cr ?? 0, 0, 12),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), queue: q.map((n) => int(n, 0, 999)),
     players: list(d.p, 12).map((v) => {

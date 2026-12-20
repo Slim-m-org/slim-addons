@@ -53,7 +53,7 @@ async function browserCall(port, method, params) {
 }
 
 // Every page gets a window of its own, so that none of them is hidden and throttled.
-export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
+export async function openPage(port, url, { width = 1280, height = 720, touch = false } = {}) {
   const made = await browserCall(port, 'Target.createTarget', { url: 'about:blank', newWindow: true, width, height });
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const target = list.find((t) => t.id === made.result.targetId);
@@ -85,7 +85,8 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Page.navigate', { url });
   const api = {
@@ -100,7 +101,7 @@ export async function openPage(port, url, { width = 1280, height = 720 } = {}) {
       writeFileSync(file, Buffer.from(r.data, 'base64'));
     },
     async key(code, type = 'keyDown') {
-      const keys = { KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], Space: [' ', 32], Tab: ['Tab', 9], F3: ['F3', 114], F4: ['F4', 115], ShiftLeft: ['Shift', 16], Digit1: ['1', 49], Digit2: ['2', 50], Digit3: ['3', 51], Digit4: ['4', 52], Digit5: ['5', 53], Escape: ['Escape', 27], KeyR: ['r', 82] };
+      const keys = { KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], Space: [' ', 32], Tab: ['Tab', 9], F3: ['F3', 114], F4: ['F4', 115], ShiftLeft: ['Shift', 16], Digit1: ['1', 49], Digit2: ['2', 50], Digit3: ['3', 51], Digit4: ['4', 52], Digit5: ['5', 53], Escape: ['Escape', 27], KeyR: ['r', 82], KeyE: ['e', 69], KeyQ: ['q', 81] };
       const [key, vk] = keys[code];
       await send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, text: type === 'keyDown' && key.length === 1 ? key : undefined });
     },

@@ -6,7 +6,7 @@ import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIK
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, STEAM, STRIKE_WIDEN, TOWER, TRAPS, steamAt, strikeState } from './layout.ts';
+import { BOSS_AT, OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -16,7 +16,7 @@ export function runTraps(game: SurvivalGame, dt: number): void {
     for (const f of game.foes) {
       if (f.state === ST_DYING || !game.traps.inside(t.id, f.body.x, f.body.z, f.body.y)) continue;
       if (t.slow > 0) f.chill = Math.max(f.chill, 1.2);
-      if (t.id === 1 && f.kind !== KIND_BOSS && f.state !== ST_SCALE && f.state !== ST_DROP && game.traps.pulse[t.id] % 0.9 < dt) {
+      if (t.shock && f.kind !== KIND_BOSS && f.state !== ST_SCALE && f.state !== ST_DROP && game.traps.pulse[t.id] % 0.9 < dt) {
         stagger(f);
       }
       game.fire.damage(f, t.dps * dt, by ? by.slot : -1, false);
@@ -31,43 +31,6 @@ export function runTraps(game: SurvivalGame, dt: number): void {
     }
   }
   game.traps.step(dt);
-}
-
-const STEAM_FOE_MUL = 2.2;
-const STEAM_PULSE = 0.5;
-const pulses = new WeakMap<SurvivalGame, Map<number, number>>();
-
-// The cracked main: whoever stands over a venting grate is scalded, a crowd of foes more than a player.
-export function runSteam(game: SurvivalGame, dt: number): void {
-  const clock = game.ventClock();
-  const struck = strikeState(game.strikeAt - clock) === 'on';
-  const radius = (s: (typeof STEAM)[number]): number => s.r * (struck ? STRIKE_WIDEN : 1);
-  const venting = (s: (typeof STEAM)[number]): boolean => struck || steamAt(s, clock) === 'on';
-  let steamPulse = pulses.get(game);
-  if (!steamPulse) pulses.set(game, (steamPulse = new Map()));
-  for (const s of STEAM) {
-    if (!venting(s)) continue;
-    for (const f of game.foes) {
-      if (f.state === ST_DYING || f.state === ST_SCALE || f.state === ST_DROP || Math.hypot(f.body.x - s.x, f.body.z - s.z) > radius(s) || f.body.y > 1) continue;
-      game.fire.damage(f, s.dps * STEAM_FOE_MUL * dt * (f.kind === KIND_BOSS ? BEAM_BOSS : 1), -1, false);
-    }
-  }
-  for (const p of game.players.values()) {
-    const e = game.host.ents.get(p.slot);
-    const left = (steamPulse.get(p.slot) ?? 0) - dt;
-    const over = e !== undefined && p.st === 0 && STEAM.some((s) => venting(s) && Math.hypot(e.body.x - s.x, e.body.z - s.z) < radius(s) && e.body.y < 0.6);
-    if (!over) {
-      steamPulse.set(p.slot, Math.min(0, left));
-      continue;
-    }
-    if (left > 0) {
-      steamPulse.set(p.slot, left);
-      continue;
-    }
-    steamPulse.set(p.slot, STEAM_PULSE);
-    const hit = STEAM.find((s) => venting(s) && Math.hypot(e.body.x - s.x, e.body.z - s.z) < radius(s)) ?? STEAM[0];
-    game.hurt(p.slot, hit.dps * STEAM_PULSE, { kind: -1, body: { x: hit.x, z: hit.z } });
-  }
 }
 
 const BEAM_DPS = 48;
@@ -155,15 +118,34 @@ const STALE_PUT_BACK = 50;
 const STALE_GIVE_UP = 130;
 export const LOST_SECONDS = 12;
 
+const BOSS_NEAR = 12;
+const BOSS_MOVED = 4;
+const nearestPlayer = (game: SurvivalGame, x: number, z: number): number => game.targets().reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
+
+function bossNow(game: SurvivalGame): { hp: number; x: number; z: number } | null {
+  const f = game.foes.find((o) => o.kind === KIND_BOSS && o.state !== ST_DYING);
+  return f ? { hp: f.hp, x: f.body.x, z: f.body.z } : null;
+}
+
+// Only a boss that nobody shot, that is near nobody and that got nowhere is lost; one on somebody's heels is not.
+function bossIsLost(game: SurvivalGame, f: Foe): boolean {
+  const was = game.staleBoss;
+  return was !== null && f.hp >= was.hp && Math.hypot(f.body.x - was.x, f.body.z - was.z) < BOSS_MOVED && nearestPlayer(game, f.body.x, f.body.z) > BOSS_NEAR;
+}
+
 // A wave nobody can finish is no wave: stragglers are put back outside after a while, and after a longer one they give up.
 export function runStalemate(game: SurvivalGame, dt: number, alive: number): void {
   if (game.kills !== game.lastKills || game.queue.length > 0 || alive === 0) {
     game.lastKills = game.kills;
     game.stale = 0;
+    game.staleBoss = bossNow(game);
     return;
   }
   game.stale += dt;
-  if (game.stale > STALE_PUT_BACK && game.stale - dt <= STALE_PUT_BACK) for (const f of game.foes) if (f.kind !== KIND_BOSS) f.lost = LOST_SECONDS;
+  if (Math.floor(game.stale / STALE_PUT_BACK) !== Math.floor((game.stale - dt) / STALE_PUT_BACK)) {
+    for (const f of game.foes) if (f.kind !== KIND_BOSS || bossIsLost(game, f)) f.lost = LOST_SECONDS;
+    game.staleBoss = bossNow(game);
+  }
   if (game.stale <= STALE_GIVE_UP) return;
   for (const f of game.foes) {
     if (f.kind === KIND_BOSS || f.state === ST_DYING) continue;
@@ -177,9 +159,14 @@ export const PUT_BACK_CLEAR = 22;
 
 // A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
 export function putFoeBack(game: SurvivalGame, f: Foe): void {
+  if (f.kind === KIND_BOSS && BOSS_AT !== undefined && nearestPlayer(game, BOSS_AT[0], BOSS_AT[1]) > BOSS_NEAR) {
+    Object.assign(f.body, newBody(BOSS_AT[0], 0, BOSS_AT[1]));
+    Object.assign(f, { state: ST_CHASE, t: 0, lost: 0 });
+    return;
+  }
   const watchers = game.targets();
   const nearest = (x: number, z: number): number => watchers.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
-  const options = game.activeOpenings().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));
+  const options = game.allEntries().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));
   const clear = options.filter(([x, z]) => nearest(x, z) >= PUT_BACK_CLEAR);
   const farthest = [...options].sort((a, b) => nearest(b[0], b[1]) - nearest(a[0], a[1])).slice(0, 1);
   const pool = clear.length ? clear : farthest;

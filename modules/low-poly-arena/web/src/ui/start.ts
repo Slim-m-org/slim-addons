@@ -5,23 +5,23 @@ import { MODES, acceptsMap, mapOwner } from '../modes.ts';
 import { RETRY_MS, samePlan, type Plan } from '../ballot.ts';
 import { Choice, type ChoiceItem } from './choice.ts';
 
-export interface ModeInfo { id: number; title: string; line: string }
-export interface MapInfo { id: number; title: string; line: string }
+export interface ModeInfo { id: number; title: string; line: string; color: string }
+export interface MapInfo { id: number; title: string; line: string; color: string }
 
 // Shown in this order. The ids are the wire ids of MODES.
 export const MODE_INFO: ModeInfo[] = [
-  { id: 0, title: 'Free for all', line: 'Everyone for themselves. Most kills wins.' },
-  { id: 3, title: 'Team deathmatch', line: 'Two teams, no friendly fire. First to 40.' },
-  { id: 1, title: 'Arms race', line: 'One kill a weapon. Finish with the blade.' },
-  { id: 2, title: 'Long Night', line: 'Co-op. Last ten waves, then reach the sled.' },
+  { id: 0, title: 'Free for all', line: 'Everyone for themselves', color: '#d98a3d' },
+  { id: 3, title: 'Team deathmatch', line: 'Two teams', color: '#4c86d9' },
+  { id: 1, title: 'Arms race', line: 'One kill, one weapon', color: '#a05bd0' },
+  { id: 2, title: 'Long Night', line: 'Co-op zombies', color: '#5fb4d6' },
 ];
 
 export const MAP_INFO: MapInfo[] = [
-  { id: 0, title: 'Arena', line: 'Corner towers above, crawl tunnels below.' },
-  { id: 1, title: 'Pine Ridge', line: '1v1 sniper duels. Logs, trenches, lookouts.' },
-  { id: 2, title: 'Brine Works', line: 'Three levels, ziplines and a crawl pipe.' },
-  { id: 4, title: 'Tramway Square', line: 'A hillside market under open sky, co-op only.' },
-  { id: 3, title: 'Frostline Station', line: 'A frozen harbour town, co-op only.' },
+  { id: 0, title: 'Arena', line: 'Towers and tunnels', color: '#7d8a8f' },
+  { id: 1, title: 'Pine Ridge', line: 'Sniper duels', color: '#3f7a4f' },
+  { id: 2, title: 'Brine Works', line: 'Three levels', color: '#2f8c8c' },
+  { id: 4, title: 'Tramway Square', line: 'Hillside market', color: '#b5503a' },
+  { id: 3, title: 'Frostline Station', line: 'Frozen harbour', color: '#9bbcd6' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.
@@ -83,12 +83,17 @@ export class StartScreen {
   private readonly primary: Choice;
   private readonly secondary: Choice;
   private readonly kitBox = make('section', 'pick');
+  readonly modeBox: HTMLElement;
+  readonly mapBox: HTMLElement;
+  private readonly botBox: HTMLElement;
+  get askBar(): HTMLElement {
+    return this.askRow;
+  }
   private readonly kitLine = make('p', 'hint');
-  private readonly mapTitle = make('h3', '', 'Map');
   private kit: Kit = [...DEFAULT_KIT];
   private readonly shared = make('p', 'hint');
   private readonly askRow = make('div', 'askrow');
-  private readonly ask = make('button', 'ui-btn ui-btn--primary ui-btn--sm', 'Suggest to everyone');
+  private readonly ask = make('button', 'ui-btn ui-btn--primary ui-btn--sm', 'Suggest');
   private readonly undo = make('button', 'ui-btn ui-btn--sm', 'Undo');
   // With company the choices are this player's own draft until they suggest it.
   private draft: Plan | null = null;
@@ -106,20 +111,21 @@ export class StartScreen {
     this.skill = new Choice('Bot skill', (v) => this.choose('level', v), 'seg');
     this.primary = new Choice('Primary weapon', (v) => this.pickKit(v, this.kit[1]), 'seg');
     this.secondary = new Choice('Secondary weapon', (v) => this.pickKit(this.kit[0], v), 'seg');
-    this.modes.setItems(MODE_INFO.map((m) => ({ value: m.id, title: m.title, line: m.line })));
+    this.modes.setItems(MODE_INFO.map((m) => ({ value: m.id, title: m.title, line: m.line, color: m.color })));
     this.bots.setItems(BOT_INFO);
     this.skill.setItems(LEVEL_LABELS.map((title, value) => ({ value, title })));
     const weapons = (ids: readonly number[]): ChoiceItem[] => ids.map((w) => ({ value: w, title: WEAPONS[w].name }));
     this.primary.setItems(weapons(PRIMARIES));
     this.secondary.setItems(weapons(SECONDARIES));
-    const section = (title: HTMLElement, ...body: HTMLElement[]): HTMLElement => {
+    const section = (title: HTMLElement | null, ...body: HTMLElement[]): HTMLElement => {
       const s = make('section', 'pick');
-      s.append(title, ...body);
+      if (title) s.append(title);
+      s.append(...body);
       return s;
     };
     const kitRows = make('div', 'kitrows');
     kitRows.append(make('span', '', 'Primary'), this.primary.root, make('span', '', 'Secondary'), this.secondary.root);
-    this.kitBox.append(make('h3', '', 'Your weapons'), kitRows, this.kitLine);
+    this.kitBox.append(make('h3', '', 'Weapons'), kitRows, this.kitLine);
     const botRows = make('div', 'kitrows');
     botRows.append(make('span', '', 'Play'), this.bots.root, make('span', '', 'Skill'), this.skill.root);
     this.ask.type = this.undo.type = 'button';
@@ -129,13 +135,10 @@ export class StartScreen {
       this.render();
     });
     this.askRow.append(this.shared, this.undo, this.ask);
-    this.root.append(
-      this.askRow,
-      section(make('h3', '', 'Mode'), this.modes.root),
-      section(this.mapTitle, this.maps.root),
-      section(make('h3', '', 'Bots'), botRows),
-      this.kitBox,
-    );
+    this.modeBox = section(null, this.modes.root);
+    this.mapBox = section(null, this.maps.root);
+    this.botBox = section(make('h3', '', 'Bots'), botRows);
+    this.root.append(this.botBox, this.kitBox);
   }
 
   private pickKit(primary: number, secondary: number): void {
@@ -145,7 +148,7 @@ export class StartScreen {
   }
 
   private describe(): void {
-    this.kitLine.textContent = `${WEAPONS[this.kit[0]].name}: ${WEAPON_LINES[this.kit[0]]}  ${WEAPONS[this.kit[1]].name}: ${WEAPON_LINES[this.kit[1]]}  Held from your next spawn.`;
+    this.kitLine.textContent = 'From your next spawn';
   }
 
   private choose(c: 'map' | 'bots' | 'mode' | 'level', v: number): void {
@@ -191,9 +194,9 @@ export class StartScreen {
     const company = this.people > 1;
     const enabled = this.enabled && !(company && this.voting);
     const maps = mapsFor(mode);
-    this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line })));
-    const title = maps.length > 1 ? 'Map' : 'Map (this mode has one)';
-    if (this.mapTitle.textContent !== title) this.mapTitle.textContent = title;
+    this.maps.setItems(maps.map((m) => ({ value: m.id, title: m.title, line: m.line, color: m.color })));
+    this.mapBox.hidden = maps.length < 2;
+    this.botBox.hidden = MODES[mode]?.noBots === true;
     const own = company;
     this.modes.setValue(mode, enabled, own);
     this.maps.setValue(map, enabled && maps.length > 1, own);
@@ -203,13 +206,9 @@ export class StartScreen {
     this.ask.hidden = this.undo.hidden = !this.draft;
     if (!company) return;
     const wait = Math.ceil((this.askedAt + RETRY_MS - performance.now()) / 1000);
-    const words = this.voting
-      ? 'A vote is open. Picks come back when it is done.'
-      : this.draft
-        ? 'Only you see these picks until you suggest them.'
-        : `${this.people} people share this match. Pick what to play next and suggest it.`;
+    const words = this.voting ? 'Vote open' : this.draft ? 'Suggest it to everyone' : 'Pick, then suggest';
     if (this.shared.textContent !== words) this.shared.textContent = words;
-    const label = wait > 0 && !this.voting && this.draft ? `Suggest again in ${wait} s` : 'Suggest to everyone';
+    const label = wait > 0 && !this.voting && this.draft ? `Suggest again in ${wait} s` : 'Suggest';
     if (this.ask.textContent !== label) this.ask.textContent = label;
     this.ask.disabled = !this.draft || !enabled || wait > 0;
   }

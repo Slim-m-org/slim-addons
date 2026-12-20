@@ -1,7 +1,7 @@
 import { STEP_H } from '../consts.ts';
-import { overlapping, stepBody } from '../physics.ts';
+import { overlapping, stepBody, supportBelow } from '../physics.ts';
 import { TAU, wrapAngle } from '../util.ts';
-import { groundAt, type World } from '../world.ts';
+import type { World } from '../world.ts';
 import type { Field } from './flow.ts';
 import { stepDown } from './flow.ts';
 import type { GateView, StationNav } from './nav.ts';
@@ -33,19 +33,20 @@ const FLOOR_DEPTH = 0.5;
 
 export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
 
-// Whether a body could walk the straight line between two spots on the same floor or up a ramp: a body's width is tested, not a thin ray, and so is the floor under it.
+// Whether a body could walk the straight line between two spots: it follows the floor from step to step as the body would, so the side of a stair stops it and a ramp does not.
 export function clear(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, room = 0): boolean {
   const d = Math.hypot(x1 - x0, z1 - z0);
   const steps = Math.max(1, Math.ceil(d / 0.4));
+  let y = y0;
   for (let i = 1; i <= steps; i++) {
     const k = i / steps;
     const x = x0 + (x1 - x0) * k;
-    const y = y0 + (y1 - y0) * k;
     const z = z0 + (z1 - z0) * k;
     if (overlapping(w, x, y + STEP_H, z, 1.1, -room)) return false;
-    if (y - groundAt(w, x, z) > FLOOR_DEPTH && !overlapping(w, x, y - FLOOR_DEPTH, z, FLOOR_DEPTH)) return false;
+    y = supportBelow(w, x, y + STEP_H, z, STEP_H + FLOOR_DEPTH);
+    if (y === -Infinity) return false;
   }
-  return true;
+  return Math.abs(y - y1) < STEP_H;
 }
 
 // The point to steer for: the furthest node along the way down the field that can be walked to in a straight line, so a route is cut across rooms and not round every grid corner.

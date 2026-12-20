@@ -1,16 +1,15 @@
-import { windLine } from './layout.ts';
+import { SPECIALS } from './layout.ts';
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER } from './foes.ts';
 
 // How a night is shaped. Pure numbers, so the pacing can be read and tested without a host.
 
 export const MAX_ALIVE = 24;
 export const FIRST_PREP_MS = 30000;
-export const BREAK_MS = 20000;
+// Once the way out is there, the next wave does not wait.
+export const ESCAPE_BREAK_MS = 8000;
 // Once everybody is ready the break runs down to this.
 export const READY_SKIP_MS = 2500;
 export const START_POINTS = 800;
-// A lone player has nobody to share the first buy with.
-export const startPoints = (players: number): number => START_POINTS;
 export const BOSS_EVERY = 5;
 // Clear this wave and the sled comes; the night goes on without end for anybody who stays.
 export const WIN_WAVE = 10;
@@ -20,9 +19,6 @@ export const SPECIAL_WHITEOUT = 1;
 export const SPECIAL_BLACKOUT = 2;
 export const SPECIAL_RUSH = 3;
 export const SPECIAL_NAMES = ['', 'WHITEOUT', 'BLACKOUT', 'RUSH'];
-const SPECIAL_RULES = ['', '', 'The lamps are failing. Listen for the cry. Storm pay: 1.5x', 'No time between them. Storm pay: 1.5x'];
-
-export const specialRule = (special: number): string => (special === SPECIAL_WHITEOUT ? windLine() : SPECIAL_RULES[special]);
 
 // The wave each kind first turns up in.
 export const INTRO = [1, 2, 4, 8, BOSS_EVERY, 7, 6, 3];
@@ -34,11 +30,10 @@ export interface WavePlan { counts: number[] }
 
 export const isBossWave = (wave: number): boolean => wave > 0 && wave % BOSS_EVERY === 0;
 
-const FIRST_TEN = new Map<number, number>([[3, SPECIAL_WHITEOUT], [7, SPECIAL_BLACKOUT], [8, SPECIAL_RUSH]]);
-const REPEAT = new Map<number, number>([[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACKOUT], [4, SPECIAL_RUSH]]);
 
-// The first ten waves are fixed; after that the same three rule changes come round again, and every fifth wave is a boss.
-export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? FIRST_TEN : REPEAT).get(wave <= WIN_WAVE ? wave : wave % BOSS_EVERY) ?? SPECIAL_NONE;
+// The first ten waves are fixed by the map; after that its rule changes come round again every five waves, off the boss's own.
+export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? SPECIALS[wave] : REPEAT.find(([turn, special]) => wave % BOSS_EVERY === turn && Object.values(SPECIALS).includes(special))?.[1]) ?? SPECIAL_NONE;
+const REPEAT = [[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACKOUT], [4, SPECIAL_RUSH]];
 
 export const planOf = (c: number[]): WavePlan => ({ counts: FOES.map((_, k) => c[k] ?? 0) });
 export const totalOf = (q: WavePlan): number => q.counts.reduce((a, n) => a + n, 0);
@@ -48,10 +43,13 @@ export const LAMP_CROWD = 1.15;
 export const LAMP_PAY = 1.25;
 
 // How big a night is for a small team: the town is wide, so one or two players get a thinner crowd than the straight per-player rule.
-export const crowdScale = (p: number): number => (p >= 4 ? 0.75 + 0.25 * p : [0, 0.7, 0.85, 1.3][p]);
+export const crowdScale = (p: number): number => (p >= 4 ? 0.7 + 0.25 * p : [0, 0.62, 0.82, 1.18][p]);
 
 // Fewer people means fewer hands to cover each other, so foes hit a small team a little softer.
-export const smallTeamGuard = (p: number): number => (p >= 3 ? 1 : p === 2 ? 0.8 : 0.65);
+export const smallTeamGuard = (p: number): number => (p >= 3 ? 1 : p === 2 ? 0.8 : 0.52);
+
+// The heavy ones take the most health from a big team, so their number grows slower than the team does.
+const heavyCrowd = (p: number): number => (p < 2 ? 1 : 1 + 0.25 * p);
 
 export function planWave(wave: number, players: number, lit = false): WavePlan {
   const p = Math.max(1, players);
@@ -62,7 +60,7 @@ export function planWave(wave: number, players: number, lit = false): WavePlan {
   const total = Math.round(base * crowdScale(p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1) * (lit ? LAMP_CROWD : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
-  if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));
+  if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * heavyCrowd(p) * 0.8 * (boss ? 0.5 : 1)));
   if (wave >= INTRO[KIND_BLISTER] && calm) c[KIND_BLISTER] = Math.max(1, Math.round(((wave - 4) / 2.4) * crowd * 0.7));
   if (wave >= INTRO[KIND_WAILER] && sp !== SPECIAL_RUSH && !boss) c[KIND_WAILER] = (sp === SPECIAL_BLACKOUT && p > 1 ? 2 : 1) + Math.floor(Math.max(0, wave - 10) / 5);
   if (wave >= INTRO[KIND_CASTER] && sp !== SPECIAL_BLACKOUT && !boss) c[KIND_CASTER] = Math.max(1, Math.round(((wave - 6) / 4) * crowd * 0.8));
@@ -79,6 +77,9 @@ export function planWave(wave: number, players: number, lit = false): WavePlan {
 export function maxAlive(wave: number, players: number): number {
   return Math.min(MAX_ALIVE, 3 + 2 * Math.max(1, players) + 2 * wave);
 }
+
+// The eighth wave holds its breath before it starts.
+export const firstSpawnIn = (wave: number): number => (wave === 8 ? 8 : 0.4);
 
 export const spawnGap = (wave: number, players: number): number => ((wave <= WIN_WAVE ? 2 - 0.12 * wave : Math.max(0.3, 0.8 - 0.05 * pastWin(wave))) / (0.8 + 0.2 * Math.max(1, players))) * (specialOf(wave) === SPECIAL_RUSH ? 0.6 : 1);
 

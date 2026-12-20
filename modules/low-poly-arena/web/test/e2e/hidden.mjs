@@ -15,6 +15,7 @@ try {
   await sleep(3000);
   const [h, g] = (await isHost(a)) ? [a, b] : [b, a];
   check((await isHost(h)) && !(await isHost(g)), 'exactly one page hosts');
+  const hadRows = await g.eval('__arena.session().scoreboard().length');
   await setHidden(h, true);
   check(await until(() => isHost(g)), 'hiding the host moves the role to the other page');
   check(await until(async () => !(await isHost(h))), 'the hidden page stops hosting');
@@ -22,6 +23,6 @@ try {
   await sleep(2000);
   check((await isHost(g)) && !(await isHost(h)), 'showing it again does not take the role back');
   const rows = await g.eval(`__arena.session().scoreboard().length`);
-  check(rows === 6, `no doubled bots (${rows} entries)`);
+  check(rows === hadRows, `no doubled bots (${rows} entries, ${await g.eval('__arena.session().bots')} bots wanted, mode ${await g.eval('__arena.session().mode')}, host had ${hadRows})`);
 } finally { await r.close(); }
 process.exit(failed ? 1 : 0);

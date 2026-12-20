@@ -2,7 +2,7 @@ const LINES: ReadonlyArray<[string, string]> = [
   ['Move', 'Hold the left thumb anywhere on the left side and push. Push to the edge to sprint.'],
   ['Look', 'Drag the right thumb anywhere. Dragging from Fire turns the view while you shoot.'],
   ['Buttons', 'Fire, Aim, Jump, Crouch (run, then Crouch to slide), Reload, Swap, Melee, Grenade (hold, let go to throw) and Use.'],
-  ['Rewards', 'Tap a reward card or a streak chip. Tap the buy prompt to use it.'],
+  ['Use', 'Tap the line that says what you can do, or the Use button. Hold it to mend boards or help somebody up. Tap a streak chip to spend it.'],
   ['Menu', 'The Menu button in the top right corner pauses and opens this screen.'],
 ];
 

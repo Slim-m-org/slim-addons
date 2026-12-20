@@ -55,6 +55,7 @@ export class CamoMenu {
   private opening = false;
 
   constructor(private readonly on: MenuHandlers) {
+    this.root.open = true;
     this.preview.width = 360;
     this.preview.height = 120;
     this.preview.setAttribute('role', 'img');
@@ -64,8 +65,9 @@ export class CamoMenu {
     info.append(this.name, this.status, this.progress);
     const top = make('div', 'camotop');
     top.append(this.preview, info);
-    this.crate.append(make('h4', '', 'Daily crate'), this.crateLine, this.crateBtn, this.odds);
-    this.root.append(this.summary, top, this.grid, this.crate);
+    this.crate.append(make('h4', '', 'Daily crate'), this.crateLine, this.crateBtn);
+    this.root.open = true;
+    this.root.append(this.summary, this.crate, top, this.grid, this.odds);
   }
 
   private open(): void {

@@ -21,11 +21,11 @@ import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
-import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
+import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_SQUARE, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, SQUARE_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -543,9 +543,10 @@ export class Host {
   handleState(peer: string, msg: StateMsg): void {
     const ent = this.byPeer(peer);
     if (!ent) return;
-    ent.away = false;
     ent.stated = true;
-    ent.sq = msg.sq === 1;
+    ent.sq = msg.sq === SQUARE_REV;
+    // A page that cannot show the Square stands in it without anybody at the keys, so nothing waits for it.
+    ent.away = this.world.id === SQUARE_MAP && !ent.sq;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;

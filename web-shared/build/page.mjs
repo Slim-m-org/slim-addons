@@ -5,9 +5,9 @@ import { dirname, relative, resolve } from 'node:path';
 
 const DEFAULT_VIEWPORT = 'width=device-width,initial-scale=1,viewport-fit=cover';
 
-function licenceHeader(root, title) {
+function licenceHeader(root, title, credits) {
   const threeLicence = readFileSync(resolve(root, 'node_modules/three/LICENSE'), 'utf8').trim();
-  const text = [`${title} - a slim-m module web app.`, 'This file bundles three.js, which is licensed as follows.', '', threeLicence].join('\n');
+  const text = [`${title} - a slim-m module web app.`, 'This file bundles three.js, which is licensed as follows.', '', threeLicence, ...(credits ? ['', readFileSync(resolve(root, credits), 'utf8').trim()] : [])].join('\n');
   return `/*\n${text.replaceAll('*/', '* /')}\n*/\n`;
 }
 
@@ -29,7 +29,7 @@ ${header}${code}</script>
 }
 
 // `build` is esbuild's, passed in because esbuild is installed in each game and not here.
-export async function buildApp({ build, root, title, entry = 'src/main.ts', viewport = DEFAULT_VIEWPORT, colorScheme = 'dark', threeLicence = false, page = null }) {
+export async function buildApp({ build, root, title, entry = 'src/main.ts', viewport = DEFAULT_VIEWPORT, colorScheme = 'dark', threeLicence = false, page = null, loader = {}, credits = null }) {
   const args = process.argv.slice(2);
   const flag = (name) => (args.includes(name) ? resolve(args[args.indexOf(name) + 1]) : null);
   const out = flag('--out') ?? resolve(root, 'dist/app.html');
@@ -45,6 +45,7 @@ export async function buildApp({ build, root, title, entry = 'src/main.ts', view
     charset: 'ascii',
     legalComments: 'none',
     define: { 'process.env.NODE_ENV': '"production"' },
+    loader,
     logLevel: 'warning',
   });
 
@@ -52,7 +53,7 @@ export async function buildApp({ build, root, title, entry = 'src/main.ts', view
   const code = result.outputFiles[0].text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
   const html = page
     ? readFileSync(resolve(root, page), 'utf8').replace('/* code */', () => code)
-    : shell({ title, viewport, colorScheme }, code, threeLicence ? licenceHeader(root, title) : '');
+    : shell({ title, viewport, colorScheme }, code, threeLicence ? licenceHeader(root, title, credits) : '');
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);

@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activateLayout, EDGE_X, EDGE_Z, LAMPS, EXIT_PAD, HALL_SPAWNS } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
-import { PEN_SIDE } from '../src/survival/planks.ts';
 import { SQUARE } from '../src/survival/square.ts';
-import { LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
+import { LOFTS, LOFT_Y, RAMPS_SQ, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
 import { canWalkAway, explore, outline, paneGaps, sample, type Spot } from './escape.ts';
 import { raisedByDesign } from './townaudit.ts';
 
@@ -13,13 +12,12 @@ const CAP = 9000;
 
 function squareByDesign(s: Spot): boolean {
   const bowl = LAMPS.some((l) => l.fire && l.y < 1.2 && inside([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], s.x, s.z, 0.6)) && s.y < 1.2;
-  const shelf = inside(SHELF, s.x, s.z) && s.y < SHELF_H + 0.2;
-  return s.y < 0.65 || shelf || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || bowl || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
+  return s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || bowl || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
 }
 
 const MAPS = [
   { name: 'Frostline Station', id: 3, meant: raisedByDesign, past: (s: Spot): boolean => (Math.abs(s.x) > EDGE_X + 0.2 || Math.abs(s.z) > EDGE_Z + 0.2) && !(s.x > EDGE_X && s.x < EXIT_PAD.x + 3.7 && Math.abs(s.z - EXIT_PAD.z) < 3.7) },
-  { name: 'Tramway Square', id: SQUARE.id, meant: squareByDesign, past: (s: Spot): boolean => (Math.abs(s.x) > EDGE_X + 0.2 || Math.abs(s.z) > EDGE_Z + 0.2) && !(s.x > EDGE_X && s.x < EXIT_PAD.x + PEN_SIDE && Math.abs(s.z - EXIT_PAD.z) < PEN_SIDE) },
+  { name: 'Tramway Square', id: SQUARE.id, meant: squareByDesign, past: (s: Spot): boolean => Math.abs(s.x) > EDGE_X + 0.2 || Math.abs(s.z) > EDGE_Z + 0.2 },
 ];
 
 for (const m of MAPS.filter((x) => x.id !== 3)) {

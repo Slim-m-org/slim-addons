@@ -127,7 +127,7 @@ test('when the next host is a page that cannot play the Square the new pages kee
   assert.equal(svOf(next).wave, 5);
 });
 
-test('a new host picks the strike and the vents up where the last host left them', () => {
+test('a new host picks the strike up where the last host left them', () => {
   const room = new FakeRoom();
   const a = room.join('Ada', false, undefined, 'm1');
   const b = room.join('Bo', false, undefined, 'm2');
@@ -138,18 +138,14 @@ test('a new host picks the strike and the vents up where the last host left them
   const sv = svOf(host);
   sv.wave = 3;
   room.run(3);
-  sv.ventShift = 123000;
-  sv.strikeAt = sv.ventClock() + 20000;
+  sv.strikeAt = host.t + 20000;
   room.run(3);
-  const before = sv.ventClock();
   room.drop(a);
   room.run(4);
   const next = b.session.host!;
   assert.ok(next && next !== host, 'a different page hosts');
   const now = svOf(next);
-  const drift = Math.abs(now.ventClock() - before);
-  assert.ok(drift < 6000, `the vent clock moved ${drift} ms across the handover`);
-  const until = now.strikeAt - now.ventClock();
+  const until = now.strikeAt - next.t;
   assert.ok(until > 0 && until < 20000, `${until} ms to the strike`);
 });
 
@@ -158,12 +154,10 @@ test('a strike already under way when the host changes goes on for the rest of i
   new Hand(h, 'new', 'New').send(64);
   h.setMode(MODE);
   const sv = svOf(h);
-  const saved = parseSave(JSON.parse(JSON.stringify(saveToWire({ ...saveOf(sv), strike: -20, steam: 50 }))));
+  const saved = parseSave(JSON.parse(JSON.stringify(saveToWire({ ...saveOf(sv), strike: -20 }))));
   assert.equal(saved.strike, -20);
-  assert.equal(saved.steam, 50);
   assert.equal(h.t, 0);
   restoreGame(sv, saved, []);
-  assert.equal(strikeState(sv.strikeAt - sv.ventClock()), 'on');
-  assert.equal(Math.round(sv.ventClock() / 100), 50, 'the vents carry on from the clock they were saved at');
-  assert.ok(sv.strikeAt - sv.ventClock() > -STRIKE_ON_MS && sv.strikeAt - sv.ventClock() <= -1500);
+  assert.equal(strikeState(sv.strikeAt - h.t), 'on');
+  assert.ok(sv.strikeAt - h.t > -STRIKE_ON_MS && sv.strikeAt - h.t <= -1500);
 });
