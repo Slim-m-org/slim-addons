@@ -1,4 +1,4 @@
-//! The cover picture for the Low Poly Arena app: a static scene/1 drawn in the
+//! The cover picture for the Poly Arena app: a static scene/1 drawn in the
 //! game's own flat-shaded style, so the chat message looks like the game.
 //! The game itself is the web page; this wasm only answers the launch message.
 
@@ -71,8 +71,8 @@ fn soldier(ops: &mut Vec<Value>) {
 }
 
 fn title(ops: &mut Vec<Value>) {
-    ops.push(text(161.0, 28.0, "LOW POLY ARENA", 19.0, "#14172b", "center"));
-    ops.push(text(160.0, 26.0, "LOW POLY ARENA", 19.0, "#ffffff", "center"));
+    ops.push(text(161.0, 28.0, "POLY ARENA", 19.0, "#14172b", "center"));
+    ops.push(text(160.0, 26.0, "POLY ARENA", 19.0, "#ffffff", "center"));
     ops.push(text(160.0, 40.0, "Two maps. Play with friends, bots or both.", 8.0, "#e6ebff", "center"));
 }
 

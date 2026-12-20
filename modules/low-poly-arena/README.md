@@ -1,4 +1,4 @@
-# Low Poly Arena
+# Poly Arena
 
 A low poly multiplayer shooter for up to 12 people, with two arenas, a 1v1 sniper forest and co-op survival, shipped as one module with a web app.
 Launch it from the apps menu in a channel, press Play, and everyone who presses Play joins the same match.

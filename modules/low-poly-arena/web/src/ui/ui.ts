@@ -139,7 +139,7 @@ export class Ui {
   private buildOverlay(onSettings: () => void): void {
     const card = el('div', 'card', 'panel');
     const head = el('div', '', 'cardhead');
-    const h1 = el('h1', '', '', 'Low Poly ');
+    const h1 = el('h1', '', '', 'Poly ');
     h1.appendChild(el('span', '', '', 'Arena'));
     const leave = (): void => leaveApp(() => {
       this.stuck = 'To leave, use the back button at the top left of the window, or close this tab.';
