@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import { Color, type BufferGeometry } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GeoBuilder } from './geo.ts';
 
@@ -34,6 +34,39 @@ export function barricade(sx: number, sy: number, sz: number, seed: number): Buf
     const stripes = Math.max(2, Math.round((half * 2) / 0.55));
     const step = (half * 2) / stripes;
     for (let i = 0; i < stripes; i++) put(-half + i * step, -half + (i + 1) * step, 1.02, 1.22, ...face(deep, deep + 0.05), i % 2 ? WHITE : RED);
+  }
+  return g.build();
+}
+
+const GREY = [0x6f6252, 0x5d5246, 0x7a6a55, 0x4f463c];
+const GRAIN = 0x2c241c;
+const NAIL = 0x1c1a19;
+const FRESH = 0xb59a70;
+
+// One board nailed across a window: weathered, with a ragged end or two, nail heads, grain, and every third one cracked through and sagging.
+export function plankGeometry(w: number, h: number, t: number, seed: number): BufferGeometry {
+  const g = new GeoBuilder();
+  const rnd = mulberry32(seed * 7919 + 13);
+  const color = GREY[Math.floor(rnd() * GREY.length)];
+  const cut = [rnd() * 0.1, rnd() * 0.1];
+  const x0 = -w / 2 + cut[0];
+  const x1 = w / 2 - cut[1];
+  const front = t / 2;
+  const piece = (a: number, b: number, drop: number): void => {
+    g.box(a, -h / 2 + drop, -front, b, h / 2 + drop * 0.5, front, color, 0);
+    g.box(a, -h * 0.2 + drop, front, b, -h * 0.2 + 0.012 + drop, front + 0.004, GRAIN, 0);
+    g.box(a, h * 0.18 + drop, front, b, h * 0.18 + 0.01 + drop, front + 0.004, GRAIN, 0);
+  };
+  if (seed % 3 === 0) {
+    const at = x0 + (x1 - x0) * (0.35 + rnd() * 0.3);
+    piece(x0, at - 0.015, 0);
+    piece(at + 0.015, x1, -0.03);
+    g.box(at - 0.02, -h / 2 - 0.02, front * 0.4, at + 0.02, -h * 0.1, front + 0.005, FRESH, 0);
+  } else piece(x0, x1, 0);
+  for (const end of [-1, 1]) {
+    const x = end < 0 ? x0 : x1;
+    g.tri([x, -h / 2, -front], [x, h / 2, -front], [x + end * (0.05 + rnd() * 0.07), h * (0.1 - rnd() * 0.5), -front * 0.2], new Color(FRESH));
+    g.box(x - end * 0.11 - 0.02, -0.02, front, x - end * 0.11 + 0.02, 0.02, front + 0.02, NAIL, 0);
   }
   return g.build();
 }

@@ -77,13 +77,13 @@ const spec = (name: string, parts: FoePart[], limbs: FoeLimb[], v: Omit<FoeSpec,
 
 export const FOES: FoeSpec[] = [
   spec(KIND_NAMES[0], COMMON, LIMBS[0], { pivot: 0.85, hp: 70, speed: 0.4, reach: 1.7, windup: 0.6, recover: 0.8, damage: 14, tear: 2.2, height: 1.85, kill: 60, pivots: pv(1.52, 1.42, 0.4), flinch: 1 }),
-  spec(KIND_NAMES[1], SKITTER, LIMBS[1], { pivot: 0.5, hp: 32, speed: 0.9, reach: 1.4, windup: 0.3, recover: 0.5, damage: 10, tear: 1.4, height: 0.8, kill: 40, pivots: pv(0.62, 0.6, 0.2), flinch: 1.4 }),
+  spec(KIND_NAMES[1], SKITTER, LIMBS[1], { pivot: 0.5, hp: 32, speed: 0.9, reach: 1.4, windup: 0.3, recover: 0.5, damage: 10, tear: 1.4, height: 0.7, kill: 40, pivots: pv(0.62, 0.6, 0.2), flinch: 1.4 }),
   spec(KIND_NAMES[2], BRUTE, LIMBS[2], { pivot: 1, hp: 300, speed: 0.3, reach: 2.2, windup: 0.9, recover: 1.1, damage: 30, tear: 1.3, height: 2.1, kill: 150, pivots: pv(1.8, 1.7, 0.7), flinch: 0.25 }),
-  spec(KIND_NAMES[3], CASTER, LIMBS[3], { pivot: 0.9, hp: 55, speed: 0.38, reach: 1.6, windup: 1.2, recover: 1.0, damage: 24, tear: 2.4, height: 2.4, kill: 110, pivots: pv(1.52, 1.45, 0.36), flinch: 0.9 }),
-  spec(KIND_NAMES[4], BOSS, LIMBS[4], { pivot: 1.05, hp: 1100, speed: 0.28, reach: 2.7, windup: 0.9, recover: 1.0, damage: 40, tear: 1.0, height: 2.9, kill: 1500, pivots: pv(2.05, 2.1, 0.9), flinch: 0.1 }),
+  spec(KIND_NAMES[3], CASTER, LIMBS[3], { pivot: 0.9, hp: 55, speed: 0.38, reach: 1.6, windup: 1.2, recover: 1.0, damage: 24, tear: 2.4, height: 2.1, kill: 110, pivots: pv(1.52, 1.45, 0.36), flinch: 0.9 }),
+  spec(KIND_NAMES[4], BOSS, LIMBS[4], { pivot: 1.05, hp: 1100, speed: 0.28, reach: 2.7, windup: 0.9, recover: 1.0, damage: 40, tear: 1.0, height: 2.7, kill: 1500, pivots: pv(2.05, 2.1, 0.9), flinch: 0.1 }),
   spec(KIND_NAMES[5], WAILER, LIMBS[5], { pivot: 0.9, hp: 45, speed: 0.36, reach: 1.5, windup: 1.0, recover: 1.0, damage: 12, tear: 3, height: 3.3, kill: 120, pivots: pv(1.65, 1.55, 0.34), flinch: 1.2 }),
-  spec(KIND_NAMES[6], BLISTER, LIMBS[6], { pivot: 0.8, hp: 120, speed: 0.3, reach: 1.8, windup: 0.9, recover: 1.0, damage: 30, tear: 1.5, height: 1.9, kill: 90, pivots: pv(1.5, 1.25, 0.7), flinch: 0.6 }),
-  spec(KIND_NAMES[7], CRAWLER, LIMBS[7], { pivot: 0.5, hp: 50, speed: 0.75, reach: 1.5, windup: 0.4, recover: 0.5, damage: 12, tear: 0, height: 0.9, kill: 70, pivots: pv(0.65, 0.55, 0.3), flinch: 1.2 }),
+  spec(KIND_NAMES[6], BLISTER, LIMBS[6], { pivot: 0.8, hp: 120, speed: 0.3, reach: 1.8, windup: 0.9, recover: 1.0, damage: 30, tear: 1.5, height: 2.0, kill: 90, pivots: pv(1.5, 1.25, 0.7), flinch: 0.6 }),
+  spec(KIND_NAMES[7], CRAWLER, LIMBS[7], { pivot: 0.5, hp: 50, speed: 0.75, reach: 1.5, windup: 0.4, recover: 0.5, damage: 12, tear: 0, height: 0.7, kill: 70, pivots: pv(0.65, 0.55, 0.3), flinch: 1.2 }),
 ];
 
 // The body leans about its hips: back as it winds up, hard forward as it strikes, and a little forward while it climbs.

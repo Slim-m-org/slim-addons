@@ -11,8 +11,15 @@ export const FRAME = 0x3b2f27;
 // Details are plain boxes: a bevel on every one would double the triangles of the street for no gain at this distance.
 export const blk = (g: GeoBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, shade = 0): void => g.box(x0, y0, z0, x1, y1, z1, hex, shade);
 const IRON = 0x2e3338;
-const WARM = 0xffc477;
+const WARM = 0xe59a4a;
 const BRICK = 0x6d3b30;
+const PANE = 0x16202e;
+
+// Only a few windows have a light behind them, and none of them is bright: a house that is lived in is the exception here.
+let litLeft = 6;
+export const resetLit = (): void => {
+  litLeft = 6;
+};
 
 export interface Slab { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }
 
@@ -74,6 +81,23 @@ export function rubble(p: Parts, x: number, z: number, w: number, d: number, rnd
 }
 
 // Windows of every kind along a wall face: lit, shuttered, boarded, dark and broken, never the same twice running.
+// A lit pane (the level is a shade: below zero darkens): a dim warm slab with a dirty bar across it and uneven brightness, never past what a lamp behind glass would give.
+function pane(glow: GeoBuilder, dull: GeoBuilder, u0: number, u1: number, v0: number, v1: number, o: number, side: number, alongX: boolean, hex: number, level: number): void {
+  const half = (v0 + v1) / 2;
+  const lower = new Color(hex).multiplyScalar(0.55).getHex();
+  if (alongX) {
+    glow.box(u0, v0, o - 0.01, u1, half, o + 0.01, lower, level);
+    glow.box(u0, half, o - 0.01, u1, v1, o + 0.01, hex, level * 0.7);
+    blk(dull, u0, half - 0.025, o + side * 0.01, u1, half + 0.025, o + side * 0.03, 0x1a1612);
+    blk(dull, (u0 + u1) / 2 - 0.025, v0, o + side * 0.01, (u0 + u1) / 2 + 0.025, v1, o + side * 0.03, 0x1a1612);
+  } else {
+    glow.box(o - 0.01, v0, u0, o + 0.01, half, u1, lower, level);
+    glow.box(o - 0.01, half, u0, o + 0.01, v1, u1, hex, level * 0.7);
+    blk(dull, o + side * 0.01, half - 0.025, u0, o + side * 0.03, half + 0.025, u1, 0x1a1612);
+    blk(dull, o + side * 0.01, v0, (u0 + u1) / 2 - 0.025, o + side * 0.03, v1, (u0 + u1) / 2 + 0.025, 0x1a1612);
+  }
+}
+
 export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): void {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
   const from = (alongX ? b.x0 : b.z0) + 0.9;
@@ -86,15 +110,18 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): vo
     for (const side of [-1, 1]) {
       const o = mid + side * 0.17;
       const w = 0.45 + rnd() * 0.1;
+      const on = litLeft > 0 && rnd() < 0.18;
+      const glass = -0.6 + rnd() * 0.35;
+      if (on) litLeft--;
       // Shutters and boards stand proud of the pane by a hand, so that they never share a plane with it.
       const slab = (u0: number, u1: number, v0: number, v1: number, hex: number, lit = false, proud = 0): void => {
         const d0 = Math.min(o - 0.03, o + side * (0.03 + proud));
         const d1 = Math.max(o + 0.03, o + side * (0.03 + proud));
         if (alongX) {
-          if (lit) p.glow.box(u0, v0, o + side * 0.005 - 0.01, u1, v1, o + side * 0.005 + 0.01, hex, 2.3);
-          else blk(p.dull, u0, v0, d0, u1, v1, d1, hex);
-        } else if (lit) p.glow.box(o + side * 0.005 - 0.01, v0, u0, o + side * 0.005 + 0.01, v1, u1, hex, 2.3);
-        else blk(p.dull, d0, v0, u0, d1, v1, u1, hex);
+          if (lit && on) pane(p.glow, p.dull, u0, u1, v0, v1, o + side * 0.005, side, true, hex, glass);
+          else blk(p.dull, u0, v0, d0, u1, v1, d1, lit ? PANE : hex);
+        } else if (lit && on) pane(p.glow, p.dull, u0, u1, v0, v1, o + side * 0.005, side, false, hex, glass);
+        else blk(p.dull, d0, v0, u0, d1, v1, u1, lit ? PANE : hex);
       };
       slab(t - w - 0.1, t + w + 0.1, y0 - 0.1, y1 + 0.1, trim);
       if (kind <= 1) slab(t - w, t + w, y0, y1, WARM, true);
@@ -144,7 +171,7 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
   const len = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
   const from = alongX ? b.x0 : b.z0;
   const mid = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
-  const paper = [0xe8dcc0, 0xd96b4c, 0x8cb6c9, 0xe3c75b];
+  const paper = [0x8d8570, 0x7c4c3c, 0x586a74, 0x8a7a44];
   const face = (u: number, y0: number, y1: number, w: number, hex: number, d: number, side: number): void => {
     const o = mid + side * (0.17 + d);
     if (alongX) blk(p.dull, u - w, y0, Math.min(o, o + side * 0.01), u + w, y1, Math.max(o, o + side * 0.01), hex);
@@ -153,7 +180,14 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
   for (let u = from + 1.0; u < from + len - 1.0; u += 1.6 + rnd() * 1.6) {
     const side = rnd() > 0.5 ? 1 : -1;
     const kind = Math.floor(rnd() * 4);
-    if (kind === 0) for (let i = 0; i < 3; i++) face(u + (i - 1) * 0.55, 1.0 + rnd() * 0.6, 1.8 + rnd() * 0.6, 0.22, paper[Math.floor(rnd() * 4)], 0, side);
+    if (kind === 0) for (let i = 0; i < 3; i++) {
+      const y0 = 1.0 + rnd() * 0.6;
+      const y1 = y0 + 0.5 + rnd() * 0.35;
+      const w = 0.14 + rnd() * 0.1;
+      face(u + (i - 1) * 0.55, y0, y1, w, paper[Math.floor(rnd() * 4)], 0, side);
+      face(u + (i - 1) * 0.55, y1 - 0.05, y1, w * 0.4, 0x2a2824, 0.012, side);
+      face(u + (i - 1) * 0.55 + w * 0.2, y0 + 0.1, y0 + 0.14, w * 0.6, 0x3a362e, 0.012, side);
+    }
     else if (kind === 1) face(u, 0.25, 3.6, 0.05, 0x3a3f45, 0.06, side);
     else if (kind === 2) face(u, 0.25, 1.2, 0.9 + rnd() * 0.6, 0x2a2420, 0.0, side);
     else face(u, 2.9, 3.0, 0.7, 0x2a2f35, 0.12, side);

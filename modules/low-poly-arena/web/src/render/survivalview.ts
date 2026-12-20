@@ -1,13 +1,15 @@
 import { Embers } from './embers.ts';
-import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
+import { AdditiveBlending, BoxGeometry, SpotLight, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
+import { SQUARE_MAP, STATIONS, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
-import { barricade } from './barricade.ts';
+import { wallGuns } from './wallguns.ts';
+import { barricade, plankGeometry } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
+import type { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from '../survival/layout.ts';
@@ -63,9 +65,13 @@ export class SurvivalView {
   private readonly gates: Gate[] = [];
   private readonly chips: Chip[] = [];
   private readonly foes = new FoeRenderer();
+  // The skinned foes are loaded after the page is up, and a host without the model files keeps the boxes.
+  private rigs: RiggedFoes | null = null;
   private readonly snow = snowfall();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
+  // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
+  private readonly torch = new SpotLight(0xffe2b8, 3.6, 14, 0.61, 1, 1);
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
   private grid = 0;
@@ -98,7 +104,7 @@ export class SurvivalView {
     }
     for (const o of OPENINGS) {
       for (const p of planksOf(o)) {
-        const mesh = new Mesh(new BoxGeometry(p.w, p.h, PLANK_T), planks[p.slat % 2]);
+        const mesh = new Mesh(plankGeometry(p.w, p.h, PLANK_T, o.id * 8 + p.slat), timber);
         mesh.position.set(o.x + (o.dx === 0 ? p.u : p.out), p.v, o.z + (o.dx === 0 ? p.out : p.u));
         mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
         mesh.castShadow = mesh.receiveShadow = true;
@@ -119,11 +125,21 @@ export class SurvivalView {
       this.group.add(light);
       this.lights.push(light);
     }
+    this.group.add(wallGuns(STATIONS));
     this.beam = beamWedge();
     this.group.add(this.beam);
+    if (layoutId() === SQUARE_MAP) {
+      this.torch.target.position.set(0, 0, -1);
+      this.group.add(this.torch, this.torch.target);
+    }
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
     this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.embers.group);
+    const night = layoutId() === SQUARE_MAP;
+    import('./foerig.ts').then((m) => {
+      this.rigs = new m.RiggedFoes(night);
+      this.group.add(this.rigs.group);
+    }, () => undefined);
   }
 
   private open(gate: number): boolean {
@@ -136,6 +152,14 @@ export class SurvivalView {
     const live = this.world.live;
     if (!live) return true;
     return g.gate < DOORS.length ? !this.open(g.gate) : g.slat < live.boards[g.gate - DOORS.length];
+  }
+
+  // The torch rides the eye and points where it looks.
+  aimTorch(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    const cp = Math.cos(pitch);
+    this.torch.position.set(x, y - 0.1, z);
+    this.torch.target.position.set(x - Math.sin(yaw) * cp * 5, y - 0.1 + Math.sin(pitch) * 5, z - Math.cos(yaw) * cp * 5);
+    this.torch.target.updateMatrixWorld();
   }
 
   setPixels(tall: number): void {
@@ -189,11 +213,14 @@ export class SurvivalView {
       const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 && DIM_START ? 0.4 : 1;
       l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
-    this.beam.visible = this.lit > 0.05;
+    this.beam.visible = this.lit > 0.05 && layoutId() !== SQUARE_MAP;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.embers.update(dt);
-    this.foes.update(views, dt);
+    if (this.rigs?.ready) {
+      this.foes.hide();
+      this.rigs.update(views, dt);
+    } else this.foes.update(views, dt);
     return this.dark;
   }
 

@@ -1,5 +1,11 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 
+const WORN = new Color();
+function weathered(c: Color): Color {
+  const lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+  return WORN.setRGB(lum + (c.r - lum) * 0.4, lum + (c.g - lum) * 0.4, lum + (c.b - lum) * 0.45).multiplyScalar(0.82);
+}
+
 // Flat-coloured, non-indexed triangles: every face keeps its own normal, which is what gives the low poly look.
 export class GeoBuilder {
   private readonly pos: number[] = [];
@@ -8,6 +14,9 @@ export class GeoBuilder {
 
   // When set, faces are wound so their normal points away from this interior point.
   inside: number[] | null = null;
+
+  // When set, every colour is dulled and dirtied on its way in: weathered walls instead of candy ones.
+  weather = false;
 
   tri(a: number[], b: number[], c: number[], color: Color, colors?: Color[]): void {
     if (this.inside) {
@@ -32,7 +41,7 @@ export class GeoBuilder {
     ny /= l;
     nz /= l;
     for (const [i, p] of [a, b, c].entries()) {
-      const k = colors ? colors[i] : color;
+      const k = this.weather ? weathered(colors ? colors[i] : color) : colors ? colors[i] : color;
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(nx, ny, nz);
       this.col.push(k.r, k.g, k.b);
