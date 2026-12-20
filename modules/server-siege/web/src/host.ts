@@ -305,6 +305,11 @@ export class Host {
         if (to && !to.away) s.give(slot, c.to, c.amt);
         return null;
       }
+      case 'cover': {
+        const gone = this.bySlot(c.slot);
+        if (gone?.away && !gone.bot) gone.cov = true;
+        return null;
+      }
       case 'ready':
         if (c.on) this.ready.add(slot);
         else this.ready.delete(slot);
@@ -380,8 +385,9 @@ export class Host {
     if (s.t < this.botAt) return;
     this.botAt = s.t + BOT_EVERY;
     for (const m of this.members) {
-      // A person's seat and money are theirs, also while they are in another window.
-      if (m.slot < 0 || !m.bot) continue;
+      if (m.cov && !m.away) m.cov = undefined;
+      // A person's seat and money are theirs, unless they left and a teammate let a bot play on.
+      if (m.slot < 0 || !(m.bot || m.cov)) continue;
       let mind = this.minds.get(m.slot);
       if (!mind) { mind = newMind(); this.minds.set(m.slot, mind); }
       think(s, m.slot, this.plan(m.slot), mind);
