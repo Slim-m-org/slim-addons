@@ -95,7 +95,7 @@
     "shared_data": false,
     "artifact": {
       "path": "modules/bumper-bay/0.2.4/app.html",
-      "sha256": "e1994dc458c8ffccac6a0ecacbb7e6945a901cc455e432d0e2ad0fcbb5d97a1e"
+      "sha256": "234c887a8a4679a6a5fe8171b53c3fc93f4824ebf7b14e7c5763b64ba14a27cb"
     }
   },
   "permissions": [

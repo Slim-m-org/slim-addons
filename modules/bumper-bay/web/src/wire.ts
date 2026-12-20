@@ -171,6 +171,8 @@ export function encodeState(s: StateMsg): string {
   });
 }
 
+const isPair = (v: unknown): v is number[] => Array.isArray(v) && v.length === 2 && v.every(isNum);
+
 export function decodeState(o: unknown): StateMsg | null {
   if (typeof o !== 'object' || o === null) return null;
   const r = o as Record<string, unknown>;
@@ -179,7 +181,7 @@ export function decodeState(o: unknown): StateMsg | null {
   if (!Array.isArray(cfg) || cfg.length !== 6 || !cfg.every(isNum)) return null;
   if (!Number.isInteger(r.ph) || r.ph < PH_LOBBY || r.ph > PH_MATCH_END || !validWinner(r.rw) || !validWinner(r.win)) return null;
   if (![0, 1, 2].includes(cfg[0]) || !Number.isInteger(cfg[1]) || cfg[1] < 2 || cfg[1] > C.MAX_PLAYERS || !(C.WIN_TARGETS as readonly number[]).includes(cfg[2])) return null;
-  const real = Array.isArray(r.nw) && r.nw.length === 2 && r.nw.every(isNum) ? (r.nw as number[]) : null;
+  const [map, setting] = isPair(r.nw) ? r.nw : [r.ar, cfg[3] as number];
   const arenaOf = (id: number): number => (knownArena(id) ? Math.floor(id) : ARENA_UNKNOWN);
   const settingOf = (id: number): number => (knownArena(id) ? Math.floor(id) : ARENA_RANDOM);
   const members = decodeRows(r.mem, C.MAX_PLAYERS);
@@ -189,8 +191,8 @@ export function decodeState(o: unknown): StateMsg | null {
   for (const m of members) if (cl[m.slot] > 0) m.calls = cl[m.slot];
   return {
     ep: r.ep, ph: r.ph, rd: r.rd, rw: r.rw, win: r.win,
-    ar: arenaOf(real ? real[0] : r.ar), md: clampId(r.md, MODIFIERS.length - 1),
-    settings: { bots: cfg[0], fill: cfg[1], target: cfg[2], arena: settingOf(real ? real[1] : cfg[3]), mode: clampId(cfg[4], MODES.length - 1), mod: clampId(cfg[5], MOD_RANDOM) },
+    ar: arenaOf(map), md: clampId(r.md, MODIFIERS.length - 1),
+    settings: { bots: cfg[0], fill: cfg[1], target: cfg[2], arena: settingOf(setting), mode: clampId(cfg[4], MODES.length - 1), mod: clampId(cfg[5], MOD_RANDOM) },
     members,
     away,
     wait: typeof r.wt === 'string' ? cut(r.wt, 24) : '',

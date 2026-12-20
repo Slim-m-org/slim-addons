@@ -205,7 +205,8 @@ const crossroads2: Arena = {
   flow: () => NO_FLOW,
   spawn(i, n) {
     const arm = (n <= 4 ? [0, 2, 1, 3] : [0, 1, 2, 3])[i % 4];
-    const side = n <= 4 ? 0 : i < 4 ? -1 : 1;
+    const half = i < 4 ? -1 : 1;
+    const side = n <= 4 ? 0 : half;
     const a = (arm * Math.PI) / 2;
     const dist = 10.4;
     const lat = side * 2.3;
