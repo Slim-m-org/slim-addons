@@ -4,7 +4,8 @@ import { CRATE_COST, LAMP_COST, POWER_COST, UPGRADES, BOARDS, type Door, type La
 export const SURVIVAL_MAP = 3;
 export const MAP_NAME = 'Frostline Station';
 export const FIELD_HALF = 42;
-export const WALL_H = 5.2;
+// Above what a jump and a mantle reach from the highest crypt or deck, about 5.7 m.
+export const WALL_H = 7;
 export const ROOF_Y = WALL_H + 0.3;
 export const LOFT_Y = 2.3;
 export const BLUFF_Y = 2.1;

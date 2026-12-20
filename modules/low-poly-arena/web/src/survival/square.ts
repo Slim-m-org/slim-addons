@@ -4,7 +4,8 @@ import { CRATE_COST, NO_GATE, QUEST_ROPE, UPGRADES, type Door, type LayoutDef, t
 export const SQUARE_ID = 4;
 export const SQ_EDGE_X = 30.75;
 export const SQ_EDGE_Z = 18.75;
-export const SQ_WALL_H = 4.8;
+// Walls stand well above what a jump and a mantle reach from the highest roof or stall (about 5.7 m).
+export const SQ_WALL_H = 7;
 // The avenue between the two market wings, and the wall across it that shuts off the north terrace.
 export const AVENUE_X = 14.25;
 export const BAND_Z = -9.75;
