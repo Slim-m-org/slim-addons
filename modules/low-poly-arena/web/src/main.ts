@@ -479,6 +479,12 @@ function startNet(): void {
 function boot(): void {
   session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
   survival = new SurvivalClient(session, audio, { top: ui.topCol, team: ui.leftCol, corner: ui.cornerL });
+  session.sv.heard = (z) => {
+    const night = nightWatch.step(session.world.id, z, session.mySlot);
+    if (!night) return;
+    career.nights.add(night);
+    career.save(performance.now(), true);
+  };
   if (!hasWebGl()) {
     ui.fatal('WebGL is not available', 'This game draws in 3D with WebGL, and this browser or device has it turned off or does not support it. Try another browser, or enable hardware acceleration.');
     return;
@@ -787,11 +793,6 @@ function frame(nowMs: number): void {
     name: (by >= 0 && session.scoreboard().find((row) => row.slot === by)?.name) || 'Somebody', now: { mode: session.mode, map: session.world.id, bots: session.bots, level: session.level },
   });
   ui.setKit(session.kit, session.usesKits);
-  const night = nightWatch.step(session.world.id, session.sv.frame, session.mySlot);
-  if (night) {
-    career.nights.add(night);
-    career.save(nowMs, true);
-  }
   ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);

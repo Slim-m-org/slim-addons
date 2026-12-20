@@ -56,6 +56,8 @@ export class SurvivalGame {
   // Seconds since the first wave began, and the most players the run has had at once.
   runSecs = 0;
   crew = 0;
+  // False once an older host has led the run, as the time it took is then not known.
+  timed = true;
   readonly players = new Map<number, Pl>();
   readonly history = new FoeHistory();
   private spawnIn = 0;
@@ -96,6 +98,7 @@ export class SurvivalGame {
     this.won = false;
     this.runSecs = 0;
     this.crew = 0;
+    this.timed = true;
     this.trapPay = 0;
     this.players.clear();
     this.history.clear();
@@ -184,8 +187,10 @@ export class SurvivalGame {
       return;
     }
     if (this.players.size === 0) return;
-    if (this.wave > 0) this.runSecs += dt;
-    this.crew = Math.max(this.crew, this.players.size);
+    if (this.wave > 0) {
+      this.runSecs += dt;
+      this.crew = Math.max(this.crew, this.players.size);
+    }
     this.stepGifts(dt);
     this.stepPlayers(dt);
     if (!this.quest.step(this, dt)) this.stepWaves(dt);
