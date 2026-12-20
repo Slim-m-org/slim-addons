@@ -94,8 +94,10 @@ try {
     await sleep(800);
     const asked = await d.eval(`!document.getElementById('ask').hidden`);
     await d.shot(`${SHOTS}/35-ask.png`);
-    if (asked) await clickOn(d, '#ask-no');
-    return { asked, mode: await d.eval(`__freedoom.mode()`) };
+    await d.eval(`document.body.focus()`);
+    await d.tap('Escape');
+    await sleep(300);
+    return { asked, askedAfterEscape: await d.eval(`!document.getElementById('ask').hidden`), mode: await d.eval(`__freedoom.mode()`) };
   });
   await step('Load your save brings back E1M7', async () => {
     await clickOn(d, '#loadsave');

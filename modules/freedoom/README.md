@@ -52,7 +52,8 @@ A savegame of the engine is tens of KiB, so:
 - settings and the level reached go in the one value (about 120 bytes);
 - the start of each level is one small store value `a`: level, skill and what the player carries (about 300 bytes). Coming back through it replays the level from its start, so it never needs the engine's save file;
 - a save of your own is the engine's save file. Its world part holds only what changed since the level loaded, its monster records are transposed so that like fields sit together, and the result is deflated (E1M7 at skill 4: 102 KB raw, about 15 KB), cut into 1500 byte pieces and written as base64 under `m.<token>.<n>`, with a new token for every save;
-- the meta value `m` names the token, the piece count, a checksum, the engine save version and the data id. It is switched last, with the store's `ver` check, so a save cut short or two devices saving at once leave the old save whole; the pieces of the loser are removed afterwards;
+- the meta value `m` names the token, the piece count, a checksum, the engine save version and the data id. It is switched last, with the store's `ver` check, so a save cut short or two devices saving at once leave the old save whole; the pieces of the loser are removed afterwards. Monsters keep their targets and fire flicker lights keep running after a load. Pieces no meta names (an interrupted save) are cleared before the next write, those of another copy only once a minute old. If the answer to the meta write is lost, the meta is read again before anything is deleted;
+- a save that fits only without the earlier one asks to replace it, and your save can be deleted from the pause menu; a save made while dead is refused;
 - a save made by other game data or another engine layout is refused with a sentence, not loaded.
 
 The engine's own Save Game and Load Game menu entries say that saving is in the page's pause menu.

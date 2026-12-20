@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
+// What the start screen knows about the person's saved progress, kept current as levels are reached.
+
+const TOAST_GAP_MS = 30000;
+
+/**
+ * @param {{ saves: any, now?: () => number }} deps
+ */
+export function createProgress({ saves, now = () => Date.now() }) {
+  let entry = null;
+  let manual = null;
+  let generation = 0;
+  /** @type {Promise<any>} */
+  let refreshing = Promise.resolve();
+
+  const api = {
+    get entry() {
+      return entry;
+    },
+    get manual() {
+      return manual;
+    },
+    /** Reads both again. An answer that arrives after a newer entry was written does not replace it, and a read that failed changes nothing. */
+    refresh() {
+      const mine = ++generation;
+      refreshing = (async () => {
+        const [start, save] = await Promise.all([saves.readStart(), saves.describeManual()]);
+        if (mine !== generation) return { start, save };
+        if (!start?.unknown) entry = start && !start.incompatible ? start : null;
+        if (!save?.unknown) manual = save && !save.incompatible ? save : null;
+        return { start, save };
+      })();
+      return refreshing;
+    },
+    /** Resolves when the read in progress is over, or after `ms` whichever is first. */
+    settled(ms = 5000) {
+      return Promise.race([refreshing.catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+    },
+    /** The entry the server has just taken is the progress now, whatever an older read still says. */
+    adopt(written) {
+      generation++;
+      entry = { ...written, at: now() };
+    },
+    adoptManual(label) {
+      generation++;
+      manual = { label, at: now() };
+    },
+    clearManual() {
+      generation++;
+      manual = null;
+    },
+  };
+  return api;
+}
+
+/** Tells about a failed autosave at once, then at most every half minute. */
+export function createFailureNotice({ toast, now = () => performance.now() }) {
+  let last = -Infinity;
+  return (result) => {
+    if (result.ok || now() - last < TOAST_GAP_MS) return false;
+    last = now();
+    toast(`Your progress was not kept: ${result.reason}`);
+    return true;
+  };
+}
+
+/** What to tell when the connection to the server is gone for good: on the start screen, or over the game. */
+export function announceEnd({ mode, say, toast }, sentence) {
+  say(sentence);
+  if (mode !== 'start') toast(sentence);
+}

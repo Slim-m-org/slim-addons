@@ -23,8 +23,8 @@ const silent = { sfxStart() {}, sfxParams() {}, sfxStop() {}, sfxPlaying: () => 
 export const quietAudio = { ...silent, attachMusic() {}, reset() {} };
 
 /** The engine alone, ticking by `run(n)` at the clock the page uses. */
-export async function boot({ warp = [1, 1], skill = 3, data = wad, file = 'freedoom1.wad', log } = {}) {
-  const engine = await bootEngine({ createDoom: globalThis.createDoom, wasm, wad: data, file, args: engineArgs({ file, skill, warp }), freedoomNames: true, slim: silent, log });
+export async function boot({ warp = [1, 1], skill = 3, data = wad, file = 'freedoom1.wad', log, createDoom = globalThis.createDoom } = {}) {
+  const engine = await bootEngine({ createDoom, wasm, wad: data, file, args: engineArgs({ file, skill, warp }), freedoomNames: true, slim: silent, log });
   let n = 0;
   engine.run = (tics) => {
     for (let i = 0; i < tics; i++) engine.tick(engineTimeOf(++n));

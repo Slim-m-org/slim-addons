@@ -53,7 +53,7 @@ void P_ArchiveWorld (void);
 void P_SlimSnapshotWorld (void);
 
 // The layout of what P_Archive* write; bump it with any change to them.
-#define SLIM_SAVE_VERSION 1
+#define SLIM_SAVE_VERSION 2
 void P_UnArchiveWorld (void);
 void P_ArchiveThinkers (void);
 void P_UnArchiveThinkers (void);

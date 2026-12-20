@@ -1,4 +1,4 @@
-// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): the Read This screens are removed, and Save Game and Load Game point to the pause menu of the page.
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): the Read This screens are removed, and Save Game, Load Game and New Game point to the pause menu of the page.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -916,6 +916,9 @@ void M_DrawNewGame(void)
 
 void M_NewGame(int choice)
 {
+    M_StartMessage("new games start from the\npause menu of the page.\n\npress escape, then use\nthe new game list.\n\npress any key.", NULL, false);
+    return;
+
     if (netgame && !demoplayback)
     {
 	M_StartMessage(DEH_String(NEWGAME),NULL,false);

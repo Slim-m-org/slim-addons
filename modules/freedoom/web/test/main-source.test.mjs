@@ -25,3 +25,25 @@ test('each button that starts a game turns sound on before it waits for anything
     assert.ok(start < wait, `${id} waits before it starts the sound`);
   }
 });
+
+test('Play waits for the saved progress to be read before it decides whether to ask', () => {
+  const body = handler('play');
+  assert.ok(body.indexOf('progress.settled(') >= 0 && body.indexOf('progress.settled(') < body.indexOf('mayReplaceProgress('));
+});
+
+test('Escape answers a question that is up before it does anything else', () => {
+  const at = code.indexOf("addEventListener('keydown'");
+  const body = code.slice(at, code.indexOf('});', at));
+  assert.ok(body.indexOf('ask.cancel()') >= 0 && body.indexOf('ask.cancel()') < body.indexOf('closePause()'));
+});
+
+test('whether the tab is hidden is asked when the engine is up, not once before it loads', () => {
+  assert.match(code, /hidden: \(\) => document\.hidden/);
+  assert.doesNotMatch(code, /paused: document\.hidden/);
+});
+
+test('a game that stops closes the pause sheet and any question over it', () => {
+  const at = code.indexOf('function showFatal');
+  const body = code.slice(at, code.indexOf('\n}\n', at));
+  assert.ok(body.includes('pauseMenu.close()') && body.includes('ask.cancel()'));
+});

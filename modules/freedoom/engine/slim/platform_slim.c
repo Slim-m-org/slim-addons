@@ -13,7 +13,9 @@
 #include "doomstat.h"
 #include "g_game.h"
 #include "m_argv.h"
+#include "p_local.h"
 #include "p_mobj.h"
+#include "p_spec.h"
 #include "p_saveg.h"
 
 #include "s_sound.h"
@@ -131,6 +133,21 @@ EMSCRIPTEN_KEEPALIVE uint32_t *slim_screen(void)
 }
 
 // gamestate, episode, map, tic, health, menu open, level start tic, paused
+static int slim_count_thinkers(int targeting)
+{
+    int n = 0;
+    thinker_t *th;
+
+    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        if (targeting && th->function.acp1 == (actionf_p1) P_MobjThinker && ((mobj_t *) th)->target)
+            n++;
+        else if (!targeting && th->function.acp1 == (actionf_p1) T_FireFlicker)
+            n++;
+    }
+    return n;
+}
+
 EMSCRIPTEN_KEEPALIVE int slim_state(int field)
 {
     switch (field)
@@ -151,6 +168,8 @@ EMSCRIPTEN_KEEPALIVE int slim_state(int field)
         case 13: return slim_span_stride;
         case 14: return players[consoleplayer].mo ? (int) (players[consoleplayer].mo->angle >> 16) : -1;
         case 15: return players[consoleplayer].message != NULL;
+        case 16: return slim_count_thinkers(0);
+        case 17: return slim_count_thinkers(1);
         default: return -1;
     }
 }
@@ -186,6 +205,12 @@ EMSCRIPTEN_KEEPALIVE void slim_save(int slot)
     extern int slim_quiet_save;
     slim_quiet_save = slot == 0;
     G_SaveGame(slot, "SLIM");
+}
+
+EMSCRIPTEN_KEEPALIVE void slim_kill(void)
+{
+    if (players[consoleplayer].mo)
+        P_DamageMobj(players[consoleplayer].mo, NULL, NULL, 10000);
 }
 
 EMSCRIPTEN_KEEPALIVE void slim_load(int slot)

@@ -3,21 +3,13 @@
 // The pause menu: sound, turning speed, saved games, a new game, leave.
 
 import { MISMATCH } from './savestore.js';
+import { slotLine as describeSlot } from './slotinfo.js';
 import { $, fillSelect } from './startscreen.js';
 import { SKILLS } from './text.js';
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 
-function ago(at) {
-  if (!at) return '';
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 90) return 'just now';
-  if (s < 5400) return `${Math.round(s / 60)} min ago`;
-  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} days ago`;
-}
-
-export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey, mayReplaceProgress, onSaved }) {
+export function createPauseMenu({ askReplace, getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey, mayReplaceProgress, onSaved }) {
   const root = $('pause');
   const state = { openedAt: 0 };
 
@@ -80,13 +72,13 @@ export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, is
 
   async function readStart() {
     const entry = await saves.readStart();
-    if (!entry || entry.incompatible) return entry;
+    if (!entry || entry.incompatible || entry.unknown) return entry;
     return { run: () => session.restoreStart(entry) };
   }
 
   async function readManual() {
     const found = await saves.readManual();
-    if (!found || found.incompatible) return found;
+    if (!found || found.incompatible || found.unknown) return found;
     return { run: () => session.load(found.bytes) };
   }
 
@@ -104,8 +96,9 @@ export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, is
     load.addEventListener('click', async () => {
       load.disabled = true;
       const found = await row.read();
-      if (!found || found.incompatible) {
-        toast(found?.incompatible ? MISMATCH : 'That save could not be read');
+      if (!found || found.incompatible || found.unknown) {
+        toast(found?.incompatible ? MISMATCH : found?.unknown ? 'The server did not answer, so that save could not be read. Try again.' : 'That save could not be read');
+        load.disabled = Boolean(found?.incompatible);
         return;
       }
       onClose();
@@ -117,28 +110,57 @@ export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, is
       save.className = 'btn';
       save.textContent = 'Save';
       save.addEventListener('click', () => saveNow(save));
-      line.append(save, load);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn';
+      del.textContent = 'Delete';
+      del.disabled = true;
+      del.addEventListener('click', () => deleteNow(del));
+      line.append(save, load, del);
+      row.onDescribed = (d) => {
+        del.disabled = !d || d.unknown === true;
+      };
     } else {
-      line.append(document.createElement('span'), load);
+      line.append(document.createElement('span'), load, document.createElement('span'));
     }
     row.describe().then((d) => {
-      info.textContent = d ? `${row.name}: ${d.label}, ${ago(d.at)}${d.incompatible ? ', from another version' : ''}` : `${row.name}: empty`;
-      load.disabled = !d || d.incompatible === true;
+      const shown = describeSlot(row.name, d);
+      info.textContent = shown.text;
+      load.disabled = !shown.canLoad;
+      row.onDescribed?.(d);
     });
     return line;
   }
 
-  function saveNow(button) {
+  async function deleteNow(button) {
+    button.disabled = true;
+    if (!(await askReplace('Delete your save? This cannot be undone.', 'Delete it', 'Keep it'))) {
+      button.disabled = false;
+      return;
+    }
+    const result = await saves.deleteManual();
+    toast(result.ok ? 'Deleted' : result.reason);
+    drawSlots();
+    if (result.ok) onSaved();
+  }
+
+  function saveNow(button, replace = false) {
     button.disabled = true;
     const levelName = `E${session.engine.state('episode')}M${session.engine.state('map')}`;
-    const started = session.saveManual(levelName, (result) => {
+    const started = session.saveManual(levelName, async (result) => {
+      if (result.needsReplace && !replace) {
+        const sure = await askReplace(result.reason, 'Replace it', 'Keep it');
+        if (sure) saveNow(button, true);
+        else button.disabled = false;
+        return;
+      }
       toast(result.ok ? 'Saved' : result.reason);
       button.disabled = false;
       drawSlots();
       if (result.ok) onSaved();
-    });
-    if (!started) {
-      toast('Nothing to save right now');
+    }, replace);
+    if (started !== true) {
+      toast(started);
       button.disabled = false;
       return;
     }

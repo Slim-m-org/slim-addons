@@ -1,4 +1,4 @@
-// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save holds only the sectors and lines that changed since the level loaded, a save format version, and the span of the monster records.
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save holds only the sectors and lines that changed since the level loaded, a save format version, the span of the monster records, no pointers that are rebuilt on load, monsters keep their target, and fire flicker lights keep running after a load.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -255,8 +255,8 @@ static void saveg_read_actionf_t(actionf_t *str)
 
 static void saveg_write_actionf_t(actionf_t *str)
 {
-    // actionf_p1 acp1;
-    saveg_writep(str->acp1);
+    // actionf_p1 acp1; rebuilt on load, so zero to keep the save small
+    saveg_write32(0);
 }
 
 //
@@ -286,11 +286,11 @@ static void saveg_read_thinker_t(thinker_t *str)
 
 static void saveg_write_thinker_t(thinker_t *str)
 {
-    // struct thinker_s* prev;
-    saveg_writep(str->prev);
+    // struct thinker_s* prev; rebuilt on load
+    saveg_write32(0);
 
-    // struct thinker_s* next;
-    saveg_writep(str->next);
+    // struct thinker_s* next; rebuilt on load
+    saveg_write32(0);
 
     // think_t function;
     saveg_write_think_t(&str->function);
@@ -420,6 +420,23 @@ static void saveg_read_mobj_t(mobj_t *str)
     str->tracer = saveg_readp();
 }
 
+#define SLIM_MAX_MOBJS 8192
+
+static mobj_t *slim_saved_mobjs[SLIM_MAX_MOBJS];
+static int slim_saved_count;
+
+static int slim_mobj_index(mobj_t *target)
+{
+    int i;
+
+    for (i = 0; target && i < slim_saved_count; i++)
+    {
+        if (slim_saved_mobjs[i] == target)
+            return i + 1;
+    }
+    return 0;
+}
+
 static void saveg_write_mobj_t(mobj_t *str)
 {
     // thinker_t thinker;
@@ -435,10 +452,10 @@ static void saveg_write_mobj_t(mobj_t *str)
     saveg_write32(str->z);
 
     // struct mobj_s* snext;
-    saveg_writep(str->snext);
+    saveg_write32(0);
 
     // struct mobj_s* sprev;
-    saveg_writep(str->sprev);
+    saveg_write32(0);
 
     // angle_t angle;
     saveg_write32(str->angle);
@@ -450,13 +467,13 @@ static void saveg_write_mobj_t(mobj_t *str)
     saveg_write32(str->frame);
 
     // struct mobj_s* bnext;
-    saveg_writep(str->bnext);
+    saveg_write32(0);
 
     // struct mobj_s* bprev;
-    saveg_writep(str->bprev);
+    saveg_write32(0);
 
     // struct subsector_s* subsector;
-    saveg_writep(str->subsector);
+    saveg_write32(0);
 
     // fixed_t floorz;
     saveg_write32(str->floorz);
@@ -486,7 +503,7 @@ static void saveg_write_mobj_t(mobj_t *str)
     saveg_write_enum(str->type);
 
     // mobjinfo_t* info;
-    saveg_writep(str->info);
+    saveg_write32(0);
 
     // int tics;
     saveg_write32(str->tics);
@@ -506,8 +523,8 @@ static void saveg_write_mobj_t(mobj_t *str)
     // int movecount;
     saveg_write32(str->movecount);
 
-    // struct mobj_s* target;
-    saveg_writep(str->target);
+    // struct mobj_s* target, as the place of the monster in this save plus one
+    saveg_write32(slim_mobj_index(str->target));
 
     // int reactiontime;
     saveg_write32(str->reactiontime);
@@ -532,7 +549,7 @@ static void saveg_write_mobj_t(mobj_t *str)
     saveg_write_mapthing_t(&str->spawnpoint);
 
     // struct mobj_s* tracer;
-    saveg_writep(str->tracer);
+    saveg_write32(0);
 }
 
 
@@ -1684,6 +1701,13 @@ void P_ArchiveThinkers (void)
     slim_span_start = ftell(save_stream);
     slim_span_count = 0;
 
+    slim_saved_count = 0;
+    for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
+    {
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker && slim_saved_count < SLIM_MAX_MOBJS)
+            slim_saved_mobjs[slim_saved_count++] = (mobj_t *) th;
+    }
+
     // save off the current thinkers
     for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
     {
@@ -1711,14 +1735,20 @@ void P_ArchiveThinkers (void)
 //
 // P_UnArchiveThinkers
 //
+static thinker_t *slim_kept_lights[SLIM_MAX_MOBJS];
+static int slim_target_wanted[SLIM_MAX_MOBJS];
+
 void P_UnArchiveThinkers (void)
 {
     byte		tclass;
     thinker_t*		currentthinker;
     thinker_t*		next;
     mobj_t*		mobj;
-    
-    // remove all the current thinkers
+    int			loaded = 0;
+    int			kept = 0;
+    int			i;
+
+    // remove all the current thinkers, except the flickering lights, which a save does not hold
     currentthinker = thinkercap.next;
     while (currentthinker != &thinkercap)
     {
@@ -1726,12 +1756,16 @@ void P_UnArchiveThinkers (void)
 	
 	if (currentthinker->function.acp1 == (actionf_p1)P_MobjThinker)
 	    P_RemoveMobj ((mobj_t *)currentthinker);
+	else if (currentthinker->function.acp1 == (actionf_p1)T_FireFlicker && kept < SLIM_MAX_MOBJS)
+	    slim_kept_lights[kept++] = currentthinker;
 	else
 	    Z_Free (currentthinker);
 
 	currentthinker = next;
     }
     P_InitThinkers ();
+    for (i = 0; i < kept; i++)
+	P_AddThinker (slim_kept_lights[i]);
     
     // read in saved thinkers
     while (1)
@@ -1740,6 +1774,13 @@ void P_UnArchiveThinkers (void)
 	switch (tclass)
 	{
 	  case tc_end:
+	    for (i = 0; i < loaded; i++)
+	    {
+		int want = slim_target_wanted[i];
+
+		if (want > 0 && want <= loaded)
+		    slim_saved_mobjs[i]->target = slim_saved_mobjs[want - 1];
+	    }
 	    return; 	// end of list
 			
 	  case tc_mobj:
@@ -1747,6 +1788,12 @@ void P_UnArchiveThinkers (void)
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
             saveg_read_mobj_t(mobj);
 
+	    if (loaded < SLIM_MAX_MOBJS)
+	    {
+		slim_saved_mobjs[loaded] = mobj;
+		slim_target_wanted[loaded] = (int) (intptr_t) mobj->target;
+		loaded++;
+	    }
 	    mobj->target = NULL;
             mobj->tracer = NULL;
 	    P_SetThingPosition (mobj);

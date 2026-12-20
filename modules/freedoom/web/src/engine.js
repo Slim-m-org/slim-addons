@@ -3,7 +3,7 @@
 // The Doom engine compiled to wasm, behind the few calls the page needs.
 
 export const GAMESTATE = { LEVEL: 0, INTERMISSION: 1, FINALE: 2, DEMOSCREEN: 3 };
-const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9, skill: 10, spanStart: 11, spanCount: 12, spanStride: 13, angle: 14, message: 15 };
+const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9, skill: 10, spanStart: 11, spanCount: 12, spanStride: 13, angle: 14, message: 15, flickers: 16, targets: 17 };
 
 function cString(heap, ptr) {
   let end = ptr;
@@ -37,16 +37,21 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
     }
   };
 
+  // An engine that stopped on its own error has said so; a trap without one is a crash, not whatever it printed last.
+  const whyStopped = (e) => {
+    const said = lastError();
+    if (said) return { reason: said, exit: false };
+    if (e?.name === 'ExitStatus') return { reason: 'The game ended.', exit: e.status === 0 };
+    return { reason: `The game crashed (${String(e?.message ?? e).slice(0, 100)}).`, exit: false };
+  };
+
   // The engine leaves through exit(), which reaches here as an exception; the error it printed is the reason.
   const guard = (fn) => (...a) => {
     if (dead) return undefined;
     try {
       return fn(...a);
     } catch (e) {
-      const said = lastError();
-      if (said) dead = { reason: said, exit: false };
-      else if (e?.name === 'ExitStatus') dead = { reason: 'The game ended.', exit: e.status === 0 };
-      else dead = { reason: lines.at(-1) ?? String(e?.message ?? e), exit: false };
+      dead = whyStopped(e);
       return undefined;
     }
   };
@@ -86,6 +91,8 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
     volumes: guard((sfx, music) => mod._slim_volumes(sfx, music)),
     newGame: guard((skill, episode, map) => mod._slim_new_game(skill, episode, map)),
     saveToSlot: guard((slot) => mod._slim_save(slot)),
+    /** Takes all the player's health at once, for tests of what a dead player can do. */
+    kill: guard(() => mod._slim_kill()),
     loadFromSlot: guard((slot) => mod._slim_load(slot)),
     savePath: (slot) => cString(mod.HEAPU8, mod._slim_save_path(slot)),
     readFile(path) {

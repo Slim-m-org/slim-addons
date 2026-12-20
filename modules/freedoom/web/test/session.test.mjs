@@ -75,7 +75,7 @@ test('a level-start entry brings the player back to that level with the same thi
 
 test('a page that is hidden while the engine starts does not run it', async () => {
   const rig = sessionRig();
-  await rig.start({ paused: true });
+  await rig.start({ hidden: () => true });
   assert.equal(rig.session.running, false);
   rig.frames(30);
   assert.equal(rig.session.engine.state('tic') < 100, true);
@@ -102,4 +102,85 @@ test('the engine stopping reaches the page with the engine own reason', async ()
   rig.frames(10);
   rig.session.engine.key(true, KEYS.use);
   assert.equal(rig.calls.failures.length, 0);
+});
+
+test('Level start: Load starts the level over, with the carry-over, even on the same level and skill, and a dead player is alive again', async () => {
+  const rig = sessionRig();
+  await rig.start({ warp: [1, 2], skill: 3 });
+  rig.frames(60);
+  const entry = { skill: 3, episode: 1, map: 2, carry: rig.session.engine.carry(), label: 'E1M2' };
+  rig.session.engine.key(true, KEYS.up);
+  rig.frames(180);
+  rig.session.engine.key(false, KEYS.up);
+  rig.session.engine.kill();
+  rig.frames(90);
+  const e = rig.session.engine;
+  assert.ok(e.state('health') <= 0, 'the player is dead');
+  assert.ok(e.state('tic') - e.state('levelStart') > 100);
+  rig.session.restoreStart(entry);
+  assert.ok(e.state('tic') - e.state('levelStart') < 20, 'the level began again');
+  assert.ok(e.state('health') > 0, 'the player is alive');
+});
+
+test('a new game on the same level at another skill is saved at its start too', async () => {
+  const rig = sessionRig();
+  await rig.start({ warp: [1, 2], skill: 3 });
+  rig.frames(80);
+  rig.session.newGame(5, 1, 2);
+  rig.frames(80);
+  assert.deepEqual(rig.calls.started.map((x) => [x.map, x.skill]), [[2, 3], [2, 5]]);
+});
+
+test('saving while dead is refused with a sentence and starts nothing', async () => {
+  const rig = sessionRig();
+  await rig.start({ warp: [1, 2], skill: 3 });
+  rig.frames(30);
+  rig.session.engine.kill();
+  rig.frames(90);
+  let answered = false;
+  const result = rig.session.saveManual('E1M2', () => {
+    answered = true;
+  });
+  assert.equal(typeof result, 'string');
+  assert.match(result, /dead/);
+  rig.session.finishSaves();
+  assert.equal(answered, false);
+  assert.ok(rig.session.engine.state('health') <= 0, 'the save did not bring the player back');
+});
+
+test('a save always gets an answer, and an old file in the slot is never stored under the new label', async () => {
+  const stored = [];
+  const rig = sessionRig({ saves: { storeManual: async (bytes) => (stored.push(bytes), { ok: true }) } });
+  await rig.start({ warp: [1, 2], skill: 3 });
+  rig.frames(40);
+  const engine = rig.session.engine;
+  engine.writeFile(engine.savePath(1), Uint8Array.of(1, 2, 3));
+  engine.saveToSlot = () => {};
+  const answers = [];
+  assert.equal(rig.session.saveManual('E1M2', (r) => answers.push(r)), true);
+  rig.session.finishSaves();
+  assert.equal(answers.length, 1);
+  assert.equal(answers[0].ok, false);
+  assert.deepEqual(stored, []);
+});
+
+test('the tab being hidden when the engine is up, not when the start was asked for, decides whether the game runs', async () => {
+  const rig = sessionRig();
+  let hidden = false;
+  const createDoom = async (options) => {
+    hidden = true;
+    return globalThis.createDoom(options);
+  };
+  await rig.start({ createDoom, hidden: () => hidden });
+  assert.equal(rig.session.running, false);
+});
+
+test('the music callback of a game that was left plays silence instead of throwing', async () => {
+  let fill = null;
+  const rig = sessionRig({ audio: { sfxStart() {}, sfxParams() {}, sfxStop() {}, sfxPlaying: () => false, reset() {}, attachMusic: (f) => (fill = f) } });
+  await rig.start();
+  rig.session.stop();
+  const out = fill(256);
+  assert.equal(out.length, 512);
+  assert.ok(out.every((v) => v === 0));
 });

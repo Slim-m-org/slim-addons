@@ -1,129 +1,185 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The save store against the stand-in for the server's per-person store: same limits, same version check.
+// The save store against the stand-in for the server's per-person store: its limits, its request budget, lost answers and cut connections.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { StoreStandIn } from '../dev/store.mjs';
 import { DATA_ID, ENGINE_SAVE_VERSION, META_KEY, PIECE_BYTES, START_KEY } from '../src/saves.js';
-import { MISMATCH, createSaveStore } from '../src/savestore.js';
+import { MISMATCH, NO_STORE, OFFLINE, createSaveStore } from '../src/savestore.js';
+import { noise, storeRig } from './support/store.mjs';
 
-/** A relay that talks to one shared stand-in store, as each page of a person does. */
-function relayOn(store, { cut = Infinity, limits = store.limits() } = {}) {
-  let sent = 0;
-  const call = async (op, extra) => {
-    if (sent++ >= cut) return null;
-    await null;
-    const frame = store.answer({ user: 'u1', name: 'Ada' }, { t: 'store', id: sent, op, ...extra });
-    return frame;
-  };
-  return {
-    ready: true,
-    storeLimits: limits,
-    storeRead: (key) => call('get', { key }).then((a) => (a?.ok ? { d: a.d ?? null, ver: a.ver ?? 0 } : null)),
-    storeWrite: (key, d, ver) => call('set', { key, d, ...(ver === undefined ? {} : { ver }) }).then((a) => (a ? { ok: a.ok, error: a.error ?? null } : { ok: false, error: 'offline' })),
-    storeDelete: (key) => call('delete', { key }).then((a) => a?.ok === true),
-    storeKeys: () => call('keys', {}).then((a) => (a?.ok ? a.keys : null)),
-  };
+const pieces = (n) => noise(n * PIECE_BYTES - 40);
+const entry = { skill: 4, episode: 1, map: 7, carry: Array.from({ length: 25 }, (_, i) => i * 40), label: 'E1M7' };
+
+function rig(t, o) {
+  const r = storeRig(o);
+  t.after(() => r.close());
+  return { r, saves: createSaveStore(r.connect(), r.options) };
 }
 
-const standIn = () => {
-  const store = new StoreStandIn(false);
-  store.spend = () => true;
-  return store;
-};
-const fast = { retryMs: 1 };
-
-let seed = 12345;
-const noise = (n, repeat = 1) => Uint8Array.from({ length: n }, (_, i) => (i % repeat === 0 ? ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >> 16) & 255 : 0));
-const save = (n) => noise(n, 6);
-
-test('a level start is one small value that always fits', async () => {
-  const store = standIn();
-  const saves = createSaveStore(relayOn(store), fast);
-  const entry = { skill: 4, episode: 1, map: 7, carry: Array.from({ length: 25 }, (_, i) => i * 40), label: 'E1M7' };
+test('a level start is one small value that always fits', async (t) => {
+  const { r, saves } = rig(t);
   assert.deepEqual(await saves.storeStart(entry), { ok: true });
   const back = await saves.readStart();
   assert.deepEqual([back.skill, back.episode, back.map, back.label], [4, 1, 7, 'E1M7']);
   assert.deepEqual(back.carry, entry.carry);
-  assert.ok(JSON.stringify(store.rows.find((r) => r.key === START_KEY).text).length < 600);
+  assert.ok(r.store.rows.find((x) => x.key === START_KEY).text.length < 600);
 });
 
-test('a save of your own comes back whole', async () => {
-  const saves = createSaveStore(relayOn(standIn()), fast);
-  const bytes = save(60000);
+test('a save of your own comes back whole, over a request budget that runs dry along the way', async (t) => {
+  const { r, saves } = rig(t, { ms: 5 });
+  for (const label of ['E1M1', 'E1M2', 'E1M2']) await saves.storeManual(pieces(14), label);
+  const bytes = pieces(14);
   assert.deepEqual(await saves.storeManual(bytes, 'E1M3'), { ok: true });
+  assert.ok(r.seen.busy > 0, 'the server said busy at least once');
   const found = await saves.readManual();
   assert.deepEqual(found.bytes, bytes);
-  assert.equal(found.label, 'E1M3');
   assert.equal((await saves.describeManual()).label, 'E1M3');
 });
 
-test('a save cut short leaves the earlier one readable', async () => {
-  const store = standIn();
-  const first = save(40000);
-  await createSaveStore(relayOn(store), fast).storeManual(first, 'E1M1');
-  for (const cut of [2, 5, 9]) {
-    const failing = createSaveStore(relayOn(store, { cut }), fast);
-    const result = await failing.storeManual(save(45000), 'E1M2');
-    assert.equal(result.ok, false, `cut after ${cut}`);
-    const found = await createSaveStore(relayOn(store), fast).readManual();
-    assert.deepEqual(found?.bytes, first, `cut after ${cut}`);
+test('a save cut short leaves the earlier one readable', async (t) => {
+  const { r, saves } = rig(t);
+  const first = pieces(6);
+  await saves.storeManual(first, 'E1M1');
+  for (const after of [2, 5, 9]) {
+    r.clearFaults();
+    const start = r.calls.length;
+    r.fault((c) => (c.n >= start + after ? 'cut' : undefined));
+    const result = await saves.storeManual(pieces(8), 'E1M2');
+    assert.equal(result.ok, false, `cut after ${after}`);
+    r.clearFaults();
+    assert.deepEqual((await saves.readManual()).bytes, first, `cut after ${after}`);
   }
 });
 
-test('pieces left by a save that was cut short are cleared by the next one', async () => {
-  const store = standIn();
-  const saves = createSaveStore(relayOn(store), fast);
-  await createSaveStore(relayOn(store, { cut: 8 }), fast).storeManual(save(40000), 'E1M1');
-  await saves.storeManual(save(30000), 'E1M2');
+test('one interrupted save of twelve or more pieces does not block saving: its leftovers go before the next write', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(13), 'E1M1');
+  const start = r.calls.length;
+  r.fault((c) => (c.n >= start + 14 ? 'cut' : undefined));
+  assert.equal((await saves.storeManual(pieces(13), 'E1M2')).ok, false);
+  r.clearFaults();
+  assert.ok(r.pieceKeys().length > 13, 'the interrupted save left pieces behind');
+  const again = pieces(13);
+  assert.deepEqual(await saves.storeManual(again, 'E1M3'), { ok: true });
+  assert.deepEqual((await saves.readManual()).bytes, again);
   await saves.idle();
-  const tokens = new Set(store.rows.filter((r) => r.key.startsWith('m.')).map((r) => r.key.split('.')[1]));
-  assert.equal(tokens.size, 1);
+  assert.equal(r.pieceKeys().length, 13);
 });
 
-test('two pages saving at once never mix their pieces: one save wins whole and the other says so', async () => {
-  const store = standIn();
-  await createSaveStore(relayOn(store), fast).storeManual(save(20000), 'E1M1');
-  const a = save(40000);
-  const b = save(41000);
-  const [ra, rb] = await Promise.all([createSaveStore(relayOn(store), fast).storeManual(a, 'E1M2'), createSaveStore(relayOn(store), fast).storeManual(b, 'E1M3')]);
-  assert.equal([ra, rb].filter((r) => r.ok).length, 1, JSON.stringify([ra, rb]));
-  const loser = [ra, rb].find((r) => !r.ok);
-  assert.match(loser.reason, /same moment/);
-  const found = await createSaveStore(relayOn(store), fast).readManual();
-  assert.ok(found.label === 'E1M2' || found.label === 'E1M3');
+test('leftovers of another copy of the game are cleared once they are old, and spared while they may still be a save in progress', async (t) => {
+  const r = storeRig();
+  t.after(() => r.close());
+  const quick = { ...r.options, retryMs: 20 };
+  const saves = createSaveStore(r.connect(), quick);
+  const other = createSaveStore(r.connect(), quick);
+  await saves.storeManual(pieces(13), 'E1M1');
+  const start = r.calls.length;
+  r.fault((c) => (c.n >= start + 14 ? 'cut' : undefined));
+  await other.storeManual(pieces(13), 'E1M2');
+  r.clearFaults();
+  const young = await saves.storeManual(pieces(13), 'E1M3');
+  assert.equal(young.ok, false, 'the young pieces of the other copy are left alone, so there is no room');
+  assert.match(young.reason, /no room/);
+  r.advance(61000);
+  assert.deepEqual(await saves.storeManual(pieces(13), 'E1M3'), { ok: true });
+});
+
+test('pieces whose delete was refused are tried again and not forgotten', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(5), 'E1M1');
+  let refused = 0;
+  r.fault((c) => (c.op === 'delete' && refused++ < 2 ? 'cut' : undefined));
+  r.fault((c) => (c.op === 'set' && c.key === META_KEY ? 'lose' : undefined));
+  const result = await saves.storeManual(pieces(5), 'E1M2');
+  assert.equal(result.ok, true);
+  r.clearFaults();
+  await saves.idle();
+  assert.equal(r.pieceKeys().length, 5);
+});
+
+test('a meta write that went through but was never answered counts as saved, and nothing is thrown away', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(4), 'E1M1');
+  r.fault((c) => (c.op === 'set' && c.key === META_KEY ? 'lose' : undefined));
+  const bytes = pieces(6);
+  assert.deepEqual(await saves.storeManual(bytes, 'E1M2'), { ok: true });
+  r.clearFaults();
+  const found = await saves.readManual();
+  assert.equal(found.label, 'E1M2');
+  assert.deepEqual(found.bytes, bytes);
+});
+
+test('when the answer to the meta write is lost and the connection stays down, nothing is deleted and the save is checked later', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(4), 'E1M1');
+  const bytes = pieces(6);
+  let down = false;
+  r.fault((c) => {
+    if (c.op === 'set' && c.key === META_KEY) {
+      down = true;
+      return 'lose';
+    }
+    return down ? 'cut' : undefined;
+  });
+  const result = await saves.storeManual(bytes, 'E1M2');
+  assert.equal(result.ok, false);
+  r.clearFaults();
+  assert.deepEqual((await saves.readManual()).bytes, bytes, 'the save that did land can be read once the line is back');
+});
+
+test('two pages saving at once never mix their pieces: one save wins whole and the other says so', async (t) => {
+  const { r, saves } = rig(t);
+  const other = createSaveStore(r.connect(), r.options);
+  await saves.storeManual(pieces(4), 'E1M1');
+  const a = pieces(6);
+  const b = pieces(7);
+  const [ra, rb] = await Promise.all([saves.storeManual(a, 'E1M2'), other.storeManual(b, 'E1M3')]);
+  assert.equal([ra, rb].filter((x) => x.ok).length, 1, JSON.stringify([ra, rb]));
+  assert.match([ra, rb].find((x) => !x.ok).reason, /same moment/);
+  const found = await saves.readManual();
   assert.deepEqual(found.bytes, found.label === 'E1M2' ? a : b);
 });
 
-test('a save too big for the space says how big it is and changes nothing', async () => {
-  const store = standIn();
-  const saves = createSaveStore(relayOn(store), fast);
-  const small = save(30000);
+test('a save too big for the space says how big it is and changes nothing', async (t) => {
+  const { saves } = rig(t);
+  const small = pieces(5);
   await saves.storeManual(small, 'E1M1');
-  const huge = noise(200000);
-  const result = await saves.storeManual(huge, 'E1M2');
+  const result = await saves.storeManual(noise(200000), 'E1M2');
   assert.equal(result.ok, false);
   assert.match(result.reason, /KB/);
   assert.deepEqual((await saves.readManual()).bytes, small);
 });
 
-test('a save that fits alone but not beside the earlier one is refused plainly, and the earlier one stays', async () => {
-  const store = standIn();
-  const saves = createSaveStore(relayOn(store), fast);
-  const big = noise(41000, 1);
-  assert.deepEqual(await saves.storeManual(big, 'E1M1'), { ok: true });
-  const again = await saves.storeManual(noise(41000, 1), 'E1M2');
-  assert.equal(again.ok, false);
-  assert.match(again.reason, /room|Nothing was changed/);
-  assert.deepEqual((await saves.readManual()).bytes, big);
+test('a save over half the space can be replaced once the person agrees, and the message counts what the check counts', async (t) => {
+  const { r, saves } = rig(t);
+  const first = pieces(20);
+  assert.deepEqual(await saves.storeManual(first, 'E1M1'), { ok: true });
+  const next = pieces(20);
+  const asked = await saves.storeManual(next, 'E1M2');
+  assert.equal(asked.ok, false);
+  assert.equal(asked.needsReplace, true);
+  const [, needs, free] = /needs (\d+) KB and only (\d+) KB/.exec(asked.reason);
+  assert.ok(Number(needs) > Number(free), asked.reason);
+  assert.deepEqual((await saves.readManual()).bytes, first, 'asking changes nothing');
+  assert.deepEqual(await saves.storeManual(next, 'E1M2', null, { replace: true }), { ok: true });
+  assert.deepEqual((await saves.readManual()).bytes, next);
+  await saves.idle();
+  assert.equal(r.pieceKeys().length, 20);
 });
 
-test('a save from other game data or another engine layout is refused with one clear sentence', async () => {
-  const store = standIn();
-  const saves = createSaveStore(relayOn(store), fast);
-  await saves.storeManual(save(10000), 'E1M1');
-  await saves.storeStart({ skill: 3, episode: 1, map: 2, carry: new Array(25).fill(0), label: 'E1M2' });
+test('the save of your own can be deleted, meta first, and takes its pieces with it', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(9), 'E1M1');
+  assert.deepEqual(await saves.deleteManual(), { ok: true });
+  assert.equal(await saves.readManual(), null);
+  assert.equal(r.pieceKeys().length, 0);
+});
+
+test('a save from other game data or another engine layout is refused with one clear sentence', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(3), 'E1M1');
+  await saves.storeStart(entry);
   for (const [key, field, value] of [[META_KEY, 'data', 'other'], [META_KEY, 'eng', ENGINE_SAVE_VERSION + 1], [START_KEY, 'data', 'other'], [START_KEY, 'eng', 0]]) {
-    const row = store.rows.find((r) => r.key === key);
+    const row = r.store.rows.find((x) => x.key === key);
     const d = JSON.parse(row.text);
     const was = d[field];
     d[field] = value;
@@ -131,37 +187,70 @@ test('a save from other game data or another engine layout is refused with one c
     if (key === META_KEY) {
       assert.deepEqual(await saves.readManual(), { incompatible: true });
       assert.equal((await saves.describeManual()).incompatible, true);
-    } else {
-      assert.equal((await saves.readStart()).incompatible, true);
-    }
+    } else assert.equal((await saves.readStart()).incompatible, true);
     d[field] = was;
     row.text = JSON.stringify(d);
   }
   assert.match(MISMATCH, /different version/);
-  assert.equal(DATA_ID.length > 0, true);
+  assert.ok(DATA_ID.length > 0);
 });
 
-test('a server with no store says so, and nothing is written', async () => {
-  const relay = { ready: true, storeLimits: null };
-  const saves = createSaveStore(relay, fast);
+test('a dropped connection is not reported as a server without saved games', async (t) => {
+  const r = storeRig();
+  t.after(() => r.close());
+  const down = createSaveStore(r.connect({ ready: false }), r.options);
+  const none = createSaveStore({ ready: true, storeLimits: null }, r.options);
+  assert.equal((await down.storeStart(entry)).reason, OFFLINE);
+  assert.equal((await down.storeManual(pieces(2), 'x')).reason, OFFLINE);
+  assert.equal((await none.storeStart(entry)).reason, NO_STORE);
+  assert.equal(await none.readStart(), null);
+  assert.deepEqual(await down.readStart(), { unknown: true });
+});
+
+test('an entry the server could not take is kept and written when the connection is back', async (t) => {
+  const r = storeRig();
+  t.after(() => r.close());
+  const relay = r.connect();
+  const saves = createSaveStore(relay, r.options);
+  relay.ready = false;
+  assert.equal((await saves.storeStart(entry)).ok, false);
+  assert.equal(saves.hasUnsent, true);
+  assert.equal(r.store.rows.length, 0);
+  relay.ready = true;
+  relay.storeLimits = r.store.limits();
+  const flushed = await saves.flushUnsent();
+  assert.equal(flushed.ok, true);
+  assert.equal(flushed.entry, entry);
+  assert.equal(saves.hasUnsent, false);
+  assert.equal((await saves.readStart()).label, 'E1M7');
+});
+
+test('a read that gets a busy answer or none is asked again, and a read that stays unanswered is not taken for an empty store', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(3), 'E1M1');
+  await saves.storeStart(entry);
+  let n = 0;
+  r.fault((c) => (c.op === 'get' && n++ < 2 ? 'cut' : undefined));
+  assert.equal((await saves.describeManual()).label, 'E1M1');
+  r.clearFaults();
+  r.fault((c) => (c.op === 'get' ? 'cut' : undefined));
+  assert.deepEqual(await saves.describeManual(), { unknown: true });
+  assert.deepEqual(await saves.readManual(), { unknown: true });
+  assert.deepEqual(await saves.readStart(), { unknown: true });
+});
+
+test('a server with no store says so, and nothing is written', async (t) => {
+  const r = storeRig();
+  t.after(() => r.close());
+  const saves = createSaveStore({ ready: true, storeLimits: null }, r.options);
   assert.equal(saves.available, false);
-  assert.match((await saves.storeStart({})).reason, /does not keep/);
-  assert.match((await saves.storeManual(save(100), 'x')).reason, /does not keep/);
-  assert.equal(await saves.readStart(), null);
+  assert.equal((await saves.storeStart({})).reason, NO_STORE);
+  assert.equal((await saves.storeManual(pieces(1), 'x')).reason, NO_STORE);
   assert.equal(await saves.readManual(), null);
 });
 
-test('a busy server is asked again', async () => {
-  const store = standIn();
-  let refuse = 2;
-  store.spend = () => refuse-- <= 0;
-  const saves = createSaveStore(relayOn(store), fast);
-  assert.deepEqual(await saves.storeStart({ skill: 3, episode: 1, map: 1, carry: [], label: 'E1M1' }), { ok: true });
-});
-
-test('pieces never carry more than the store allows in one value', async () => {
-  const store = standIn();
-  await createSaveStore(relayOn(store), fast).storeManual(save(50000), 'E1M1');
-  for (const row of store.rows.filter((r) => r.key.startsWith('m.'))) assert.ok(Buffer.byteLength(row.text) <= 2048);
-  assert.ok(PIECE_BYTES <= 1500);
+test('pieces never carry more than the store allows in one value', async (t) => {
+  const { r, saves } = rig(t);
+  await saves.storeManual(pieces(9), 'E1M1');
+  for (const row of r.store.rows.filter((x) => x.key.startsWith('m.'))) assert.ok(Buffer.byteLength(row.text) <= 2048);
 });

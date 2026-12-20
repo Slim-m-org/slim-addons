@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save command does not bring a dead player back to life.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -217,7 +218,8 @@ void P_DeathThink (player_t* player)
 	player->damagecount--;
 	
 
-    if (player->cmd.buttons & BT_USE)
+    // A save command shares its bit with use, and must not bring the player back to life.
+    if ((player->cmd.buttons & BT_USE) && !(player->cmd.buttons & BT_SPECIAL))
 	player->playerstate = PST_REBORN;
 }
 

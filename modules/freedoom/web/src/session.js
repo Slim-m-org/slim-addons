@@ -51,19 +51,26 @@ export function createSession({ audio, video, saves, hooks }) {
       const done = pendingSave;
       pendingSave = null;
       const bytes = engine.readFile(engine.savePath(done.slot));
-      if (bytes) saves.storeManual(bytes, done.label, spanNow()).then(done.then);
+      if (bytes) saves.storeManual(bytes, done.label, spanNow(), { replace: done.replace }).then(done.then);
+      else done.then({ ok: false, reason: 'The game did not make a save file. Try again.' });
     }
     if (levelKeyNow() !== levelKey && tic - engine.state('levelStart') >= SETTLE_TICS) {
       levelKey = levelKeyNow();
       hooks.level(engine.state('episode'), engine.state('map'));
-      if (freedoom) saves.storeStart(startEntry()).then((r) => hooks.autosaved?.(r));
+      if (freedoom) {
+        const entry = startEntry();
+        saves.storeStart(entry).then((r) => hooks.autosaved?.(r, entry));
+      }
     }
   }
 
-  function requestSave(slot, label, then) {
-    if (engine.state('gamestate') !== GAMESTATE.LEVEL || pendingSave) return false;
+  /** True when the save was started, otherwise the sentence that says why not. */
+  function requestSave(slot, label, then, replace = false) {
+    if (engine.state('gamestate') !== GAMESTATE.LEVEL || pendingSave) return 'Nothing to save right now.';
+    if (engine.state('health') <= 0) return 'You cannot save while you are dead. Load a save or start the level again.';
+    engine.removeFile(engine.savePath(slot));
     engine.saveToSlot(slot);
-    pendingSave = { slot, label, tic: engine.state('tic'), then: then ?? (() => {}) };
+    pendingSave = { slot, label, replace, tic: engine.state('tic'), then: then ?? (() => {}) };
     return true;
   }
 
@@ -95,8 +102,8 @@ export function createSession({ audio, video, saves, hooks }) {
     get running() {
       return running;
     },
-    /** `resume` is a level-start entry, `load` the bytes of a save of your own; `paused` keeps the loop stopped. */
-    async start({ createDoom, wasm, wad, file, warp, skill, bundled, load, resume, paused = false }) {
+    /** `resume` is a level-start entry, `load` the bytes of a save of your own; `hidden()` is asked once the engine is up, since the tab can change while it loads. */
+    async start({ createDoom, wasm, wad, file, warp, skill, bundled, load, resume, hidden = () => false }) {
       freedoom = bundled;
       levelKey = 0;
       pendingSave = null;
@@ -104,12 +111,12 @@ export function createSession({ audio, video, saves, hooks }) {
       const slim = sfxBridge(audio, () => engine.heap);
       engine = await bootEngine({ createDoom, wasm, wad, file, args: engineArgs({ file, skill, warp }), freedoomNames: bundled, slim });
       if (checkDead()) return false;
-      audio.attachMusic((frames) => engine.music(frames));
+      audio.attachMusic((frames) => (engine ? engine.music(frames) : new Int16Array(frames * 2)));
       engine.volumes(127, 127);
       if (load) api.load(load);
-      else if (resume) api.restoreStart(resume);
+      else if (resume) api.restoreStart(resume, { fresh: true });
       if (checkDead()) return false;
-      if (!paused) api.resume();
+      if (!hidden()) api.resume();
       return true;
     },
     resume() {
@@ -133,16 +140,16 @@ export function createSession({ audio, video, saves, hooks }) {
       checkDead();
       if (engine) paint();
     },
-    saveManual: (label, then) => requestSave(MANUAL_SLOT, label, then),
+    saveManual: (label, then, replace = false) => requestSave(MANUAL_SLOT, label, then, replace),
     load(bytes) {
       engine.writeFile(engine.savePath(MANUAL_SLOT), bytes);
       engine.loadFromSlot(MANUAL_SLOT);
       api.step(2);
       adoptLevel();
     },
-    /** Starts the level of a level-start entry again, with what the player carried into it. */
-    restoreStart(entry) {
-      if (engine.state('episode') !== entry.episode || engine.state('map') !== entry.map || engine.state('skill') !== entry.skill) {
+    /** Starts the level of a level-start entry again, with what the player carried into it; `fresh` when the engine has only just loaded that level. */
+    restoreStart(entry, { fresh = false } = {}) {
+      if (!fresh) {
         engine.newGame(entry.skill, entry.episode, entry.map);
         api.step(2);
       }
@@ -151,6 +158,7 @@ export function createSession({ audio, video, saves, hooks }) {
       adoptLevel();
     },
     newGame(skill, episode, map) {
+      levelKey = 0;
       engine.newGame(skill, episode, map);
       api.step(2);
     },

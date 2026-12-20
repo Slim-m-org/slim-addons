@@ -69,3 +69,15 @@ export function scanWad(bytes) {
 export function engineArgs({ file, skill, warp }) {
   return ['doom', '-iwad', `/${file}`, '-skill', String(skill), '-warp', ...warp.map(String), '-mb', '24', '-config', '/default.cfg', '-extraconfig', '/extra.cfg'];
 }
+
+const MAX_WAD_BYTES = 64 * 1024 * 1024;
+
+/** The bytes of a file the person picked, or the sentence that says why it was not taken. */
+export async function readPickedWad(file) {
+  if (file.size > MAX_WAD_BYTES) return { ok: false, reason: `That file is ${Math.round(file.size / 1048576)} MB. A game file over ${MAX_WAD_BYTES / 1048576} MB is not taken here.` };
+  try {
+    return { ok: true, bytes: new Uint8Array(await file.arrayBuffer()) };
+  } catch {
+    return { ok: false, reason: 'That file could not be read. It may be too big for this device.' };
+  }
+}

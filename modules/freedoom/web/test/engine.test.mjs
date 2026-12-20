@@ -162,3 +162,86 @@ test('the save format version in the page is the one the engine writes', async (
 test('the data has the levels, so the hard-coded screens the engine draws are in it', () => {
   assert.ok(wad.length > 8_000_000);
 });
+
+/** Plays E1M5 until monsters have noticed the player, then saves; returns the engine and its save. */
+async function noticedSave() {
+  const e = await boot({ warp: [1, 5], skill: 4 });
+  e.run(5);
+  e.key(true, KEYS.up);
+  for (let i = 0; i < 20 && e.state('targets') === 0; i++) e.run(35);
+  e.key(false, KEYS.up);
+  assert.ok(e.state('targets') > 0, 'a monster has noticed the player');
+  e.saveToSlot(1);
+  e.run(4);
+  return e;
+}
+
+test('after a load the monsters still know the player is there, and the flickering lights still flicker', async () => {
+  const e = await noticedSave();
+  const lights = e.state('flickers');
+  assert.ok(lights > 0, 'the level has flickering lights');
+  const fresh = await boot({ warp: [1, 5], skill: 4 });
+  fresh.writeFile(fresh.savePath(1), e.readFile(e.savePath(1)));
+  fresh.loadFromSlot(1);
+  fresh.run(3);
+  assert.equal(fresh.dead, null, JSON.stringify(fresh.dead));
+  assert.equal(fresh.state('flickers'), lights);
+  assert.ok(fresh.state('targets') > 0, 'monsters kept their targets');
+});
+
+test('a save leaves out the pointers the engine rebuilds on load, so the records compress', async () => {
+  const e = await noticedSave();
+  const bytes = e.readFile(e.savePath(1));
+  const start = e.state('spanStart');
+  const stride = e.state('spanStride');
+  const count = e.state('spanCount');
+  // Columns of one monster record, after its class byte: thinker links and function, the sector and block links, the subsector, info.
+  const pointerWords = [4, 8, 12, 28, 32, 48, 52, 56, 96];
+  let nonzero = 0;
+  for (let r = 0; r < count; r++) {
+    for (const w of pointerWords) if (Buffer.from(bytes.buffer, bytes.byteOffset).readUInt32LE(start + r * stride + w) !== 0) nonzero++;
+  }
+  assert.equal(nonzero, 0);
+});
+
+test('a save made while the player is dead does not bring the player back', async () => {
+  const e = await boot({ warp: [1, 2], skill: 3 });
+  e.run(10);
+  e.kill();
+  e.run(60);
+  assert.ok(e.state('health') <= 0, 'the player is dead');
+  const level = e.state('levelStart');
+  e.saveToSlot(1);
+  e.run(12);
+  assert.ok(e.state('health') <= 0, 'still dead');
+  assert.equal(e.state('levelStart'), level, 'the level was not started again');
+});
+
+test('the engine New Game menu does not start a game behind the page', async () => {
+  const e = await boot({ warp: [1, 3], skill: 3 });
+  e.run(5);
+  const level = e.state('levelStart');
+  for (const key of [KEYS.escape, KEYS.enter, KEYS.enter, KEYS.enter, KEYS.enter]) {
+    e.key(true, key);
+    e.run(3);
+    e.key(false, key);
+    e.run(3);
+  }
+  e.run(20);
+  assert.equal(e.state('map'), 3);
+  assert.equal(e.state('levelStart'), level);
+});
+
+test('a crash that is not the engine own error says it crashed, not whatever it printed last', async () => {
+  const createDoom = async (options) => {
+    const mod = await globalThis.createDoom(options);
+    mod._slim_tick = () => {
+      throw new WebAssembly.RuntimeError('unreachable');
+    };
+    return mod;
+  };
+  const e = await boot({ createDoom });
+  e.run(2);
+  assert.equal(e.dead.exit, false);
+  assert.match(e.dead.reason, /crashed.*unreachable/);
+});

@@ -106,8 +106,8 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   const storeCall = (op, extra) => (limits ? ask({ t: 'store', op, ...extra }) : Promise.resolve(null));
   api.storeGet = (key) => storeCall('get', { key }).then((a) => (a?.ok ? (a.d ?? null) : null));
   api.storeSet = (key, d) => storeCall('set', { key, d }).then((a) => a?.ok === true);
-  /** The value and its version (0 for no value), or null when the server did not answer. */
-  api.storeRead = (key) => storeCall('get', { key }).then((a) => (a?.ok ? { d: a.d ?? null, ver: a.ver ?? 0 } : null));
+  /** The value and its version (0 for no value), or `{ error }` with the server's word, `offline` when it did not answer. */
+  api.storeRead = (key) => storeCall('get', { key }).then((a) => (a?.ok ? { d: a.d ?? null, ver: a.ver ?? 0 } : { error: a?.error ?? 'offline' }));
   /** `ver` makes the write happen only if the value is still at that version; `error` is the server's word when it is refused. */
   api.storeWrite = (key, d, ver) => storeCall('set', { key, d, ...(ver === undefined ? {} : { ver }) }).then((a) => (a ? { ok: a.ok === true, error: a.error ?? null } : { ok: false, error: 'offline' }));
   api.storeKeys = () => storeCall('keys', {}).then((a) => (a?.ok ? (a.keys ?? []) : null));

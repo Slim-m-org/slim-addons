@@ -36,11 +36,14 @@ with a note of the date, 2026-12-19, as section 2a of the GPL asks):
   - i_sound.c, i_sound.h: music goes through the OPL module
   - i_video.c: pixels come out as RGBA for a canvas
   - d_main.c: no screen melt, and only the title screen between games, no demos
-  - m_menu.c: the Read This screens are removed, and Save Game and Load Game point to the page's pause menu
+  - m_menu.c: the Read This screens are removed, and Save Game, Load Game and New Game point to the page's pause menu
   - g_game.c, g_game.h: a call to change weapons, a snapshot of what the player carries into a level,
     and no savegame size limit
   - hu_stuff.c, d_englsh.h: Freedoom's level names
-  - p_saveg.c, p_saveg.h: a save holds only the sectors and lines that changed, and has a format version
+  - p_saveg.c, p_saveg.h: a save holds only the sectors and lines that changed, leaves out pointers that are
+    rebuilt on load, keeps each monster's target, keeps fire flicker lights running after a load, and has a format version
+  - p_user.c: a save command does not bring a dead player back to life
+  - p_spec.h: T_FireFlicker is declared
   - i_system.c: the last error is kept for the page, and quitting leaves the engine
 
 Music and the OPL chip
@@ -84,3 +87,7 @@ slim-addons module template, MIT licence. Neither is part of the page.
 The page does include one of our own files, web-shared/src/hostvisible.js, under the MIT
 licence: it makes document.hidden follow what the app says. The MIT text is in
 licenses/MIT.txt.
+
+The small cover module (module.wasm, built from src/lib.rs) is compiled with two Rust crates,
+serde and serde_json, both dual licensed MIT or Apache-2.0 and used here under the MIT licence.
+Copyright (c) Erick Tryzelaar and David Tolnay. They are not part of the page.
