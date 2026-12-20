@@ -1,3 +1,4 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { rayEntity } from './hitbox.ts';
