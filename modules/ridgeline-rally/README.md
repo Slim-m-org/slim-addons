@@ -36,6 +36,10 @@ If any player in the room is on such a page, the host holds the whole race, bots
 A page that joins an older host drives at 34 as well.
 Lap times set at the new speed are kept in their own list, apart from the older ones.
 
+## Calm camera
+
+With Camera shake off, or when the system asks for less motion, the camera does not shake, the view widens much less with speed and the drift swing is halved.
+
 ## Sound
 
 The settings have separate sliders for effects, engine and music.

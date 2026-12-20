@@ -1,4 +1,5 @@
 import '../../../../web-shared/src/hostvisible.js';
+import { prefersLessMotion } from './render/chaseyaw.ts';
 import { Sound } from './audio.ts';
 import { Stats, type CareerStore } from './career.ts';
 import { BYE_TEXT, COLORS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from './consts.ts';
@@ -349,7 +350,7 @@ function frame(): void {
         scene.snapChase(target);
         needSnap = false;
       }
-      scene.chase(target, dt, target.boost, settings.shake);
+      scene.chase(target, dt, target.boost, !settings.shake || prefersLessMotion());
     }
     if (inRace) updateHud(views, standings, target, racing);
   } else if (showStart) {

@@ -61,3 +61,12 @@ test('K does not drift, because Ctrl is use item and Ctrl+K belongs to the brows
   r.send('keydown', {}, 'KeyK');
   assert.equal(r.input.controls(0.016).drift, false);
 });
+
+test('a calm camera halves the drift swing and widens the view far less', async () => {
+  const { wantedFov } = await import('../src/render/chaseyaw.ts');
+  assert.equal(chaseYaw(0, 1, true), chaseYaw(0, 1) / 2);
+  assert.equal(chaseYaw(0, -1, true), chaseYaw(0, -1) / 2);
+  const full = wantedFov(1, 1, true) - 62;
+  const calm = wantedFov(1, 1, true, true) - 62;
+  assert.ok(full > 20 && calm < full * 0.4, `${calm} against ${full}`);
+});

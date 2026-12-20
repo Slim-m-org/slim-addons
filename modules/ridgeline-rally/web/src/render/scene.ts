@@ -14,7 +14,7 @@ import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
 import { PodLayer } from './pods.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
-import { chaseYaw } from './chaseyaw.ts';
+import { chaseYaw, wantedFov } from './chaseyaw.ts';
 import { surfaceAt, type Surface } from './surface.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
@@ -190,11 +190,11 @@ export class Scene3D {
     this.hideCloseSign();
   }
 
-  chase(v: KartView, dt: number, boost: boolean, shakeOn: boolean): void {
+  chase(v: KartView, dt: number, boost: boolean, calm: boolean): void {
     const speedFrac = clamp(Math.abs(v.speed) / this.top, 0, 1.4);
     // A faster room gets a wider view and a longer chase, so the speed still reads as speed.
     const extra = clamp((this.top - LEGACY_TOP_SPEED) / 12, 0, 1);
-    const target = chaseYaw(v.yaw, v.drift);
+    const target = chaseYaw(v.yaw, v.drift, calm);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
     const portrait = this.camera.aspect < 0.8;
     const push = clamp((speedFrac - 0.3) / 0.9, 0, 1);
@@ -209,10 +209,10 @@ export class Scene3D {
     if (Math.hypot(this.camPos.x - wantX, this.camPos.z - wantZ) > 30) this.camPos.set(wantX, wantY, wantZ);
     const floor = Math.max(this.groundAt(this.camPos.x, this.camPos.z), v.y - 1) + 1.3;
     const y = Math.max(this.camPos.y, floor);
-    const sh = shakeOn ? this.shake : 0;
+    const sh = calm ? 0 : this.shake;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * sh * 0.5, y + (Math.random() - 0.5) * sh * 0.5, this.camPos.z + (Math.random() - 0.5) * sh * 0.5);
     this.camera.lookAt(v.x + Math.sin(this.camYaw) * 4.5, v.y + 1.3, v.z + Math.cos(this.camYaw) * 4.5);
-    const wantFov = 62 + Math.pow(Math.min(1.2, speedFrac), 1.5) * (17 + 5 * extra) + (boost ? 10 : 0);
+    const wantFov = wantedFov(speedFrac, extra, boost, calm);
     this.wind.update(dt, speedFrac, boost, this.top);
     this.fov += (wantFov - this.fov) * (1 - Math.exp(-dt * 5));
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
