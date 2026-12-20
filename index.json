@@ -196,8 +196,8 @@
     {
       "id": "low-poly-arena",
       "name": "Poly Arena",
-      "version": "0.10.2",
-      "summary": "A low poly multiplayer shooter: two arenas for up to 12 players, a 1v1 sniper forest and a co-op survival night, with or without bots."
+      "version": "0.11.0",
+      "summary": "A low poly multiplayer shooter: a 5v5 bomb mode with buy rounds, two arenas for up to 12 players, a 1v1 sniper forest and a co-op survival night, with or without bots."
     },
     {
       "id": "ridgeline-rally",
