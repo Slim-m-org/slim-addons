@@ -1,7 +1,7 @@
 import { lineOfSight, raycastWorld } from './combat.ts';
 import { SCORE_LIMIT, MATCH_MS } from './consts.ts';
 import { sneaks } from './yardsneak.ts';
-import { addCentered, addRailBoxes, addRamp, indexBoxes, openRails, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
+import { addCentered, addRailBoxes, addRamp, indexBoxes, openRails, paneBox, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
 
 export const YARD_HALF = 24;
 // The salt floor of the yard; the sunken channels are the only low ground.
@@ -58,11 +58,14 @@ function rim(b: Box[]): void {
   box(b, -H - t, H + t, F, H + t, 0, h, Y.rim);
   box(b, -H - t, -F, -F, F, 0, h, Y.rim);
   box(b, F, H + t, -F, F, 0, h, Y.rim);
+  for (const [x0, x1, z0, z1] of [[-H - t, H + t, -H - t, -F], [-H - t, H + t, F, H + t], [-H - t, -F, -F, F], [F, H + t, -F, F]]) b.push(paneBox(x0, x1, z0, z1, h - 0.5));
 }
 
 // The tall processing structure: a kiln core with a gallery round it at L1 and a narrower one at L2.
 function kiln(b: Box[]): void {
   box(b, -2.5, 2.5, -2.5, 2.5, SLAB, 10.5, Y.core);
+  // Nobody is meant to stand on the core, so a pane over it keeps them off its top.
+  b.push(paneBox(-2.5, 2.5, -2.5, 2.5, 10));
   const ring = (o: number, y0: number, y1: number): void => {
     box(b, -o, o, -o, -2.5, y0, y1, Y.deck);
     box(b, -o, o, 2.5, o, y0, y1, Y.deck);

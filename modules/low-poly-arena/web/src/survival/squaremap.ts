@@ -1,4 +1,4 @@
-import { addRamp, indexBoxes, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
+import { addRamp, capOf, indexBoxes, paneBox, paneRing, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
 import { AVENUE_X, BAND_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
 import { BOARDS, DOORS, LAMPS, GAP_H, GAP_W, OPENINGS, WALL_T, doorGap, doorSpan, gateOfOpening, spawnYaw } from './layout.ts';
 import { exitPen, plankBoxes, windowBoxes } from './planks.ts';
@@ -108,6 +108,7 @@ function walls(boxes: Box[]): void {
       at = c + w / 2;
     }
     put(at, run.to + t / 2, 0, SQ_WALL_H, run.color);
+    boxes.push(run.alongX ? paneBox(run.from - t / 2, run.to + t / 2, run.fixed - t / 2, run.fixed + t / 2, SQ_WALL_H - 0.5) : paneBox(run.fixed - t / 2, run.fixed + t / 2, run.from - t / 2, run.to + t / 2, SQ_WALL_H - 0.5));
   }
 }
 
@@ -136,6 +137,7 @@ function clockTower(b: Box[]): void {
   put([-0.75, 0.75, h - t, h], 2.4);
   b.push(rect([-h, h, -h, h], 3.6, 4.0, KIND.band));
   b.push(rect([-1.8, 1.8, -1.8, 1.8], 4.0, 15, KIND.tower, { hidden: true }));
+  b.push(paneBox(-h, h, -h, h, 3.1));
 }
 
 function fieldWalls(boxes: Box[]): void {
@@ -148,19 +150,21 @@ export function squareBoxes(): Box[] {
   walls(boxes);
   gates(boxes);
   clockTower(boxes);
-  boxes.push(rect(TRAM, 0, TRAM_H, SQ.tram));
+  const solid = (r: [number, number, number, number], y1: number, color: number): void => void boxes.push(rect(r, 0, y1, color), capOf(rect(r, 0, y1, color)));
+  solid(TRAM, TRAM_H, SQ.tram);
   boxes.push(rect(TERRACE, 0, TERRACE_H, SQ.terrace));
-  for (const s of STALLS) boxes.push(rect(s, 0, STALL_H, SQ.stall));
-  for (const r of BAYS) boxes.push(rect(r, 0, SQ_WALL_H - 0.6, KIND.wall));
+  for (const s of STALLS) solid(s, STALL_H, SQ.stall);
+  for (const r of BAYS) solid(r, SQ_WALL_H - 0.6, KIND.wall);
   for (const r of LOFTS) boxes.push(rect(r, LOFT_UNDER, LOFT_Y, SQ.loft));
   boxes.push(rect(BAR, 0, BAR_H, SQ.loft));
-  boxes.push(rect(CART, 0, CART_H, SQ.stall));
+  solid(CART, CART_H, SQ.stall);
   const poleX = (TRAM[0] + TRAM[1]) / 2;
-  for (const z of POLE_Z) boxes.push(rect([poleX - POLE_R, poleX + POLE_R, z - POLE_R, z + POLE_R], 0, 6.6, KIND.wall));
+  for (const z of POLE_Z) solid([poleX - POLE_R, poleX + POLE_R, z - POLE_R, z + POLE_R], 6.6, KIND.wall);
   for (const l of LAMPS) if (l.fire && l.y < 1.2) boxes.push(rect([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], 0, l.y, KIND.wall));
   boxes.push(rect(SHELF, 0, SHELF_H, SQ.shelf));
   fieldWalls(boxes);
   boxes.push(...exitPen(KIND.stone));
+  paneRing(boxes, SQ_EDGE_X, SQ_EDGE_Z, WALL_T, SQ_WALL_H - 0.5);
   return boxes;
 }
 
