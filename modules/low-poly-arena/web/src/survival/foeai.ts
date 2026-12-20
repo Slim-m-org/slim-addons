@@ -59,6 +59,9 @@ export interface Foe {
   vent: number;
   aux: number;
   flank: number;
+  // The way it is heading once the pushes of the others are smoothed out.
+  headX: number;
+  headZ: number;
   // What it was doing before a stagger, so a foe knocked back at a window goes back to the window.
   was: number;
 }
@@ -100,12 +103,14 @@ export const REACH_UP = 1.8;
 export const CHILL_PACE = 0.45;
 export const chillOf = (f: Foe): number => (f.chill > 0 ? CHILL_PACE : 1);
 const TURN = 9;
+// How far round the target, in radians, a foe may come in from its own line.
+const FAN = 1.1;
 
 export function makeFoe(id: number, kind: number, x: number, z: number, hp: number, speed: number, op: number, seq: number): Foe {
   return {
     id, kind, body: newBody(x, 0, z), yaw: 0, hp, max: hp, speed, state: ST_WALK, t: 0, op, rank: 0, seq, aimX: 0, aimY: 0, aimZ: 0, aimCost: 0, aimGoal: -1, aimAge: 0, replan: 0, squeeze: 0, target: -1, phase: 0,
     stuckAt: 0, stuckX: x, stuckZ: z, nudge: 0, from: [x, z], cast: 0, cd: 1.5, locked: false, calls: 0, lost: 0,
-    vx: 0, vz: 0, vent: -1, aux: 0, flank: (id * 2.399) % TAU, was: ST_CHASE, chill: 0, guard: 0, by: [],
+    vx: 0, vz: 0, vent: -1, aux: 0, flank: ((id * 0.618) % 1) * 2 - 1, headX: 0, headZ: 0, was: ST_CHASE, chill: 0, guard: 0, by: [],
   };
 }
 
@@ -232,9 +237,9 @@ function chase(f: Foe, dt: number, c: FoeCtx): void {
   }
   const crowd = c.foes.reduce((n, o) => (o !== f && o.state === ST_CHASE && dist2(o.body.x, o.body.z, first.t.x, first.t.z) < 2.4 ? n + 1 : n), 0);
   const orbit = crowd >= 4 && first.d > 2.6;
-  // Far off they head for a spot on their own side of the target, so a crowd arrives from every direction instead of in a line.
-  const ring = orbit ? 2.5 : first.d > 4.5 ? 2.2 : 0;
-  const a = f.flank + (orbit ? 0.6 : 0);
+  // Each heads for a spot a little to one side of the line it is already on, so a crowd spreads out round the target without anyone running past it to get there.
+  const ring = orbit ? 2.5 : Math.min(2.2, Math.max(0, first.d - 3) * 0.5);
+  const a = Math.atan2(b.z - first.t.z, b.x - first.t.x) + f.flank * FAN;
   // A flank spot behind a wall from the target would send the foe round it and back again, so it must be seen from the target.
   const spotX = first.t.x + Math.cos(a) * ring;
   const spotZ = first.t.z + Math.sin(a) * ring;
