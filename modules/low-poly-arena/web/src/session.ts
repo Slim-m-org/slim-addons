@@ -135,6 +135,8 @@ export class Session {
   private stateAcc = 0;
   private stateN = 0;
   private useHeld = false;
+  // Set while the use key would only buy what this page already has.
+  useIdle = false;
   private pendingShots: ShotClaim[] = [];
   private pendingThrows: GrenadeThrow[] = [];
   readonly nades = new NadeField();
@@ -462,7 +464,7 @@ export class Session {
   update(dtSec: number, now: PlayerInput): void {
     const p = this.late;
     const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
-    this.useHeld = input.use === true;
+    this.useHeld = input.use === true && !this.useIdle;
     if (input.pick) this.pickPending = input.pick;
     this.acc += Math.min(dtSec, 0.1);
     let steps = 0;
@@ -575,7 +577,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: 1,
+      sq: 1, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };

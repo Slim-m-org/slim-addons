@@ -13,6 +13,7 @@ export interface Model {
   undo(): void;
   claim(i: number): void;
   nudge(): void;
+  cover(seat: number): void;
   readonly name: string;
   nudgeLine(): string;
 }

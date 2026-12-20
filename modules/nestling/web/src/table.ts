@@ -18,10 +18,13 @@ const BOT_NAMES = ['Wren', 'Finch', 'Tern', 'Rook', 'Pipit', 'Lark', 'Sedge'];
 export class Table {
   tid: string;
   rounds = 4;
-  autopilot = true;
+  // Off unless the host turns it on: a seat is its owner's, and nobody likes to come back to a turn a bot took.
+  autopilot = false;
   level: Level = 'normal';
   swap = true;
   private readonly proxy = new Set<number>();
+  // Away seats somebody at the table let a bot play, until their owner is back.
+  private readonly covered = new Set<number>();
   private readonly nudged = new Map<string, number>();
   seats: LobbySeat[] = [];
   g: Game | null = null;
@@ -184,6 +187,13 @@ export class Table {
     return out;
   }
 
+  // Someone seated lets a bot play for a person who is away and holds everybody up.
+  cover(pid: string, i: number): boolean {
+    if (!this.g || this.seatOf(pid) < 0 || !this.away()[i]) return false;
+    this.covered.add(i);
+    return true;
+  }
+
   addBot(): void {
     if (this.g || this.seats.length >= MAX_SEATS) return;
     const used = new Set(this.seats.map((s) => s.name));
@@ -291,6 +301,8 @@ export class Table {
     const g = this.g;
     if (!g || g.phase === 'over') return false;
     const now = this.clock();
+    const away = this.away();
+    for (const i of [...this.covered]) if (!away[i]) this.covered.delete(i);
     if (now - this.changedAt < BOT_THINK_MS) return false;
     const waiting = waitingOn(g);
     for (const i of [...this.proxy]) if (!waiting.includes(i)) this.proxy.delete(i);
@@ -300,7 +312,7 @@ export class Table {
       const slow = this.autopilot && s.pid !== '' && now - this.changedAt > SLOW_MS;
       if (slow) this.proxy.add(i);
       const gone = !s.bot && this.autopilot && (left || this.hiddenLong(s.pid) || this.proxy.has(i));
-      if (s.bot || gone) return this.move(i, levelAct(g, i, this.level, this.rnd)) === null;
+      if (s.bot || gone || this.covered.has(i)) return this.move(i, levelAct(g, i, this.level, this.rnd)) === null;
     }
     return false;
   }

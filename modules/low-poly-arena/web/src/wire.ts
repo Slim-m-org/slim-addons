@@ -26,6 +26,8 @@ export interface StateMsg {
   sq?: 1;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
+  // Reloads begun so far; pages from before it was added leave this out.
+  rl?: number;
 }
 
 // Raised when pages of two versions could no longer follow each other.
@@ -220,6 +222,7 @@ export function parseState(d: unknown): StateMsg | null {
       ...(d.z === 1 ? { z: 1 as const } : {}),
       ...(d.sq === 1 ? { sq: 1 as const } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
+      ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };
   });
 }

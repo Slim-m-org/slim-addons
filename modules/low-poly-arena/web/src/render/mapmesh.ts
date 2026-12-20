@@ -5,6 +5,7 @@ import { isSurvivalMap } from '../survival/layout.ts';
 import { crateLite, concreteWall, containerShell, gantrySlab, hollowLog } from './arenaparts.ts';
 import { HOLLOW_BARK, HOLLOWS } from '../forestcover.ts';
 import { GeoBuilder } from './geo.ts';
+import { separate } from './separate.ts';
 import { buildStationMeshes } from './stationmesh.ts';
 
 // Everything built, sorted by how it takes light: dull, metal, or giving off light itself.
@@ -329,7 +330,16 @@ function arenaBuildings(p: Parts, world: World): void {
 }
 
 export function buildMap(world: World): MapMeshes {
-  if (isSurvivalMap(world.id)) return buildStationMeshes(world);
+  return apart(isSurvivalMap(world.id) ? buildStationMeshes(world) : buildOpenMap(world));
+}
+
+// Trim drawn flush with a wall flickers against it, so every map goes through this once.
+export function apart(m: MapMeshes): MapMeshes {
+  separate([m.dull, m.metal, m.glow]);
+  return m;
+}
+
+function buildOpenMap(world: World): MapMeshes {
   const rnd = mulberry32(42);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   if (world.terrain) forestBuildings(p, world, rnd);

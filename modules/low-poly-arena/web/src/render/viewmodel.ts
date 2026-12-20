@@ -8,7 +8,7 @@ import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, HUSH, SPINDLE } from '../combat.ts';
-import { add, clipSeconds, idle, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
+import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
 
@@ -46,6 +46,9 @@ const CYCLES = [false, true, true, false, false, false, false, false, false, fal
 const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
 // How big the muzzle flash is drawn, 0 for a weapon that does not flash.
 const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0 };
+
+// How long after a shot a running player lowers the gun again.
+const LOWER_AFTER = 0.6;
 
 // A value that overshoots a little and settles, for recoil, landing and sway.
 class Spring {
@@ -109,6 +112,8 @@ export class ViewModel {
   private swings = 0;
   // How fast the spindle's barrels are turning, 0 to 1.
   private spinV = 0;
+  // Seconds since the last shot: a gun being fired is held level, also at a run.
+  private quiet = 9;
 
   constructor() {
     const std = (roughness: number, metalness: number): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness, metalness });
@@ -191,6 +196,9 @@ export class ViewModel {
   }
 
   kick(weapon: number): void {
+    this.quiet = 0;
+    this.run.x *= 0.35;
+    if (this.clip && isInspect(this.clip.name)) this.clip = null;
     const heavy = HEAVY[weapon] ?? 1;
     if (weapon === BLADE) {
       this.swing(this.swings++ % 2 === 0 ? 'slashA' : 'slashB');
@@ -211,6 +219,20 @@ export class ViewModel {
   // The quick strike with whatever is in hand: the blade cuts, anything else is swung as a bash.
   strike(weapon: number, heavy = false): void {
     this.swing(heavy ? 'stab' : weapon === BLADE ? (this.swings++ % 2 === 0 ? 'slashA' : 'slashB') : 'bash');
+  }
+
+  // Holds the weapon up to be looked at; pressed again it is put down.
+  inspect(): void {
+    if (this.clip) {
+      if (isInspect(this.clip.name)) this.putDown();
+      return;
+    }
+    this.clip = { name: this.weapon === BLADE ? 'inspectBlade' : 'inspect', age: 0 };
+  }
+
+  // Straight to the last part of the clip, so the weapon comes home instead of jumping.
+  private putDown(): void {
+    if (this.clip && isInspect(this.clip.name)) this.clip.age = Math.max(this.clip.age, clipSeconds(this.clip.name) * 0.93);
   }
 
   private swing(name: Clip): void {
@@ -248,6 +270,7 @@ export class ViewModel {
       this.clip = null;
       if (s.weapon === BLADE) this.swing('draw');
     }
+    if (s.reloadFrac > 0 || s.aim > 0.1 || s.sprinting || s.sliding || s.climbing || !s.alive || (s.nade !== undefined && s.nade.phase !== 'idle')) this.putDown();
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
     this.pump = Math.min(1, this.pump + dt / (CYCLE_SECS[this.weapon] ?? 0.7));
@@ -276,7 +299,8 @@ export class ViewModel {
     const kp = this.kickP.step(dt);
     const kr = this.kickR.step(dt);
     const down = this.drop.step(dt);
-    const run = this.run.step(dt, s.sprinting && s.reloadFrac === 0 ? 1 : 0);
+    this.quiet += dt;
+    const run = this.run.step(dt, s.sprinting && s.reloadFrac === 0 && this.quiet > LOWER_AFTER ? 1 : 0);
     const slide = this.slide.step(dt, s.sliding ? 1 : 0);
     const raise = 1 - ease(this.raise);
     const r = s.reloadFrac;

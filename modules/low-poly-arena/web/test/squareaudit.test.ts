@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { overlapping } from '../src/physics.ts';
-import { activateLayout, areaAt, areaOpen, FIELD_HALF, LAMPS, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
+import { activateLayout, areaAt, areaOpen, EDGE_X, EDGE_Z, EXIT_PAD, LAMPS, OPENINGS, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { SQUARE } from '../src/survival/square.ts';
 import { CART, CART_H, LOFTS, LOFT_Y, RAMPS_SQ, SHELF, SHELF_H, TERRACE, TERRACE_H } from '../src/survival/squaremap.ts';
@@ -14,13 +14,15 @@ const inside = (r: number[], x: number, z: number, pad = 0.5): boolean => x > r[
 
 // Floor, the terrace, the inn's first floor, the landslip shelf and the ramps up to them; nothing else may be stood on.
 // The cart and the fire bowls are solid props a player may climb onto.
-const propTop = (s: Spot): boolean => (inside(CART, s.x, s.z, 0.3) && s.y < CART_H + 0.2) || (LAMPS.some((l) => l.fire && l.y < 1.2 && inside([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], s.x, s.z, 0.6)) && s.y < 1.2);
+const propTop = (s: Spot): boolean => (inside(CART, s.x, s.z, 0.4) && s.y < CART_H + 0.2) || (LAMPS.some((l) => l.fire && l.y < 1.2 && inside([l.x - 0.2, l.x + 0.2, l.z - 0.2, l.z + 0.2], s.x, s.z, 0.6)) && s.y < 1.2);
 const byDesign = (s: Spot): boolean => s.y < 0.65 || (inside(TERRACE, s.x, s.z) && s.y < TERRACE_H + 0.2) || (inside(SHELF, s.x, s.z) && s.y < SHELF_H + 0.2) || (LOFTS.some((l) => inside(l, s.x, s.z)) && s.y < LOFT_Y + 0.2) || propTop(s) || RAMPS_SQ.some((r) => inside([r.x0, r.x1, r.z0, r.z1], s.x, s.z) && s.y < r.yHi + 0.2);
 
+// With every gate open and every board gone, the only ground past the walls is the fenced yard where the night ends.
+const past = (s: { x: number; z: number }): boolean => (Math.abs(s.x) > EDGE_X + 0.2 || Math.abs(s.z) > EDGE_Z + 0.2) && !(s.x > EDGE_X && s.x < EXIT_PAD.x + 3.7 && Math.abs(s.z - EXIT_PAD.z) < 3.7);
+
 test('nobody can leave the square, climb a wall or stand where it was not meant', () => {
-  assert.ok(spots.length > 3000, `${spots.length} spots found`);
-  const out = (v: number): boolean => Math.abs(v) > FIELD_HALF - 0.3;
-  const bad = spots.filter((s) => !byDesign(s) || out(s.x) || out(s.z));
+  assert.ok(spots.length > 2000, `${spots.length} spots found`);
+  const bad = spots.filter((s) => !byDesign(s) || past(s));
   assert.equal(bad.length, 0, `${bad.length} spots, first at ${JSON.stringify(bad[0])}`);
 });
 

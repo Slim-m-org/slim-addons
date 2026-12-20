@@ -101,6 +101,9 @@ export function hush(m: GunMaterials): Gun {
 }
 
 // A four barrel gun on a spindle that turns faster the longer it fires, with a drum on the side.
+const HOOP = 18;
+const HOOP_R = 0.034;
+
 export function spindle(m: GunMaterials): Gun {
   const rust = 0x8a5a3a;
   const amber = 0xe0a82e;
@@ -112,11 +115,15 @@ export function spindle(m: GunMaterials): Gun {
   k.dull.block(-0.022, -0.09, 0.33, 0.022, 0.034, 0.356, BLACK, 0.007);
   k.dull.bar([0, -0.04, 0.05], [0, -0.14, 0.09], 0.025, 0.021, 7, BLACK);
   k.metal.bar([0, -0.075, -0.04], [0, -0.075, 0.025], 0.004, 0.004, 5, BLACK);
-  k.metal.bar([0, 0.034, -0.1], [0, 0.098, -0.1], 0.006, 0.006, 5, BLACK);
-  k.metal.bar([-0.08, 0.098, -0.1], [0.08, 0.098, -0.1], 0.006, 0.006, 5, BLACK);
+  // A ring sight on a low mount: a thin hoop well clear of the middle, with a dot hung in it.
+  k.metal.block(-0.012, 0.036, -0.125, 0.012, 0.05, -0.075, BLACK, 0.003);
+  for (let i = 0; i < HOOP; i++) {
+    const [a, b] = [i, i + 1].map((n) => (n / HOOP) * Math.PI * 2 - Math.PI / 2);
+    k.metal.bar([Math.cos(a) * HOOP_R, 0.085 + Math.sin(a) * HOOP_R, -0.1], [Math.cos(b) * HOOP_R, 0.085 + Math.sin(b) * HOOP_R, -0.1], 0.0022, 0.0022, 5, BLACK);
+  }
   k.accent.block(-0.0345, -0.012, 0.0, 0.0345, 0.0, 0.1, amber, 0.003);
   k.metal.bar([0, 0.0, -0.34], [0, 0.0, -0.4], 0.034, 0.034, 10, GREY);
-  k.glow.box(-0.0009, 0.0455, -0.332, 0.0009, 0.0475, -0.328, 0xff4a2a, 1.3);
+  k.glow.box(-0.0008, 0.0842, -0.1005, 0.0008, 0.0858, -0.0995, 0xff4a2a, 1.3);
   const drum = new Kit();
   drum.dull.bar([-0.036, -0.03, -0.06], [-0.088, -0.03, -0.06], 0.068, 0.068, 12, 0x3c4a34);
   drum.accent.bar([-0.088, -0.03, -0.06], [-0.094, -0.03, -0.06], 0.05, 0.05, 12, amber);
@@ -134,5 +141,5 @@ export function spindle(m: GunMaterials): Gun {
   const spinner = new Group();
   spinner.add(spin.group(m));
   group.add(magGroup, spinner);
-  return { group, mag: magGroup, action: null, travel: 0, muzzle: -0.8, sight: 0.1, sightZ: -0.1, leftHand: [-0.008, -0.075, -0.3], rightHand: [0.002, -0.1, 0.09], port: [0.04, 0.02, -0.1], spin: spinner };
+  return { group, mag: magGroup, action: null, travel: 0, muzzle: -0.8, sight: 0.085, sightZ: -0.1, leftHand: [-0.008, -0.075, -0.3], rightHand: [0.002, -0.1, 0.09], port: [0.04, 0.02, -0.1], spin: spinner };
 }
