@@ -7,4 +7,5 @@ await buildApp({
   build,
   root: fileURLToPath(new URL('..', import.meta.url)),
   title: 'Bumper Bay',
+  turn: true,
 });

@@ -82,7 +82,8 @@ export async function openPage(port, url, { width = 1280, height = 720, mobile =
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile });
   if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await send('Page.navigate', { url });
+  // On a phone the game would move into a turned frame; flat=1 keeps it in this page, where a test can reach it.
+  await send('Page.navigate', { url: url.includes('#t=') ? `${url}&flat=1` : url });
   const api = {
     send, target,
     get logs() { drain(); return logs; },

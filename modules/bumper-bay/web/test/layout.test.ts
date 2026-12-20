@@ -65,6 +65,8 @@ test('nothing in the HUD overlaps a touch button, the top bar, or another HUD bl
       const rects = hudRects(layoutFor(s, ARENAS[0].half, rows));
       for (let i = 0; i < rects.length; i++) {
         for (let j = i + 1; j < rects.length; j++) {
+          // The pad's buttons are round, and web-shared checks them against each other.
+          if (rects[i][0].startsWith('touch') && rects[j][0].startsWith('touch')) continue;
           assert.ok(!overlaps(rects[i][1], rects[j][1]), `${rects[i][0]} and ${rects[j][0]} overlap on ${s.name} with ${rows} players: ${JSON.stringify([rects[i][1], rects[j][1]])}`);
         }
       }
@@ -91,6 +93,7 @@ test('the top bar sits where the page puts it', () => {
   assert.deepEqual(topbarRect(390, 844), { x: 390 - 8 - 168, y: 54, w: 168, h: 36 });
   assert.equal(topbarRect(844, 390).y, 390 - 12 - 36);
   assert.equal(topbarRect(1280, 720).y, 720 - 12 - 36);
+  assert.equal(topbarRect(844, 390, true).y, 8, 'out of the way of the thumbs');
 });
 
 test('a lobby panel pushes the arena aside and it still fits what is left', () => {

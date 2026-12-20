@@ -88,8 +88,6 @@ export class Ui {
       '<div id="banner" class="banner ui-notice hidden" role="status"></div>',
       '<div id="topbar" class="topbar hidden"></div>',
       '<div id="chip" class="chip ui-hud hidden" role="status"></div>',
-      '<div id="stick"><div id="knob"></div></div>',
-      '<div id="tbtns"><button id="tuse" aria-label="Use item"><canvas width="68" height="68"></canvas><span>ITEM</span></button><button id="thop" aria-label="Hop">HOP</button><button id="tdash" aria-label="Dash">DASH</button></div>',
     ].join('');
     document.body.appendChild(root);
     for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'closed', 'wait', 'banner', 'topbar', 'chip']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
@@ -99,12 +97,6 @@ export class Ui {
     globalThis.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.modal) { this.openModal(null); e.preventDefault(); }
     });
-    const press = (id: string, fn: () => void): void => {
-      document.getElementById(id)!.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-    };
-    press('tdash', () => this.h.dash());
-    press('tuse', () => this.h.use());
-    press('thop', () => this.h.hop());
   }
 
   modalOpen(): boolean {
@@ -217,14 +209,18 @@ export class Ui {
     this.paintSettings(m);
   }
 
-  // The ITEM button shows the icon of what it will use.
+  // The item button shows what it will use.
   private paintUse(kind: number): void {
-    if (kind === this.heldDrawn) return;
-    this.heldDrawn = kind;
     const btn = document.getElementById('tuse');
-    const c = btn?.querySelector('canvas');
-    const g = c?.getContext('2d');
-    if (!btn || !c || !g) return;
+    if (kind === this.heldDrawn || !btn) return;
+    this.heldDrawn = kind;
+    let c = btn.querySelector('canvas');
+    if (!c) {
+      c = Object.assign(document.createElement('canvas'), { width: 68, height: 68 });
+      btn.prepend(c);
+    }
+    const g = c.getContext('2d');
+    if (!g) return;
     btn.classList.toggle('has', kind > 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);

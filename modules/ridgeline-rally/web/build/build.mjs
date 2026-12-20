@@ -7,6 +7,7 @@ await buildApp({
   build,
   root: fileURLToPath(new URL('..', import.meta.url)),
   title: 'Ridgeline Rally',
+  turn: true,
   viewport: 'width=device-width,initial-scale=1',
   colorScheme: 'dark light',
   threeLicence: true,

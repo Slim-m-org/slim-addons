@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
+import { SIDEWAYS_DEFINE, sideways } from '../../../../web-shared/build/sideways.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -29,7 +30,7 @@ const result = await build({
   charset: 'ascii',
   legalComments: 'none',
   loader: { '.z': 'base64' },
-  define: { __DATA_ID__: JSON.stringify(dataId), __WAD_BYTES__: String(record.trimmedBytes), __WASM_BYTES__: String(statSync(resolve(root, 'vendor/doom.wasm')).size) },
+  define: { ...SIDEWAYS_DEFINE, __DATA_ID__: JSON.stringify(dataId), __WAD_BYTES__: String(record.trimmedBytes), __WASM_BYTES__: String(statSync(resolve(root, 'vendor/doom.wasm')).size) },
   banner: { js: engine },
   logLevel: 'warning',
 });
@@ -47,7 +48,7 @@ const texts = [
   ['Emscripten', '../licenses/emscripten-LICENSE.txt'],
   ['musl libc', '../licenses/musl-COPYRIGHT.txt'],
 ].map(([title, path]) => `<h3>${title}</h3>\n<pre>${escape(readFileSync(resolve(root, path), 'utf8').replace(/^\uFEFF/, ''))}</pre>`).join('\n');
-const html = page.replace('/* code */', () => code).replace('<!-- licences -->', () => texts);
+const html = await sideways(build, page.replace('/* code */', () => code).replace('<!-- licences -->', () => texts));
 
 const manifestVersion = JSON.parse(readFileSync(resolve(root, '../manifest.json'), 'utf8')).version;
 if (!html.includes(`freedoom-v${manifestVersion}`)) throw new Error(`the page must name the source tag freedoom-v${manifestVersion}`);

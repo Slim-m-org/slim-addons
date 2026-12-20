@@ -245,6 +245,11 @@ function tick(now: number): void {
   const mine = frame?.boats.find((b) => b.slot === me?.slot);
   input.spectating = isSpectating(playing && phase === PH_PLAYING, st?.settings.mode ?? 0, me, mine);
   document.body.classList.toggle('out', input.spectating);
+  input.pad.show(input.touch && playing && phase !== PH_LOBBY && phase !== PH_MATCH_END && !input.spectating && !ui.modalOpen());
+  if (mine) {
+    input.pad.charge('dash', 1 - mine.dashCd / C.DASH_CD);
+    input.pad.charge('hop', 1 - mine.hopCd / (mine.pogo > 0 ? C.POGO_CD : C.HOP_CD));
+  }
   const rs = ui.reserve;
   renderer.setReserve(rs.left, rs.right, rs.bottom);
   fx.me = playing && me ? me.slot : -1;

@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
+import { SIDEWAYS_DEFINE, sideways } from './sideways.mjs';
 
 const DEFAULT_VIEWPORT = 'width=device-width,initial-scale=1,viewport-fit=cover';
 
@@ -28,8 +29,8 @@ ${header}${code}</script>
 `;
 }
 
-// `build` is esbuild's, passed in because esbuild is installed in each game and not here.
-export async function buildApp({ build, root, title, entry = 'src/main.ts', viewport = DEFAULT_VIEWPORT, colorScheme = 'dark', threeLicence = false, page = null, loader = {}, credits = null }) {
+// `build` is esbuild's, passed in because esbuild is installed in each game and not here. `turn` makes a phone play the game sideways.
+export async function buildApp({ build, root, title, entry = 'src/main.ts', viewport = DEFAULT_VIEWPORT, colorScheme = 'dark', threeLicence = false, page = null, loader = {}, credits = null, turn = false }) {
   const args = process.argv.slice(2);
   const flag = (name) => (args.includes(name) ? resolve(args[args.indexOf(name) + 1]) : null);
   const out = flag('--out') ?? resolve(root, 'dist/app.html');
@@ -44,16 +45,17 @@ export async function buildApp({ build, root, title, entry = 'src/main.ts', view
     write: false,
     charset: 'ascii',
     legalComments: 'none',
-    define: { 'process.env.NODE_ENV': '"production"' },
+    define: { 'process.env.NODE_ENV': '"production"', ...(turn ? SIDEWAYS_DEFINE : {}) },
     loader,
     logLevel: 'warning',
   });
 
   // A script element ends at the first closing tag or comment opener, so neither may appear in the code.
   const code = result.outputFiles[0].text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
-  const html = page
+  const plain = page
     ? readFileSync(resolve(root, page), 'utf8').replace('/* code */', () => code)
     : shell({ title, viewport, colorScheme }, code, threeLicence ? licenceHeader(root, title, credits) : '');
+  const html = turn ? await sideways(build, plain) : plain;
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);

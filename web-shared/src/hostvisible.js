@@ -14,7 +14,8 @@ export function followHost(win = globalThis) {
   Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => (hidden() ? 'hidden' : 'visible') });
   const listen = (e) => {
     // Only the frame above is believed, and an app always has a real origin, which another sandboxed page never has.
-    if (e.source !== win.parent || !e.origin || e.origin === 'null') return;
+    // A turned game has its own outer page above it, which has checked the same thing.
+    if (e.source !== win.parent || (!win.__slimTurned && (!e.origin || e.origin === 'null'))) return;
     if (e.data?.type !== VISIBLE_MESSAGE || typeof e.data.visible !== 'boolean') return;
     const was = hidden();
     away = !e.data.visible;
