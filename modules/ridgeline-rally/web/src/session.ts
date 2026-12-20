@@ -36,6 +36,9 @@ export type { Tally } from './championship.ts';
 
 
 const REPORT_MS = 1000 / REPORT_HZ;
+// A wall hit is felt above this speed at the old top speed, and the bar rises with the top; a kart pressed into a wall is felt once a while, not every step.
+const WALL_HIT = 3;
+const WALL_COOLDOWN_MS = 250;
 const PERFECT_START_MS = 650;
 
 export class Session {
@@ -86,6 +89,7 @@ export class Session {
   private acc = 0;
   private throttleSince = -1;
   private verKey = '';
+  private wallAt = -1e9;
   private readonly items = new ItemUse({
     racing: () => this.phase === PHASE_RACING && this.mySlot >= 0, rec: () => this.rec(), clock: () => this.clock(), kart: () => this.driver.k,
     fire: (item) => {
@@ -253,14 +257,30 @@ export class Session {
       if (from !== this.selfId) this.net.send(from, `{"t":"G","n":${c.n}}`);
       return;
     }
-    if (this.race && applyCmd(this.race, from, c, this.selfId)) this.metaDirty = true;
+    if (!this.race) {
+      if (c.c === 'ver' && this.earlyVers.size < 16) this.earlyVers.set(from, c.v);
+      return;
+    }
+    if (applyCmd(this.race, from, c, this.selfId)) this.metaDirty = true;
+  }
+
+  // A page that told the new host its rules before the host had a race: the news is kept until there is one.
+  private readonly earlyVers = new Map<string, number>();
+
+  private drainEarlyVers(): void {
+    if (!this.race || this.earlyVers.size === 0) return;
+    for (const [id, v] of this.earlyVers) this.race.setVersion(id, v);
+    this.earlyVers.clear();
   }
 
   // A command from this page: the host runs it itself, anyone else sends it.
-  sendCmd(c: Cmd, really = true): void {
-    if (!really) return;
-    if (this.isHost) this.apply(this.selfId, c);
-    else if (this.hostId) this.net.send('host', encodeCmd(c));
+  sendCmd(c: Cmd, really = true): boolean {
+    if (!really) return false;
+    if (this.isHost) {
+      this.apply(this.selfId, c);
+      return true;
+    }
+    return this.hostId ? this.net.send('host', encodeCmd(c)) : false;
   }
 
   // A host on a dead line stops stepping the room, unless nobody else is in it.
@@ -268,6 +288,9 @@ export class Session {
 
 
   private ingestMeta(m: MetaMsg): void {
+    const prev = this.meta;
+    const sameRace = prev && (prev.phase === PHASE_COUNTDOWN || prev.phase === PHASE_RACING) && m.phase !== PHASE_LOBBY && m.track === prev.track;
+    if (m.noTop && sameRace) m.top = prev.top;
     this.meta = m;
     const was = this.phase;
     const me = m.racers.find((r) => r.id === this.selfId);
@@ -397,6 +420,7 @@ export class Session {
     this.nowMs = now;
     dt = Math.min(dt, 0.25);
     this.seat.step();
+    this.drainEarlyVers();
     this.syncRules();
     if (this.phase === PHASE_COUNTDOWN && !this.placed && this.mySlot >= 0 && this.meta?.phase === PHASE_COUNTDOWN) this.place();
     const countdown = this.phase === PHASE_COUNTDOWN;
@@ -442,13 +466,15 @@ export class Session {
   private announceRules(): void {
     const key = this.isHost ? (this.race ? 'self' : '') : this.hostId;
     if (!key || key === this.verKey) return;
-    this.verKey = key;
-    this.sendCmd({ c: 'ver', v: RULES_VERSION });
+    if (this.sendCmd({ c: 'ver', v: RULES_VERSION })) this.verKey = key;
   }
 
   private driverStep(countdown: boolean, done: boolean): void {
     const n = this.driver.step(SIM_DT, this.input, countdown, done || this.autopilot);
-    if (n.wall > 3) this.fx.wall?.(n.wall);
+    if (n.wall > WALL_HIT * (this.driver.top / LEGACY_TOP_SPEED) && this.nowMs - this.wallAt > WALL_COOLDOWN_MS) {
+      this.wallAt = this.nowMs;
+      this.fx.wall?.(n.wall);
+    }
     if (n.driftStarted) this.fx.driftStart?.();
     if (n.turbo > 0) this.fx.turbo?.(n.turbo);
     if (n.pad) this.fx.pad?.();

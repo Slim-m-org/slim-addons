@@ -105,19 +105,24 @@ export class Race {
       back.present = true;
       back.heardAt = this.nowMs;
       if (key) back.member = key;
-      this.people.set(id, { id, name: back.name, color: back.color, member: back.member, ver: 1 });
+      this.people.set(id, { id, name: back.name, color: back.color, member: back.member, ver: this.vers.get(id) ?? 1 });
       return;
     }
     const taken = this.takenColors();
     let color = colorPref >= 0 && colorPref < MAX_RACERS && !taken.has(colorPref) ? colorPref : -1;
     for (let c = 0; color < 0 && c < MAX_RACERS; c++) if (!taken.has(c)) color = c;
     const shown = uniqueName(name, [...this.people.values()].map((p) => p.name).concat(this.racers.filter((r) => !r.bot).map((r) => r.name)));
-    this.people.set(id, { id, name: shown, color: Math.max(0, color), member: key, ver: 1 });
+    this.people.set(id, { id, name: shown, color: Math.max(0, color), member: key, ver: this.vers.get(id) ?? 1 });
     const racing = this.phase === PHASE_COUNTDOWN || this.phase === PHASE_RACING || this.phase === PHASE_RESULTS;
     if (racing && !this.racers.some((r) => r.id === id)) this.watchers.add(id);
   }
 
+  // The page that runs this race; it always knows the current rules.
+  selfId = '';
+  private readonly vers = new Map<string, number>();
+
   setVersion(id: string, ver: number): void {
+    this.vers.set(id, ver);
     const p = this.people.get(id);
     if (p) p.ver = ver;
   }
@@ -150,6 +155,7 @@ export class Race {
 
   start(): boolean {
     if (this.phase !== PHASE_LOBBY || this.people.size === 0) return false;
+    if (this.selfId) this.setVersion(this.selfId, RULES_VERSION);
     const humans = [...this.people.values()].slice(0, MAX_RACERS);
     this.top = humans.every((p) => p.ver >= RULES_VERSION) ? TOP_SPEED : LEGACY_TOP_SPEED;
     const list: Array<{ id: string; name: string; color: number; bot: boolean; member: string }> = humans.map((p) => ({ ...p, bot: false }));

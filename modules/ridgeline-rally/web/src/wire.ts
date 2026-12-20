@@ -47,6 +47,8 @@ export interface MetaMsg {
   phase: number; track: number; laps: number; bots: number; level: number; clock: number;
   // The top speed the room races at, which the host decides; a host from before it was a rule sends none.
   top: number;
+  // True when the sender said nothing about the top speed, which only a page from before it was a rule does.
+  noTop?: boolean;
   racers: RacerMeta[]; people: PersonMeta[]; watchers: string[]; seq: number;
 }
 export type Cmd =
@@ -157,7 +159,7 @@ export function parseMeta(o: Record<string, unknown>): MetaMsg | null {
     if (Array.isArray(p) && p.length >= 3) people.push({ id: str(p[0], 64), name: str(p[1], 24), color: int(p[2], 0, MAX_RACERS - 1), member: typeof p[3] === 'string' ? p[3].slice(0, 16) : '', ver: int(p[4], 1, 99, 1) });
   }
   const watchers = Array.isArray(o.w) ? o.w.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 32) : [];
-  return { phase: int(o.p, 0, 3), track: int(o.tr, 0, TRACKS.length - 1), laps: int(o.l, 1, 9), bots: int(o.b, 0, 2), level: int(o.lv, 0, 2), clock: num(o.c, 0, 1e9), top: num(o.v, MIN_TOP, MAX_TOP, LEGACY_TOP_SPEED), racers, people, watchers, seq: int(o.q, 0, 1e9) };
+  return { phase: int(o.p, 0, 3), track: int(o.tr, 0, TRACKS.length - 1), laps: int(o.l, 1, 9), bots: int(o.b, 0, 2), level: int(o.lv, 0, 2), clock: num(o.c, 0, 1e9), top: num(o.v, MIN_TOP, MAX_TOP, LEGACY_TOP_SPEED), ...(o.v === undefined ? { noTop: true } : {}), racers, people, watchers, seq: int(o.q, 0, 1e9) };
 }
 
 export function parseEvents(o: Record<string, unknown>): EventMsg[] {
