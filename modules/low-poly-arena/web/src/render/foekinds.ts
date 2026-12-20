@@ -28,7 +28,7 @@ const CYAN = 0x7fe9ff;
 const BONE = 0xcfc7ac;
 
 // Night map tints: rotten skin, grave dirt, wet cloth.
-export const TOWN = [0xb4b8bc, 0xa0a6a8, 0xb6aea6, 0x9298a2, 0xa8aca4, 0x8e9498, 0xb0a8a0];
+export const TOWN = [0xf2ece0, 0xc8c4b4, 0xe6d2c0, 0xb4b8bc, 0xd4dcc8, 0xc0b0a4, 0xe8e4d8];
 export const FROST = [0xb8d2e0, 0xa4c4d6, 0xc4dce8];
 
 export const KINDS: RigKind[] = [

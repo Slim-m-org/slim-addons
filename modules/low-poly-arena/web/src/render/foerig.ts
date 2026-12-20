@@ -132,7 +132,7 @@ export class RiggedFoes {
         const before = lit.onBeforeCompile.bind(lit);
         lit.onBeforeCompile = (shader, renderer): void => {
           before(shader, renderer);
-          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.4 + diffuseColor.rgb * 0.14 + vec3(0.03, 0.04, 0.065);');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.26 + diffuseColor.rgb * 0.24 + vec3(0.018, 0.022, 0.032);');
         };
         lit.customProgramCacheKey = (): string => 'rig-rim';
       }
