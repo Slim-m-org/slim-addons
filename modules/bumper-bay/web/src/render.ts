@@ -28,8 +28,8 @@ export interface Scene extends HudScene {
 }
 
 // After a round the pond swells back to full size under the banner instead of staying a tiny puddle.
-export function easedRing(frame: Pick<Frame, 'ph' | 'pt' | 'ring'>): number {
-  if (frame.ph !== PH_ROUND_END) return frame.ring;
+export function easedRing(frame: Pick<Frame, 'ph' | 'pt' | 'ring'>, swells = true): number {
+  if (frame.ph !== PH_ROUND_END || !swells) return frame.ring;
   const k = Math.min(1, Math.max(0, (frame.pt - 0.25) / 1.1));
   return frame.ring + (C.R0 - frame.ring) * k * k * (3 - 2 * k);
 }
@@ -155,7 +155,7 @@ export class Renderer {
   }
 
   private world(g: CanvasRenderingContext2D, sc: Scene, frame: Frame | null, cam: Cam): void {
-    const ring = frame ? easedRing(frame) : C.R0;
+    const ring = frame ? easedRing(frame, !this.arena.noSwell) : C.R0;
     const playing = !!frame && frame.ph === PH_PLAYING;
     const simT = frame?.simT ?? 0;
     const ahead = playing ? ringSchedule(this.arena, sc.mode, sc.mod, simT + 5) : 0;

@@ -18,7 +18,6 @@ const LOOKS: Look[] = [
 // A reworked map keeps the colours of the one it replaced, so a room looks the same to people who know it.
 const LOOK_OF: Record<number, number> = { 6: 2, 7: 3, 8: 4 };
 const lookOf = (a: Arena): Look => LOOKS[LOOK_OF[a.id] ?? a.id] ?? LOOKS[0];
-const isRiver = (a: Arena): boolean => a.id === 3 || a.id === 7;
 
 function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   g.moveTo(x + r, y);
@@ -39,28 +38,74 @@ function roundedPoly(g: CanvasRenderingContext2D, pts: Array<[number, number]>, 
   g.closePath();
 }
 
-// Traces the edge of any shape that can be seen from its middle, by walking out along rays to where the distance function crosses zero.
-function starPath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, rg: number, t: number): void {
+const STEPS = 240;
+type Outline = Float64Array[];
+
+function circlePoly(cx: number, r: number): Float64Array {
+  const out = new Float64Array(STEPS * 2);
+  for (let i = 0; i < STEPS; i++) {
+    const an = (i / STEPS) * Math.PI * 2;
+    out[i * 2] = cx + Math.cos(an) * r;
+    out[i * 2 + 1] = Math.sin(an) * r;
+  }
+  return out;
+}
+
+// Walks out along rays from one point to where the distance function crosses zero; `march` first steps to the edge, for shapes a ray can leave and re-enter.
+function rays(a: Arena, ring: number, t: number, ox: number, oy: number, far: number, march: boolean): Float64Array {
+  const out = new Float64Array(STEPS * 2);
+  for (let i = 0; i < STEPS; i++) {
+    const an = (i / STEPS) * Math.PI * 2;
+    const ux = Math.cos(an);
+    const uy = Math.sin(an);
+    let lo = 0;
+    let hi = far;
+    if (march) {
+      while (lo + 0.8 < far && a.sdf(ox + ux * (lo + 0.8), oy + uy * (lo + 0.8), t, ring) > 0) lo += 0.8;
+      hi = Math.min(far, lo + 0.8);
+    }
+    for (let k = 0; k < (march ? 10 : 14); k++) {
+      const mid = (lo + hi) / 2;
+      if (a.sdf(ox + ux * mid, oy + uy * mid, t, ring) > 0) lo = mid;
+      else hi = mid;
+    }
+    out[i * 2] = ox + ux * lo;
+    out[i * 2 + 1] = oy + uy * lo;
+  }
+  return out;
+}
+
+// The edge of the water in world units: one loop, or two pools that have not met.
+function edgeOf(a: Arena, rg: number, t: number): Outline {
   const ring = Math.max(0.1, rg);
-  const whole = a.sdf(0, 0, t, ring) > 0;
   const far = Math.max(a.half[0], a.half[1]) * 1.2;
-  // Two pools that have not met are each seen from their own middle.
-  const seen: Array<[number, number, number]> = whole || a.id !== 8 ? [[0, 0, far]] : [[-poolC(ring), 0, poolR(ring) * 1.05], [poolC(ring), 0, poolR(ring) * 1.05]];
-  for (const [ox, oy, reach] of seen) {
-    const steps = 360;
-    for (let i = 0; i < steps; i++) {
-      const an = (i / steps) * Math.PI * 2;
-      const ux = Math.cos(an);
-      const uy = Math.sin(an);
-      let lo = 0;
-      let hi = reach;
-      for (let k = 0; k < 22; k++) {
-        const mid = (lo + hi) / 2;
-        if (a.sdf(ox + ux * mid, oy + uy * mid, t, ring) > 0) lo = mid;
-        else hi = mid;
-      }
-      const px = cam.cx + (ox + ux * lo) * cam.s;
-      const py = cam.cy + (oy + uy * lo) * cam.s;
+  if (a.id === 8 && a.sdf(0, 0, t, ring) <= 0) return [circlePoly(-poolC(ring), poolR(ring)), circlePoly(poolC(ring), poolR(ring))];
+  return [rays(a, ring, t, 0, 0, far, a.id === 8)];
+}
+
+// None of the star-shaped arenas depends on the clock, only on the tide. The full-size shape never changes, and the current one is asked for several times a frame, so neither is walked twice.
+const fullEdges = new Map<number, Outline>();
+const recent: Array<{ key: string; edge: Outline }> = [];
+function outline(a: Arena, rg: number, t: number): Outline {
+  if (rg >= C.R0 && t === 0) {
+    let full = fullEdges.get(a.id);
+    if (!full) fullEdges.set(a.id, (full = edgeOf(a, C.R0, 0)));
+    return full;
+  }
+  const key = `${a.id}|${rg.toFixed(3)}`;
+  const hit = recent.find((r) => r.key === key);
+  if (hit) return hit.edge;
+  const edge = edgeOf(a, rg, t);
+  recent.unshift({ key, edge });
+  recent.length = Math.min(recent.length, 3);
+  return edge;
+}
+
+function starPath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, rg: number, t: number): void {
+  for (const loop of outline(a, rg, t)) {
+    for (let i = 0; i < STEPS; i++) {
+      const px = cam.cx + loop[i * 2] * cam.s;
+      const py = cam.cy + loop[i * 2 + 1] * cam.s;
       if (i === 0) g.moveTo(px, py);
       else g.lineTo(px, py);
     }
@@ -294,13 +339,14 @@ function rocks(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena): void {
   }
 }
 
-function dashedAhead(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, ahead: number, t: number): void {
+// The line is the edge as it will be in a few seconds of the round, so its shape takes round time and only the dashes take page time.
+export function dashedAhead(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, ahead: number, simT: number, t: number): void {
   g.save();
   g.setLineDash([cam.s * 0.5, cam.s * 0.6]);
   g.lineDashOffset = -t * cam.s * 0.6;
   g.strokeStyle = 'rgba(255,255,255,0.32)';
   g.lineWidth = Math.max(1.5, cam.s * 0.08);
-  tracePath(g, cam, a, ahead, t);
+  tracePath(g, cam, a, ahead, simT);
   g.stroke();
   g.restore();
 }
@@ -332,6 +378,6 @@ export function drawArena(g: CanvasRenderingContext2D, cam: ArenaCam, sc: PondSc
   }
   g.restore();
   edgeFoam(g, cam, a, sc.ring, sc.simT, look, sc.shrinking);
-  if (sc.ahead > 0.5 && sc.ahead < sc.ring - 0.2) dashedAhead(g, cam, a, sc.ahead, sc.t);
+  if (sc.ahead > 0.5 && sc.ahead < sc.ring - 0.2) dashedAhead(g, cam, a, sc.ahead, sc.simT + 5, sc.t);
   rocks(g, cam, a);
 }

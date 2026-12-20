@@ -96,6 +96,7 @@ test('a backed boat, a call count and a rematch ask round trip, and bad ones are
 
 test('an arena or twist outside the list is clamped, not trusted', () => {
   const raw = JSON.parse(encodeState(state()));
+  delete raw.nw;
   const d = decodeState({ ...raw, ar: 99, md: -4, cfg: [1, 4, 5, 99, 9, 99] })!;
   assert.deepEqual([d.ar, d.md, d.settings.arena, d.settings.mode, d.settings.mod], [ARENA_UNKNOWN, 0, 5, 2, 6]);
 });

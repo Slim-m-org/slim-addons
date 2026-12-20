@@ -12,6 +12,10 @@ export interface Arena {
   // The page generation that first knew this id, and the id an older page can draw in its place; a room plays it only when every page is new enough.
   gen?: number;
   older?: number;
+  // The map a retired shape was replaced by, so a setting that names the old one means the new one.
+  newer?: number;
+  // The shape moves with the tide, so the water cannot swell back after a round without sliding away from the boats.
+  noSwell?: boolean;
   // Half the width and height the camera must show.
   half: [number, number];
   // The water drains to these fractions of its full size, then collapses.
@@ -75,12 +79,14 @@ export function crossDims(ring: number): [number, number, number] {
 export const POOL_C = 9.8;
 export const POOL_R = 9.0;
 export const POOL_NECK = 5.0;
-export const POOL_NECK_AT = 8;
-export const POOL_NECK_GONE = 20;
 // The two pools drift together as the tide drops until they are one pool, so the round always ends in one shared place.
 export const poolC = (ring: number): number => POOL_C * (ring / C.R0);
 export const poolR = (ring: number): number => POOL_R * (0.62 + 0.38 * (ring / C.R0)) * Math.min(1, ring / (0.5 * C.R0));
-export const poolNeck = (t: number): number => clamp(POOL_NECK * (1 - (t - POOL_NECK_AT) / (POOL_NECK_GONE - POOL_NECK_AT)), 0, POOL_NECK);
+// The tide fraction at which the two pools touch, and the one at which the neck starts to narrow.
+export const POOL_TOUCH = (POOL_R * 0.62) / (POOL_C - POOL_R * 0.38);
+export const POOL_NECK_FROM = 0.96;
+// The neck narrows with the tide and is gone exactly when the pools meet, so nobody is ever cut off, in any mode.
+export const poolNeck = (ring: number): number => POOL_NECK * clamp((ring / C.R0 - POOL_TOUCH) / (POOL_NECK_FROM - POOL_TOUCH), 0, 1);
 
 export const RIVER_BANK_R = 3.6;
 export const RIVER_PUSH = 5;
@@ -126,7 +132,7 @@ const whirlpool: Arena = {
 };
 
 const crossroads: Arena = {
-  id: 2, legacy: true, name: 'Crossroads', blurb: 'Two narrow planks cross over a post. The arms shorten as the tide drops.',
+  id: 2, legacy: true, newer: 6, name: 'Crossroads', blurb: 'Two narrow planks cross over a post. The arms shorten as the tide drops.',
   half: [18, 18], minFrac: 0.62, endFrac: 0.45, rocks: [{ x: 0, y: 0, r: 1.8 }],
   hills: [[7.4, 0], [0, 7.4], [-7.4, 0], [0, -7.4]],
   sdf(x, y, _t, ring) {
@@ -145,7 +151,7 @@ const crossroads: Arena = {
 };
 
 const rapids: Arena = {
-  id: 3, legacy: true, name: 'Rapids', blurb: 'A wide river with rocks. The current swings one way, then the other.',
+  id: 3, legacy: true, newer: 7, name: 'Rapids', blurb: 'A wide river with rocks. The current swings one way, then the other.',
   half: [18.4, 12.2], minFrac: 0.62, endFrac: 0.48,
   rocks: [{ x: -4, y: -1.8, r: 1.4 }, { x: 3.6, y: 1.6, r: 1.4 }, { x: 0.4, y: -2.2, r: 1.1 }],
   hills: [[0, 0], [-9, 0], [9, 0]],
@@ -163,7 +169,7 @@ const rapids: Arena = {
 };
 
 const twin: Arena = {
-  id: 4, legacy: true, name: 'Twin isles', blurb: 'Two islands joined by a plank that gives way after a few seconds.',
+  id: 4, legacy: true, newer: 8, name: 'Twin isles', blurb: 'Two islands joined by a plank that gives way after a few seconds.',
   half: [TWIN_C + 8.2, 9], minFrac: 0.66, endFrac: 0.5, rocks: [],
   hills: [[-TWIN_C, 0], [TWIN_C, 0]],
   sdf(x, y, t, ring) {
@@ -230,15 +236,15 @@ const rapids2: Arena = {
 
 // Two pools joined by a neck wide enough to fight on; the neck closes as the pools slide together into one.
 const twin2: Arena = {
-  id: 8, gen: 2, older: 4, name: 'Twin isles', blurb: 'Two pools joined by a wide neck that closes. The pools drift together as the tide drops.',
+  id: 8, gen: 2, older: 4, noSwell: true, name: 'Twin isles', blurb: 'Two pools joined by a wide neck that closes. The pools drift together as the tide drops.',
   half: [POOL_C + POOL_R + 1.2, POOL_R + 1.8], minFrac: 0.62, endFrac: 0.45, rocks: [],
   hills: [[-7.8, 0], [7.8, 0]],
-  sdf(x, y, t, ring) {
+  sdf(x, y, _t, ring) {
     const c = poolC(ring);
     const r = poolR(ring);
     const left = r - Math.hypot(x + c, y);
     const right = r - Math.hypot(x - c, y);
-    const b = poolNeck(t);
+    const b = poolNeck(ring);
     const neck = b > 0.05 ? Math.min(c - Math.abs(x), b - Math.abs(y)) : -1;
     return Math.max(left, right, neck);
   },
@@ -270,6 +276,8 @@ export function playableId(id: number, gen: number): number {
   const a = arenaById(id);
   return (a.gen ?? 0) <= gen ? a.id : playableId(a.older ?? 0, gen);
 }
+// The newest map that stands in for this one, for a setting that was made when the retired shape was on offer.
+export const newestId = (id: number): number => { const a = arenaById(id); return a.newer !== undefined && knownArena(a.newer) ? newestId(a.newer) : a.id; };
 // What to call a map this page has no entry for, which only a newer host can send.
 export const arenaName = (id: number): string => (knownArena(id) ? arenaById(id).name : 'Newer map');
 

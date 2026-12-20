@@ -1,3 +1,4 @@
+import { ARENA_GEN } from './arena.ts';
 import { Host } from './host.ts';
 import { View } from './view.ts';
 import type { Frame } from './view.ts';
@@ -16,8 +17,11 @@ export interface SessionDeps {
 
 const INTERP_DELAY_MS = 75;
 const SEEK_MS = 1000;
-const SEAT = JSON.stringify({ m: 'seat' });
+// A page says what arena set it can draw when it takes a seat; a page from before the field sends none, which reads as the oldest set.
+const SEAT = JSON.stringify({ m: 'seat', ca: ARENA_GEN });
 const NEED = JSON.stringify({ m: 'need' });
+
+const seatGen = (d: object): number => { const ca = (d as { ca?: unknown }).ca; return typeof ca === 'number' && Number.isFinite(ca) ? Math.max(0, Math.floor(ca)) : 0; };
 
 // One page's part in a room: host (runs the match) or guest (plays what the host says), and the swap between the two.
 export class Session {
@@ -60,10 +64,10 @@ export class Session {
     else if (this.hostId) this.deps.send('host', SEAT);
   }
 
-  private seatPeer(id: string): void {
+  private seatPeer(id: string, gen = this.host && id === this.you ? ARENA_GEN : 0): void {
     if (!this.peers.has(id)) return;
     this.seated.add(id);
-    this.host?.addHuman(id, this.peers.get(id) ?? 'Player', this.members.get(id));
+    this.host?.addHuman(id, this.peers.get(id) ?? 'Player', this.members.get(id), gen);
   }
 
   // After a drop and a resume, who is still here may have changed with no word of it.
@@ -136,7 +140,7 @@ export class Session {
     if (typeof d !== 'object' || d === null) return;
     const m = (d as { m?: unknown }).m;
     if (this.host) {
-      if (m === 'seat') this.seatPeer(from);
+      if (m === 'seat') this.seatPeer(from, seatGen(d));
       else this.host.handle(from, d);
       return;
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_ARENAS, ARENAS, ARENA_GEN, arenaById, arenaName, knownArena, playableId } from '../src/arena.ts';
+import { ALL_ARENAS, ARENAS, ARENA_GEN, arenaById, arenaName, knownArena, playableId, poolC } from '../src/arena.ts';
 import * as C from '../src/consts.ts';
 import { tracePath } from '../src/draw_arena.ts';
 import { Host } from '../src/host.ts';
@@ -11,7 +11,7 @@ import type { StateMsg } from '../src/wire.ts';
 import { newMind, thinkBot } from '../src/bots.ts';
 import { Sim } from '../src/sim.ts';
 import type { Input } from '../src/sim.ts';
-import { measure } from './mapstats.ts';
+import { measure, measureRaft } from './mapstats.ts';
 
 interface Range { length: [number, number]; drove: number; noHit: number; edge: number }
 
@@ -176,6 +176,7 @@ test('the retired crossroads and rapids still play as they did, for rooms an old
 
 test('an id this page has never heard of is shown as a newer map, not as another shape', () => {
   const raw = JSON.parse(encodeState({ ep: 1, ph: 0, rd: 0, rw: -1, win: -1, ar: 6, md: 0, settings: { ...DEFAULT_SETTINGS }, members: [], away: [], wait: '', rr: 0, bk: [], rdy: [] } as StateMsg));
+  delete raw.nw;
   const d = decodeState({ ...raw, ar: 42, cfg: [1, 4, 5, 42, 0, 6] })!;
   assert.equal(d.ar, ARENA_UNKNOWN);
   assert.equal(d.settings.arena, ARENA_RANDOM);
@@ -196,19 +197,20 @@ test('the outline drawn for a reworked map is the edge boats fall at, at every t
     for (const ring of [C.R0, C.R0 * 0.62, C.R0 * 0.45, C.R0 * 0.2]) {
       const { g, pts } = fakeCtx();
       tracePath(g, { cx: 0, cy: 0, s: 1 }, a, ring, 0);
-      assert.ok(pts.length >= 300);
+      assert.ok(pts.length >= 240);
       for (const [x, y] of pts) assert.ok(Math.abs(a.sdf(x, y, 0, ring)) < 0.12, `${a.name} at ring ${ring.toFixed(1)}: ${x.toFixed(2)},${y.toFixed(2)} is ${a.sdf(x, y, 0, ring).toFixed(2)} off the edge`);
     }
   }
 });
 
-test('twin isles has a neck wide enough to fight on, which closes as the pools slide into one', () => {
+test('twin isles has a neck wide enough to fight on, which closes exactly as the pools slide into one', () => {
   const a = arenaById(8);
   assert.ok(a.sdf(0, 0, 0, C.R0) > 4, 'the neck is wide at the start');
-  assert.ok(a.sdf(0, 0, 30, C.R0) < 0, 'and has closed while the pools are still apart');
-  const late = C.R0 * 0.55;
-  assert.ok(a.sdf(0, 0, 40, late) > 1, 'the pools have met in the middle by the end of the tide');
-  assert.ok(a.sdf(0, 0, 40, 0.2) < 1, 'and that shared pool goes with the collapse');
+  assert.ok(a.sdf(0, 0, 0, C.R0 * 0.55) > 1, 'the pools have met in the middle by the end of the tide');
+  assert.ok(a.sdf(0, 0, 0, 0.2) < 1, 'and that shared pool goes with the collapse');
+  for (let ring = C.R0 * 0.5; ring <= C.R0; ring += 0.05) {
+    for (let x = -poolC(ring) + 1; x <= poolC(ring) - 1; x += 0.25) assert.ok(a.sdf(x, 0, 99, ring) > 0, `ring ${ring.toFixed(2)}: nobody can cross from one pool to the other at x=${x.toFixed(2)}`);
+  }
 });
 
 test('every seat on twin isles has a foe it can reach while the neck is open', () => {
@@ -254,7 +256,13 @@ test('a page that takes the room over keeps the map the older page was shown', (
   const last = JSON.parse(sent.filter((j) => JSON.parse(j).m === 'st').pop()!);
   assert.ok(last.ar <= 4 && last.cfg[3] <= ARENA_RANDOM, 'an older page is only ever told ids it knows');
   const st = decodeState(last)!;
-  const next = new Host('b', { send: () => true, events: () => undefined, seed: 6 });
-  next.restore(st, null, new Set(['b']));
+  assert.equal(st.settings.arena, 8, 'the real setting still rides along');
+  const next = new Host('c', { send: () => true, events: () => undefined, seed: 6 });
+  next.restore(st, null, new Set(['b', 'c']));
   assert.equal(next.sim.arena.id, 4, 'the new host plays the same shape the older page was drawing');
+});
+
+test('two boats playing king of the raft on twin isles finish in time, because the pools are never cut off from each other', () => {
+  const r = measureRaft(8, 2, 30);
+  assert.ok(r.timeout <= 0.12, `${r.timeout.toFixed(2)} of rounds ran to the limit`);
 });
