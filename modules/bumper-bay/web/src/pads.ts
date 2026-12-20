@@ -30,9 +30,8 @@ export class Pads {
   }
 
   // The arena set the oldest page among these seats can draw; a page not heard from yet counts as the oldest unless `heardOnly`.
-  oldestGen(slots: number[], heardOnly = false): number {
-    const gens = slots.map((s) => this.pads[s].gen).filter((g) => !heardOnly || g >= 0);
-    return gens.reduce((lo, g) => Math.min(lo, Math.max(0, g)), Infinity);
+  oldestGen(slots: number[]): number {
+    return slots.reduce((lo, s) => Math.min(lo, Math.max(0, this.pads[s].gen)), Infinity);
   }
 
   heardAll(slots: number[]): boolean {

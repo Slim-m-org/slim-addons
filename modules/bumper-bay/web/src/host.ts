@@ -82,7 +82,10 @@ export class Host {
     const known = this.byId(id);
     if (known) {
       if (known.name !== clean) { known.name = clean; this.dirty = true; }
-      if (gen >= 0 && !known.bot) this.pads.setGen(known.slot, gen);
+      if (gen >= 0 && !known.bot) {
+        this.pads.setGen(known.slot, gen);
+        this.mapCheck();
+      }
       return true;
     }
     const stale = key ? this.members.find((m) => !m.bot && m.key === key) : undefined;
@@ -203,23 +206,15 @@ export class Host {
     return this.humans().filter((m) => m.id !== this.selfId).map((m) => m.slot);
   }
 
-  // The newest arena set every page here can draw; a page that has not said yet counts as the oldest unless `heardOnly`.
-  private roomGen(heardOnly = false): number {
+  // The newest arena set every page here can draw; a page that has not said yet counts as the oldest.
+  private roomGen(): number {
     const others = this.otherSlots();
-    return others.length ? Math.min(ARENA_GEN, this.pads.oldestGen(others, heardOnly)) : ARENA_GEN;
+    return others.length ? Math.min(ARENA_GEN, this.pads.oldestGen(others)) : ARENA_GEN;
   }
 
-  // Run whenever a page comes, goes, takes a seat or says what it can draw: the lobby shows a map every page can draw, and a round on one a page cannot draw is played again on the one it replaced.
+  // Run whenever a page comes, goes, takes a seat or says what it can draw: the lobby shows a map every page can draw. A round that is on stays as it is, since starting it again would cost everyone else more than one wrong shoreline costs a newcomer.
   private mapCheck(): void {
-    if (this.ph === PH_LOBBY) {
-      if (this.pads.heardAll(this.otherSlots())) this.showRules();
-      return;
-    }
-    if (this.ph !== PH_COUNTDOWN && this.ph !== PH_PLAYING) return;
-    const id = this.sim.arena.id;
-    if (playableId(id, this.roomGen(true)) === id) return;
-    this.rd--;
-    this.startRound();
+    if (this.ph === PH_LOBBY && this.pads.heardAll(this.otherSlots())) this.showRules();
   }
 
   // The map a setting means for this room right now, falling back to the one a map replaced while any page is too old to draw it.

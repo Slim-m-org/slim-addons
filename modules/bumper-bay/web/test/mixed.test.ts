@@ -64,23 +64,42 @@ test('a page that goes from new to old in its input moves the lobby back, and th
   assert.equal(host.sim.arena.id, 6);
 });
 
-test('a round on a map a page that just joined cannot draw is played again on the one it replaced', () => {
+test('an older page that joins a round is told the map it replaced, and the round goes on for everyone else', () => {
   const { host, sent } = mk('a');
-  host.settings.arena = 8;
+  host.settings.arena = 6;
   host.addHuman('a', 'A');
   host.addHuman('b', 'B', undefined, ARENA_GEN);
   host.command({ c: 'start' });
-  assert.equal(host.sim.arena.id, 8);
-  for (let i = 0; i < 60 * (C.COUNTDOWN + 1); i++) host.update(1 / 60);
-  assert.equal(host.ph, PH_PLAYING);
-  const rd = host.rd;
+  for (let i = 0; i < 60 * (C.COUNTDOWN + 2); i++) host.update(1 / 60);
+  const t = host.sim.t;
   host.addHuman('o', 'O', undefined, 0);
-  assert.equal(host.sim.arena.id, 4);
-  assert.equal(host.ph, PH_COUNTDOWN);
-  assert.equal(host.rd, rd, 'the same round number, not the next one');
-  for (const b of host.sim.boats) if (b) assert.ok(host.sim.inside(b.x, b.y) > 1, 'every boat starts in the water of the older map');
-  const st = lastState(sent);
-  assert.equal(st.ar, 4);
+  host.input('o', { ...idle });
+  host.update(1 / 60);
+  assert.equal(host.sim.arena.id, 6);
+  assert.equal(host.ph, PH_PLAYING);
+  assert.ok(host.sim.t >= t, 'the round was not started again');
+  assert.equal(lastState(sent).ar, 2);
+});
+
+test('a host whose connection drops for a moment keeps the round, the map and the lobby', () => {
+  const room = new FakeRoom();
+  const a = room.join('Ada');
+  const b = room.join('Bea');
+  const back = (): void => a.session.onWelcome({ you: a.id, host: a.id, peers: [a, b].map((s) => ({ id: s.id, name: s.name })) });
+  a.session.command({ c: 'set', arena: 6, bots: 0 });
+  const host = a.session.host!;
+  back();
+  host.input(a.id, { ...idle, ca: ARENA_GEN });
+  assert.equal(host.sim.arena.id, 6, 'the lobby');
+  a.session.command({ c: 'start' });
+  for (let i = 0; i < 60 * (C.COUNTDOWN + 2); i++) host.update(1 / 60);
+  const t = host.sim.t;
+  back();
+  for (const s of [a, b]) host.input(s.id, { ...idle, ca: ARENA_GEN });
+  host.update(1 / 60);
+  assert.equal(host.ph, PH_PLAYING);
+  assert.equal(host.sim.arena.id, 6);
+  assert.ok(host.sim.t >= t);
 });
 
 test('the old fields of a state message always hold ids an older page draws, and the real pair rides beside them', () => {

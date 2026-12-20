@@ -64,7 +64,8 @@ export class Session {
     else if (this.hostId) this.deps.send('host', SEAT);
   }
 
-  private seatPeer(id: string, gen = this.host && id === this.you ? ARENA_GEN : 0): void {
+  // Without a `gen` nothing is known yet about what that page can draw, which is not the same as an older page.
+  private seatPeer(id: string, gen = this.host && id === this.you ? ARENA_GEN : -1): void {
     if (!this.peers.has(id)) return;
     this.seated.add(id);
     this.host?.addHuman(id, this.peers.get(id) ?? 'Player', this.members.get(id), gen);

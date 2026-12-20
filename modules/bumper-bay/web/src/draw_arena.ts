@@ -88,8 +88,8 @@ const fullEdges = new Map<number, Outline>();
 const recent: Array<{ key: string; edge: Outline }> = [];
 function outline(a: Arena, rg: number, t: number): Outline {
   if (rg >= C.R0 && t === 0) {
-    let full = fullEdges.get(a.id);
-    if (!full) fullEdges.set(a.id, (full = edgeOf(a, C.R0, 0)));
+    const full = fullEdges.get(a.id) ?? edgeOf(a, C.R0, 0);
+    fullEdges.set(a.id, full);
     return full;
   }
   const key = `${a.id}|${rg.toFixed(3)}`;
