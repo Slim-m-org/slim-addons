@@ -126,7 +126,7 @@ export class NightLog {
     const sending = this.waiting;
     this.waiting = [];
     try {
-      await store.update(KEY, (old) => sending.reduce(addNight, cleanNights(old)));
+      await store.update(KEY, (old) => sending.reduce((all, n) => addNight(all, n), cleanNights(old)));
       return true;
     } catch {
       this.waiting = [...sending, ...this.waiting];

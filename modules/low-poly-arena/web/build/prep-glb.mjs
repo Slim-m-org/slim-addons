@@ -1,7 +1,7 @@
 // Dev tool, not part of the build: shrinks a downloaded .glb (npm i @gltf-transform/cli sharp somewhere else, run it from there). node prep-glb.mjs in.glb out.glb ClipA,ClipB
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, quantize, resample, textureCompress, dedup, weld } from '@gltf-transform/functions';
+import { prune, quantize, dedup } from '@gltf-transform/functions';
 import sharp from 'sharp';
 const [,, src, dst, keep, size] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

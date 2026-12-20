@@ -139,6 +139,9 @@ export class Session {
   private useTapped = false;
   // Set while the use key would only buy what this page already has.
   useIdle = false;
+  // The target takes one press and not a hold: a price, a lever, the next wave.
+  useOnce = false;
+  private useSpent = false;
   private pendingShots: ShotClaim[] = [];
   private pendingThrows: GrenadeThrow[] = [];
   readonly nades = new NadeField();
@@ -315,7 +318,8 @@ export class Session {
     const recs = d.e === undefined ? null : parseRecs(d.e);
     if (recs) claim.holdRecs(from, recs);
     if (recs && d.r === undefined) return;
-    claim.answer(from, d.r === undefined ? undefined : parseRoster(d.r) ?? undefined);
+    // A night on other streets cannot be carried on here, so it counts as no answer.
+    claim.answer(from, d.r === undefined || !sameVersion(d.r) ? undefined : parseRoster(d.r) ?? undefined);
     this.stepClaim();
   }
 
@@ -467,7 +471,10 @@ export class Session {
   update(dtSec: number, now: PlayerInput): void {
     const p = this.late;
     const input = p ? { ...now, jump: now.jump || p.jump, zip: now.zip || p.zip, reload: now.reload || p.reload, melee: now.melee || p.melee, weapon: now.weapon >= 0 ? now.weapon : p.weapon } : now;
-    this.useHeld = input.use === true && !this.useIdle;
+    const pressed = input.use === true;
+    // Held through a moment in which it was not sent, the key would count as pressed again and buy a second time.
+    this.useSpent = pressed && (this.useSpent || this.useIdle);
+    this.useHeld = pressed && !this.useIdle && !(this.useSpent && this.useOnce);
     if (this.useHeld) this.useTapped = true;
     if (input.pick) this.pickPending = input.pick;
     this.acc += Math.min(dtSec, 0.1);

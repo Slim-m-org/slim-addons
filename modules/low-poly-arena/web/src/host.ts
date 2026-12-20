@@ -543,9 +543,10 @@ export class Host {
   handleState(peer: string, msg: StateMsg): void {
     const ent = this.byPeer(peer);
     if (!ent) return;
-    ent.away = false;
     ent.stated = true;
     ent.sq = msg.sq === SQUARE_REV;
+    // A page that cannot show the Square stands in it without anybody at the keys, so nothing waits for it.
+    ent.away = this.world.id === SQUARE_MAP && !ent.sq;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;

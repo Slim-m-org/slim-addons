@@ -108,20 +108,22 @@ test('the boss on the silent bell road is as strong for the next host as he was'
 });
 
 test('a boss nobody has met or shot for a minute is put back on the road in', () => {
-  const { h } = night(SQUARE_MAP);
+  const { h, a } = night(SQUARE_MAP);
   const sv = svOf(h);
-  const meet = (hurt: boolean): number => {
+  const meet = (hurt: boolean, away: number): number => {
     Object.assign(sv, { phase: PHASE_ON, wave: 10, foes: [], queue: [], stale: 0, lastKills: -1 });
     const boss = sv.spawnFoe(KIND_BOSS);
     assert.ok(boss);
+    Object.assign(a.ent.body, newBody(boss.body.x + away, 0, boss.body.z));
     for (let t = 0; t < 55; t += 0.1) {
       if (hurt) boss.hp -= 1;
       runStalemate(sv, 0.1, 1);
     }
     return boss.lost;
   };
-  assert.ok(meet(false) > 0);
-  assert.equal(meet(true), 0);
+  assert.ok(meet(false, 20) > 0);
+  assert.equal(meet(true, 20), 0, 'somebody is shooting him');
+  assert.equal(meet(false, 3), 0, 'he is on somebody');
 });
 
 test('a fall while dawn breaks is still a night won', () => {
@@ -158,4 +160,59 @@ test('a tap on the use key shorter than one message still reaches the host', () 
     for (let k = 0; k < 12 + tap; k++) b.session.update(0.016, { ...STILL, use: false } as never);
     assert.equal(sent.filter((v) => v === 1).length, 1, `tap ${tap}: ${sent.join('')}`);
   }
+});
+
+// What the host hears of one unbroken hold of the key, while the page finds another thing under it every step.
+function heard(steps: Array<{ idle?: boolean; once?: boolean; up?: boolean }>): string {
+  const room = new FakeRoom();
+  room.join('Host', false, undefined, 'm1');
+  const b = room.join('Guest', false, undefined, 'm2');
+  b.session.playing = true;
+  room.run(2);
+  let said = '';
+  const { transport } = (b.session as unknown as { opts: { transport: { send(to: string, text: string): void } } }).opts;
+  transport.send = (_to, text) => {
+    const m = JSON.parse(text) as { t: string; v?: number };
+    if (m.t === 's') said += String((m.v ?? 0) & 1);
+  };
+  for (const s of steps) {
+    b.session.useIdle = s.idle === true;
+    b.session.useOnce = s.once === true;
+    for (let k = 0; k < 10; k++) b.session.update(0.016, { ...STILL, use: s.up !== true } as never);
+  }
+  return said.replace(/(.)\1+/g, '$1');
+}
+
+test('one hold of the key buys once, however often the player looks away', () => {
+  const shop = { once: true };
+  const back = { once: true, idle: true };
+  assert.equal(heard([shop, back, shop, back, shop]), '10');
+  assert.equal(heard([back, shop]), '0', 'a press that began with the shop behind the player buys nothing later');
+  assert.equal(heard([back, {}]), '01', 'a board or a fallen friend still takes the hold');
+  assert.equal(heard([shop, back, { up: true }, shop]), '101', 'a new press buys again');
+});
+
+test('a page that cannot show the Square does not hold up the way out', () => {
+  const { h } = night(SQUARE_MAP);
+  h.addHuman('old', 'Old');
+  h.handleState('old', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: h.byPeer('old')!.rc, sh: [], sq: SQUARE_REV - 1 });
+  assert.equal(h.world.id, SQUARE_MAP);
+  assert.equal(h.byPeer('old')!.away, true);
+  assert.equal(h.byPeer('a')!.away, false);
+});
+
+test('a page that takes over from an older one does not carry on a night on other streets', () => {
+  const room = new FakeRoom();
+  const a = room.join('Host', false, undefined, 'm1');
+  const b = room.join('Guest', false, undefined, 'm2');
+  room.run(2);
+  const roster = JSON.parse(a.session.host!.buildRoster()) as Record<string, unknown>;
+  const got: unknown[] = [];
+  const s = b.session as unknown as { claim: unknown; stepClaim(): void; onAnswer(from: string, d: unknown): void };
+  s.claim = { nonce: 7, expects: () => true, holdRecs: () => undefined, answer: (_f: string, r: unknown) => got.push(r) };
+  s.stepClaim = () => undefined;
+  s.onAnswer(a.id, { n: 7, r: roster });
+  s.onAnswer(a.id, { n: 7, r: { ...roster, pv: PROTO_SQUARE - 1 } });
+  assert.ok(got[0] !== undefined);
+  assert.equal(got[1], undefined);
 });

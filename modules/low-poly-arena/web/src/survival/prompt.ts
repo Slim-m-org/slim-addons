@@ -9,14 +9,14 @@ import { pickUse, type UseState } from './use.ts';
 
 // What the use key would do here, in the three parts the screen shows: the action, its price, and why it cannot be done yet.
 // `idle` is the general offer to start the wave, which the screen leaves out; `full` keeps the key on this page, as the host may not know yet that the guns are full.
-export interface Prompt { key: string; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string; at: { x: number; z: number } | null; idle: boolean; full: boolean; perk: number }
+export interface Prompt { key: string; hold: boolean; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string; at: { x: number; z: number } | null; idle: boolean; full: boolean; perk: number }
 
 interface Extra { price?: number | null; why?: string | null; ok?: boolean; progress?: number; hold?: boolean; at?: { x: number; z: number }; idle?: boolean; full?: boolean; perk?: number }
 
 const make = (action: string, o: Extra = {}): Prompt => {
   const price = o.price ?? null;
   const key = o.hold ? 'Hold V' : 'V';
-  return { key, action, price, why: o.why ?? null, ok: o.ok ?? true, progress: o.progress ?? 0, at: o.at ?? null, idle: o.idle ?? false, full: o.full ?? false, perk: o.perk ?? -1, text: `${key}: ${action}${price === null ? '' : ` for ${price}`}${o.why ? ` (${o.why})` : ''}` };
+  return { key, hold: o.hold ?? false, action, price, why: o.why ?? null, ok: o.ok ?? true, progress: o.progress ?? 0, at: o.at ?? null, idle: o.idle ?? false, full: o.full ?? false, perk: o.perk ?? -1, text: `${key}: ${action}${price === null ? '' : ` for ${price}`}${o.why ? ` (${o.why})` : ''}` };
 };
 
 const afford = (me: SvPlayer, price: number): { ok: boolean; why: string | null } => (me.points >= price ? { ok: true, why: null } : { ok: false, why: `${price - me.points} more points` });

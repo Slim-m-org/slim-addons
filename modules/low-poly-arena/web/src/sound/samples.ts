@@ -72,7 +72,7 @@ export class Samples {
 // The callback form too, because Safari before 14.1 has no promise.
 function decode(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
   return new Promise((resolve, reject) => {
-    const r = ctx.decodeAudioData(data, resolve, reject);
-    if (r) r.then(resolve, reject);
+    const r = ctx.decodeAudioData(data, resolve, reject) as Promise<AudioBuffer> | undefined;
+    r?.then(resolve, reject);
   });
 }

@@ -117,8 +117,9 @@ export class SurvivalClient {
     const flat = (slot: number): { x: number; z: number } | null => where(slot);
     const prompt = me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null;
     // A price nobody can see is not paid: what lies behind the player keeps the key here.
-    const unseen = prompt !== null && prompt.price !== null && !facing(this.view.yaw, me.body, prompt.at);
+    const unseen = prompt?.price != null && !facing(this.view.yaw, me.body, prompt.at);
     s.useIdle = prompt?.full === true || unseen;
+    s.useOnce = prompt?.hold === false;
     this.hud.update({
       mirror: s.sv,
       slot: s.mySlot,

@@ -118,22 +118,33 @@ const STALE_PUT_BACK = 50;
 const STALE_GIVE_UP = 130;
 export const LOST_SECONDS = 12;
 
-const bossHp = (game: SurvivalGame): number => game.foes.find((f) => f.kind === KIND_BOSS && f.state !== ST_DYING)?.hp ?? 0;
+const BOSS_NEAR = 12;
+const BOSS_MOVED = 4;
+const nearestPlayer = (game: SurvivalGame, x: number, z: number): number => game.targets().reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
+
+function bossNow(game: SurvivalGame): { hp: number; x: number; z: number } | null {
+  const f = game.foes.find((o) => o.kind === KIND_BOSS && o.state !== ST_DYING);
+  return f ? { hp: f.hp, x: f.body.x, z: f.body.z } : null;
+}
+
+// Only a boss that nobody shot, that is near nobody and that got nowhere is lost; one on somebody's heels is not.
+function bossIsLost(game: SurvivalGame, f: Foe): boolean {
+  const was = game.staleBoss;
+  return was !== null && f.hp >= was.hp && Math.hypot(f.body.x - was.x, f.body.z - was.z) < BOSS_MOVED && nearestPlayer(game, f.body.x, f.body.z) > BOSS_NEAR;
+}
 
 // A wave nobody can finish is no wave: stragglers are put back outside after a while, and after a longer one they give up.
 export function runStalemate(game: SurvivalGame, dt: number, alive: number): void {
   if (game.kills !== game.lastKills || game.queue.length > 0 || alive === 0) {
     game.lastKills = game.kills;
     game.stale = 0;
-    game.staleBossHp = bossHp(game);
+    game.staleBoss = bossNow(game);
     return;
   }
   game.stale += dt;
   if (Math.floor(game.stale / STALE_PUT_BACK) !== Math.floor((game.stale - dt) / STALE_PUT_BACK)) {
-    const hp = bossHp(game);
-    // A boss somebody is shooting is not lost, however long the fight.
-    for (const f of game.foes) if (f.kind !== KIND_BOSS || hp >= game.staleBossHp) f.lost = LOST_SECONDS;
-    game.staleBossHp = hp;
+    for (const f of game.foes) if (f.kind !== KIND_BOSS || bossIsLost(game, f)) f.lost = LOST_SECONDS;
+    game.staleBoss = bossNow(game);
   }
   if (game.stale <= STALE_GIVE_UP) return;
   for (const f of game.foes) {
@@ -148,7 +159,7 @@ export const PUT_BACK_CLEAR = 22;
 
 // A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
 export function putFoeBack(game: SurvivalGame, f: Foe): void {
-  if (f.kind === KIND_BOSS && BOSS_AT !== undefined) {
+  if (f.kind === KIND_BOSS && BOSS_AT !== undefined && nearestPlayer(game, BOSS_AT[0], BOSS_AT[1]) > BOSS_NEAR) {
     Object.assign(f.body, newBody(BOSS_AT[0], 0, BOSS_AT[1]));
     Object.assign(f, { state: ST_CHASE, t: 0, lost: 0 });
     return;

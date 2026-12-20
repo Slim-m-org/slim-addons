@@ -1,7 +1,7 @@
-// Dev tool, not part of the build: gives the joined bodies their night clothes and stains by rewriting the baked colours in place. node build/paint-people.mjs in.glb out.glb a|b|c   (in: what prep-people.mjs wrote)
+// Dev tool, not part of the build: gives the joined bodies their night clothes and stains by rewriting the baked colours in place. node build/paint-people.mjs a|b|c < in.glb > out.glb   (in: what prep-people.mjs wrote)
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const [,, src, dst, which] = process.argv;
+const which = process.argv[2];
 // From the dulled colour prep-people.mjs baked to what it is on the square: skin gone sallow, cloth still with some of its dye.
 const PAINT = {
   a: { '94a2a8': '9d9a72', '4a4a42': '6a3524', '3d3b35': '40241b', a2a6ac: '8d8562', '4c4842': '3f4630', '8c7d6d': '83693f', '605c52': '4f4330' },
@@ -14,7 +14,7 @@ const BLOOD = ['4e0f0b', '3a0b09', '651510'];
 const WET = { Head: 0.2, Neck: 0.4, Chest: 0.34, Abdomen: 0.26, Torso: 0.3, LowerArm: 0.34, Wrist: 0.6 };
 const FINGERS = 0.6;
 
-const glb = readFileSync(src);
+const glb = readFileSync(0);
 const len = glb.readUInt32LE(12);
 const json = JSON.parse(glb.subarray(20, 20 + len));
 const bin = glb.subarray(28 + len);
@@ -28,7 +28,7 @@ const reader = (id) => {
   return { count: a.count, at: (i, k) => base + i * step + k * size, get: (i, k) => bin[read](base + i * step + k * size) };
 };
 const toSrgb = (v) => Math.round((v / 255) ** (1 / 2.2) * 255).toString(16).padStart(2, '0');
-const toLinear = (hex) => [0, 2, 4].map((k) => Math.round((parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2 * 255));
+const toLinear = (hex) => [0, 2, 4].map((k) => Math.round((Number.parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2 * 255));
 const noise = (...c) => { let h = 2166136261; for (const v of c) h = Math.imul(h ^ (v + 4096), 16777619) >>> 0; h ^= h >>> 15; return (Math.imul(h, 2246822507) >>> 0) / 4294967296; };
 
 const at = json.meshes[0].primitives[0].attributes;
@@ -46,4 +46,4 @@ for (let i = 0; i < col.count; i++) {
   const hex = cloth && roll < wetness(bone) ? BLOOD[Math.floor(noise(...cell, 7) * BLOOD.length)] : cloth;
   if (hex) toLinear(hex).forEach((v, k) => { bin[col.at(i, k)] = v; });
 }
-writeFileSync(dst, glb);
+writeFileSync(1, glb);

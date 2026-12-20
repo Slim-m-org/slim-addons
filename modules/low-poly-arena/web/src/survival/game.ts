@@ -46,7 +46,7 @@ export class SurvivalGame {
   boards: number[] = OPENINGS.map(() => BOARDS);
   doors = 0;
   kills = 0;
-  staleBossHp = 0;
+  staleBoss: { hp: number; x: number; z: number } | null = null;
   earned = 0;
   iron = false;
   // 0 the town is dark, 1 the generator runs, 2 the lamp is lit.
