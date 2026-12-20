@@ -45,9 +45,9 @@ export const LOOKS: Look[] = [
     cover: 0.7, haze: 0.012, hazeFall: 0.05, exposure: 1.05, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1, shafts: 0, snow: true,
   },
   {
-    // Deep dusk over a ruined hillside town: a big bluish moon, a lighter horizon and fog at the edges, with the warm lamps doing the rest.
-    sunAt: [-30, 46, 28], sun: [1.15, 1.5, 2.8], zenith: [0.008, 0.02, 0.09], horizon: [0.1, 0.13, 0.26], glow: [0.5, 0.58, 0.95], bounce: [0.45, 0.52, 0.75],
-    cover: 0.5, haze: 0.012, hazeFall: 0.05, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0.2,
+    // A truly dark night over a fogbound town: the moon a smear behind the clock tower, a few lamps, and fog lighter than anything standing in it.
+    sunAt: [-12, 30, -40], sun: [0.42, 0.52, 0.8], zenith: [0.004, 0.007, 0.02], horizon: [0.06, 0.075, 0.11], glow: [0.12, 0.15, 0.24], bounce: [0.2, 0.23, 0.32],
+    cover: 0.85, haze: 0.03, hazeFall: 0.1, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0,
   },
 ];
 

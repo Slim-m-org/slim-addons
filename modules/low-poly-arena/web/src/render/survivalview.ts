@@ -1,6 +1,6 @@
 import { Embers } from './embers.ts';
 import { SteamFx } from './steamfx.ts';
-import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
+import { AdditiveBlending, BoxGeometry, SpotLight, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { SQUARE_MAP, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
@@ -69,6 +69,8 @@ export class SurvivalView {
   readonly steam = new SteamFx();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
+  // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
+  private readonly torch = new SpotLight(0xffe2b8, 18, 14, 0.61, 0.6, 1.4);
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
   private grid = 0;
@@ -114,6 +116,10 @@ export class SurvivalView {
     }
     this.beam = beamWedge();
     this.group.add(this.beam);
+    if (layoutId() === SQUARE_MAP) {
+      this.torch.target.position.set(0, 0, -1);
+      this.group.add(this.torch, this.torch.target);
+    }
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
     this.group.add(this.foes.group, this.rigs.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
@@ -129,6 +135,14 @@ export class SurvivalView {
     const live = this.world.live;
     if (!live) return true;
     return g.gate < DOORS.length ? !this.open(g.gate) : g.slat < live.boards[g.gate - DOORS.length];
+  }
+
+  // The torch rides the eye and points where it looks.
+  aimTorch(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    const cp = Math.cos(pitch);
+    this.torch.position.set(x, y - 0.1, z);
+    this.torch.target.position.set(x - Math.sin(yaw) * cp * 5, y - 0.1 + Math.sin(pitch) * 5, z - Math.cos(yaw) * cp * 5);
+    this.torch.target.updateMatrixWorld();
   }
 
   setPixels(tall: number): void {
@@ -182,7 +196,7 @@ export class SurvivalView {
       const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 && DIM_START ? 0.4 : 1;
       l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
-    this.beam.visible = this.lit > 0.05;
+    this.beam.visible = this.lit > 0.05 && layoutId() !== SQUARE_MAP;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.steam.update(dt);

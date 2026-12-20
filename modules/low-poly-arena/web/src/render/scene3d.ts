@@ -395,6 +395,7 @@ export class Renderer3D {
     this.camera.position.set(cam.x, cam.y, cam.z);
     this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll);
     this.camera.updateMatrixWorld();
+    this.survival?.aimTorch(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
     this.aimSun(cam);
     const grass = QUALITY[this.quality];
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));

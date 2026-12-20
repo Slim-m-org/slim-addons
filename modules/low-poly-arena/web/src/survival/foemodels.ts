@@ -1,7 +1,7 @@
 import type { FoeLimb, FoePart } from './foes.ts';
 
 // How big each kind is drawn (x, y, z) from the one zombie model; the boxes below are that model's measured shape at this size.
-export const SCALE: Array<[number, number, number]> = [[1.6, 1.6, 1.6], [1.25, 1.25, 1.35], [2.1, 1.8, 2.0], [1.35, 1.85, 1.35], [2.4, 2.4, 2.4], [1.25, 1.85, 1.25], [2.1, 1.55, 1.9], [1.45, 1.35, 1.55]];
+export const SCALE: Array<[number, number, number]> = [[1.6, 1.6, 1.6], [1.25, 1.25, 1.2], [2.1, 1.8, 2.0], [1.35, 1.85, 1.35], [2.4, 2.4, 2.4], [1.25, 1.85, 1.25], [2.1, 1.55, 1.9], [1.45, 1.35, 1.3]];
 
 // The boxes of each kind, facing -z with the feet at y 0. They are both what is drawn (render/foemesh.ts) and what a shot is tested
 // against. `joint` names the part that moves on its own when drawn: the head, or an arm swinging about its shoulder.
@@ -22,7 +22,7 @@ const sc = (b: Box, k: number[]): Box => [b[0] * k[0], b[1] * k[1], b[2] * k[2],
 // Measured on the walking, running and idle clips of the zombie at scale 1.6 with the head shrunk, facing -z, feet at 0.
 const UP = { body: [-0.36, 0, -0.55, 0.36, 1.5, 0.42], head: [-0.3, 1.1, -0.56, 0.3, 1.78, -0.1], eye: [-0.16, 1.38, -0.62, 0.16, 1.56, -0.45], armL: [-0.85, 0.55, -0.85, -0.34, 1.42, 0.1], armR: [0.34, 0.55, -0.85, 0.85, 1.42, 0.1] } satisfies Record<string, Box>;
 // ...and the crawl clip at scale 1.25 by 1.35.
-const LOW = { body: [-0.45, 0, -0.7, 0.45, 0.55, 1.05], head: [-0.3, 0.15, -1.05, 0.3, 0.68, -0.5], eye: [-0.16, 0.3, -1.1, 0.16, 0.5, -0.9], armL: [-0.6, 0, -1.2, -0.3, 0.55, -0.3], armR: [0.3, 0, -1.2, 0.6, 0.55, -0.3] } satisfies Record<string, Box>;
+const LOW = { body: [-0.5, -0.05, -0.8, 0.5, 0.7, 1.1], head: [-0.32, 0.1, -1.1, 0.32, 0.7, -0.5], eye: [-0.16, 0.3, -1.1, 0.16, 0.5, -0.9], armL: [-0.6, 0, -1.2, -0.3, 0.55, -0.3], armR: [0.3, 0, -1.2, 0.6, 0.55, -0.3] } satisfies Record<string, Box>;
 
 const person = (kind: number, glow: number, extra: FoePart[] = []): FoePart[] => {
   const k = SCALE[kind].map((v) => v / 1.6);

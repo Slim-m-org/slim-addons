@@ -187,6 +187,7 @@ function steps(p: Parts): void {
 export function buildSquareMeshes(world: World): MapMeshes {
   const rnd = mulberry32(4044);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
+  p.dull.weather = p.metal.weather = true;
   ground(p, rnd);
   floors(p, rnd);
   walls(p, world, rnd);

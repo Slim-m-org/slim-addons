@@ -17,9 +17,10 @@ try {
   await page.eval("(() => { const st = document.createElement('style'); st.textContent = '.sv .banner, .sv .wave, .sv .goal, .sv .count { display: none !important }'; document.head.append(st); })()");
   const put = (list, state = 3) => sv(`sv.foes = []; for (const [k, x, z, yaw] of ${JSON.stringify(list)}) { const f = sv.spawnFoe(k, 0, [x, z], true); if (!f) continue; f.body.x = x; f.body.z = z; f.yaw = yaw; f.hp = f.max = 1e9; f.speed = 0; f.state = ${state}; } return 0;`);
   const SET = process.env.SET ?? 'lineup';
-  const row = [0, 1, 2, 3, 4, 5, 6, 7].map((k, i) => [k, -9 + i * 1.7, 2, Math.PI]);
+  const FACE = Math.PI;
+  const row = [0, 1, 2, 3, 4, 5, 6, 7].map((k, i) => [k, -6.5 + i * 0.95, 4 - (i % 2) * 1.8, FACE]);
   await put(row);
-  for (const [name, c] of Object.entries({ front: { x: -3, y: 1.7, z: 11, yaw: 0, pitch: -0.05 }, close: { x: -5, y: 1.5, z: 7, yaw: 0.35, pitch: -0.05 }, far: { x: -3, y: 1.7, z: 24, yaw: 0, pitch: -0.02 } })) {
+  for (const [name, c] of Object.entries({ front: { x: -4.5, y: 1.7, z: 15, yaw: 0, pitch: -0.02 }, close: { x: -4, y: 1.5, z: 9, yaw: 0, pitch: -0.05 }, high: { x: -3, y: 4.5, z: 11, yaw: 0, pitch: -0.4 } })) {
     await page.eval(`__arena.camera(${JSON.stringify(c)})`);
     await sleep(1500);
     await page.shot(`${SHOTS}/${SET}-${name}.png`);
