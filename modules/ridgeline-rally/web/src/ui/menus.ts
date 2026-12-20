@@ -336,7 +336,7 @@ export class Menus {
     }
     if (!touchFirst()) {
       line(['W', 'A', 'S', 'D'], 'Gas, steer and brake. The arrow keys work too.');
-      line(['Space'], 'Hold in a turn to drift. Shift, K or a click on the game work too. Let go to get a mini boost.');
+      line(['Space'], 'Hold in a turn to drift. Shift, Z or a click on the game work too. Let go to get a mini boost.');
       line(['E'], 'Use your item. Ctrl and X work too.');
       line(['R'], 'Put yourself back on the road.');
       line(['Tab'], 'Hold to see the standings.');

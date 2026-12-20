@@ -16,7 +16,7 @@ function rig(): { input: Input; send(type: string, target?: unknown, code?: stri
   return { input, send: (type, target = {}, code) => on.get(type)!({ code, target, preventDefault() {} }) };
 }
 
-for (const code of ['Space', 'ShiftLeft', 'ShiftRight', 'KeyK', 'KeyZ']) {
+for (const code of ['Space', 'ShiftLeft', 'ShiftRight', 'KeyZ']) {
   test(`${code} drifts, so a keyboard that drops Space with the steering keys still has a way`, () => {
     const r = rig();
     r.send('keydown', {}, code);
@@ -54,4 +54,10 @@ test('the chase camera follows the way a drifting kart slides, so the kart is se
     assert.ok(Math.abs(look) < Math.abs(slide) * 1.5, 'the camera does not swing past the path');
   }
   assert.equal(chaseYaw(1.2, 0), 1.2);
+});
+
+test('K does not drift, because Ctrl is use item and Ctrl+K belongs to the browser', () => {
+  const r = rig();
+  r.send('keydown', {}, 'KeyK');
+  assert.equal(r.input.controls(0.016).drift, false);
 });

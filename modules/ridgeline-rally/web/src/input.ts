@@ -11,7 +11,7 @@ export interface InputHandlers {
 
 const DEAD = 0.14;
 // Several keys, so a keyboard that cannot report Space with the steering keys still has one that works.
-const DRIFT_KEYS = ['Space', 'ShiftLeft', 'ShiftRight', 'KeyK', 'KeyZ'];
+const DRIFT_KEYS = ['Space', 'ShiftLeft', 'ShiftRight', 'KeyZ'];
 const KEY_NAV: Record<string, Nav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'confirm', Escape: 'back', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'confirm' };
 const KEY_ACTION: Record<string, Action> = { KeyE: 'item', KeyX: 'item', ControlLeft: 'item', ControlRight: 'item', KeyR: 'respawn', Escape: 'menu', ArrowLeft: 'prev', ArrowRight: 'next' };
 
