@@ -10,6 +10,8 @@ export interface InputHandlers {
 }
 
 const DEAD = 0.14;
+// Several keys, so a keyboard that cannot report Space with the steering keys still has one that works.
+const DRIFT_KEYS = ['Space', 'ShiftLeft', 'ShiftRight', 'KeyK', 'KeyZ'];
 const KEY_NAV: Record<string, Nav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'confirm', Escape: 'back', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'confirm' };
 const KEY_ACTION: Record<string, Action> = { KeyE: 'item', KeyX: 'item', ControlLeft: 'item', ControlRight: 'item', KeyR: 'respawn', Escape: 'menu', ArrowLeft: 'prev', ArrowRight: 'next' };
 
@@ -17,6 +19,7 @@ const KEY_ACTION: Record<string, Action> = { KeyE: 'item', KeyX: 'item', Control
 export class Input {
   private readonly keys = new Set<string>();
   private steerKey = 0;
+  private mouseDrift = false;
   private padPrev: boolean[] = [];
   private padNav = 0;
   private padNavAt = 0;
@@ -32,7 +35,19 @@ export class Input {
   constructor(private readonly h: InputHandlers, target: Window) {
     target.addEventListener('keydown', (e) => this.down(e));
     target.addEventListener('keyup', (e) => this.up(e));
-    target.addEventListener('blur', () => this.keys.clear());
+    target.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseDrift = false;
+    });
+    target.addEventListener('mousedown', (e) => {
+      if (this.onCanvas(e)) this.mouseDrift = true;
+    });
+    target.addEventListener('mouseup', () => {
+      this.mouseDrift = false;
+    });
+    target.addEventListener('contextmenu', (e) => {
+      if (this.onCanvas(e)) e.preventDefault();
+    });
   }
 
   private down(e: KeyboardEvent): void {
@@ -49,6 +64,11 @@ export class Input {
     }
     const a = KEY_ACTION[e.code];
     if (a) this.h.action(a);
+  }
+
+  // A press on the game itself drifts; a press on a button or a menu does not.
+  private onCanvas(e: Event): boolean {
+    return (e.target as HTMLElement | null)?.tagName === 'CANVAS';
   }
 
   private up(e: KeyboardEvent): void {
@@ -80,7 +100,7 @@ export class Input {
     let steer = this.steerKey;
     if (t?.steer && Math.abs(t.steer) > Math.abs(steer)) steer = t.steer;
     let throttle = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    let drift = this.keys.has('Space') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!t?.drift;
+    let drift = DRIFT_KEYS.some((k) => this.keys.has(k)) || this.mouseDrift || !!t?.drift;
     if (t) throttle = t.brake || throttle < 0 ? -1 : 1;
     const p = this.pad();
     if (p) {

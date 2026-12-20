@@ -15,7 +15,7 @@ Three original tracks, Cliffside Run, Harbour Circuit and Sundown Dunes, with la
 | --- | --- | --- |
 | Steer | A D or arrow keys | Left stick |
 | Gas and brake | W S or up and down | Triggers |
-| Drift | Space or Shift | A or bumper |
+| Drift | Space, Shift, K or Z, or hold a mouse button on the game | A or bumper |
 | Use item | E, X or Ctrl | X |
 | Respawn | R | Y |
 | Standings | Tab | Select |

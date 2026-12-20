@@ -12,6 +12,7 @@ import { Particles } from './fx.ts';
 import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
 import { PodLayer } from './pods.ts';
+import { chaseYaw } from './chaseyaw.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
 import { surfaceAt, type Surface } from './surface.ts';
 import { Terrain } from './terrain.ts';
@@ -188,7 +189,7 @@ export class Scene3D {
 
   chase(v: KartView, dt: number, boost: boolean, shakeOn: boolean): void {
     const speedFrac = clamp(Math.abs(v.speed) / 34, 0, 1.4);
-    const target = v.yaw + (v.drift !== 0 ? -v.drift * 0.22 : 0);
+    const target = chaseYaw(v.yaw, v.drift);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
     const portrait = this.camera.aspect < 0.8;
     const push = clamp((speedFrac - 0.3) / 0.9, 0, 1);
