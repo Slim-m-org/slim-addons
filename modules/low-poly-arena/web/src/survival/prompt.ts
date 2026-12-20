@@ -7,7 +7,7 @@ import { LAST_STAND } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
 
 // What the use key would do here, in the three parts the screen shows: the action, its price, and why it cannot be done yet.
-export interface Prompt { key: string; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string }
+export interface Prompt { key: string; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string; idle?: boolean }
 
 const make = (action: string, o: { price?: number | null; why?: string | null; ok?: boolean; progress?: number; hold?: boolean } = {}): Prompt => {
   const price = o.price ?? null;
@@ -18,6 +18,8 @@ const make = (action: string, o: { price?: number | null; why?: string | null; o
 
 const afford = (me: SvPlayer, price: number): { ok: boolean; why: string | null } => (me.points >= price ? { ok: true, why: null } : { ok: false, why: `${price - me.points} more points` });
 
+// The host may not know yet that the guns are full, so the page keeps the key to itself here.
+const FULL: Prompt = { ...make('your guns are full', { ok: false }), idle: true };
 const NO_POWER = 'start the generator first';
 
 export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer, f: SvFrame, use: UseState, name: (slot: number) => string, weapon: string, held: number, stocked = false): Prompt | null {
@@ -41,7 +43,7 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     return make(`sharpen the ${weapon} to +${level + 1}`, { price: forgeCost(level), ...afford(me, forgeCost(level)) });
   }
   if (s.kind === 'ammo') {
-    if (stocked) return make('your guns are full', { ok: false });
+    if (stocked) return FULL;
     const price = ammoPrice(me.owned, me.cards);
     return make('fill up your guns', { price, ...afford(me, price) });
   }
@@ -49,7 +51,7 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     const have = (me.owned & (1 << s.item)) !== 0;
     const price = have ? Math.round((s.cost / 2) * ammoMul(me.cards)) : s.cost;
     if (have && WEAPONS[s.item].melee === true) return make(`${s.label}: yours`, { ok: false });
-    if (have && stocked) return make('your guns are full', { ok: false });
+    if (have && stocked) return FULL;
     const out = swapsOut(me.owned, held, s.item);
     return make(have ? 'fill up your guns' : out >= 0 ? `swap the ${WEAPONS[out].name} for the ${s.label}` : `buy the ${s.label}`, { price, ...afford(me, price) });
   }

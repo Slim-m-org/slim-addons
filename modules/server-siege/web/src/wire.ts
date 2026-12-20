@@ -16,6 +16,8 @@ export interface Member {
   name: string;
   bot: boolean;
   away: boolean;
+  // A teammate let a bot play this seat until its owner is back.
+  cov?: boolean;
   // A short hash of the relay's stable member id; empty when the relay is too old to send one.
   mk: string;
   kills: number;
@@ -70,6 +72,7 @@ export type Cmd =
   | { c: 'sell'; id: number }
   | { c: 'tgt'; id: number; mode: number }
   | { c: 'give'; to: number; amt: number }
+  | { c: 'cover'; slot: number }
   | { c: 'ready'; on: boolean }
   | { c: 'speed'; v: number }
   | { c: 'vis'; hidden: boolean };
@@ -84,7 +87,7 @@ export function encodeState(s: StateMsg): string {
     mo: s.money,
     sn: s.sn,
     cfg: [s.settings.level, s.settings.diff, s.settings.endless ? 1 : 0, s.settings.bots],
-    mem: s.members.map((m) => [m.id, m.slot, m.name, m.bot ? 1 : 0, m.away ? 1 : 0, m.kills, Math.round(m.dealt), m.mk]),
+    mem: s.members.map((m) => [m.id, m.slot, m.name, m.bot ? 1 : 0, m.away ? 1 : 0, m.kills, Math.round(m.dealt), m.mk, ...(m.cov ? [1] : [])]),
     tw: s.towers.flat(),
   });
 }
@@ -100,9 +103,9 @@ export function decodeState(o: unknown): StateMsg | null {
   const members: Member[] = [];
   for (const row of r.mem) {
     if (!Array.isArray(row) || row.length !== 8) return null;
-    const [id, slot, name, bot, away, kills, dealt, mk] = row as unknown[];
+    const [id, slot, name, bot, away, kills, dealt, mk, cov] = row as unknown[];
     if (typeof id !== 'string' || typeof name !== 'string' || int(slot, -1, C.MAX_SEATS - 1) === null || !isNum(kills) || !isNum(dealt)) return null;
-    members.push({ id: cut(id, 64), slot: slot as number, name: cut(name, 24), bot: bot === 1, away: away === 1, mk: typeof mk === 'string' ? cut(mk, 12) : '', kills, dealt });
+    members.push({ id: cut(id, 64), slot: slot as number, name: cut(name, 24), bot: bot === 1, away: away === 1, ...(cov === 1 ? { cov: true } : {}), mk: typeof mk === 'string' ? cut(mk, 12) : '', kills, dealt });
   }
   const towers: TowerRow[] = [];
   for (let i = 0; i < r.tw.length; i += 9) {
@@ -219,6 +222,10 @@ export function decodeCmd(o: Record<string, unknown>): Cmd | null {
       const to = int(o.to, 0, C.MAX_SEATS - 1);
       const amt = int(o.amt, 1, 100000);
       return to === null || amt === null ? null : { c: 'give', to, amt };
+    }
+    case 'cover': {
+      const slot = int(o.slot, 0, C.MAX_SEATS - 1);
+      return slot === null ? null : { c: 'cover', slot };
     }
     case 'ready': return typeof o.on === 'boolean' ? { c: 'ready', on: o.on } : null;
     case 'vis': return typeof o.hidden === 'boolean' ? { c: 'vis', hidden: o.hidden } : null;

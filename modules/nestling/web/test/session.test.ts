@@ -467,6 +467,7 @@ test('only people who sat at a saved table may resume it', async () => {
 
 test('a connected player who is slow for 90 seconds is played by a bot for that turn, and takes over by acting', () => {
   const { room, host, guest } = setUp();
+  host.table!.autopilot = true;
   while (host.table?.g?.pend?.seat !== 1) playSome(host, guest, 1);
   const before = host.table?.g?.v ?? 0;
   room.now += SLOW_MS - 2000;
@@ -519,7 +520,7 @@ test('a late joiner may take a bot seat between turns only when the host allows 
 test('the bot level and the swap setting are kept for the next game', () => {
   const room = new Room();
   const h2 = room.join('h', 'Ada', 'h');
-  h2.lobbyDo((t) => { t.level = 'hard'; t.swap = false; t.rounds = 4; t.addBot(); });
+  h2.lobbyDo((t) => { t.autopilot = true; t.level = 'hard'; t.swap = false; t.rounds = 4; t.addBot(); });
   h2.startGame();
   for (let i = 0; i < 4000 && h2.table?.g?.phase !== 'over'; i++) {
     const g = h2.table!.g!;
@@ -541,4 +542,26 @@ test('a hard bot picks a legal move and an easy bot too', () => {
     const a = levelAct(g, g.pend!.seat, level, () => 0.5);
     assert.equal(apply(g, a, g.pend!.seat), null);
   }
+});
+
+test('nobody takes the turn of a person who left until somebody at the table says so, and the seat is theirs again', () => {
+  const { room, host, guest } = setUp();
+  assert.equal(host.table!.autopilot, false, 'off unless the host asks for it');
+  while (host.table?.g?.pend?.seat !== 1) playSome(host, guest, 1);
+  host.cover(1);
+  room.now += 5 * 60_000;
+  host.tick();
+  assert.equal(host.table?.g?.pend?.seat, 1, 'a person who is here keeps the turn, however long it takes');
+  host.onLeave('g');
+  const v = host.view?.v;
+  for (let i = 0; i < 10; i++) { room.now += 60_000; host.tick(); }
+  assert.equal(host.view?.v, v, 'and so does one who left');
+  host.onMsg('nobody', { t: 'cover', i: 1 });
+  room.now += 5000;
+  host.tick();
+  assert.equal(host.view?.v, v, 'only a person with a seat may say so');
+  host.cover(1);
+  room.now += 5000;
+  host.tick();
+  assert.ok((host.view?.v ?? 0) > (v ?? 0), 'then a bot plays on');
 });

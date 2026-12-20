@@ -202,4 +202,14 @@ test('nobody builds with the money of a person who is in another window or has d
   assert.deepEqual(slots.map(bySlot), [0, 0], 'no tower was built for them');
   const bot = members(host).find((m) => m.bot)!;
   assert.ok(bySlot(bot.slot) > 0, 'the bot plays its own seat');
+  host.session.command({ c: 'cover', slot: slots[0] });
+  host.session.command({ c: 'cover', slot: slots[1] });
+  room.run(30);
+  assert.equal(bySlot(slots[0]), 0, 'a person who is only in another window cannot be covered');
+  assert.ok(bySlot(slots[1]) > 0, 'one who left can, when a teammate says so');
+  room.join('Cy', 7, 'mc');
+  room.run(1);
+  const back = bySlot(slots[1]);
+  room.run(20);
+  assert.equal(bySlot(slots[1]), back, 'and the seat is theirs again');
 });

@@ -122,6 +122,9 @@ const MIN_EARN = 10;
 // A hidden tab gets frames but never draws, so what waits to be drawn must not grow without end.
 const MAX_EVENTS = 96;
 
+// The blade is never what somebody gets back on their feet with, unless it is all they have.
+const gunFirst = (list: number[]): number | undefined => list.find((w) => WEAPONS[w].melee !== true) ?? list[0];
+
 // What a purchase gave, in a word or two.
 function boughtWhat(was: SvPlayer, now: SvPlayer): string {
   const gun = ownedList(now.owned & ~was.owned)[0];
@@ -209,6 +212,8 @@ export class SvMirror {
     });
     if (b.exit === 1 && a.exit === 0) this.events.push({ k: 'exit' });
     for (const d of DOORS) if ((b.doors & (1 << d.id)) !== 0 && (a.doors & (1 << d.id)) === 0) this.events.push({ k: 'door', id: d.id });
+    // A new night takes everybody's things away, which is no purchase.
+    if (b.wave < a.wave || (a.phase === PHASE_OVER && b.phase !== PHASE_OVER)) return;
     for (const p of b.players) {
       const was = a.players.find((q) => q.slot === p.slot);
       if (was && was.st === 0 && p.st === 1) this.events.push({ k: 'down', slot: p.slot });
@@ -266,10 +271,10 @@ export class SvMirror {
     me.crawl = down ? CRAWL_PACE : 1;
     const list = down ? [CRAWL_GUN] : ownedList(p.owned);
     if (list.join() !== me.loadout.join()) {
-      const added = list.find((w) => !me.loadout.includes(w));
+      const added = gunFirst(list.filter((w) => !me.loadout.includes(w)));
       me.loadout = list;
       if (added !== undefined && this.lastOwned >= 0) me.weapon = added;
-      else if (!list.includes(me.weapon)) me.weapon = list[0];
+      else if (!list.includes(me.weapon)) me.weapon = gunFirst(list) ?? list[0];
     }
     this.lastOwned = p.owned;
     if (this.lastTick >= 0 && p.tick !== this.lastTick) me.refill();

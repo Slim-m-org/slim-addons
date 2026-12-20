@@ -350,6 +350,9 @@ export class Session {
         if (t.undo(from)) this.publish(false);
         return;
       case 'claim': t.claim(from, m.i, this.peers.get(from) ?? '', this.members.get(from) ?? ''); this.publish(true); return;
+      case 'cover':
+        if (t.cover(from, m.i)) this.publish(true);
+        return;
       case 'nudge':
         for (const pid of t.nudge(from)) this.sendTo(pid, { t: 'Z', by: t.nameOf(from) });
         return;
@@ -422,6 +425,12 @@ export class Session {
     if (this.isHost && this.table) {
       if (this.table.undo(this.selfId)) this.publish(false);
     } else this.send({ t: 'u' });
+  }
+
+  // Lets a bot play for the person in this seat until they are back.
+  cover(seat: number): void {
+    if (this.isHost) this.table?.cover(this.selfId, seat);
+    else this.send({ t: 'cover', i: seat });
   }
 
   nudge(): void {

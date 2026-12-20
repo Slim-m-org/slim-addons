@@ -564,7 +564,9 @@ export class Host {
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
     const reloading = (msg.f & FLAG_RELOAD) !== 0;
-    const begun = reloading && (msg.rl === undefined ? !ent.reloading : msg.rl !== ent.reloads);
+    // A page from before the count can begin a second reload without ever saying it stopped.
+    const unseen = !ent.reloading || (ent.mag[ent.weapon] <= 0 && ent.reloadUntil[ent.weapon] === 0);
+    const begun = reloading && (msg.rl === undefined ? unseen : msg.rl !== ent.reloads);
     ent.reloading = reloading;
     ent.reloads = msg.rl ?? ent.reloads;
     ent.scoped = (msg.f & FLAG_SCOPE) !== 0;
