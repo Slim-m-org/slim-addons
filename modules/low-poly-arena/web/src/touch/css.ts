@@ -24,7 +24,7 @@ html.touch #cornerR{right:auto;left:50%;transform:translateX(-50%);bottom:calc(1
 html.touch #topcol{top:calc(8px + env(safe-area-inset-top));max-width:calc(100vw - 480px)}
 html.touch #hpnum,html.touch #ammonum{font-size:var(--fs-title)}
 html.touch #vote{width:220px;padding:8px 10px}
-html.touch .svt-prompt kbd,html.touch #eschint,html.touch #zipHint kbd,html.touch #streaks .chip b>span:first-child{display:none!important}
+html.touch .svt-prompt kbd,html.touch .svt-ready kbd,html.touch #vote kbd,html.touch #eschint,html.touch #zipHint kbd,html.touch #streaks .chip b>span:first-child{display:none!important}
 html.touch #streaks .chip .chipname{display:inline!important}
 html.touch #streaks{max-width:calc(100vw - 540px);flex-wrap:wrap;justify-content:center;gap:6px}
 html.touch #streaks .chip b{font-size:var(--fs-caption)}

@@ -38,22 +38,22 @@ test('only a faster escape and a further wave replace what is saved, per map and
   const n = { map: 4, crew: 2, won: true, time: 8000, wave: 10, kills: 300 };
   let s: Nights = addNight({}, n);
   s = addNight(s, { ...n, time: 9000, wave: 10 });
-  assert.equal(s['4-2'].time, 8000);
+  assert.equal(s['14-2'].time, 8000);
   s = addNight(s, { ...n, time: 7000 });
-  assert.equal(s['4-2'].time, 7000);
+  assert.equal(s['14-2'].time, 7000);
   s = addNight(s, { ...n, won: false, time: 20000, wave: 19, kills: 900 });
-  assert.deepEqual(s['4-2'], { time: 7000, kills: 300, wave: 19, at: 20000, atKills: 900 });
+  assert.deepEqual(s['14-2'], { time: 7000, kills: 300, wave: 19, at: 20000, atKills: 900 });
   s = addNight(s, { ...n, won: false, time: 15000, wave: 19, kills: 910 });
-  assert.equal(s['4-2'].at, 15000, 'the same wave reached sooner counts');
-  assert.equal(addNight({}, { ...n, time: 80 })['4-2'].time, 0, 'eight seconds is no escape');
+  assert.equal(s['14-2'].at, 15000, 'the same wave reached sooner counts');
+  assert.equal(addNight({}, { ...n, time: 80 })['14-2'].time, 0, 'eight seconds is no escape');
   s = addNight(s, { ...n, crew: 4 });
-  assert.deepEqual(Object.keys(s), ['4-2', '4-4']);
+  assert.deepEqual(Object.keys(s), ['14-2', '14-4']);
 });
 
 test('what others wrote is checked', () => {
-  const cleaned = cleanNights({ '4-2': { time: -5, wave: 'x', at: 1e99 }, '4-9': { time: 1 }, junk: 1, '3-1': { time: 5000.7, kills: 12, wave: 3, at: 9 }, '3-2': { time: 1, wave: 10 } });
-  assert.deepEqual(Object.keys(cleaned).sort(), ['3-1', '3-2', '4-2']);
-  assert.deepEqual(cleaned['4-2'], { time: 0, kills: 0, wave: 0, at: 864000, atKills: 0 });
+  const cleaned = cleanNights({ '14-2': { time: -5, wave: 'x', at: 1e99 }, '14-9': { time: 1 }, junk: 1, '3-1': { time: 5000.7, kills: 12, wave: 3, at: 9 }, '3-2': { time: 1, wave: 10 } });
+  assert.deepEqual(Object.keys(cleaned).sort(), ['14-2', '3-1', '3-2']);
+  assert.deepEqual(cleaned['14-2'], { time: 0, kills: 0, wave: 0, at: 864000, atKills: 0 });
   assert.equal(cleaned['3-1'].time, 5000);
   assert.equal(cleaned['3-2'].time, 0);
   assert.deepEqual(cleanNights('no'), {});
@@ -71,24 +71,24 @@ test('a new host that starts one wave back does not lose the record', () => {
 
 test('two lone players with the same time keep their own lines', () => {
   const best = { time: 5000, kills: 300, wave: 10, at: 5000, atKills: 300 };
-  const rows: NightRow[] = ['Ada', 'Bea'].map((name) => ({ name, me: false, value: { '4-1': best, '4-2': best } }));
+  const rows: NightRow[] = ['Ada', 'Bea'].map((name) => ({ name, me: false, value: { '14-1': best, '14-2': best } }));
   assert.deepEqual(fastest(rows, 4, 1).map((e) => e.names), [['Ada'], ['Bea']]);
   assert.deepEqual(furthest(rows, 4, 1).map((e) => e.names), [['Ada'], ['Bea']]);
   assert.deepEqual(fastest(rows, 4, 2).map((e) => e.names), [['Ada', 'Bea']]);
-  rows[1].value = { '4-2': { ...best, kills: 280 } };
+  rows[1].value = { '14-2': { ...best, kills: 280 } };
   assert.equal(fastest(rows, 4, 2).length, 2, 'the same time in two runs is two lines');
 });
 
 test('a list that cannot be read keeps what was read before', async () => {
   let down = false;
-  const log = new NightLog(() => ({ update: async () => undefined, list: async () => { if (down) throw new Error('busy'); return [{ value: { '4-1': { time: 5000, wave: 10 } }, name: 'Ada', mine: true }]; } }));
+  const log = new NightLog(() => ({ update: async () => undefined, list: async () => { if (down) throw new Error('busy'); return [{ value: { '14-1': { time: 5000, wave: 10 } }, name: 'Ada', mine: true }]; } }));
   assert.equal((await log.board()).length, 1);
   down = true;
   assert.equal((await log.board()).length, 1);
 });
 
 test('team mates of one run share a line, and the fastest is first', () => {
-  const row = (name: string, time: number, wave: number, at: number, me = false): NightRow => ({ name, me, value: { '4-2': { time, kills: 100, wave, at, atKills: 200 } } });
+  const row = (name: string, time: number, wave: number, at: number, me = false): NightRow => ({ name, me, value: { '14-2': { time, kills: 100, wave, at, atKills: 200 } } });
   const rows = [row('Ada', 8000, 12, 9000), row('Bea', 7000, 19, 12000, true), row('Cy', 7000, 19, 12000), row('Dee', 0, 19, 11000)];
   assert.deepEqual(fastest(rows, 4, 2).map((e) => [e.names, e.time, e.me]), [[['Bea', 'Cy'], 7000, true], [['Ada'], 8000, false]]);
   assert.deepEqual(furthest(rows, 4, 2).map((e) => [e.names, e.wave]), [[['Dee'], 19], [['Bea', 'Cy'], 19], [['Ada'], 12]]);

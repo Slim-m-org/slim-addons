@@ -25,7 +25,7 @@ import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_SQUARE, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, SQUARE_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -545,7 +545,7 @@ export class Host {
     if (!ent) return;
     ent.away = false;
     ent.stated = true;
-    ent.sq = msg.sq === 1;
+    ent.sq = msg.sq === SQUARE_REV;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;

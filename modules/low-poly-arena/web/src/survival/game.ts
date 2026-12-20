@@ -15,7 +15,7 @@ import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
 import { PHASE_ON, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
 import { newPlayer, reviveSeconds, startLives, type Pl } from './shop.ts';
-import { BELL_TOLLS, Quest, SILENT_BOSS, listen, listens, tollPace } from './quest.ts';
+import { BELL_DAWN, BELL_TOLLS, Quest, SILENT_BOSS, listen, listens, tollPace } from './quest.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
@@ -46,6 +46,7 @@ export class SurvivalGame {
   boards: number[] = OPENINGS.map(() => BOARDS);
   doors = 0;
   kills = 0;
+  staleBossHp = 0;
   earned = 0;
   iron = false;
   // 0 the town is dark, 1 the generator runs, 2 the lamp is lit.
@@ -198,7 +199,11 @@ export class SurvivalGame {
     runTraps(this, dt);
     runBeam(this, dt);
     runExit(this, dt);
-    if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) this.finish();
+    if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) {
+      // The boss is dead and dawn is breaking, so a fall now does not undo it.
+      if (this.quest.bell === BELL_DAWN) this.won = true;
+      this.finish();
+    }
   }
 
   // Where the lamp's beam points, in hundredths of a radian, while it is lit.
@@ -432,7 +437,8 @@ export class SurvivalGame {
   }
 
   private fieldCache(): FieldCache {
-    this.fields ??= new FieldCache(stationNav());
+    // The other map has other nodes, so its routes are worth nothing here.
+    if (this.fields?.nav !== stationNav()) this.fields = new FieldCache(stationNav());
     return this.fields;
   }
 

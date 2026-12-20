@@ -23,7 +23,7 @@ export interface StateMsg {
   g?: GrenadeThrow[];
   z?: 0 | 1;
   // This page can play Tramway Square; pages from before it was added leave this out.
-  sq?: 1;
+  sq?: number;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
   // Reloads begun so far; pages from before it was added leave this out.
@@ -35,6 +35,9 @@ export const PROTO = 9;
 
 // A Square run says 11, raised when its streets were laid out anew, which an old page reads as another version and says so; new pages take either.
 export const PROTO_SQUARE = 11;
+
+// What a page says about the Square it knows. Pages up to 0.9 say 1, for streets that are no longer there.
+export const SQUARE_REV = 2;
 
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;
@@ -220,7 +223,7 @@ export function parseState(d: unknown): StateMsg | null {
       sh,
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
-      ...(d.sq === 1 ? { sq: 1 as const } : {}),
+      ...(typeof d.sq === 'number' ? { sq: int(d.sq, 0, 99) } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
       ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };

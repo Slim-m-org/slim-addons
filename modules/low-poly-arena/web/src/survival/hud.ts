@@ -5,11 +5,11 @@ import { clearZones, declutter, downLine, facing, turnTo, type Box } from './hud
 import { marksOf, MARK_POOL, tornWindows } from './hudmarks.ts';
 import { Hints } from './hints.ts';
 import { heldPerks, perkIcon } from './icons.ts';
-import { bossName, placeName } from './layout.ts';
+import { bossName, breakBefore, placeName } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { clock } from './nights.ts';
-import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
+import { FIRST_PREP_MS, SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
 
 const el = (cls: string, parent?: HTMLElement, slot = ''): HTMLDivElement => {
   const d = document.createElement('div');
@@ -122,7 +122,7 @@ export class SurvivalHud {
     this.noteChange(z, now);
     const showMore = f.detail || now < this.detailUntil;
     this.mood.className = `mood${z.phase === PHASE_PREP ? '' : z.special === SPECIAL_WHITEOUT ? ' white' : z.special === SPECIAL_BLACKOUT ? ' black' : z.special === SPECIAL_RUSH ? ' rush' : ''}`;
-    this.showWave(z);
+    this.showWave(f, z, me);
     this.showBoss(z.foes);
     this.showStatus(over ? 0 : me?.st ?? 0, me?.rem ?? 0, f.watch);
     this.showDetail(z, me, showMore);
@@ -149,12 +149,21 @@ export class SurvivalHud {
     window.setTimeout(() => p.remove(), POP_MS);
   }
 
-  private showWave(z: SvFrame): void {
+  // The way to cut a break short, and who is waiting for it already.
+  private startLine(f: HudFeed, z: SvFrame, me: SvPlayer | undefined): string {
+    const ready = z.players.filter((p) => p.ready).length;
+    const count = z.players.length > 1 && ready > 0 ? `${ready}/${z.players.length} ready` : '';
+    if (!f.prompt?.idle || me?.ready) return count;
+    return `<span class="svt-ready"><kbd>${f.prompt.key}</kbd> Start now</span>${count && ` - ${count}`}`;
+  }
+
+  private showWave(f: HudFeed, z: SvFrame, me: SvPlayer | undefined): void {
     this.shown(this.wave, true);
     if (z.phase === PHASE_PREP && z.breakMs > 0) {
-      const total = z.wave === 0 ? 30000 : 18000;
+      const total = z.wave === 0 ? FIRST_PREP_MS : breakBefore(z.wave + 1);
+      const start = this.startLine(f, z, me);
       const head = z.wave === 0 ? 'Get ready' : `Wave ${z.wave} cleared`;
-      this.text('wave', this.wave, `<b>${head}</b> <i>- next wave in ${Math.ceil(z.breakMs / 1000)}</i><div class="bar"><div style="width:${Math.min(100, Math.round((z.breakMs / total) * 100))}%"></div></div>`);
+      this.text('wave', this.wave, `<b>${head}</b> <i>- next wave in ${Math.ceil(z.breakMs / 1000)}</i><div class="bar"><div style="width:${Math.min(100, Math.round((z.breakMs / total) * 100))}%"></div></div>${start && `<small>${start}</small>`}`);
       return;
     }
     const tag = z.special > 0 ? ` - ${SPECIAL_NAMES[z.special]}` : '';

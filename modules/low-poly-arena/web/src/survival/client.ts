@@ -12,6 +12,7 @@ import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, ST
 import { SurvivalHud, type HudSlots } from './hud.ts';
 import { SQUARE_MAP, STATIONS, STRIKE_NONE, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
+import { facing } from './hudlayout.ts';
 import { storyLine } from './story.ts';
 import { TownStory } from './townstory.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
@@ -115,7 +116,9 @@ export class SurvivalClient {
     };
     const flat = (slot: number): { x: number; z: number } | null => where(slot);
     const prompt = me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null;
-    s.useIdle = prompt?.full === true;
+    // A price nobody can see is not paid: what lies behind the player keeps the key here.
+    const unseen = prompt !== null && prompt.price !== null && !facing(this.view.yaw, me.body, prompt.at);
+    s.useIdle = prompt?.full === true || unseen;
     this.hud.update({
       mirror: s.sv,
       slot: s.mySlot,

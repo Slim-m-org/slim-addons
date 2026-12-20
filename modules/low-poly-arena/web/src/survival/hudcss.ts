@@ -9,6 +9,9 @@ export const CSS = `
 .sv[hidden]{display:none}
 .svt-wave{text-align:center;font-size:16px;letter-spacing:.06em;white-space:nowrap}
 .svt-wave b{font-weight:700;color:var(--accent)}
+.svt-wave small{display:block;margin-top:4px;font-size:13px;font-weight:500}
+.svt-ready{pointer-events:auto}
+html.touch .svt-ready{display:inline-block;padding:10px 14px;margin:-8px -14px}
 .svt-wave i{font-style:normal;opacity:.75;font-weight:500}
 .svt-wave .bar{width:200px;height:3px;margin:4px auto 0;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
 .svt-wave .bar div{height:100%;background:var(--accent)}

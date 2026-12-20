@@ -13,7 +13,6 @@ export interface InputHandlers {
   lookScale(): number;
   // V is the use key where there is something to use; elsewhere it is the main melee key.
   meleeOnV(): boolean;
-  inspect(): void;
   // True while a reward is on offer: the number keys and the pad's arrows choose it instead of a weapon.
   picking(): boolean;
 }
@@ -36,6 +35,7 @@ export class Input {
   private pick = 0;
   private wheel = 0;
   private jumpQueued = false;
+  private useQueued = false;
   private zipQueued = false;
   locked = false;
   lockFailed = false;
@@ -144,8 +144,8 @@ export class Input {
     if (down) {
       this.keys.add(code);
       if (code === 'Space' && !e.repeat) this.jumpQueued = true;
+      if (code === 'KeyV' && !e.repeat && !chord) this.useQueued = true;
       if (!chord && code === 'KeyR') this.reload = true;
-      if (!chord && code === 'KeyI' && !e.repeat) this.h.inspect();
       if (!chord && !e.repeat && (code === 'KeyB' || code === 'KeyF' || (code === 'KeyV' && this.h.meleeOnV()))) this.melee = true;
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       const picks = this.h.picking() && ['Digit1', 'Digit2', 'Digit3'].includes(code);
@@ -202,7 +202,7 @@ export class Input {
       aim: this.aim || k.has('KeyE') || g.aim,
       grenade: k.has('KeyG') || g.grenade,
       zip: this.zipQueued || k.has('KeyX') || g.zip,
-      use: (k.has('KeyV') && !this.h.meleeOnV()) || g.use,
+      use: ((k.has('KeyV') || this.useQueued) && !this.h.meleeOnV()) || g.use,
       melee: this.melee || g.melee,
       pick: this.pick,
     };
@@ -214,6 +214,7 @@ export class Input {
     const wheel = this.wheel;
     this.wheel = 0;
     this.jumpQueued = false;
+    this.useQueued = false;
     this.zipQueued = false;
     this.reload = false;
     this.melee = false;

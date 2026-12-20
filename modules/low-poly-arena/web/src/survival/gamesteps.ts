@@ -6,7 +6,7 @@ import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIK
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
+import { BOSS_AT, OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -118,15 +118,23 @@ const STALE_PUT_BACK = 50;
 const STALE_GIVE_UP = 130;
 export const LOST_SECONDS = 12;
 
+const bossHp = (game: SurvivalGame): number => game.foes.find((f) => f.kind === KIND_BOSS && f.state !== ST_DYING)?.hp ?? 0;
+
 // A wave nobody can finish is no wave: stragglers are put back outside after a while, and after a longer one they give up.
 export function runStalemate(game: SurvivalGame, dt: number, alive: number): void {
   if (game.kills !== game.lastKills || game.queue.length > 0 || alive === 0) {
     game.lastKills = game.kills;
     game.stale = 0;
+    game.staleBossHp = bossHp(game);
     return;
   }
   game.stale += dt;
-  if (game.stale > STALE_PUT_BACK && game.stale - dt <= STALE_PUT_BACK) for (const f of game.foes) if (f.kind !== KIND_BOSS) f.lost = LOST_SECONDS;
+  if (Math.floor(game.stale / STALE_PUT_BACK) !== Math.floor((game.stale - dt) / STALE_PUT_BACK)) {
+    const hp = bossHp(game);
+    // A boss somebody is shooting is not lost, however long the fight.
+    for (const f of game.foes) if (f.kind !== KIND_BOSS || hp >= game.staleBossHp) f.lost = LOST_SECONDS;
+    game.staleBossHp = hp;
+  }
   if (game.stale <= STALE_GIVE_UP) return;
   for (const f of game.foes) {
     if (f.kind === KIND_BOSS || f.state === ST_DYING) continue;
@@ -140,6 +148,11 @@ export const PUT_BACK_CLEAR = 22;
 
 // A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
 export function putFoeBack(game: SurvivalGame, f: Foe): void {
+  if (f.kind === KIND_BOSS && BOSS_AT !== undefined) {
+    Object.assign(f.body, newBody(BOSS_AT[0], 0, BOSS_AT[1]));
+    Object.assign(f, { state: ST_CHASE, t: 0, lost: 0 });
+    return;
+  }
   const watchers = game.targets();
   const nearest = (x: number, z: number): number => watchers.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
   const options = game.allEntries().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cueRate, HEAVY_HIT, HitFeel, markerPower, type HitStage } from '../src/hitfeel.ts';
 import { Session, type SessionFx } from '../src/session.ts';
 import type { HitInfo } from '../src/session.ts';
+import { PROTO } from '../src/wire.ts';
 
 function stage() {
   const log: string[] = [];
@@ -67,7 +68,7 @@ test('a confirmation bursts where the guess was, but only for the same victim an
 function seat(fx: SessionFx): Session {
   const s = new Session({ transport: { send: () => true }, fx });
   s.onWelcome({ you: 'me', host: 'h', peers: [{ id: 'me', name: 'Me' }, { id: 'h', name: 'Host' }] });
-  s.onMsg('h', { t: 'r', k: 1, s: [[0, 0, 'me'], [1, 0, 'h']], m: [0, 300000, 1], pt: [], x: 0, o: [0, 0, 0] });
+  s.onMsg('h', { t: 'r', pv: PROTO, k: 1, s: [[0, 0, 'me'], [1, 0, 'h']], m: [0, 300000, 1], pt: [], x: 0, o: [0, 0, 0] });
   return s;
 }
 

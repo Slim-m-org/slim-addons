@@ -3,12 +3,12 @@ import type { HostEnt } from '../host.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
-import { FOES, growth, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
 import { newPlayer, type Pl } from './shop.ts';
-import { ROPE_SECS } from './quest.ts';
+import { BELL_TOLLS, ROPE_SECS, SILENT_BOSS } from './quest.ts';
 import { planOf, queueOf } from './waves.ts';
 
 export function recOfPlayer(p: Pl, showOffer: boolean): SvPlayer {
@@ -126,8 +126,8 @@ export function bringBack(game: SurvivalGame, r: FoeRec): void {
   const f = game.spawnFoe(r.kind, op, [r.x, r.z]);
   if (!f) return;
   const g = growth(r.kind, Math.max(1, game.wave), Math.max(1, game.players.size));
-  f.hp = Math.max(1, (g.hp * r.hp) / 15);
-  f.max = g.hp;
+  f.max = r.kind === KIND_BOSS && game.quest.bell !== BELL_TOLLS ? g.hp * SILENT_BOSS : g.hp;
+  f.hp = Math.max(1, (f.max * r.hp) / 15);
   f.yaw = r.yaw;
   if (r.kind === KIND_CRAWLER && r.y > 0.5) {
     f.vent = VENTS.reduce((best, v) => (Math.hypot(v.hatch[0] - r.x, v.hatch[1] - r.z) < Math.hypot(VENTS[best].hatch[0] - r.x, VENTS[best].hatch[1] - r.z) ? v.id : best), 0);

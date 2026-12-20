@@ -68,8 +68,8 @@ export const START_CSS = `
 #keysPanel{margin-top:0}
 #keysPanel .keys{margin-bottom:0}
 #card:has(.menu.pausehome) #leaveBtn{display:none}
-.perklist{display:flex;flex-direction:column;gap:6px;font-size:13px}
-.perklist[hidden]{display:none}
-.perklist div{display:flex;align-items:center;gap:8px}
-.perklist span{color:var(--muted)}
+#perklist{display:flex;flex-direction:column;gap:6px;font-size:13px}
+#perklist[hidden]{display:none}
+#perklist div{display:flex;align-items:center;gap:8px}
+#perklist span{color:var(--muted)}
 `;

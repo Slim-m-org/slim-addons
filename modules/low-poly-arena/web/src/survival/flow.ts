@@ -96,7 +96,7 @@ export class FieldCache {
   private readonly spots = new Map<number, Field>();
   private clock = 0;
 
-  constructor(private readonly nav: StationNav) {}
+  constructor(readonly nav: StationNav) {}
 
   tick(dt: number): void {
     this.clock += dt;

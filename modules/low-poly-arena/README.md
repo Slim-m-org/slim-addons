@@ -10,19 +10,19 @@ The host's page can run bots, so there is something to play alone.
 - Pine Ridge: a 200 by 200 metre forest with hills, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
 - Brine Works: a three level salt works in the desert, with three ziplines, a crawl pipe, a sump house and a ledge along the east wall.
-- Tramway Square: the main Long Night map, a ruined hillside market town at night under open sky, for up to four.
-  The foes are the town's own dead.
-  A stopped tram and a clock tower stand in the middle of a wide cobbled avenue, so there is a loop to run foes round and a shorter, riskier cut between the tower and the tram.
-  A cracked steam main under the square vents on a visible and audible cycle (an amber ring and a hiss a second before) and scalds players and foes alike, so luring a crowd over a grate is a tactic.
-  On every third wave the clock strikes: every vent erupts at once in a wider circle, with a warning ring that already shows the wider reach.
-  Only the avenue is yours at the start; four street-wide gates (nine metres each) buy the north terrace, the west market and the depot yard, and the exit at the tram depot opens after wave 10.
-  The buildings are roofless and each has two ways out.
-  High ground: the north terrace, the inn's gallery and balcony upstairs, the landslip shelf in the east, a cart and the fire bowls; every one of them can be reached and hit by a foe.
+- Tramway Square: the main Long Night map, a snowed-in mountain town at night under open sky, for up to four.
+  The streets form a ring round the clock tower and the stopped tram, and every area has at least two ways in, so there is always a loop to run.
+  Gates open the terrace, the west and east streets and the two yards, and each gate opens on both sides of a wall at once.
+  The bell in the tower tolls on every third wave: the foes stop and turn to it, and then they run.
+  A generator on the terrace brings the power back for the traps, the lamp on the tower and the way to silence the bell.
+  There is an optional way to silence the bell for good, with its own ending.
 - Frostline Station: the second Long Night map, a night harbour for the same co-op survival. Foes pull boards off the openings and climb in; hits, kills and repairs earn points for doors, weapons and upgrades.
   Pick either map in the map choice when Long Night is the mode; Tramway Square is the default.
-- Long Night on either map: eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
+- Long Night on either map: eight kinds of foe, a boss every fifth wave, traps, perks, a supply crate, and weapons on the walls.
+  You carry two guns and a blade, and ammunition is only sold when you need it.
   Clear wave 10 and the exit opens: get everyone standing onto its pad to win, or stay on for an endless night.
   The leaderboard keeps the fastest escape and the furthest wave for each map and team size; the clock runs from the first wave.
+  Somebody who is out watches a team mate until the next wave.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
@@ -42,11 +42,11 @@ The host's page can run bots, so there is something to play alone.
 - Coming back: the relay gives each person a stable member id, and the host keeps the seat of anyone who leaves (score, deaths, team, arms race level, up to eight seats until the next round).
   Someone who reloads gets it back, even when two people share a name; the page tells them apart as "Name (2)".
   An older relay without the id falls back to the name, only when exactly one seat with that name is away and nobody here has it.
-  Long Night's points and guns are not kept by member yet.
 - A new host asks the others for their game first and takes the newest (each host's epoch is one above the one it found), waiting up to 0.7 s and publishing and accepting nothing until then.
   A hidden tab is reported to the host as away, which stops it counting for votes, and any command from it brings it back.
   Each page's commands and states are limited per sender, and a returning host's grace period and match clock are carried over.
-- Everything is generated in code: the geometry, the colours, and the sounds (WebAudio). No third party art or audio.
+- The maps, guns and most effects are generated in code.
+  The foes of Long Night are CC0 models, and their voices and the night around them are CC0 recordings; `web/assets/CREDITS.md` names every one with its source.
 
 ## Controls
 
@@ -68,7 +68,7 @@ The host's page can run bots, so there is something to play alone.
 | X | Grab or let go of a zipline |
 | 3, 4, 5 | Call in a killstreak reward |
 | V | Long Night: repair, revive, buy, pull a lever, start the next wave |
-| 1, 2, 3 | Long Night: pick a reward card when one is offered |
+| I | Look at the weapon in your hands |
 | Y, N | Answer a vote |
 | Tab (hold) | Scoreboard |
 | Esc | Menu, with Leave game |
@@ -89,7 +89,7 @@ The page itself runs in an opaque origin with no storage, so on an older server 
 
 ## How it works
 
-The page is a single `app.html` with everything inlined, about 1 MiB.
+The page is a single `app.html` with everything inlined, about 4 MiB, most of it models and recorded sounds.
 It makes no request except the realtime socket the slim-m server hands it (`docs/decisions/0149-module-web-apps.md`).
 
 - Every player's page simulates their own movement at a fixed 240 Hz and sends its state about 20 times a second.
@@ -137,3 +137,4 @@ The app injects it as a style element ahead of its own CSS, so the app CSS only 
 
 three.js is MIT licensed, Copyright (c) 2010-2026 three.js authors.
 The full licence text is kept at the top of `app.html`.
+The models and recordings are CC0 and listed in `web/assets/CREDITS.md`, which is also inside the page.

@@ -521,9 +521,8 @@ function boot(): void {
     onToggleScore: (on) => (showScore = on),
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
-    onInspect: () => (renderer?.vm as { inspect?: () => void } | undefined)?.inspect?.(),
+    onInspect: () => renderer?.vm.inspect(),
     meleeOnV: () => !survival.active,
-    inspect: () => renderer?.vm.inspect(),
     // Rewards are no longer offered, and one from an older host must not take the weapon keys.
     picking: () => false,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
