@@ -112,6 +112,8 @@ export const lossPay = (streak: number): number => LOSS_PAY + LOSS_STEP * Math.m
 
 export const winPay = (why: number): number => (why === END_BLAST || why === END_DEFUSE ? OBJECTIVE_PAY : WIN_PAY);
 
+export const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
+
 export const addMoney = (money: number, pay: number): number => Math.max(0, Math.min(MAX_MONEY, money + pay));
 
 export const defuseMs = (kit: boolean): number => (kit ? KIT_DEFUSE_MS : DEFUSE_MS);

@@ -1,8 +1,7 @@
 import { PISTOL } from '../combat.ts';
 import { addCentered, indexBoxes, PALETTE, paneRing, type Box, type Spawn, type World } from '../world.ts';
 
-// Quarry Gate: a walled depot built for the 5v5 charge mode. Attackers start in the south, defenders in the north,
-// and the two sites sit in the north-west (A) and north-east (B), joined by a long west lane, a covered east hall and a middle street.
+// Quarry Gate, a walled depot for the 5v5 mode: attackers start south, defenders north, site A is north-west and B north-east.
 export const BOMB_MAP = 5;
 export const GATE_HALF = 40;
 const WALL_H = 7;
@@ -47,7 +46,7 @@ export const OPEN: readonly Rect[] = [
   { x0: 5, x1: 27, z0: 14, z1: 18 },
 ];
 
-const isOpen = (x: number, z: number): boolean => OPEN.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+export const isOpen = (x: number, z: number): boolean => OPEN.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 
 // Solid blocks for everything that is not floor: runs along x for each band of z, and equal runs of neighbouring bands merged.
 export function solidBlocks(): Rect[] {

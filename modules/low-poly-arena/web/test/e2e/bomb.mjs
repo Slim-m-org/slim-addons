@@ -112,7 +112,7 @@ try {
   await p.eval(`(() => {
     const h = ${S}.host; const m = h.ext.bomb; const c = [...h.ents.values()].find((e) => e.alive && e.kind === 1 && m.sideOfEnt(e) === 0);
     m.carrier = c.slot; window.__planter = c.slot;
-    window.__hold = setInterval(() => { const e = h.ents.get(window.__planter); e.body.x = -28; e.body.z = -26; e.body.y = 0; e.body.vx = 0; e.body.vz = 0; m.using.add(e.slot); }, 5);
+    window.__hold = setInterval(() => { const e = h.ents.get(window.__planter); e.body.x = -28; e.body.z = -26; e.body.y = 0; e.body.vx = 0; e.body.vz = 0; e.body.onGround = true; m.using.add(e.slot); }, 5);
   })()`);
   check(await waitFor(p, `${S}.rounds.ph === 3`, 6000), 'a charge goes down on site A');
   await p.eval('clearInterval(window.__hold)');
@@ -122,7 +122,7 @@ try {
   await p.eval('__arena.camera(null)');
   await p.eval(`(() => {
     const h = ${S}.host; const m = h.ext.bomb; const d = [...h.ents.values()].find((e) => e.alive && e.kind === 1 && m.sideOfEnt(e) === 1);
-    window.__hold = setInterval(() => { d.body.x = m.planted.x + 0.5; d.body.z = m.planted.z; d.body.y = 0; d.body.vx = 0; d.body.vz = 0; m.using.add(d.slot); }, 5);
+    window.__hold = setInterval(() => { d.body.x = m.planted.x + 0.5; d.body.z = m.planted.z; d.body.y = 0; d.body.vx = 0; d.body.vz = 0; d.body.onGround = true; m.using.add(d.slot); }, 5);
   })()`);
   const defused = await waitFor(p, `${S}.rounds.ph === 4 && JSON.stringify(${S}.rounds.end)`, 13000);
   await p.eval('clearInterval(window.__hold)');

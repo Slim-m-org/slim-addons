@@ -15,7 +15,7 @@ import { Seats } from './seats.ts';
 import { Limiter } from './succession.ts';
 import { setTeamOfEnt, teamOfEnt } from './teams.ts';
 import { chooseKit } from './loadout.ts';
-import { acceptsMap, levelOf, mapOwner, modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { acceptsMap, levelOf, mapOwner, modeOf, MODE_BOMB, MODE_FFA, type GameMode } from './modes.ts';
 import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
@@ -25,7 +25,7 @@ import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_SQUARE, SQUARE_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -68,6 +68,7 @@ export interface HostEnt {
   // Whether the page has sent a state yet, and whether it said it can play the Square.
   stated?: boolean;
   sq?: boolean;
+  bz?: boolean;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -106,6 +107,9 @@ const MELEE_SLACK_MS = 150;
 const SLOW_GUN_SLACK_MS = 300;
 
 export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
+
+// How far a frozen body may seem to drift in a state before the state is refused.
+const FROZEN_SLACK = 0.5;
 
 export class Host {
   t = 0;
@@ -179,6 +183,11 @@ export class Host {
   // A seated or watching page that has spoken and does not know the Square, so Long Night has to stay on Frostline for it.
   oldPageHere(): boolean {
     return this.humans().some((e) => e.stated === true && e.sq !== true);
+  }
+
+  // A page from before the 5v5 mode cannot read its rooms, so the mode is not started while one is here.
+  private bombWaits(): boolean {
+    return this.humans().some((e) => e.stated === true && e.bz !== true);
   }
 
   private playable(id: number): number {
@@ -278,9 +287,15 @@ export class Host {
     return [...this.ents.values()].filter((e) => e.kind === 1).length;
   }
 
-  private dropBots(n: number): void {
-    const bots = [...this.ents.values()].filter((e) => e.kind === 1).sort((a, b) => a.kills - b.kills);
-    for (const b of bots.slice(0, n)) this.ents.delete(b.slot);
+  // Returns how many went; a mode of rounds keeps the bots it cannot lose mid-round for later.
+  private dropBots(n: number): number {
+    const rank = (e: HostEnt): number | null => (this.rules.botDropRank ? this.rules.botDropRank(this, e) : 0);
+    const bots = [...this.ents.values()]
+      .filter((e) => e.kind === 1 && rank(e) !== null)
+      .sort((a, b) => (rank(b) ?? 0) - (rank(a) ?? 0) || a.kills - b.kills)
+      .slice(0, n);
+    for (const b of bots) this.ents.delete(b.slot);
+    return bots.length;
   }
 
   private wantedBots(): number {
@@ -306,7 +321,7 @@ export class Host {
     for (const e of playing.filter((p) => p.queued).slice(0, Math.max(0, seats - seated.length))) {
       e.queued = false;
       called++;
-      this.spawn(e);
+      this.enter(e);
     }
     this.rebalanceBots();
     if (called > 0 && this.world.duel && this.phase === 0) this.newRound();
@@ -347,7 +362,7 @@ export class Host {
   // `onMap` is the map the change is for, when it is a mode's map other than its first.
   setMode(mode: number, onMap?: number): void {
     this.later = null;
-    if (this.mode === mode) return;
+    if (this.mode === mode || (mode === MODE_BOMB && this.bombWaits())) return;
     const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
     if (this.t < ready) {
       this.later = { at: ready, go: () => this.setMode(mode, onMap) };
@@ -405,7 +420,7 @@ export class Host {
     const want = this.wantedBots();
     let have = this.botCount();
     while (have > want) {
-      this.dropBots(1);
+      if (this.dropBots(1) === 0) break;
       have--;
     }
     while (have < want) {
@@ -559,6 +574,7 @@ export class Host {
     if (!ent) return;
     ent.stated = true;
     ent.sq = msg.sq === SQUARE_REV;
+    ent.bz = msg.bz === BOMB_REV;
     // A page that cannot show the Square stands in it without anybody at the keys, so nothing waits for it.
     ent.away = this.world.id === SQUARE_MAP && !ent.sq;
     this.rules.onState?.(this, ent, msg);
@@ -599,6 +615,10 @@ export class Host {
     const x = msg.p[0] / 100;
     const y = msg.p[1] / 100;
     const z = msg.p[2] / 100;
+    if (this.rules.frozen?.(this) === true) {
+      this.holdFrozen(ent, msg, crouch, x, y, z);
+      return;
+    }
     // Only somebody hanging within reach of a cable may move at its speed; the posts and the cable's own pull are why the body test is skipped.
     const rider = msg.z === 1 && onCable(this.world, x, y, z);
     const rate = rider ? Math.max(MAX_SPEED * 1.1, ZIP_SPEED * 1.2) : MAX_SPEED * 1.1;
@@ -610,11 +630,7 @@ export class Host {
     const bad = moved > maxH || moved > ent.ground || Math.abs(y - ent.body.y) > maxV
       || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1, WIRE_SLACK));
     if (bad) {
-      this.stats.stateRejected++;
-      if (++ent.rejects >= 4) {
-        ent.rc = (ent.rc + 1) & 255;
-        ent.rejects = 0;
-      }
+      this.rejectState(ent);
       return;
     }
     ent.rejects = 0;
@@ -625,6 +641,26 @@ export class Host {
     ent.body.z = z;
     ent.body.crouch = crouch;
     ent.body.onGround = (msg.f & FLAG_GROUND) !== 0;
+    ent.yaw = msg.p[3] / 1000;
+    ent.pitch = msg.p[4] / 1000;
+  }
+
+  private rejectState(ent: HostEnt): void {
+    this.stats.stateRejected++;
+    if (++ent.rejects >= 4) {
+      ent.rc = (ent.rc + 1) & 255;
+      ent.rejects = 0;
+    }
+  }
+
+  // While a mode freezes everyone the body stays where it is; only looking round is taken, and a claim of movement is refused like any other.
+  private holdFrozen(ent: HostEnt, msg: StateMsg, crouch: boolean, x: number, y: number, z: number): void {
+    if (Math.hypot(x - ent.body.x, z - ent.body.z) > FROZEN_SLACK || Math.abs(y - ent.body.y) > FROZEN_SLACK) {
+      this.rejectState(ent);
+      return;
+    }
+    ent.rejects = 0;
+    ent.body.crouch = crouch;
     ent.yaw = msg.p[3] / 1000;
     ent.pitch = msg.p[4] / 1000;
   }
@@ -785,6 +821,11 @@ export class Host {
     // A run on the Square is not cut short for an old page that joined, but the next one is played where it can join in.
     if (this.world.id === SQUARE_MAP && this.oldPageHere()) {
       this.setMap(FROSTLINE_MAP, true);
+      return;
+    }
+    if (this.mode === MODE_BOMB && this.bombWaits()) {
+      this.modeChangedAt = -1e9;
+      this.setMode(MODE_FFA);
       return;
     }
     if (this.phase === 1) this.rotateDuel();
@@ -1051,7 +1092,7 @@ export class Host {
     if (roster.rt) this.ballots.restoreRetry(roster.rt);
     this.rosterDirty = true;
     this.rules.adopted?.(this, roster.sv, seen);
-    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs);
+    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs, elapsedMs);
   }
 
   private addBotAt(slot: number, name: string): HostEnt {

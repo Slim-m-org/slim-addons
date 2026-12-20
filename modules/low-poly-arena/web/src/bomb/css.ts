@@ -7,19 +7,19 @@ export const BOMB_CSS = `
 .bz-team{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:86px}
 .bz-team .row{display:flex;align-items:center;gap:6px}
 .bz-team b{font:600 var(--fs-title)/1.1 var(--mono);font-variant-numeric:tabular-nums}
-.bz-team span{font-size:var(--fs-micro);letter-spacing:.12em;text-transform:uppercase;color:rgba(234,242,255,.72)}
-.bz-team.mine span{color:#eaf2ff}
-.bz-pips{display:flex;gap:3px;height:6px}
-.bz-pips i{width:9px;height:6px;border-radius:1px;background:currentColor;opacity:.9}
+.bz-team span{font-size:var(--fs-caption);font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:rgba(234,242,255,.9)}
+.bz-team.mine span{color:#fff}
+.bz-pips{display:flex;gap:3px;height:7px}
+.bz-pips i{width:10px;height:7px;border-radius:1px;background:currentColor;opacity:.9}
 .bz-pips i.out{opacity:.22}
 .bz-clock{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:110px}
-.bz-clock b{font:600 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+.bz-clock b{font:600 var(--fs-title)/1.1 var(--mono);font-variant-numeric:tabular-nums}
 .bz-clock b.hot{color:#ff8a7a}
-.bz-clock small{font-size:var(--fs-caption);color:rgba(234,242,255,.72)}
+.bz-clock small{font-size:var(--fs-ui);font-weight:500;color:rgba(234,242,255,.92)}
 .bz-clock small.planted{color:#ffb53c;font-weight:600}
 .bz-money{color:#eaf2ff;display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
 .bz-money b{font:600 var(--fs-heading)/1.1 var(--mono);color:#8fe39b;font-variant-numeric:tabular-nums}
-.bz-money small{font-size:var(--fs-caption);color:rgba(234,242,255,.72)}
+.bz-money small{font-size:var(--fs-caption);color:rgba(234,242,255,.9)}
 .bz-money small.carry{color:#ffb53c;font-weight:600}
 .bz-work{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:240px;text-align:center;font-size:var(--fs-body);text-shadow:var(--hud-shadow)}
 .bz-work div{height:5px;margin-top:5px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
@@ -29,9 +29,9 @@ export const BOMB_CSS = `
 .bz-prompt kbd,.bz-buybtn kbd,.bz-buy kbd{display:inline-block;min-width:18px;padding:0 5px;margin-right:6px;border:1px solid rgba(255,255,255,.55);border-radius:4px;background:rgba(0,0,0,.35);font:700 var(--fs-caption) system-ui,sans-serif;text-align:center}
 .bz-buybtn{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);pointer-events:auto;min-height:36px;padding:6px 14px;border-radius:var(--r);border:1px solid var(--line);background:rgba(10,12,16,.72);color:#eaf2ff;font:600 var(--fs-ui) system-ui,sans-serif;cursor:pointer}
 .bz-buybtn small{margin-left:8px;font-weight:500;color:rgba(234,242,255,.72)}
-.bz-end{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:nowrap;text-shadow:var(--hud-shadow)}
+.bz-end{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:nowrap;padding:var(--s2) var(--s5);background:var(--hud);border:1px solid var(--border);border-radius:var(--r);text-shadow:var(--hud-shadow)}
 .bz-end b{display:block;font-size:var(--fs-title);font-weight:600}
-.bz-end span{font-size:var(--fs-body);color:rgba(234,242,255,.72)}
+.bz-end span{font-size:var(--fs-body);color:var(--text)}
 .bz-marks{position:absolute;inset:0}
 .bz-mark{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;font:700 var(--fs-heading)/1 system-ui,sans-serif;text-shadow:var(--hud-shadow)}
 .bz-mark small{font:600 var(--fs-micro) system-ui,sans-serif;letter-spacing:.08em;margin-top:3px;white-space:nowrap}
@@ -69,6 +69,12 @@ export const BOMB_CSS = `
 .bz-board tr.dead td{opacity:.55}
 .bz-board tr.teamrow td{border-top:0;padding-top:10px;font-weight:600}
 .bz-board .tag{margin-left:6px;font-size:var(--fs-micro);color:var(--muted);font-weight:600;letter-spacing:.06em}
+@media(max-width:900px){
+.bz-top{gap:8px}
+.bz-team{min-width:64px}
+.bz-clock{min-width:0}
+.bz-clock small{font-size:var(--fs-caption);white-space:normal;max-width:9.5em;text-align:center;line-height:1.2}
+}
 html.touch .bz-buy kbd,html.touch .bz-buybtn kbd,html.touch .bz-prompt kbd{display:none}
 html.touch .bz-prompt{pointer-events:auto;touch-action:none;min-height:44px;display:flex;align-items:center}
 html.touch .bz-buybtn{min-height:44px;left:var(--tl);top:calc(104px + env(safe-area-inset-top));bottom:auto;transform:none}

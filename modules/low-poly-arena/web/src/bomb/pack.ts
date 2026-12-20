@@ -103,7 +103,7 @@ export function parseBombFrame(v: unknown): BombFrame {
 }
 
 export function saveToWire(s: BombSave): Record<string, unknown> {
-  return { ...frameToWire(s), left: Math.round(s.left), st: s.st, site: s.site, by: s.by };
+  return { ...frameToWire(s), left: Math.max(0, Math.round(s.left)), st: s.st, site: s.site, by: s.by };
 }
 
 export function parseBombSave(v: unknown): BombSave {

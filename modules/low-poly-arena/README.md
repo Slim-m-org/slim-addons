@@ -108,6 +108,8 @@ It makes no request except the realtime socket the slim-m server hands it (`docs
   The hitbox (`web/src/hitbox.ts`) is built from the same joints as the drawn model, and a test compares the two.
 - Everyone interpolates other players about 100 ms behind, and extrapolates briefly when a packet is late.
 - When the host leaves, the next peer takes over from the roster the host broadcasts every second, with the scores and the clock kept.
+- Bomb 5v5 is not started while a page from before the mode is in the room.
+  An old page that opens a room already playing it sees the different versions notice, and cannot take the room over.
 - A dropped connection resumes with the server's resume token and shows "Reconnecting" meanwhile.
 - Every message from another peer is validated for type, range and size before it is used, and names are only ever shown with `textContent`.
 - The traffic stays well under the relay's limits of 60 messages a second and 4096 bytes a frame: about 21 messages a second and a largest frame near 2 KB with 12 people and the stress bots.

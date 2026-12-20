@@ -80,13 +80,15 @@ export interface GameMode {
   absorb?(host: Host, victim: HostEnt, amount: number, head: boolean): number;
   buy?(host: Host, ent: HostEnt, item: number): void;
   botOrder?(host: Host, ent: HostEnt): BotOrder | null;
+  // Whether the host may drop this bot to make room now, as a rank (the highest goes first), or null to keep it for now.
+  botDropRank?(host: Host, ent: HostEnt): number | null;
   // Bots keep the weapon they were handed.
   keepWeapon?: boolean;
   // How many players bots fill the room up to, when not the usual.
   botFill?: number;
   roundFrame?(host: Host): unknown;
   roundSave?(host: Host): unknown;
-  roundAdopted?(host: Host, saved: unknown): void;
+  roundAdopted?(host: Host, saved: unknown, elapsedMs: number): void;
   // The protocol number a room of this mode says, so a page too old for it says so instead of failing quietly.
   proto?: number;
 }

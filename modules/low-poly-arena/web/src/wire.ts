@@ -26,6 +26,8 @@ export interface StateMsg {
   z?: 0 | 1;
   // This page can play Tramway Square; pages from before it was added leave this out.
   sq?: number;
+  // The page knows the 5v5 mode's rooms.
+  bz?: number;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
   // Reloads begun so far; pages from before it was added leave this out.
@@ -40,6 +42,9 @@ export const PROTO_SQUARE = 11;
 
 // What a page says about the Square it knows. Pages up to 0.9 say 1, for streets that are no longer there.
 export const SQUARE_REV = 2;
+
+// Sent by every page that can read a 5v5 room, so a host knows when the mode would lose somebody.
+export const BOMB_REV = 1;
 
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;
@@ -230,6 +235,7 @@ export function parseState(d: unknown): StateMsg | null {
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
       ...(typeof d.sq === 'number' ? { sq: int(d.sq, 0, 99) } : {}),
+      ...(typeof d.bz === 'number' ? { bz: int(d.bz, 0, 99) } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
       ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };

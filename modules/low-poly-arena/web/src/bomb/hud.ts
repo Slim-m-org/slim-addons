@@ -31,8 +31,8 @@ export interface HudState {
   buyLeft: number;
   menuOpen: boolean;
   action: 'plant' | 'defuse' | null;
-  // Somebody working on the charge, and whether it is this player's own team.
-  work: { label: string; pct: number; mine: boolean } | null;
+  // Somebody working on the charge: this player, a teammate, or the other team.
+  work: { label: string; pct: number; who: 'mine' | 'team' | 'foe' } | null;
   placed: boolean;
 }
 
@@ -122,10 +122,10 @@ export class BombHud {
     if (s.work) {
       setText(this.workText, s.work.label);
       this.workBar.style.width = `${s.work.pct}%`;
-      this.work.classList.toggle('foe', !s.work.mine);
+      this.work.classList.toggle('foe', s.work.who === 'foe');
     }
     const verb = s.action === 'plant' ? 'Hold to plant the charge' : s.action === 'defuse' ? 'Hold to defuse' : '';
-    this.prompt.hidden = !s.action || (s.work?.mine ?? false);
+    this.prompt.hidden = !s.action || (s.work?.who === 'mine');
     if (s.action) {
       this.prompt.textContent = '';
       this.prompt.append(el('kbd', '', 'V'), verb);

@@ -48,9 +48,9 @@ export const BOMB_5V5: GameMode = {
   winnerOf: (host, killer) => killer,
   lateSpawn: (host) => matchOf(host).lateSpawn(),
   spawnAt: (host, ent) => matchOf(host).spawnFor(ent),
-  spawned: (host, ent) => {
-    ent.nades = matchOf(host).kitOf(ent).nades;
-  },
+  spawned: (host, ent) => matchOf(host).spawned(ent),
+  botDropRank: (host, ent) => matchOf(host).botDropRank(ent),
+  adoptedEnt: (host, ent, weapon) => matchOf(host).adoptedWeapon(ent, weapon),
   frozen: (host) => matchOf(host).frozen(),
   absorb: (host, victim, amount, head) => matchOf(host).absorb(victim, amount, head),
   buy: (host, ent, item) => {
@@ -68,9 +68,9 @@ export const BOMB_5V5: GameMode = {
   },
   roundFrame: (host) => frameToWire(matchOf(host).frame()),
   roundSave: (host) => saveToWire(matchOf(host).save()),
-  roundAdopted: (host, saved) => {
+  roundAdopted: (host, saved, elapsedMs) => {
     try {
-      matchOf(host).restore(parseBombSave(saved));
+      matchOf(host).restore(parseBombSave(saved), elapsedMs);
     } catch {
       matchOf(host).reset();
     }

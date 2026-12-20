@@ -3,6 +3,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GATE_HALF, SITES, type Site } from '../bomb/map.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
+import { dressGate, floorTint } from './gatedress.ts';
 import { arenaBuildings, tiles, type MapMeshes, type Parts } from './mapmesh.ts';
 
 type Pt = [number, number];
@@ -99,8 +100,9 @@ const LANE_MARKS: Array<{ ch: string; x: number; z: number }> = [
 export function buildGateMeshes(world: World): MapMeshes {
   const rnd = mulberry32(7);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
-  tiles(p, world.half, rnd);
+  tiles(p, world.half, rnd, floorTint);
   arenaBuildings(p, world, false);
+  dressGate(p);
   SITES.forEach((s) => {
     siteBorder(p, s);
     floorLetter(p, s.name, s.at.x, s.at.z, 5, s.color);

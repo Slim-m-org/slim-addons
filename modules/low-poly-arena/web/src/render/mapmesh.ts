@@ -67,7 +67,7 @@ function rampTrim(p: Parts, r: World['ramps'][number], rails: number): void {
 }
 
 // Concrete tiles over the whole map, with a drain grate here and there.
-export function tiles(p: Parts, half: number, rnd: () => number): void {
+export function tiles(p: Parts, half: number, rnd: () => number, tint?: (x: number, z: number) => [number, number, number]): void {
   const n = 16;
   const s = (half * 2) / n;
   const gap = 0.025;
@@ -78,7 +78,10 @@ export function tiles(p: Parts, half: number, rnd: () => number): void {
     for (let j = 0; j < n; j++) {
       const x0 = -half + i * s;
       const z0 = -half + j * s;
-      flat(x0 + gap, z0 + gap, x0 + s - gap, z0 + s - gap, 0, base.clone().multiplyScalar(0.92 + rnd() * 0.15));
+      const tile = base.clone().multiplyScalar(0.92 + rnd() * 0.15);
+      const t = tint?.(x0 + s / 2, z0 + s / 2);
+      if (t) tile.multiply(new Color(t[0], t[1], t[2]));
+      flat(x0 + gap, z0 + gap, x0 + s - gap, z0 + s - gap, 0, tile);
       if (rnd() < 0.12) {
         const cx = x0 + s / 2;
         const cz = z0 + s / 2;

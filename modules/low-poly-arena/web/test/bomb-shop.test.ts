@@ -23,7 +23,7 @@ test('buying a gun takes the money, puts it first in hand, and keeps the sidearm
 
 test('a player who cannot pay is told so and keeps the money', () => {
   const k = freshKit(800);
-  assert.equal(refusal(k, ITEMS[rifle], ATTACK), 'Too dear');
+  assert.equal(refusal(k, ITEMS[rifle], ATTACK), 'Need $1,900');
   assert.equal(buy(k, rifle, ATTACK), false);
   assert.equal(k.money, 800);
 });

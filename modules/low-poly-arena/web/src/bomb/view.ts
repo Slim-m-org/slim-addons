@@ -55,9 +55,12 @@ export function endLines(f: BombFrame): { title: string; why: string; team: numb
   return { title: `${TEAM_DEFS[team].name} team wins the round`, why: why === END_WIPE ? lines[won === ATTACK ? 1 : 0] : lines[0], team };
 }
 
+// Whose work on the charge it is, from this player's seat.
+export const workKind = (worker: number, me: number, allied: boolean): 'mine' | 'team' | 'foe' => (worker === me ? 'mine' : allied ? 'team' : 'foe');
+
 export const historyOf = (f: BombFrame): Array<{ team: number; why: number }> => f.h.map((v) => ({ team: v >> 2, why: v & 3 }));
 
 // A short mark for each way a round ends, so the strip does not lean on colour alone.
 export const WHY_MARKS = ['E', 'C', 'D', 'T'];
 
-export const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
+export { money } from './rules.ts';

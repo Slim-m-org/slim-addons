@@ -13,7 +13,7 @@ import { SITES } from './map.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, type BombFrame } from './pack.ts';
 import { ATTACK, END_BLAST } from './rules.ts';
 import { loadoutOf } from './shop.ts';
-import { buyLeft, kitIn, sideIn, useAction } from './view.ts';
+import { buyLeft, kitIn, sideIn, useAction, workKind } from './view.ts';
 
 export interface BombSlots { top: HTMLElement; corner: HTMLElement; root: HTMLElement }
 
@@ -210,11 +210,10 @@ export class BombClient {
     s.useIdle = action === null && f.wk?.[0] !== s.mySlot;
     s.useOnce = false;
     const wk = f.wk;
-    const showWork = wk !== null && sideIn(f, s.teams.teamOf(wk[0])) === side;
     this.hud.update({
       frame: f, myTeam, clockMs: s.clockLeftMs(), alive, size, kit,
       carrying: f.car === s.mySlot && f.ph === PH_LIVE, buyLeft: secs, menuOpen: this.menu.open, action,
-      work: showWork && wk ? { label: wk[1] === 0 ? 'Planting the charge' : 'Defusing', pct: wk[2], mine: true } : null,
+      work: wk ? { label: wk[1] === 0 ? 'Planting the charge' : 'Defusing', pct: wk[2], who: workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) } : null,
       placed: me.placed && v.playing, boardUp: v.showBoard,
     });
     this.hud.drawMarks(this.marks(f, side, v));

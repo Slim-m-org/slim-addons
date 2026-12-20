@@ -1,5 +1,5 @@
 import { ANVIL, HUSH, MARKSMAN, PISTOL, SMG, SNIPER, TRIAD } from '../combat.ts';
-import { ATTACK, DEFEND } from './rules.ts';
+import { ATTACK, DEFEND, money } from './rules.ts';
 
 // What one player carries from round to round. `prim` is -1 with no main gun.
 export interface Kit5 {
@@ -52,9 +52,8 @@ export const loadoutOf = (k: Kit5): number[] => (k.prim >= 0 ? [k.prim, k.sec] :
 export function refusal(k: Kit5, item: Item, side: number): string {
   if (item.side !== undefined && item.side !== side) return 'Defenders only';
   if (owned(k, item)) return 'Owned';
-  if (item.kind === 'helmet' && k.armor < ARMOR_MAX && k.money < item.price + ITEMS[ARMOR_ITEM].price) return 'Too dear';
-  if (k.money < item.price) return 'Too dear';
-  return '';
+  const cost = item.kind === 'helmet' && k.armor < ARMOR_MAX ? item.price + ITEMS[ARMOR_ITEM].price : item.price;
+  return k.money < cost ? `Need ${money(cost - k.money)}` : '';
 }
 
 export function owned(k: Kit5, item: Item): boolean {
@@ -99,17 +98,41 @@ export function absorb(k: Kit5, dmg: number, head: boolean): number {
 }
 
 const RIFLES = [0, MARKSMAN, TRIAD];
+const itemOf = (weapon: number): number => ITEMS.findIndex((i) => i.weapon === weapon);
+// A team whose average purse is under this saves: a round of pistols now buys a full set the next.
+export const ECO_LINE = 2000;
 
-// A bot spends like a cautious player: full buy when it can, a cheap gun and armour when it is close, and it saves otherwise.
-export function botShopping(k: Kit5, side: number, rnd: () => number): number[] {
+// A cautious player's buys, in order: rifle and armour when rich, a cheap gun and armour mid-way, little while the team is broke (`teamCash` is its average purse).
+export function botShopping(k: Kit5, side: number, rnd: () => number, teamCash = k.money): number[] {
+  const sim = { ...k };
   const want: number[] = [];
-  const at = (weapon: number): number => ITEMS.findIndex((i) => i.weapon === weapon);
-  const rifle = k.prim >= 0 ? -1 : side === ATTACK || rnd() < 0.8 ? at(RIFLES[Math.floor(rnd() * RIFLES.length)]) : at(SNIPER);
-  if (k.prim < 0 && rifle >= 0 && k.money >= ITEMS[rifle].price + 1000) want.push(rifle, HELMET_ITEM);
-  else if (k.prim < 0 && k.money >= 2600) want.push(rnd() < 0.5 ? at(SMG) : at(1), ARMOR_ITEM);
-  else if (k.prim < 0 && k.money >= 1400 && rnd() < 0.4) want.push(at(ANVIL), ARMOR_ITEM);
-  else if (k.prim >= 0) want.push(HELMET_ITEM);
-  if (side === DEFEND) want.push(KIT_ITEM);
-  want.push(NADE_ITEM, NADE_ITEM);
+  const take = (index: number): boolean => {
+    const ok = index >= 0 && buy(sim, index, side);
+    if (ok) want.push(index);
+    return ok;
+  };
+  const broke = teamCash < ECO_LINE;
+  if (sim.prim < 0) {
+    const afford = (index: number, reserve: number): boolean => ITEMS[index].price + reserve <= sim.money;
+    const pool = (side === DEFEND && rnd() < 0.2 ? [SNIPER, ...RIFLES] : RIFLES).map(itemOf).filter((i) => afford(i, ITEMS[ARMOR_ITEM].price));
+    if (pool.length > 0) {
+      take(pool[Math.floor(rnd() * Math.min(2, pool.length))]);
+      take(HELMET_ITEM);
+      take(ARMOR_ITEM);
+    } else if (afford(itemOf(SMG), ITEMS[ARMOR_ITEM].price) && !(broke && sim.money < ECO_LINE)) {
+      take(rnd() < 0.5 ? itemOf(SMG) : itemOf(1));
+      take(ARMOR_ITEM);
+    } else if (!broke && sim.money >= 1250 && rnd() < 0.5) {
+      take(itemOf(ANVIL));
+      take(ARMOR_ITEM);
+    }
+  } else {
+    take(HELMET_ITEM);
+    take(ARMOR_ITEM);
+  }
+  const saving = sim.prim < 0 && broke;
+  if (!saving && side === DEFEND) take(KIT_ITEM);
+  if (!saving && sim.money >= 300 && rnd() < 0.5) take(NADE_ITEM);
+  if (!saving && sim.money >= 1500 && rnd() < 0.5) take(NADE_ITEM);
   return want;
 }

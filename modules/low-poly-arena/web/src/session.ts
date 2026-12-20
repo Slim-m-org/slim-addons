@@ -19,7 +19,7 @@ import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import { Limiter, newer, recToWire, Succession, type Offer } from './succession.ts';
 import {
-  encode, SQUARE_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
+  encode, SQUARE_REV, BOMB_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -600,7 +600,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: SQUARE_REV, rl: me.reloads,
+      sq: SQUARE_REV, bz: BOMB_REV, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useTapped || this.useHeld || this.pickPending ? { v: (this.useTapped || this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };

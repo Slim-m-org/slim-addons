@@ -31,7 +31,6 @@ const BOT_RATE = 1.8;
 
 interface Track { x: number; z: number; speed: number }
 
-// Where a game mode wants a bot to be, where to look once it is there, and how close counts as there.
 // Where the mode wants a bot. An urgent order is kept while fighting: the bot shoots on the way and never chases or hides.
 export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean }
 

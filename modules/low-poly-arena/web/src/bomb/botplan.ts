@@ -26,7 +26,7 @@ export interface PlanView {
   site: number;
   planted: { x: number; z: number } | null;
   // A charge lying on the ground, and whether this bot is the attacker nearest to it.
-  dropped: { x: number; z: number } | null;
+  dropped: { x: number; y?: number; z: number } | null;
   fetch: boolean;
   // A site the attackers have been seen pushing onto, or -1.
   threat: number;
@@ -43,7 +43,7 @@ export const PUSH_BY_MS = 30000;
 // How near an attacker has to be to a site before the defenders treat it as the one under attack.
 export const THREAT_REACH = 16;
 
-const order = (at: Spot2, look: Spot2, near: number, urgent = false): BotOrder => ({ x: at.x, y: 0, z: at.z, look, near, ...(urgent ? { urgent } : {}) });
+const order = (at: Spot2 & { y?: number }, look: Spot2, near: number, urgent = false): BotOrder => ({ x: at.x, y: at.y ?? 0, z: at.z, look, near, ...(urgent ? { urgent } : {}) });
 
 // A ring of spots around a point, one per bot, so a team does not stand in one place.
 function around(c: Spot2, index: number, r: number): Spot2 {

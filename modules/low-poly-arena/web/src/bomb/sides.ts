@@ -21,16 +21,19 @@ export function placeOnTeam(host: Host, ent: HostEnt, score: readonly number[]):
   assignTeam(ent, t);
 }
 
-// Only bots ever change sides mid-match, so a person never finds themselves on the other team.
-export function evenOutBots(host: Host): boolean {
+// Bots change sides first, and a person only when no bot can, so teams never differ by two or more. Returns whether anybody moved.
+export function evenOutTeams(host: Host): boolean {
   let moved = false;
   for (;;) {
     const [a, b] = teamSizes(host);
     const from = a > b ? 0 : 1;
     if (Math.abs(a - b) < 2) return moved;
-    const bot = [...host.ents.values()].filter((e) => playingEnt(e) && e.kind === 1 && teamOfEnt(e) === from).sort((x, y) => x.kills - y.kills)[0];
-    if (!bot) return moved;
-    assignTeam(bot, 1 - from);
+    const pool = [...host.ents.values()].filter((e) => playingEnt(e) && teamOfEnt(e) === from);
+    const bot = pool.filter((e) => e.kind === 1).sort((x, y) => x.kills - y.kills)[0];
+    const last = pool.filter((e) => e.kind === 0).sort((x, y) => y.seatOrder - x.seatOrder)[0];
+    const pick = bot ?? last;
+    if (!pick) return moved;
+    assignTeam(pick, 1 - from);
     moved = true;
   }
 }

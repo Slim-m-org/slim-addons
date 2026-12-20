@@ -1,7 +1,7 @@
 import type { Host, HostEnt } from '../host.ts';
 import { teamOfEnt } from '../teams.ts';
 import { WEAPONS } from '../combat.ts';
-import type { Spawn } from '../world.ts';
+import { groundAt, type Spawn } from '../world.ts';
 import { ATTACK_SPAWNS, DEFEND_SPAWNS, siteAt, SPAWN_CENTRES } from './map.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type BombSave, type KitRec } from './pack.ts';
 import { BotOrders } from './orders.ts';
@@ -10,7 +10,7 @@ import {
   PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
 } from './rules.ts';
 import { absorb, afterDeath, botShopping, buy, freshKit, loadoutOf, type Kit5 } from './shop.ts';
-import { contenders, evenOutBots, membersOf } from './sides.ts';
+import { contenders, evenOutTeams, membersOf } from './sides.ts';
 import type { BotOrder } from '../bot.ts';
 
 interface Work { slot: number; kind: 0 | 1; ms: number; x: number; z: number }
@@ -18,6 +18,8 @@ interface Point { x: number; y: number; z: number }
 
 // A body that drifts this far from where it started planting or defusing starts over.
 const STEADY = 0.6;
+// How long somebody may be off the ground and still plant.
+const AIR_GRACE_MS = 120;
 
 // One 5v5 match on the host: rounds, money, the charge, and what the bots are told to do.
 export class BombMatch {
@@ -41,6 +43,10 @@ export class BombMatch {
   // Slots holding the use key in their latest state.
   readonly using = new Set<number>();
   private started = false;
+  private held = new WeakMap<HostEnt, number>();
+  private stripped = new WeakSet<HostEnt>();
+  private airSince = new Map<number, number>();
+  private cashAtStart: [number, number] | null = null;
 
   constructor(private readonly host: Host) {}
 
@@ -69,6 +75,8 @@ export class BombMatch {
     this.streak = [0, 0];
     this.history = [];
     this.kits = new WeakMap();
+    this.held = new WeakMap();
+    this.cashAtStart = null;
     this.clearRound();
     this.started = false;
   }
@@ -81,7 +89,9 @@ export class BombMatch {
     this.work = null;
     this.ended = null;
     this.liveMs = 0;
+    this.leftMs = 0;
     this.orders.reset();
+    this.airSince.clear();
   }
 
   frozen(): boolean {
@@ -105,6 +115,24 @@ export class BombMatch {
       if (free(sp)) return sp;
     }
     return list[i % list.length];
+  }
+
+  // Which bots may be dropped to make room: none alive while a round is under way, and the larger team's first.
+  botDropRank(ent: HostEnt): number | null {
+    const live = this.phase === PH_LIVE || this.phase === PH_PLANTED;
+    if (live && ent.alive) return null;
+    return membersOf(this.host, teamOfEnt(ent)).length + (ent.alive ? 0 : 100);
+  }
+
+  // A bot that arrives in the buy phase shops like the rest; the weapon it holds then is the one it bought.
+  spawned(ent: HostEnt): void {
+    ent.nades = this.kitOf(ent).nades;
+    if (ent.kind === 1 && this.phase === PH_BUY) this.botBuys(ent);
+  }
+
+  // The weapon a bot held when the host changed, kept only if it is still in the bot's kit.
+  adoptedWeapon(ent: HostEnt, weapon: number): void {
+    this.held.set(ent, weapon);
   }
 
   buyOpen(ent: HostEnt): boolean {
@@ -149,7 +177,9 @@ export class BombMatch {
   fell(victim: HostEnt): void {
     if (victim.slot !== this.carrier) return;
     this.carrier = -1;
-    this.dropped = { x: victim.body.x, y: victim.body.y, z: victim.body.z };
+    const { x, z } = victim.body;
+    this.dropped = { x, y: victim.body.onGround ? victim.body.y : groundAt(this.host.world, x, z), z };
+    this.host.dirtyRoster();
   }
 
   private startRound(): void {
@@ -160,14 +190,15 @@ export class BombMatch {
       for (const e of host.ents.values()) this.kits.set(e, freshKit(startMoney(this.round)));
       this.streak = [0, 0];
     }
-    evenOutBots(host);
+    host.rebalanceBots();
+    evenOutTeams(host);
     host.dirtyRoster();
     this.clearRound();
+    this.cashAtStart = [this.averageCash(0), this.averageCash(1)];
     this.phase = PH_BUY;
     this.leftMs = FREEZE_MS;
     this.site = host.random() < 0.5 ? 0 : 1;
     for (const e of contenders(host)) host.spawn(e);
-    for (const e of contenders(host)) if (e.kind === 1) this.botBuys(e);
     this.handCharge();
   }
 
@@ -190,8 +221,18 @@ export class BombMatch {
 
   private botBuys(e: HostEnt): void {
     const k = this.kitOf(e);
-    for (const item of botShopping(k, this.sideOfEnt(e), this.host.random)) this.buy(e, item);
+    for (const item of botShopping(k, this.sideOfEnt(e), this.host.random, this.teamCash(teamOfEnt(e)))) this.buy(e, item);
     e.weapon = loadoutOf(k)[0];
+  }
+
+  // The team's average money as the round began, so the bots that shop first do not make the rest look poorer.
+  private teamCash(team: number): number {
+    return this.cashAtStart ? this.cashAtStart[team] : this.averageCash(team);
+  }
+
+  private averageCash(team: number): number {
+    const mates = membersOf(this.host, team);
+    return mates.length === 0 ? 0 : mates.reduce((sum, e) => sum + this.kitOf(e).money, 0) / mates.length;
   }
 
   alive(team: number): HostEnt[] {
@@ -203,12 +244,14 @@ export class BombMatch {
     if (host.phase !== 0) return;
     const ms = dt * 1000;
     if (this.phase === PH_WAIT) {
+      if (evenOutTeams(host)) host.dirtyRoster();
       if (membersOf(host, 0).length > 0 && membersOf(host, 1).length > 0) this.startRound();
     } else if (this.phase === PH_BUY) {
       this.leftMs -= ms;
       if (this.leftMs <= 0) {
         this.phase = PH_LIVE;
         this.leftMs = ROUND_MS;
+        host.dirtyRoster();
       }
     } else if (this.phase === PH_LIVE || this.phase === PH_PLANTED) {
       this.leftMs -= ms;
@@ -218,6 +261,7 @@ export class BombMatch {
       this.stepWork(ms);
       this.settle();
     } else if (this.phase === PH_OVER) {
+      this.stripTheFallen();
       this.leftMs -= ms;
       if (this.leftMs <= 0) this.next();
     }
@@ -232,6 +276,7 @@ export class BombMatch {
     if (!by) return;
     this.carrier = by.slot;
     this.dropped = null;
+    this.host.dirtyRoster();
   }
 
   // Who could be working on the charge now: the carrier standing on a site, or a defender beside the planted charge.
@@ -240,7 +285,7 @@ export class BombMatch {
     const holds = (e: HostEnt): boolean => (e.kind === 1 ? true : this.using.has(e.slot));
     if (this.phase === PH_LIVE) {
       const c = host.ents.get(this.carrier);
-      return c && c.alive && siteAt(c.body.x, c.body.z) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
+      return c && c.alive && this.grounded(c) && siteAt(c.body.x, c.body.z) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
     }
     const p = this.planted;
     if (!p) return null;
@@ -248,6 +293,17 @@ export class BombMatch {
     const keep = near.find((e) => e.slot === this.work?.slot);
     const ent = keep ?? near[0];
     return ent ? { ent, kind: 1 } : null;
+  }
+
+  // Standing on the floor; a tenth of a second off it, as on a stair, does not count against somebody.
+  private grounded(e: HostEnt): boolean {
+    if (e.body.onGround) {
+      this.airSince.delete(e.slot);
+      return true;
+    }
+    const since = this.airSince.get(e.slot) ?? this.host.t;
+    this.airSince.set(e.slot, since);
+    return this.host.t - since < AIR_GRACE_MS;
   }
 
   private stepWork(ms: number): void {
@@ -278,6 +334,7 @@ export class BombMatch {
     this.leftMs = CHARGE_MS;
     const k = this.kitOf(e);
     k.money = addMoney(k.money, PLANT_PAY);
+    this.host.dirtyRoster();
   }
 
   private settle(): void {
@@ -305,6 +362,7 @@ export class BombMatch {
     this.score[team]++;
     this.history.push(team * 4 + why);
     this.ended = [team, why];
+    this.stripped = new WeakSet();
     const lost = 1 - team;
     const lostAttacking = lost === this.attackers;
     for (const e of contenders(host)) {
@@ -314,19 +372,32 @@ export class BombMatch {
       if (t === team) k.money = addMoney(k.money, winPay(why));
       else k.money = addMoney(k.money, lossPay(this.streak[lost]) + (lostAttacking && this.planted ? PLANTED_LOSS_PAY : 0));
       if (e.alive) k.nades = e.nades;
-      else this.kits.set(e, afterDeath(k));
+      else {
+        this.kits.set(e, afterDeath(k));
+        this.stripped.add(e);
+      }
     }
     if (defuser) {
       const k = this.kitOf(defuser);
       k.money = addMoney(k.money, DEFUSE_PAY);
     }
     this.streak[lost] = Math.min(9, this.streak[lost] + 1);
-    this.streak[team] = 0;
+    this.streak[team] = Math.max(0, this.streak[team] - 1);
     this.work = null;
     this.carrier = -1;
     this.phase = PH_OVER;
     this.leftMs = ROUND_END_MS;
     if (why === END_BLAST) this.planted = null;
+    host.dirtyRoster();
+  }
+
+  // Everybody who dies in the pause after a round loses their gear like any other death, whatever killed them.
+  private stripTheFallen(): void {
+    for (const e of contenders(this.host)) {
+      if (e.alive || this.stripped.has(e)) continue;
+      this.stripped.add(e);
+      this.kits.set(e, afterDeath(this.kitOf(e)));
+    }
   }
 
   private next(): void {
@@ -336,6 +407,7 @@ export class BombMatch {
       else {
         this.phase = PH_WAIT;
         this.clearRound();
+        this.host.dirtyRoster();
       }
       return;
     }
@@ -368,18 +440,21 @@ export class BombMatch {
   }
 
   save(): BombSave {
-    return { ...this.frame(), left: this.leftMs, st: [...this.streak], site: this.site, by: this.plantedBy };
+    return { ...this.frame(), left: Math.max(0, this.leftMs), st: [...this.streak], site: this.site, by: this.plantedBy };
   }
 
-  restore(s: BombSave): void {
+  // `elapsedMs` is how long the room went without a host, which the round clock kept running through.
+  restore(s: BombSave, elapsedMs = 0): void {
     this.phase = s.ph;
     this.round = s.r;
     this.started = true;
     this.score = [...s.sc];
     this.streak = [...s.st];
     this.history = [...s.h];
-    this.leftMs = s.left;
-    this.liveMs = s.lv * 100;
+    const ticking = s.ph !== PH_WAIT;
+    const gap = ticking ? Math.max(0, elapsedMs) : 0;
+    this.leftMs = Math.max(0, s.left - gap);
+    this.liveMs = s.lv * 100 + (s.ph === PH_LIVE || s.ph === PH_PLANTED ? gap : 0);
     this.carrier = s.car;
     this.dropped = s.drop ? { x: s.drop[0] / 100, y: s.drop[1] / 100, z: s.drop[2] / 100 } : null;
     this.planted = s.pl ? { site: s.pl[0], x: s.pl[1] / 100, y: s.pl[2] / 100, z: s.pl[3] / 100 } : null;
@@ -387,12 +462,18 @@ export class BombMatch {
     this.ended = s.end;
     this.site = s.site;
     this.work = null;
+    this.cashAtStart = null;
     this.kits = new WeakMap();
     for (const r of s.k) {
       const e = this.host.ents.get(r.slot);
       if (!e) continue;
       this.kits.set(e, { ...r.kit });
       if (e.alive) e.nades = r.kit.nades;
+    }
+    for (const e of this.host.ents.values()) {
+      const held = this.held.get(e);
+      const gear = loadoutOf(this.kitOf(e));
+      if (held !== undefined) e.weapon = gear.includes(held) ? held : gear[0];
     }
   }
 }
