@@ -3,28 +3,18 @@ import { test } from 'node:test';
 import { CONTROLS } from '../src/ui/controls.ts';
 import { flashGradient, whoOrder } from '../src/ui/hudparts.ts';
 import { CSS } from '../src/survival/hudcss.ts';
-import { declutter, downText, recapLine } from '../src/survival/hudlayout.ts';
+import { declutter, downLine, recapLine } from '../src/survival/hudlayout.ts';
 import { HALL_SPAWNS, SPAWN_FOCUS, spawnYaw } from '../src/survival/layout.ts';
 import { worldOf } from '../src/maps.ts';
 import { fleckScale } from '../src/render/fleck.ts';
 
-const rule = (sel: string): string => CSS.match(new RegExp(`\\.sv ${sel.replace('.', '\\.')}\\{[^}]*\\}`))?.[0] ?? '';
-
-test('the top messages share one column, so none of them is placed on top of another', () => {
-  assert.ok(rule('.col').includes('flex-direction:column'));
-  for (const part of ['.wave', '.goal', '.count', '.buffs', '.boss', '.dnote', '.banner']) {
-    assert.ok(rule(part) !== '' && !rule(part).includes('position:absolute'), `${part} sits in the column`);
-  }
+test('the down line says the time left and the out line says only that', () => {
+  assert.equal(downLine(1, 16), 'Down - 16 s');
+  assert.equal(downLine(2, 0), 'Out');
 });
 
-test('the down row in the team list is not the position-absolute you-are-down message', () => {
-  assert.ok(!CSS.includes('.sv .down{'), 'no rule shares the name');
-  assert.ok(CSS.includes('.sv .team div.dn{') && CSS.includes('.sv .dnote{'));
-});
-
-test('the survival screen is hidden while the menu is open, and the reward cards are a bottom strip', () => {
+test('the survival screen is hidden while the menu is open', () => {
   assert.ok(CSS.includes('body:has(#overlay:not(.hidden)) .sv{display:none}'));
-  assert.ok(/\.sv \.cards\{[^}]*bottom:12px/.test(CSS));
 });
 
 test('a label under a panel is left out', () => {
@@ -86,20 +76,15 @@ test('a fleck at the camera is not drawn and one a little further off stays a sp
   assert.ok(fleckScale(1, 0.5, 5) === 0.5, 'and the fade still applies');
 });
 
-test('the down message says what to do and how long is left, and out says when you are back', () => {
-  assert.ok(downText(1, 45).includes('45 s left') && downText(1, 45).includes('Crawl'));
-  assert.ok(downText(2, 0).includes('next wave'));
-});
-
-test('on a short screen the standing down message leaves the column, so it stays off the crosshair', () => {
-  const short = CSS.slice(CSS.indexOf('@media (max-height:460px)'));
-  assert.ok(/\.sv \.dnote\{position:fixed;[^}]*bottom:100px/.test(short));
-});
-
-test('on a short landscape screen the banner stays clear of the team list on the left and the panels on the right', () => {
-  const short = CSS.match(/@media \(max-height:460px\)\{(.*?)\}\.sv \.count/s)?.[1] ?? '';
-  const m = /\.sv \.banner\{max-width:calc\(100vw - (\d+)px\)\}/.exec(short);
-  assert.ok(m, 'the banner is narrowed on a short screen');
-  const team = 18 + 170;
-  assert.ok(Number(m![1]) / 2 >= team + 20, `${m![1]} px kept free leaves ${Number(m![1]) / 2} px each side against the ${team} px team list`);
+test('story lines queue one at a time and a repeat of a waiting line is dropped', async () => {
+  const made: Array<{ textContent: string; className: string; style: { opacity: string } }> = [];
+  const doc = { createElement: () => { const n = { textContent: '', className: '', dataset: {}, style: { opacity: '' } }; made.push(n); return n; }, head: { appendChild: () => undefined }, body: { appendChild: () => undefined }, querySelector: () => null };
+  Object.assign(globalThis, { document: doc, window: { setTimeout: () => 0 } });
+  const { storyLine } = await import('../src/survival/story.ts');
+  storyLine('one');
+  storyLine('two');
+  storyLine('two');
+  const line = made.find((n) => n.className === 'svt-story')!;
+  assert.equal(line.textContent, 'one');
+  assert.equal(line.style.opacity, '1');
 });

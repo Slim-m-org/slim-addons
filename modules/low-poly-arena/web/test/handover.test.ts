@@ -5,7 +5,7 @@ import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
 import { CRAWL_GUN } from '../src/survival/crawl.ts';
 import { svOf } from '../src/survival/game.ts';
-import { promptVisible } from '../src/survival/hudlayout.ts';
+import { facing } from '../src/survival/hudlayout.ts';
 import { parseSave, saveToWire } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
@@ -112,10 +112,13 @@ test('numbers past the wire limits are clamped instead of failing the whole rost
   assert.ok(parsed.wave === 9999 && parsed.players[0].earned === 99999999);
 });
 
-test('the start prompt gives way to reward cards', () => {
-  assert.ok(promptVisible(true, false));
-  assert.ok(!promptVisible(true, true));
-  assert.ok(!promptVisible(false, false));
+test('a prompt waits until its target is in front of the player, or right beside them', () => {
+  const from = { x: 0, z: 0 };
+  assert.ok(facing(0, from, { x: 0, z: -5 }), 'straight ahead');
+  assert.ok(!facing(0, from, { x: 0, z: 5 }), 'behind');
+  assert.ok(!facing(0, from, { x: 5, z: 0 }), 'to the side');
+  assert.ok(facing(0, from, { x: 0.5, z: 0.5 }), 'underfoot');
+  assert.ok(facing(0, from, null), 'no target to check');
 });
 
 test('a long name keeps its purse when the host changes and the relay sends no member id', () => {

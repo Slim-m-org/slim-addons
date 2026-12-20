@@ -74,6 +74,7 @@ export class TouchPad {
     this.ring.hidden = true;
     this.ring.appendChild(this.knob);
     const btns = div('tbtns');
+    btns.dataset.slot = 'touchbuttons';
     for (const [name, label] of BUTTONS) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -87,6 +88,7 @@ export class TouchPad {
     menu.type = 'button';
     menu.className = 'ui-btn tmenu';
     menu.id = 'touchmenu';
+    menu.dataset.slot = 'touchmenu';
     menu.textContent = 'Menu';
     this.root.append(this.look, this.zone, this.ghost, this.ring, btns, menu);
     this.listen(menu);

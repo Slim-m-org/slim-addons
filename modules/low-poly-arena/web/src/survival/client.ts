@@ -5,18 +5,25 @@ import type { Session } from '../session.ts';
 import { BUFFS } from './buffs.ts';
 import { hitFoe } from './foehit.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, ST_DYING, type FoePose } from './foes.ts';
-import { SurvivalHud } from './hud.ts';
-import { DOORS, GARAGE, STRIKE_NONE, bossName, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
+import { SurvivalHud, type HudSlots } from './hud.ts';
+import { DOORS, GARAGE, SQUARE_MAP, STRIKE_NONE, bossName, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
+import { storyLine } from './story.ts';
+import { TownStory } from './townstory.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, specialRule, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
 // What the survival mode needs from the page each frame, kept out of main.ts: foes to the renderer, sounds for what happened, the HUD.
 export class SurvivalClient {
-  private readonly hud = new SurvivalHud();
+  private readonly hud: SurvivalHud;
   private foes: FoeView[] = [];
+  // Set by the page each frame: where the camera looks, the line for a watcher, and whether Tab is held.
+  view = { yaw: 0, watch: null as string | null, detail: false };
 
-  constructor(private readonly session: Session, private readonly audio: Audio3) {}
+  constructor(private readonly session: Session, private readonly audio: Audio3, slots: HudSlots) {
+    this.hud = new SurvivalHud(slots);
+  }
 
+  private readonly story = new TownStory();
   private struck: 'on' | 'warn' | 'off' = 'off';
 
   // The bell: one toll as it stops the dead where they stand, and one as they start to run.
@@ -62,6 +69,7 @@ export class SurvivalClient {
     this.watchStrike(s.sv.frame?.strike ?? STRIKE_NONE);
     for (const e of s.sv.drain()) this.sound(e);
     const me = s.me;
+    for (const line of this.story.step(s.world.id, s.sv.frame, me.placed && me.alive ? { x: me.body.x, z: me.body.z } : null)) storyLine(line);
     const where = (slot: number): { x: number; y: number; z: number } | null => {
       if (slot === s.mySlot) return { x: me.body.x, y: me.body.y, z: me.body.z };
       const v = views.find((q) => q.slot === slot);
@@ -69,7 +77,7 @@ export class SurvivalClient {
     };
     const flat = (slot: number): { x: number; z: number } | null => where(slot);
     const prompt = me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null;
-    s.useIdle = prompt?.idle === true;
+    s.useIdle = prompt?.full === true;
     this.hud.update({
       mirror: s.sv,
       slot: s.mySlot,
@@ -77,9 +85,9 @@ export class SurvivalClient {
       where,
       project: (x, y, z) => r.project(x, y, z),
       prompt,
-      held: me.weapon,
       summaryLeftSec: secondsLeft,
       pad,
+      ...this.view,
     });
   }
 
@@ -118,14 +126,14 @@ export class SurvivalClient {
     else if (e.k === 'wave') this.announce(e.wave, e.special, e.boss);
     else if (e.k === 'gift') {
       a.own('sv-gift', 0.55);
-      this.hud.banner(BUFFS[e.type].name, BUFFS[e.type].text, BUFFS[e.type].color);
+      this.hud.pop(BUFFS[e.type].name, BUFFS[e.type].color);
     } else if (e.k === 'drop') a.play('sv-drop', { at: [e.x, 1, e.z], gain: 0.5, near: 8, echo: 0.2 });
     else if (e.k === 'wind') a.own('sv-wind', 0.6);
     else if (e.k === 'card') a.own('sv-card', 0.5);
     else if (e.k === 'trap') a.own('sv-steam', 0.55);
     else if (e.k === 'exit') {
       a.own('sv-horn', 0.6);
-      this.hud.banner(`THE ${exitName().toUpperCase()} IS HERE`, `Everyone to the pad past the ${exitGateName()}, or stay for the endless night`, 0x9dffb0);
+if (this.session.world.id !== SQUARE_MAP) storyLine(`The ${exitName()} is here. Get past the ${exitGateName()}.`);
     }
     else if (e.k === 'forge') {
       a.own('sv-forge', 0.6);

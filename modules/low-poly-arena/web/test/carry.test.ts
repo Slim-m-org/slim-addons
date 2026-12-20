@@ -65,7 +65,7 @@ test('ammunition costs nothing and gives nothing while every gun is full, and th
   const box = STATIONS.find((s) => s.kind === 'ammo')!;
   assert.equal(use(box), 0);
   assert.equal(ask(box, true)!.ok, false);
-  assert.equal(ask(box, true)!.action, 'your guns are full');
+  assert.equal(ask(box, true)!.action, 'Your guns are full');
   ent.spent = true;
   ent.mag[0] = 2;
   assert.ok(use(box) > 0);
@@ -108,6 +108,6 @@ test('somebody back on their feet has the blade in hand only when it is all they
 test('a page with full guns keeps the use key to itself at an ammunition crate, whatever the host thinks', () => {
   const { ask } = night();
   const box = STATIONS.find((s) => s.kind === 'ammo')!;
-  assert.equal(ask(box, true)!.idle, true);
-  assert.notEqual(ask(box, false)!.idle, true);
+  assert.equal(ask(box, true)!.full, true);
+  assert.notEqual(ask(box, false)!.full, true);
 });

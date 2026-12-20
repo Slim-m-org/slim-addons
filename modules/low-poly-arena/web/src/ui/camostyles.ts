@@ -14,7 +14,7 @@ export const CAMO_CSS = `
 .camocard canvas{width:100%;height:auto;aspect-ratio:3/1;display:block}
 .camocard.locked canvas{opacity:.55}
 .camocard.locked b{color:var(--muted)}
-.camocrate{border-top:1px solid var(--border);padding-top:12px}
+.camocrate{border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:12px}
 .camocrate .ui-btn{margin:8px 0}
 .camoodds ul{list-style:none;margin:6px 0 0;padding:0;columns:2;font-size:var(--fs-caption);color:var(--muted);line-height:1.6}
 .camoodds li.have{color:var(--text-2)}
