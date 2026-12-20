@@ -290,7 +290,7 @@ export class Menus {
       if (note) el('small', '', note, l);
       return r;
     };
-    const range = (label: string, key: 'fx' | 'music' | 'steer', note = ''): void => {
+    const range = (label: string, key: 'fx' | 'music' | 'engine' | 'steer', note = ''): void => {
       const r = row(label, note);
       const inp = el('input', '', '', r);
       inp.type = 'range';
@@ -304,6 +304,7 @@ export class Menus {
       this.refreshers.push(() => { if (document.activeElement !== inp) inp.value = String(a.settings()[key]); });
     };
     range('Effects volume', 'fx');
+    range('Engine volume', 'engine');
     range('Music volume', 'music');
     const q = segmented(row('Graphics', 'Lower it if the game stutters'), [{ label: 'Low', value: 0 }, { label: 'Medium', value: 1 }, { label: 'High', value: 2 }, { label: 'Ultra', value: 3 }], () => a.settings().quality, (v) => { a.sound.click(); a.set('quality', v); q.refresh(); });
     const sh = segmented(row('Camera shake'), [{ label: 'On', value: true }, { label: 'Off', value: false }], () => a.settings().shake, (v) => { a.sound.click(); a.set('shake', v); sh.refresh(); });

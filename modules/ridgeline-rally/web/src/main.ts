@@ -84,7 +84,7 @@ function setting<K extends keyof Settings>(key: K, value: Settings[K]): void {
 }
 
 function applySettings(): void {
-  sound.setVolumes(settings.fx, settings.music);
+  sound.setVolumes(settings.fx, settings.music, settings.engine);
   scene.setQuality(settings.quality);
   input.steerSpeed = settings.steer;
 }
