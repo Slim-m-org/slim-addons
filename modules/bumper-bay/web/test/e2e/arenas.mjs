@@ -20,7 +20,7 @@ try {
     await sleep(600);
     await set(a, { bots: 2, fill: 5, mod: 0 });
     const names = ['pond', 'whirlpool', 'crossroads', 'rapids', 'twin'];
-    const ids = [0, 1, 6, 7, 4];
+    const ids = [0, 1, 6, 7, 8];
     for (let i = 0; i < names.length; i++) {
       await set(a, { arena: ids[i], mode: 0 });
       await sleep(500);
@@ -44,6 +44,12 @@ try {
       await a.eval('__bay.session.host.toLobby()');
       await sleep(300);
     }
+    await set(a, { arena: 8, mode: 2, mod: 0 });
+    await click(a, '[data-act=start]');
+    await sleep(5000);
+    await a.shot(`${SHOTS}/${label}-play-hill-twin.png`);
+    await a.eval('__bay.session.host.toLobby()');
+    await sleep(300);
     await set(a, { arena: 7, mode: 0, mod: 2 });
     await click(a, '[data-act=start]');
     await sleep(5000);

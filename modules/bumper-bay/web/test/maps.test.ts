@@ -8,16 +8,19 @@ import { rulesLine } from '../src/hud.ts';
 import { ARENA_RANDOM } from '../src/rules.ts';
 import { ARENA_UNKNOWN, BOTS_OFF, DEFAULT_SETTINGS, decodeState, encodeState } from '../src/wire.ts';
 import type { StateMsg } from '../src/wire.ts';
+import { newMind, thinkBot } from '../src/bots.ts';
+import { Sim } from '../src/sim.ts';
+import type { Input } from '../src/sim.ts';
 import { measure } from './mapstats.ts';
 
 interface Range { length: [number, number]; drove: number; noHit: number; edge: number }
 
-// What a map must hold for bots at 2, 4 and 8 boats; Twin isles keeps its looser numbers because it was left as it was.
+// What a map must hold for bots at 2, 4 and 8 boats; the ones with a drain or a narrow shape get a little more edge time.
 const BASE: Range = { length: [6, 45], drove: 0.05, noHit: 0.05, edge: 0.32 };
 const RANGES: Record<number, Partial<Range>> = {
   1: { drove: 0.12, noHit: 0.12, edge: 0.42 },
-  4: { length: [6, 45], drove: 1, noHit: 1, edge: 0.6 },
   6: { edge: 0.38 },
+  8: { edge: 0.4 },
 };
 
 test('every arena stays inside the play numbers for 2, 4 and 8 bots', () => {
@@ -37,7 +40,7 @@ test('every arena stays inside the play numbers for 2, 4 and 8 bots', () => {
 });
 
 test('the reworked maps give bots no more self falls than the pond', () => {
-  for (const id of [6, 7]) {
+  for (const id of [6, 7, 8]) {
     for (const n of [2, 4, 8]) {
       const mine = measure(id, n, 30, 0.6, 1);
       const pond = measure(0, n, 30, 0.6, 1);
@@ -144,7 +147,7 @@ test('a page that has not spoken yet counts as old, so a random pick never shows
     host.command({ c: 'start' });
     modern.add(host.sim.arena.id);
   }
-  assert.deepEqual([...modern].sort(), [0, 1, 4, 6, 7]);
+  assert.deepEqual([...modern].sort(), [0, 1, 6, 7, 8]);
 });
 
 test('a map is replaced by the one before it, however many generations apart', () => {
@@ -153,6 +156,9 @@ test('a map is replaced by the one before it, however many generations apart', (
   assert.equal(playableId(6, ARENA_GEN), 6);
   assert.equal(playableId(0, 0), 0);
   assert.equal(playableId(4, 0), 4);
+  assert.equal(playableId(8, 0), 4);
+  assert.equal(playableId(8, 1), 4, 'a page that knows crossroads and rapids still cannot draw the new twin isles');
+  assert.equal(playableId(7, 1), 7);
 });
 
 test('the retired crossroads and rapids still play as they did, for rooms an older page leads', () => {
@@ -185,7 +191,7 @@ function fakeCtx(): { g: CanvasRenderingContext2D; pts: Array<[number, number]> 
 }
 
 test('the outline drawn for a reworked map is the edge boats fall at, at every tide', () => {
-  for (const id of [6, 7]) {
+  for (const id of [6, 7, 8]) {
     const a = arenaById(id);
     for (const ring of [C.R0, C.R0 * 0.62, C.R0 * 0.45, C.R0 * 0.2]) {
       const { g, pts } = fakeCtx();
@@ -194,4 +200,61 @@ test('the outline drawn for a reworked map is the edge boats fall at, at every t
       for (const [x, y] of pts) assert.ok(Math.abs(a.sdf(x, y, 0, ring)) < 0.12, `${a.name} at ring ${ring.toFixed(1)}: ${x.toFixed(2)},${y.toFixed(2)} is ${a.sdf(x, y, 0, ring).toFixed(2)} off the edge`);
     }
   }
+});
+
+test('twin isles has a neck wide enough to fight on, which closes as the pools slide into one', () => {
+  const a = arenaById(8);
+  assert.ok(a.sdf(0, 0, 0, C.R0) > 4, 'the neck is wide at the start');
+  assert.ok(a.sdf(0, 0, 30, C.R0) < 0, 'and has closed while the pools are still apart');
+  const late = C.R0 * 0.55;
+  assert.ok(a.sdf(0, 0, 40, late) > 1, 'the pools have met in the middle by the end of the tide');
+  assert.ok(a.sdf(0, 0, 40, 0.2) < 1, 'and that shared pool goes with the collapse');
+});
+
+test('every seat on twin isles has a foe it can reach while the neck is open', () => {
+  const a = arenaById(8);
+  for (let n = 2; n <= 8; n++) {
+    const seats = Array.from({ length: n }, (_, i) => a.spawn(i, n, 1.1));
+    assert.ok(seats.some(([x]) => x < 0) && seats.some(([x]) => x > 0), `${n} boats: both pools hold a boat`);
+  }
+});
+
+test('bots cross the neck of twin isles to fight', () => {
+  let crossed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const sim = new Sim(seed);
+    sim.arena = arenaById(8);
+    sim.grace = C.START_GRACE;
+    sim.place([0, 1]);
+    const side0 = Math.sign(sim.boats[0]!.x);
+    const minds = [newMind(seed, 0.6), newMind(seed + 50, 0.6)];
+    let over = false;
+    while (sim.t < 20 && !over) {
+      const inputs: Array<Input | null> = new Array(8).fill(null);
+      for (const s of [0, 1]) { const b = sim.boats[s]; if (b?.alive) inputs[s] = thinkBot(sim, b, minds[s], C.STEP); }
+      sim.step(C.STEP, inputs);
+      sim.events = [];
+      if (sim.boats[0]!.alive && Math.sign(sim.boats[0]!.x) === -side0) over = true;
+    }
+    if (over) crossed++;
+  }
+  assert.ok(crossed >= 14, `only ${crossed} of 20 rounds had a bot cross`);
+});
+
+// A page that is handed a room by the host that left plays what it was last told, so what it was told must be a map it knows.
+test('a page that takes the room over keeps the map the older page was shown', () => {
+  const sent: string[] = [];
+  const first = new Host('a', { send: (_to, json) => { sent.push(json); return true; }, events: () => undefined, seed: 5 });
+  first.settings.bots = BOTS_OFF;
+  first.settings.arena = 8;
+  first.settings.mod = 0;
+  first.addHuman('a', 'A');
+  first.addHuman('b', 'B');
+  first.command({ c: 'start' });
+  const last = JSON.parse(sent.filter((j) => JSON.parse(j).m === 'st').pop()!);
+  assert.ok(last.ar <= 4 && last.cfg[3] <= ARENA_RANDOM, 'an older page is only ever told ids it knows');
+  const st = decodeState(last)!;
+  const next = new Host('b', { send: () => true, events: () => undefined, seed: 6 });
+  next.restore(st, null, new Set(['b']));
+  assert.equal(next.sim.arena.id, 4, 'the new host plays the same shape the older page was drawing');
 });

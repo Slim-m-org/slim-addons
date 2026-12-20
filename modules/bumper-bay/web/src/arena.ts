@@ -72,6 +72,16 @@ export function crossDims(ring: number): [number, number, number] {
   return [l, w, r];
 }
 
+export const POOL_C = 9.8;
+export const POOL_R = 9.0;
+export const POOL_NECK = 5.0;
+export const POOL_NECK_AT = 8;
+export const POOL_NECK_GONE = 20;
+// The two pools drift together as the tide drops until they are one pool, so the round always ends in one shared place.
+export const poolC = (ring: number): number => POOL_C * (ring / C.R0);
+export const poolR = (ring: number): number => POOL_R * (0.62 + 0.38 * (ring / C.R0)) * Math.min(1, ring / (0.5 * C.R0));
+export const poolNeck = (t: number): number => clamp(POOL_NECK * (1 - (t - POOL_NECK_AT) / (POOL_NECK_GONE - POOL_NECK_AT)), 0, POOL_NECK);
+
 export const RIVER_BANK_R = 3.6;
 export const RIVER_PUSH = 5;
 // Seats sit on a rectangle the same distance inside the bank all the way round, so none starts nearer the drop.
@@ -153,7 +163,7 @@ const rapids: Arena = {
 };
 
 const twin: Arena = {
-  id: 4, name: 'Twin isles', blurb: 'Two islands joined by a plank that gives way after a few seconds.',
+  id: 4, legacy: true, name: 'Twin isles', blurb: 'Two islands joined by a plank that gives way after a few seconds.',
   half: [TWIN_C + 8.2, 9], minFrac: 0.66, endFrac: 0.5, rocks: [],
   hills: [[-TWIN_C, 0], [TWIN_C, 0]],
   sdf(x, y, t, ring) {
@@ -217,16 +227,44 @@ const rapids2: Arena = {
   },
 };
 
+
+// Two pools joined by a neck wide enough to fight on; the neck closes as the pools slide together into one.
+const twin2: Arena = {
+  id: 8, gen: 2, older: 4, name: 'Twin isles', blurb: 'Two pools joined by a wide neck that closes. The pools drift together as the tide drops.',
+  half: [POOL_C + POOL_R + 1.2, POOL_R + 1.8], minFrac: 0.62, endFrac: 0.45, rocks: [],
+  hills: [[-7.8, 0], [7.8, 0]],
+  sdf(x, y, t, ring) {
+    const c = poolC(ring);
+    const r = poolR(ring);
+    const left = r - Math.hypot(x + c, y);
+    const right = r - Math.hypot(x - c, y);
+    const b = poolNeck(t);
+    const neck = b > 0.05 ? Math.min(c - Math.abs(x), b - Math.abs(y)) : -1;
+    return Math.max(left, right, neck);
+  },
+  flow: () => NO_FLOW,
+  spawn(i, n, off) {
+    const half = Math.ceil(n / 2);
+    const side = i < half ? -1 : 1;
+    const idx = side < 0 ? i : i - half;
+    const m = side < 0 ? half : n - half;
+    const a = off + (idx / Math.max(1, m)) * Math.PI * 2;
+    const x = side * (POOL_C - 1) + Math.cos(a) * (m > 1 ? 3 : 0);
+    const y = Math.sin(a) * (m > 1 ? 3 : 0);
+    return [x, y, facing(x, y)];
+  },
+};
+
 // What the lobby offers and Random draws from, in the order it lists them.
-export const ARENAS: Arena[] = [pond, whirlpool, crossroads2, rapids2, twin];
+export const ARENAS: Arena[] = [pond, whirlpool, crossroads2, rapids2, twin2];
 // Every map this page can draw and play, the retired shapes included.
-export const ALL_ARENAS: Arena[] = [...ARENAS, crossroads, rapids];
+export const ALL_ARENAS: Arena[] = [...ARENAS, crossroads, rapids, twin];
 const EVERY = ALL_ARENAS;
 // The page's own id for a map it can name; an id it cannot is a newer map than this page knows.
 export const knownArena = (id: number): boolean => EVERY.some((a) => a.id === id);
 export const arenaById = (id: number): Arena => EVERY.find((a) => a.id === id) ?? pond;
 // The newest arena set this page can draw; it rides on every input message so the host knows what each page can show.
-export const ARENA_GEN = 1;
+export const ARENA_GEN = 2;
 // The id a room whose oldest page knows only `gen` may play in place of `id`, following each map back to the one it replaced.
 export function playableId(id: number, gen: number): number {
   const a = arenaById(id);

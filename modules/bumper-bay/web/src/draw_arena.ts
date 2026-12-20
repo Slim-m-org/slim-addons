@@ -1,4 +1,4 @@
-import { TWIN_C, WHIRL_HOLE, plusHalf, rapidsHalf, twinBridge, twinR, whirlR } from './arena.ts';
+import { TWIN_C, WHIRL_HOLE, plusHalf, poolC, poolR, rapidsHalf, twinBridge, twinR, whirlR } from './arena.ts';
 import type { Arena } from './arena.ts';
 import * as C from './consts.ts';
 import { MOD_GALE } from './rules.ts';
@@ -16,7 +16,7 @@ const LOOKS: Look[] = [
   { water: ['#6fe6e0', '#2ab4d2', '#1b8fc0'], deep: '#0b2c44', foam: '240,255,255' },
 ];
 // A reworked map keeps the colours of the one it replaced, so a room looks the same to people who know it.
-const LOOK_OF: Record<number, number> = { 6: 2, 7: 3 };
+const LOOK_OF: Record<number, number> = { 6: 2, 7: 3, 8: 4 };
 const lookOf = (a: Arena): Look => LOOKS[LOOK_OF[a.id] ?? a.id] ?? LOOKS[0];
 const isRiver = (a: Arena): boolean => a.id === 3 || a.id === 7;
 
@@ -41,25 +41,31 @@ function roundedPoly(g: CanvasRenderingContext2D, pts: Array<[number, number]>, 
 
 // Traces the edge of any shape that can be seen from its middle, by walking out along rays to where the distance function crosses zero.
 function starPath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, rg: number, t: number): void {
-  const steps = 360;
-  for (let i = 0; i < steps; i++) {
-    const an = (i / steps) * Math.PI * 2;
-    const ux = Math.cos(an);
-    const uy = Math.sin(an);
-    let lo = 0;
-    let hi = Math.max(a.half[0], a.half[1]) * 1.2;
-    if (a.sdf(0, 0, t, Math.max(0.1, rg)) <= 0) hi = 0;
-    for (let k = 0; k < 22 && hi > 0; k++) {
-      const mid = (lo + hi) / 2;
-      if (a.sdf(ux * mid, uy * mid, t, Math.max(0.1, rg)) > 0) lo = mid;
-      else hi = mid;
+  const ring = Math.max(0.1, rg);
+  const whole = a.sdf(0, 0, t, ring) > 0;
+  const far = Math.max(a.half[0], a.half[1]) * 1.2;
+  // Two pools that have not met are each seen from their own middle.
+  const seen: Array<[number, number, number]> = whole || a.id !== 8 ? [[0, 0, far]] : [[-poolC(ring), 0, poolR(ring) * 1.05], [poolC(ring), 0, poolR(ring) * 1.05]];
+  for (const [ox, oy, reach] of seen) {
+    const steps = 360;
+    for (let i = 0; i < steps; i++) {
+      const an = (i / steps) * Math.PI * 2;
+      const ux = Math.cos(an);
+      const uy = Math.sin(an);
+      let lo = 0;
+      let hi = reach;
+      for (let k = 0; k < 22; k++) {
+        const mid = (lo + hi) / 2;
+        if (a.sdf(ox + ux * mid, oy + uy * mid, t, ring) > 0) lo = mid;
+        else hi = mid;
+      }
+      const px = cam.cx + (ox + ux * lo) * cam.s;
+      const py = cam.cy + (oy + uy * lo) * cam.s;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
     }
-    const px = cam.cx + ux * lo * cam.s;
-    const py = cam.cy + uy * lo * cam.s;
-    if (i === 0) g.moveTo(px, py);
-    else g.lineTo(px, py);
+    g.closePath();
   }
-  g.closePath();
 }
 
 // The outline of the water, in canvas pixels; every arena traces the same way so one routine can fill, clip and stroke it.
@@ -77,7 +83,7 @@ export function tracePath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, 
   } else if (a.id === 3) {
     const [hw, hh] = rapidsHalf(Math.max(0.1, rg));
     g.roundRect(cx - hw * s, cy - hh * s, hw * 2 * s, hh * 2 * s, Math.min(3.2, hh) * s);
-  } else if (a.id === 6 || a.id === 7) starPath(g, cam, a, rg, t);
+  } else if (a.id === 6 || a.id === 7 || a.id === 8) starPath(g, cam, a, rg, t);
   else twin(g, cam, rg, t);
 }
 
