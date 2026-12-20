@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { AIM_Z, HEAVY, HIP } from '../src/render/viewmodel.ts';
+import { SHOT_GAIN } from '../src/sound/mix.ts';
 import assert from 'node:assert/strict';
 import { MeshBasicMaterial, MeshStandardMaterial, type Mesh } from 'three';
 import { ANVIL, BLADE, cadence, HUSH, MELEE, SENTRY_GUN, shotGap, SPINDLE, STAB, TRIAD, WEAPONS } from '../src/combat.ts';
@@ -61,10 +63,14 @@ test('only the blade is melee and it reaches a few metres at most', () => {
   assert.deepEqual(WEAPONS.map((w, i) => (w.melee ? i : -1)).filter((i) => i >= 0), [BLADE, MELEE, STAB]);
   assert.ok(WEAPONS[BLADE].range < 3);
   assert.ok(WEAPONS.slice(3, 7).every((w) => w.range > 40));
-  assert.ok(WEAPONS.slice(11).every((w) => !w.melee && w.range > 60));
+  assert.ok(WEAPONS.slice(11).every((w) => !w.melee && (w.range > 60 || w.fall !== undefined)));
 });
 
 test('a shot claim names any held weapon and nothing past the table', () => {
   for (let w = 0; w < WEAPONS.length; w++) assert.equal(parseShot([1, w, 0, 0, 0, 0, 0, 0, 0]).w, w);
   assert.throws(() => parseShot([1, WEAPONS.length, 0, 0, 0, 0, 0, 0, 0]));
+});
+
+test('every weapon has a place in the hands and a loudness', () => {
+  for (const table of [HIP, AIM_Z, HEAVY, SHOT_GAIN]) assert.equal(table.length, WEAPONS.length);
 });

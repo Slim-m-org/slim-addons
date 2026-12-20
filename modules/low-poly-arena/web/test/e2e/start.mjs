@@ -83,7 +83,7 @@ try {
   check(await voteOn(ada) === '' && await voteOn(cy) === '', 'the vote closes');
   await ada.eval(`window.__left = []; window.close = () => window.__left.push('close'); document.getElementById('leaveBtn').click()`);
   await sleep(1000);
-  check(await ada.eval('__left.join()') === 'close', 'Leave game closes a page of its own');
+  check(await ada.eval('__left.join()') === 'close', 'Quit game closes a page of its own');
   check((await ada.eval(`document.getElementById('warn').textContent`)).startsWith('To leave'), 'and says where the way out is if the page is still here');
   await ada.shot(`${SHOTS}/leave-stuck.png`);
   for (const p of [ada, bea, cy]) check(errorsOf(p).length === 0, `${p.name} console is clean ${JSON.stringify(errorsOf(p)).slice(0, 200)}`);

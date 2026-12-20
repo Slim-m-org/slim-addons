@@ -7,7 +7,7 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, HUSH, SPINDLE } from '../combat.ts';
+import { BLADE, CINDER, COMET, HUSH, SPINDLE, SUNLANCE } from '../combat.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
@@ -37,15 +37,15 @@ export interface VmState {
 }
 
 const SCALE = 0.6;
-const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.35], [0.095, -0.09, -0.33], [0.1, -0.1, -0.34], [0.105, -0.125, -0.38]];
-const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2, -0.2, -0.2, -0.2, -0.15, -0.24, -0.15, -0.16];
+export const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.35], [0.095, -0.09, -0.33], [0.1, -0.1, -0.34], [0.105, -0.125, -0.38], [0.105, -0.115, -0.36], [0.105, -0.12, -0.34], [0.1, -0.11, -0.34]];
+export const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2, -0.2, -0.2, -0.2, -0.15, -0.24, -0.15, -0.16, -0.16, -0.14, -0.15];
 // Kick scale, and whether the action is worked after each shot.
-const HEAVY = [1, 4.4, 2.6, 1.5, 0.8, 2.1, 1.4, 3, 1, 1, 1, 1.1, 3.8, 1.3, 0.7];
-const CYCLES = [false, true, true, false, false, false, false, false, false, false, false, false, false, true, false];
+export const HEAVY = [1, 4.4, 2.6, 1.5, 0.8, 2.1, 1.4, 3, 1, 1, 1, 1.1, 3.8, 1.3, 0.7, 2.4, 2.8, 0.8];
+const CYCLES = [false, true, true, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false];
 // Seconds the action takes to come back, where it is not the default.
 const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
 // How big the muzzle flash is drawn, 0 for a weapon that does not flash.
-const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0 };
+const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0, [CINDER]: 1.9, [COMET]: 1.6, [SUNLANCE]: 0.7 };
 
 // How long after a shot a running player lowers the gun again.
 const LOWER_AFTER = 0.6;

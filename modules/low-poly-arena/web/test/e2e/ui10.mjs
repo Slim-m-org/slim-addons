@@ -124,9 +124,11 @@ try {
   await guest.eval('__arena.overlay(true)');
   await sleep(600);
   const pauseWords = await state(guest, 'menu-pause');
-  await clickText(guest, 'Change game');
-  await state(guest, 'menu-pause-game');
-  await clickText(guest, 'Back');
+  await clickText(guest, 'Return to main menu');
+  await state(guest, 'menu-pause-main');
+  await guest.eval('__arena.overlay(false)');
+  await guest.eval('__arena.overlay(true)');
+  await sleep(400);
   await clickText(guest, 'Settings');
   await state(guest, 'menu-pause-settings');
   await clickText(guest, 'Back');

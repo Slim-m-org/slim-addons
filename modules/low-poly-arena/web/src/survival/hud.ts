@@ -225,7 +225,7 @@ export class SurvivalHud {
     const bar = p.progress > 0 ? `<div class="bar"><div style="width:${Math.round(p.progress * 100)}%"></div></div>` : '';
     const price = p.price === null ? '' : `<b>${p.price}</b>`;
     const icon = p.perk >= 0 ? perkIcon(p.perk, 16) : '';
-    this.text('prompt', this.prompt, `${p.key.startsWith('Hold ') ? 'Hold ' : ''}<kbd>${p.key.replace('Hold ', '')}</kbd>${icon}${plain(p.action)}${price}${p.why ? `<small>${/^[0-9]+ more points$/.test(p.why) ? 'need ' : ''}${plain(p.why)}</small>` : ''}${bar}`);
+    this.text('prompt', this.prompt, `${p.key.startsWith('Hold ') ? 'Hold ' : ''}<kbd>${p.key.replace('Hold ', '')}</kbd>${icon}${plain(p.action)}${price}${p.why ? `<small>${/^[0-9]+ more points$/.test(p.why) ? 'need ' : ''}${plain(p.why)}</small>` : ''}${p.about ? `<span class="about">${plain(p.about)}</span>` : ''}${bar}`);
   }
 
   private showMarks(f: HudFeed, z: SvFrame, me: SvPlayer | undefined, over: boolean): void {

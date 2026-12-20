@@ -14,13 +14,13 @@ import { planOf, queueOf } from './waves.ts';
 export function recOfPlayer(p: Pl, showOffer: boolean): SvPlayer {
   return {
     slot: p.slot, points: Math.min(p.points, 99999999), st: p.st, rem: Math.max(0, Math.ceil(p.down)), prog: Math.round(Math.min(1, p.prog) * 100), owned: p.owned, upg: p.upg, wl: p.wl, tick: p.tick,
-    cards: p.cards, offer: showOffer ? p.offer : [], lives: p.lives, ready: p.ready, kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
+    cards: p.cards, offer: showOffer ? p.offer : [], lives: p.lives, ready: p.ready, box: p.box, boxSec: Math.max(0, Math.ceil(p.boxT)), kills: p.kills, dmg: Math.round(p.dmg), revives: p.revives, repairs: p.repairs, downs: p.downs,
   };
 }
 
 // What a saved record puts back on a player.
 export function fillPlayer(p: Pl, sp: SvPlayer & { earned: number }): void {
-  Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs });
+  Object.assign(p, { st: sp.st, down: sp.rem, prog: sp.prog / 100, owned: sp.owned, upg: sp.upg, wl: sp.wl, tick: sp.tick, earned: sp.earned, kills: sp.kills, cards: sp.cards, offer: sp.offer, lives: sp.lives, ready: sp.ready, dmg: sp.dmg, revives: sp.revives, repairs: sp.repairs, downs: sp.downs, box: sp.box, boxT: sp.boxSec });
 }
 
 function recOf(f: Foe): FoeRec {

@@ -6,7 +6,7 @@ import { lerp } from '../../../../../web-shared/src/util.ts';
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, ST_CAST, ST_CLIMB, ST_DROP, ST_DYING, ST_STRIKE, ST_WINDUP } from './foes.ts';
 import { BOARDS, DOORS, OPENINGS, UPGRADES } from './layout.ts';
 import { PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer } from './pack.ts';
-import { forgeLevel, reloadShare, ownedList } from './shop.ts';
+import { BOX_NONE, BOX_ROLLING, LAST_STAND, forgeLevel, reloadShare, ownedList } from './shop.ts';
 import { CRAWL_GUN, CRAWL_PACE } from './crawl.ts';
 import { promptFor, type Prompt } from './prompt.ts';
 import type { UseState } from './use.ts';
@@ -105,6 +105,7 @@ export type SvEvent =
   | { k: 'exit' }
   | { k: 'forge'; level: number }
   | { k: 'bought'; what: string }
+  | { k: 'box'; what: 'roll' | 'show' | 'shut' }
   | { k: 'spent'; amount: number }
   | { k: 'over' }
   | { k: 'foe'; cast?: number; what: 'windup' | 'strike' | 'die' | 'climb' | 'cast' | 'drop'; kind: number; x: number; y: number; z: number }
@@ -130,8 +131,8 @@ function boughtWhat(was: SvPlayer, now: SvPlayer): string {
   const gun = ownedList(now.owned & ~was.owned)[0];
   if (gun !== undefined) return WEAPONS[gun].name;
   const perk = UPGRADES.find((_, i) => (now.upg & ~was.upg & (1 << i)) !== 0);
-  if (perk) return perk.name;
-  return now.lives > was.lives ? 'Last Stand' : 'Guns full';
+  if (perk) return `${perk.name}: ${perk.text}`;
+  return now.lives > was.lives ? `Last Stand: ${UPGRADES[LAST_STAND].text}` : 'Guns full';
 }
 
 export class SvMirror {
@@ -227,6 +228,7 @@ export class SvMirror {
       else if (was && p.slot === this.mine && p.st === 0 && (p.owned !== was.owned || (p.upg & ~was.upg & 15) !== 0 || p.tick !== was.tick || p.lives > was.lives)) this.events.push({ k: 'bought', what: boughtWhat(was, p) });
       if (was && p.slot === this.mine && p.points < was.points) this.events.push({ k: 'spent', amount: was.points - p.points });
       if (was && p.slot === this.mine && p.lives < was.lives && p.st === 0) this.events.push({ k: 'wind' });
+      if (was && p.slot === this.mine && p.box !== was.box && (p.box !== BOX_NONE || p.owned === was.owned)) this.events.push({ k: 'box', what: p.box === BOX_ROLLING ? 'roll' : p.box === BOX_NONE ? 'shut' : 'show' });
       if (was && p.slot === this.mine && p.cards !== was.cards) this.events.push({ k: 'card' });
     }
   }

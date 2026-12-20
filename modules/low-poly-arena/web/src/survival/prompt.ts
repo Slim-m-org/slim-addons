@@ -1,22 +1,24 @@
 import { WEAPONS } from '../combat.ts';
 import { ammoMul, MAX_LIVES } from './cards.ts';
-import { CRATE_COST, DOORS, LAMP_COST, OPENINGS, STATIONS, STRIKE_NONE, TRAPS, doorGap, strikeState } from './layout.ts';
+import { WEAPON_LINES } from '../weaponlines.ts';
+import { CRATE_COST, DOORS, LAMP_COST, OPENINGS, STATIONS, STRIKE_NONE, TRAPS, UPGRADES, doorGap, strikeState } from './layout.ts';
 import { QUEST_ROPE } from './layoutdef.ts';
 import { PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { ALL_LANTERNS, BELL_TOLLS } from './quest.ts';
-import { FORGE_COSTS, GUNS_CARRIED, LAST_STAND, ammoPrice, forgeCost, forgeLevel, gunsOf, swapsOut } from './shop.ts';
+import { BOX_NONE, BOX_ROLLING, FORGE_COSTS, LAST_STAND, ammoPrice, forgeCost, forgeLevel, swapsOut } from './shop.ts';
 import { pickUse, type UseState } from './use.ts';
 
 // What the use key would do here, in the three parts the screen shows: the action, its price, and why it cannot be done yet.
+// `about` is a short line under it that says what the thing does.
 // `idle` is the general offer to start the wave, which the screen leaves out; `full` keeps the key on this page, as the host may not know yet that the guns are full.
-export interface Prompt { key: string; hold: boolean; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string; at: { x: number; z: number } | null; idle: boolean; full: boolean; perk: number }
+export interface Prompt { key: string; hold: boolean; action: string; price: number | null; why: string | null; ok: boolean; progress: number; text: string; at: { x: number; z: number } | null; idle: boolean; full: boolean; perk: number; about: string | null }
 
-interface Extra { price?: number | null; why?: string | null; ok?: boolean; progress?: number; hold?: boolean; at?: { x: number; z: number }; idle?: boolean; full?: boolean; perk?: number }
+interface Extra { about?: string | null; price?: number | null; why?: string | null; ok?: boolean; progress?: number; hold?: boolean; at?: { x: number; z: number }; idle?: boolean; full?: boolean; perk?: number }
 
 const make = (action: string, o: Extra = {}): Prompt => {
   const price = o.price ?? null;
   const key = o.hold ? 'Hold V' : 'V';
-  return { key, hold: o.hold ?? false, action, price, why: o.why ?? null, ok: o.ok ?? true, progress: o.progress ?? 0, at: o.at ?? null, idle: o.idle ?? false, full: o.full ?? false, perk: o.perk ?? -1, text: `${key}: ${action}${price === null ? '' : ` for ${price}`}${o.why ? ` (${o.why})` : ''}` };
+  return { key, hold: o.hold ?? false, action, price, why: o.why ?? null, ok: o.ok ?? true, progress: o.progress ?? 0, at: o.at ?? null, idle: o.idle ?? false, full: o.full ?? false, perk: o.perk ?? -1, about: o.about ?? null, text: `${key}: ${action}${price === null ? '' : ` for ${price}`}${o.why ? ` (${o.why})` : ''}` };
 };
 
 const afford = (me: SvPlayer, price: number): { ok: boolean; why: string | null } => (me.points >= price ? { ok: true, why: null } : { ok: false, why: `${price - me.points} more points` });
@@ -54,11 +56,11 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
   }
   const s = STATIONS[target.id];
   const spot = { x: s.x, z: s.z };
-  const buy = (action: string, price: number, perk = -1, note: string | null = null): Prompt => {
+  const buy = (action: string, price: number, perk = -1, note: string | null = null, about: string | null = null): Prompt => {
     const a = afford(me, price);
-    return make(action, { price, at: spot, perk, ok: a.ok, why: a.why ?? note });
+    return make(action, { price, at: spot, perk, about, ok: a.ok, why: a.why ?? note });
   };
-  const no = (action: string, why: string | null = null): Prompt => make(action, { ok: false, at: spot, why });
+  const no = (action: string, why: string | null = null, about: string | null = null): Prompt => make(action, { ok: false, at: spot, why, about });
   const full = (): Prompt => make('Your guns are full', { ok: false, at: spot, full: true });
   if (s.kind === 'quest') return questPrompt(s.item, f, spot);
   if (s.kind === 'forge') {
@@ -73,8 +75,9 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     return buy(s.label, s.cost, -1, swapWhy(swapsOut(me.owned, held, s.item)));
   }
   if (s.kind === 'crate') {
-    const guns = gunsOf(me.owned);
-    return buy('Mystery crate', CRATE_COST, -1, guns.length < GUNS_CARRIED ? null : swapWhy(guns.includes(held) ? held : guns[0]));
+    if (me.box === BOX_ROLLING) return no('The crate is picking');
+    if (me.box === BOX_NONE) return buy('Mystery crate', CRATE_COST, -1, null, 'A gun no wall sells. Take it or leave it.');
+    return make(`Take the ${WEAPONS[me.box].name}`, { at: spot, why: swapWhy(swapsOut(me.owned, held, me.box)), about: `${WEAPON_LINES[me.box]} Walk away to leave it, ${me.boxSec} s.` });
   }
   if (s.kind === 'plate') return f.iron ? no('Iron straps fitted') : buy('Iron straps', s.cost);
   if (s.kind === 'power') return f.power >= 1 ? null : buy('Start the generator', s.cost);
@@ -87,6 +90,7 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     if (wire > 0) return no(t.name, `ready in ${wire} s`);
     return buy(t.name, s.cost);
   }
-  if (s.item === LAST_STAND) return me.lives >= MAX_LIVES ? no('Last Stand full') : buy(s.label, s.cost, s.item);
-  return (me.upg & (1 << s.item)) !== 0 ? no(`${s.label} owned`) : buy(s.label, s.cost, s.item);
+  const does = UPGRADES[s.item].text;
+  if (s.item === LAST_STAND) return me.lives >= MAX_LIVES ? no('Last Stand full', null, does) : buy(s.label, s.cost, s.item, null, does);
+  return (me.upg & (1 << s.item)) !== 0 ? no(`${s.label} owned`, null, does) : buy(s.label, s.cost, s.item, null, does);
 }

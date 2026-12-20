@@ -42,6 +42,7 @@ html.touch .svt-ready{display:inline-block;padding:10px 14px;margin:-8px -14px}
 .svt-prompt b{color:var(--accent);margin-left:8px}
 .svt-prompt.no b{color:#ff9b8f}
 .svt-prompt small{margin-left:8px;font-size:12px;font-weight:500;opacity:.85}
+.svt-prompt .about{display:block;margin-top:3px;text-align:center;font-size:13px;font-weight:500;color:#e8edf2;opacity:.9}
 .svt-prompt .bar{height:3px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:5px;overflow:hidden}
 .svt-prompt .bar div{height:100%;background:var(--accent)}
 .sv kbd{display:inline-block;min-width:18px;padding:0 5px;margin-right:6px;border:1px solid rgba(255,255,255,.55);border-radius:4px;background:rgba(0,0,0,.35);font:700 12px system-ui,sans-serif;text-align:center}

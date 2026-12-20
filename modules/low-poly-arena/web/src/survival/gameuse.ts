@@ -1,10 +1,10 @@
-import { WEAPONS } from '../combat.ts';
+import { PISTOL, WEAPONS } from '../combat.ts';
 import type { HostEnt } from '../host.ts';
 import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
 import { CRATE_COST, DOORS, LAMP_COST, STATIONS, needsPower } from './layout.ts';
 import { QUEST_ROPE } from './layoutdef.ts';
-import { buyDoor, buyStation, refill, repairGap, takeWeapon, type Pl } from './shop.ts';
+import { BOX_NONE, BOX_ROLLING, BOX_ROLL_SECS, BOX_WAIT_SECS, buyDoor, buyStation, refill, repairGap, takeWeapon, type Pl } from './shop.ts';
 import type { UseTarget } from './use.ts';
 import { REPAIR_POINTS } from './waves.ts';
 
@@ -50,20 +50,43 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
     game.iron = true;
     return;
   }
-  if (s.kind === 'crate') crate(game, p, ent);
+  if (s.kind === 'crate') crate(p, ent);
   else buyStation(p, ent, s.id);
 }
 
-// The sentry, the strike and the thrust are never held; every other weapon can be bought or drawn.
-const NOT_CARRIED = new Set([8, 9, 10]);
+// The rifle everybody starts with, the pistol, and the sentry, strike and thrust that are never held.
+const NOT_IN_CRATE = new Set([0, PISTOL, 8, 9, 10]);
 
-// A weapon you do not have, drawn at random; once you have them all it is only a refill.
-function crate(game: SurvivalGame, p: Pl, ent: HostEnt): void {
-  if (p.points < CRATE_COST) return;
+// What the crate can give this player: nothing a wall of this map sells, and nothing they carry.
+export function cratePool(owned: number): number[] {
+  const sold = new Set(STATIONS.filter((s) => s.kind === 'wall').map((s) => s.item));
+  return WEAPONS.map((_, i) => i).filter((i) => !NOT_IN_CRATE.has(i) && !sold.has(i) && (owned & (1 << i)) === 0);
+}
+
+// The first press pays and starts it picking; once it holds something out, the next press takes it. Walking off leaves it.
+function crate(p: Pl, ent: HostEnt): void {
+  if (p.box === BOX_ROLLING) return;
+  if (p.box !== BOX_NONE) {
+    takeWeapon(p, ent.weapon, p.box);
+    p.box = BOX_NONE;
+    refill(p, ent);
+    return;
+  }
+  if (p.points < CRATE_COST || cratePool(p.owned).length === 0) return;
   p.points -= CRATE_COST;
-  const unowned = WEAPONS.map((_, i) => i).filter((i) => !NOT_CARRIED.has(i) && (p.owned & (1 << i)) === 0);
-  if (unowned.length > 0) takeWeapon(p, ent.weapon, unowned[Math.floor(game.host.random() * unowned.length)]);
-  refill(p, ent);
+  p.box = BOX_ROLLING;
+  p.boxT = BOX_ROLL_SECS;
+}
+
+export function stepCrate(game: SurvivalGame, p: Pl, dt: number): void {
+  if (p.box === BOX_NONE) return;
+  p.boxT -= dt;
+  if (p.boxT > 0 && p.st === 0) return;
+  const pool = cratePool(p.owned);
+  if (p.box === BOX_ROLLING && p.st === 0 && pool.length > 0) {
+    p.box = pool[Math.floor(game.host.random() * pool.length)];
+    p.boxT = BOX_WAIT_SECS;
+  } else p.box = BOX_NONE;
 }
 
 export function useBoards(game: SurvivalGame, p: Pl, op: number, dt: number): void {
