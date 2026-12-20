@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // What the page keeps between visits in the relay's one saved value, which may be 2048 bytes of JSON.
 
 export const DEFAULTS = { v: 1, volume: 0.8, music: 0.7, sfx: 1, sens: 1, muted: false, skill: 3, level: 1, reached: 1 };

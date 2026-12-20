@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Freedoom page for slim-m. GPL-2.0-or-later. Source and licences: https://github.com/Slim-m-org/slim-addons/tree/main/modules/freedoom -->
+<!-- Freedoom page for slim-m. GPL-2.0-or-later. Source and licences: https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.1.0/modules/freedoom -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -97,6 +97,8 @@ body:not(.portrait) #look-hint { display: none; }
 .slot { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
 .slot span { font-size: 13px; color: var(--dim); }
 select { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 8px; min-height: 40px; }
+#ask { position: fixed; inset: 0; z-index: 24; background: rgba(0, 0, 0, 0.7); display: grid; place-items: center; padding: 16px; }
+#ask-row, .ask-row { display: flex; flex-wrap: wrap; gap: 10px; }
 #fatal { position: fixed; inset: 0; z-index: 25; background: var(--bg); display: grid; place-items: center; padding: 16px; }
 #fatal pre { font: 12px/1.4 var(--mono); white-space: pre-wrap; color: var(--dim); max-height: 30vh; overflow: auto; margin: 0; }
 #licences h3 { margin: 12px 0 4px; font-size: 13px; }
@@ -114,6 +116,7 @@ select { background: var(--raised); border: 1px solid var(--line); border-radius
     <div class="row">
       <button id="play" class="btn primary big" type="button" disabled>Loading</button>
       <button id="continue" class="btn big" type="button" hidden>Continue</button>
+      <button id="loadsave" class="btn big" type="button" hidden>Load your save</button>
     </div>
     <p id="start-status" class="status" role="status"></p>
     <section class="group">
@@ -140,7 +143,7 @@ select { background: var(--raised); border: 1px solid var(--line); border-radius
     </details>
     <details id="licences">
       <summary>Licences and source</summary>
-      <p class="hint">This page is free software under the GNU General Public License, version 2 or later. It holds the Doom engine (doomgeneric and Chocolate Doom), Freedoom's game data, and the emscripten runtime. The source and the build are in the slim-addons repository, in modules/freedoom: https://github.com/Slim-m-org/slim-addons. The licence texts follow.</p>
+      <p class="hint">This page is free software under the GNU General Public License, version 2 or later. It holds the Doom engine (doomgeneric and Chocolate Doom), Freedoom's game data, and the emscripten runtime. The exact source of this page is the tag freedoom-v0.1.0 of the slim-addons repository, in modules/freedoom: https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.1.0/modules/freedoom. The notices and the licence texts follow.</p>
       <!-- licences -->
     </details>
     <div class="row"><button id="leave" class="btn quiet" type="button">Leave</button><span id="leave-note" class="hint" hidden></span></div>
@@ -191,6 +194,7 @@ select { background: var(--raised); border: 1px solid var(--line); border-radius
   </div>
 </div>
 
+<div id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="ask-text"><div class="sheet"><p id="ask-text"></p><div class="ask-row"><button id="ask-yes" class="btn" type="button"></button><button id="ask-no" class="btn primary" type="button"></button></div></div></div>
 <div id="fatal" hidden><div class="card"><h1>Stopped</h1><p id="fatal-text" class="lede"></p><pre id="fatal-log"></pre><div class="row"><button id="fatal-back" class="btn primary" type="button">Back to the start</button></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>

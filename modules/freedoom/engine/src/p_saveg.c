@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a save holds only the sectors and lines that changed since the level loaded, a save format version, and the span of the monster records.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -19,6 +20,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "dstrings.h"
 #include "deh_main.h"
@@ -1355,7 +1357,7 @@ void P_WriteSaveGameHeader(char *description)
         saveg_write8(0);
 
     memset(name, 0, sizeof(name));
-    M_snprintf(name, sizeof(name), "version %i", G_VanillaVersionCode());
+    M_snprintf(name, sizeof(name), "slim save %i", SLIM_SAVE_VERSION);
 
     for (i=0; i<VERSIONSIZE; ++i)
         saveg_write8(name[i]);
@@ -1392,7 +1394,7 @@ boolean P_ReadSaveGameHeader(void)
         read_vcheck[i] = saveg_read8();
 
     memset(vcheck, 0, sizeof(vcheck));
-    M_snprintf(vcheck, sizeof(vcheck), "version %i", G_VanillaVersionCode());
+    M_snprintf(vcheck, sizeof(vcheck), "slim save %i", SLIM_SAVE_VERSION);
     if (strcmp(read_vcheck, vcheck) != 0)
 	return false;				// bad version 
 
@@ -1481,99 +1483,180 @@ void P_UnArchivePlayers (void)
 //
 // P_ArchiveWorld
 //
-void P_ArchiveWorld (void)
+#define SECTOR_FIELDS 7
+#define LINE_FIELDS 13
+
+static short *base_sectors;
+static short *base_lines;
+static int base_numsectors;
+static int base_numlines;
+
+static void sector_fields(sector_t *sec, short *out)
 {
-    int			i;
-    int			j;
-    sector_t*		sec;
-    line_t*		li;
-    side_t*		si;
-    
-    // do sectors
-    for (i=0, sec = sectors ; i<numsectors ; i++,sec++)
-    {
-	saveg_write16(sec->floorheight >> FRACBITS);
-	saveg_write16(sec->ceilingheight >> FRACBITS);
-	saveg_write16(sec->floorpic);
-	saveg_write16(sec->ceilingpic);
-	saveg_write16(sec->lightlevel);
-	saveg_write16(sec->special);		// needed?
-	saveg_write16(sec->tag);		// needed?
-    }
+    out[0] = sec->floorheight >> FRACBITS;
+    out[1] = sec->ceilingheight >> FRACBITS;
+    out[2] = sec->floorpic;
+    out[3] = sec->ceilingpic;
+    out[4] = sec->lightlevel;
+    out[5] = sec->special;
+    out[6] = sec->tag;
+}
 
-    
-    // do lines
-    for (i=0, li = lines ; i<numlines ; i++,li++)
-    {
-	saveg_write16(li->flags);
-	saveg_write16(li->special);
-	saveg_write16(li->tag);
-	for (j=0 ; j<2 ; j++)
-	{
-	    if (li->sidenum[j] == -1)
-		continue;
-	    
-	    si = &sides[li->sidenum[j]];
+static void line_fields(line_t *li, short *out)
+{
+    int j;
+    int n = 0;
 
-	    saveg_write16(si->textureoffset >> FRACBITS);
-	    saveg_write16(si->rowoffset >> FRACBITS);
-	    saveg_write16(si->toptexture);
-	    saveg_write16(si->bottomtexture);
-	    saveg_write16(si->midtexture);	
-	}
+    memset(out, 0, LINE_FIELDS * sizeof(short));
+    out[n++] = li->flags;
+    out[n++] = li->special;
+    out[n++] = li->tag;
+    for (j = 0; j < 2; j++)
+    {
+        side_t *si;
+
+        if (li->sidenum[j] == -1)
+            continue;
+        si = &sides[li->sidenum[j]];
+        out[3 + j * 5] = si->textureoffset >> FRACBITS;
+        out[4 + j * 5] = si->rowoffset >> FRACBITS;
+        out[5 + j * 5] = si->toptexture;
+        out[6 + j * 5] = si->bottomtexture;
+        out[7 + j * 5] = si->midtexture;
     }
 }
 
+// The level as it was when it loaded, so that a save holds only what changed since.
+void P_SlimSnapshotWorld(void)
+{
+    int i;
 
+    free(base_sectors);
+    free(base_lines);
+    base_numsectors = numsectors;
+    base_numlines = numlines;
+    base_sectors = malloc(numsectors * SECTOR_FIELDS * sizeof(short));
+    base_lines = malloc(numlines * LINE_FIELDS * sizeof(short));
+    for (i = 0; i < numsectors; i++)
+        sector_fields(&sectors[i], base_sectors + i * SECTOR_FIELDS);
+    for (i = 0; i < numlines; i++)
+        line_fields(&lines[i], base_lines + i * LINE_FIELDS);
+}
+
+//
+// P_ArchiveWorld
+// Only the sectors and lines that differ from the level as loaded are written, each with its number.
+//
+void P_ArchiveWorld (void)
+{
+    short now[LINE_FIELDS];
+    int i;
+    int k;
+    int changed = 0;
+
+    for (i = 0; i < numsectors; i++)
+    {
+        sector_fields(&sectors[i], now);
+        if (memcmp(now, base_sectors + i * SECTOR_FIELDS, SECTOR_FIELDS * sizeof(short)) != 0)
+            changed++;
+    }
+    saveg_write16(changed);
+    for (i = 0; i < numsectors; i++)
+    {
+        sector_fields(&sectors[i], now);
+        if (memcmp(now, base_sectors + i * SECTOR_FIELDS, SECTOR_FIELDS * sizeof(short)) == 0)
+            continue;
+        saveg_write16(i);
+        for (k = 0; k < SECTOR_FIELDS; k++)
+            saveg_write16(now[k]);
+    }
+
+    changed = 0;
+    for (i = 0; i < numlines; i++)
+    {
+        line_fields(&lines[i], now);
+        if (memcmp(now, base_lines + i * LINE_FIELDS, LINE_FIELDS * sizeof(short)) != 0)
+            changed++;
+    }
+    saveg_write16(changed);
+    for (i = 0; i < numlines; i++)
+    {
+        line_fields(&lines[i], now);
+        if (memcmp(now, base_lines + i * LINE_FIELDS, LINE_FIELDS * sizeof(short)) == 0)
+            continue;
+        saveg_write16(i);
+        for (k = 0; k < LINE_FIELDS; k++)
+            saveg_write16(now[k]);
+    }
+}
 
 //
 // P_UnArchiveWorld
 //
 void P_UnArchiveWorld (void)
 {
-    int			i;
-    int			j;
-    sector_t*		sec;
-    line_t*		li;
-    side_t*		si;
-    
-    // do sectors
-    for (i=0, sec = sectors ; i<numsectors ; i++,sec++)
+    int i;
+    int k;
+    int changed;
+    short in[LINE_FIELDS];
+
+    // The special data and sound targets are rebuilt by the thinkers, as in the original.
+    for (i = 0; i < numsectors; i++)
     {
-	sec->floorheight = saveg_read16() << FRACBITS;
-	sec->ceilingheight = saveg_read16() << FRACBITS;
-	sec->floorpic = saveg_read16();
-	sec->ceilingpic = saveg_read16();
-	sec->lightlevel = saveg_read16();
-	sec->special = saveg_read16();		// needed?
-	sec->tag = saveg_read16();		// needed?
-	sec->specialdata = 0;
-	sec->soundtarget = 0;
+        sectors[i].specialdata = 0;
+        sectors[i].soundtarget = 0;
     }
-    
-    // do lines
-    for (i=0, li = lines ; i<numlines ; i++,li++)
+
+    changed = saveg_read16() & 0xffff;
+    for (; changed > 0; changed--)
     {
-	li->flags = saveg_read16();
-	li->special = saveg_read16();
-	li->tag = saveg_read16();
-	for (j=0 ; j<2 ; j++)
-	{
-	    if (li->sidenum[j] == -1)
-		continue;
-	    si = &sides[li->sidenum[j]];
-	    si->textureoffset = saveg_read16() << FRACBITS;
-	    si->rowoffset = saveg_read16() << FRACBITS;
-	    si->toptexture = saveg_read16();
-	    si->bottomtexture = saveg_read16();
-	    si->midtexture = saveg_read16();
-	}
+        sector_t *sec;
+
+        i = saveg_read16() & 0xffff;
+        for (k = 0; k < SECTOR_FIELDS; k++)
+            in[k] = saveg_read16();
+        if (i >= numsectors)
+            continue;
+        sec = &sectors[i];
+        sec->floorheight = in[0] << FRACBITS;
+        sec->ceilingheight = in[1] << FRACBITS;
+        sec->floorpic = in[2];
+        sec->ceilingpic = in[3];
+        sec->lightlevel = in[4];
+        sec->special = in[5];
+        sec->tag = in[6];
+    }
+
+    changed = saveg_read16() & 0xffff;
+    for (; changed > 0; changed--)
+    {
+        line_t *li;
+        int j;
+
+        i = saveg_read16() & 0xffff;
+        for (k = 0; k < LINE_FIELDS; k++)
+            in[k] = saveg_read16();
+        if (i >= numlines)
+            continue;
+        li = &lines[i];
+        li->flags = in[0];
+        li->special = in[1];
+        li->tag = in[2];
+        for (j = 0; j < 2; j++)
+        {
+            side_t *si;
+
+            if (li->sidenum[j] == -1)
+                continue;
+            si = &sides[li->sidenum[j]];
+            si->textureoffset = in[3 + j * 5] << FRACBITS;
+            si->rowoffset = in[4 + j * 5] << FRACBITS;
+            si->toptexture = in[5 + j * 5];
+            si->bottomtexture = in[6 + j * 5];
+            si->midtexture = in[7 + j * 5];
+        }
     }
 }
-
-
-
-
 
 //
 // Thinkers
@@ -1589,9 +1672,17 @@ typedef enum
 //
 // P_ArchiveThinkers
 //
+// Where the monsters and items are in the last save, for the page to pack them better: one record each, all the same size.
+int slim_span_start;
+int slim_span_count;
+int slim_span_stride;
+
 void P_ArchiveThinkers (void)
 {
     thinker_t*		th;
+
+    slim_span_start = ftell(save_stream);
+    slim_span_count = 0;
 
     // save off the current thinkers
     for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
@@ -1601,12 +1692,15 @@ void P_ArchiveThinkers (void)
             saveg_write8(tc_mobj);
 	    saveg_write_pad();
             saveg_write_mobj_t((mobj_t *) th);
+            slim_span_count++;
 
 	    continue;
 	}
 		
 	// I_Error ("P_ArchiveThinkers: Unknown thinker function");
     }
+
+    slim_span_stride = slim_span_count ? (ftell(save_stream) - slim_span_start) / slim_span_count : 0;
 
     // add a terminating marker
     saveg_write8(tc_end);

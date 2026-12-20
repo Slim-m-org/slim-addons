@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): pixels are written as RGBA for a canvas.
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //

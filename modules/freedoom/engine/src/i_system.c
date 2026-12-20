@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): the last error is kept for the page, and quitting leaves the engine.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -257,11 +258,7 @@ void I_Quit (void)
         entry = entry->next;
     }
 
-#if ORIGCODE
-    SDL_Quit();
-
     exit(0);
-#endif
 }
 
 #if !defined(_WIN32) && !defined(__MACOSX__) && !defined(__DJGPP__)
@@ -356,6 +353,9 @@ static int ZenityErrorBox(char *message)
 
 static boolean already_quitting = false;
 
+// The last error the engine reported, which the page shows when the game stops.
+char slim_error_text[256];
+
 void I_Error (char *error, ...)
 {
     char msgbuf[512];
@@ -388,6 +388,10 @@ void I_Error (char *error, ...)
     memset(msgbuf, 0, sizeof(msgbuf));
     M_vsnprintf(msgbuf, sizeof(msgbuf), error, argptr);
     va_end(argptr);
+    if (slim_error_text[0] == '\0')
+    {
+        M_StringCopy(slim_error_text, msgbuf, sizeof(slim_error_text));
+    }
 
     // Shutdown. Here might be other errors.
 

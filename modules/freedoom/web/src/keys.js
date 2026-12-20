@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Browser keys to the engine's key codes (doomkeys.h).
 
 export const KEY = {

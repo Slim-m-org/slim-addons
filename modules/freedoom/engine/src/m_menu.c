@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): the Read This screens are removed, and Save Game and Load Game point to the pause menu of the page.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -584,6 +585,8 @@ void M_LoadSelect(int choice)
 //
 void M_LoadGame (int choice)
 {
+    M_StartMessage("save and load are in the\npause menu of the page.\n\npress escape, then use\nthe saved games list.\n\npress any key.", NULL, false);
+    return;
     if (netgame)
     {
 	M_StartMessage(DEH_String(LOADNET),NULL,false);
@@ -649,6 +652,8 @@ void M_SaveSelect(int choice)
 //
 void M_SaveGame (int choice)
 {
+    M_StartMessage("save and load are in the\npause menu of the page.\n\npress escape, then use\nthe saved games list.\n\npress any key.", NULL, false);
+    return;
     if (!usergame)
     {
 	M_StartMessage(DEH_String(SAVEDEAD),NULL,false);
@@ -680,6 +685,8 @@ void M_QuickSaveResponse(int key)
 
 void M_QuickSave(void)
 {
+    M_StartMessage("save and load are in the\npause menu of the page.\n\npress escape, then use\nthe saved games list.\n\npress any key.", NULL, false);
+    return;
     if (!usergame)
     {
 	S_StartSound(NULL,sfx_oof);
@@ -718,6 +725,8 @@ void M_QuickLoadResponse(int key)
 
 void M_QuickLoad(void)
 {
+    M_StartMessage("save and load are in the\npause menu of the page.\n\npress escape, then use\nthe saved games list.\n\npress any key.", NULL, false);
+    return;
     if (netgame)
     {
 	M_StartMessage(DEH_String(QLOADNET),NULL,false);

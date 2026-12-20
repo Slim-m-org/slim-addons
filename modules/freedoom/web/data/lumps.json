@@ -5,8 +5,8 @@
   "wadFile": "freedoom1.wad",
   "wadSha256": "7323bcc168c5a45ff10749b339960e98314740a734c30d4b9f3337001f9e703d"
  },
- "trimmedSha256": "652683219002e2e343aec4ab770ab439494000e355bcba6b56aced0d61ab36bd",
- "trimmedBytes": 9775198,
+ "trimmedSha256": "98ffd8f9028930fd1b1f11e720a1a49df50c2a04d4d10d3c68466c59435ce8f3",
+ "trimmedBytes": 9911566,
  "kept": {
   "map": 9,
   "sprite": 615,
@@ -14,7 +14,7 @@
   "flat": 162,
   "sfx": 60,
   "music": 13,
-  "other": 379
+  "other": 381
  },
  "lumps": [
   {
@@ -926,6 +926,16 @@
    "name": "INTERPIC",
    "size": 68168,
    "sha256": "da9d16a271b7f39de60bfb75f456ce31f669e531993ecbc76bfe1e8bcd5bec12"
+  },
+  {
+   "name": "HELP2",
+   "size": 68168,
+   "sha256": "b42f86a73049c2216aebfae0d055a2330800a3379efc9d5180cdd45bfc77bcc4"
+  },
+  {
+   "name": "CREDIT",
+   "size": 68168,
+   "sha256": "b42f86a73049c2216aebfae0d055a2330800a3379efc9d5180cdd45bfc77bcc4"
   },
   {
    "name": "AMMNUM0",

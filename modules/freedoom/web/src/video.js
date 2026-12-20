@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Puts the 320 by 200 picture on a canvas at 4:3 with crisp pixels at any size.
 // Doom's pixels are tall (the picture is made for a 4:3 screen), so the box is 4:3, not 8:5.
 // The picture is first enlarged by whole numbers with no smoothing, then fitted with a little smoothing: no shimmer.

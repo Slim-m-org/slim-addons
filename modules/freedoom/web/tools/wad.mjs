@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Reads and writes the WAD container: a header, the lump bytes, then a 16 byte directory entry per lump.
 import { readFileSync } from 'node:fs';
 

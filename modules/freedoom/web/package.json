@@ -8,9 +8,12 @@
     "build": "node build/build.mjs",
     "dev": "npm run build && node dev/server.mjs --app dist/app.html --module freedoom",
     "pretest": "npm run build",
-    "test": "node --test-reporter=spec --test-force-exit --test test/*.test.mjs"
+    "test": "node --test-reporter=spec --test-force-exit --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "@types/node": "22.15.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
   }
 }

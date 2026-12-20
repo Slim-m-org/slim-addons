@@ -119,3 +119,19 @@ test('leaving asks the app to close the page, or closes it when there is no app'
     me.close = keep.close;
   }
 });
+
+test('other people in the room join, leave and talk without touching what this page saves or loads', async () => {
+  const relay = openRelay({ hash, host: '127.0.0.1:8787', WebSocketImpl: FakeSocket, on: {} });
+  await tick();
+  const s = FakeSocket.last;
+  s.say({ t: 'welcome', v: 1, you: 'p1', host: 'p1', peers: [{ id: 'p1', name: 'Ada' }], resume: 'r', store: { max_value_bytes: 2048 } });
+  const loading = relay.load();
+  s.say({ t: 'join', peer: { id: 'p2', name: 'Bo' } });
+  s.say({ t: 'msg', from: 'p2', d: { volume: 9 } });
+  s.say({ t: 'host', id: 'p2' });
+  s.say({ t: 'leave', id: 'p2' });
+  s.say({ t: 'saved', d: { volume: 0.2 } });
+  assert.deepEqual(await loading, { volume: 0.2 });
+  assert.deepEqual(relay.peers.map((p) => p.id), ['p1']);
+  assert.equal(relay.isHost, false);
+});

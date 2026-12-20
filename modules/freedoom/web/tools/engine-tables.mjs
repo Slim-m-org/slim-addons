@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Reads the engine's own tables (sprites, states, things, sounds) so the data trim follows the code.
 import { readFileSync } from 'node:fs';
 

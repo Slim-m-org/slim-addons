@@ -40,3 +40,8 @@ test('files that are not a game are refused with a sentence', () => {
 test('the engine is given the file, the skill and where to start', () => {
   assert.deepEqual(engineArgs({ file: 'doom2.wad', skill: 4, warp: [7] }).slice(1, 7), ['-iwad', '/doom2.wad', '-skill', '4', '-warp', '7']);
 });
+
+test('Freedoom 2 is told to the engine as Doom II, not as Final Doom', () => {
+  const names = ['PLAYPAL', 'MAP01', 'FREEDOOM', 'REDTNT2', 'CAMO1', 'MAP02'];
+  assert.equal(scanWad(wad('IWAD', names)).file, 'doom2.wad');
+});

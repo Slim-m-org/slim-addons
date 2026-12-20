@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): a call to change weapon, a snapshot of what the player carries into a level, a quiet flag for saves made by the page, no savegame size limit.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -606,6 +607,62 @@ void G_BuildTiccmd (ticcmd_t* cmd, int maketic)
 //
 // G_DoLoadLevel 
 //
+// What a player brings into a level, as a plain list of numbers the page keeps.
+#define SLIM_CARRY_SIZE 25
+static int slim_carry[SLIM_CARRY_SIZE];
+
+void G_SlimSnapshotCarry(void)
+{
+    player_t *p = &players[consoleplayer];
+    int i;
+    int n = 0;
+
+    slim_carry[n++] = p->health;
+    slim_carry[n++] = p->armorpoints;
+    slim_carry[n++] = p->armortype;
+    slim_carry[n++] = p->backpack;
+    slim_carry[n++] = p->readyweapon;
+    for (i = 0; i < NUMWEAPONS; i++)
+        slim_carry[n++] = p->weaponowned[i];
+    for (i = 0; i < NUMAMMO; i++)
+        slim_carry[n++] = p->ammo[i];
+    for (i = 0; i < NUMAMMO; i++)
+        slim_carry[n++] = p->maxammo[i];
+}
+
+int G_SlimCarrySize(void)
+{
+    return SLIM_CARRY_SIZE;
+}
+
+const int *G_SlimCarry(void)
+{
+    return slim_carry;
+}
+
+void G_SlimApplyCarry(const int *in)
+{
+    player_t *p = &players[consoleplayer];
+    int i;
+    int n = 0;
+
+    p->health = in[n++];
+    p->armorpoints = in[n++];
+    p->armortype = in[n++];
+    p->backpack = in[n++];
+    p->readyweapon = in[n++];
+    for (i = 0; i < NUMWEAPONS; i++)
+        p->weaponowned[i] = in[n++];
+    for (i = 0; i < NUMAMMO; i++)
+        p->ammo[i] = in[n++];
+    for (i = 0; i < NUMAMMO; i++)
+        p->maxammo[i] = in[n++];
+    if (p->mo)
+        p->mo->health = p->health;
+    p->pendingweapon = p->readyweapon;
+    G_SlimSnapshotCarry();
+}
+
 void G_DoLoadLevel (void) 
 { 
     int             i; 
@@ -659,6 +716,8 @@ void G_DoLoadLevel (void)
     } 
 		 
     P_SetupLevel (gameepisode, gamemap, 0, gameskill);    
+    P_SlimSnapshotWorld();
+    G_SlimSnapshotCarry();
     displayplayer = consoleplayer;		// view the guy you are playing    
     gameaction = ga_nothing; 
     Z_CheckHeap ();
@@ -1656,13 +1715,7 @@ void G_DoSaveGame (void)
 	 
     P_WriteSaveGameEOF();
 	 
-    // Enforce the same savegame size limit as in Vanilla Doom, 
-    // except if the vanilla_savegame_limit setting is turned off.
 
-    if (vanilla_savegame_limit && ftell(save_stream) > SAVEGAMESIZE)
-    {
-        I_Error ("Savegame buffer overrun");
-    }
     
     // Finish up, close the savegame file.
 

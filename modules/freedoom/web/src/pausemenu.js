@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // The pause menu: sound, turning speed, saved games, a new game, leave.
 
+import { MISMATCH } from './savestore.js';
 import { $, fillSelect } from './startscreen.js';
 import { SKILLS } from './text.js';
 
@@ -15,7 +17,7 @@ function ago(at) {
   return `${Math.round(s / 86400)} days ago`;
 }
 
-export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey }) {
+export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, isCustom, toast, onClose, leave, touch, sendMenuKey, mayReplaceProgress, onSaved }) {
   const root = $('pause');
   const state = { openedAt: 0 };
 
@@ -37,12 +39,15 @@ export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, is
     onClose();
     sendMenuKey();
   });
-  $('restart').addEventListener('click', () => {
+  $('restart').addEventListener('click', async () => {
     const skill = Number($('np-skill').value);
     const level = levels().find((l) => l.name === $('np-level').value);
+    const episode = level.warp.length === 2 ? level.warp[0] : 1;
+    const map = level.warp.at(-1);
+    if (!(await mayReplaceProgress(episode, map))) return;
     setPrefs({ skill });
     onClose();
-    session.newGame(skill, level.warp.length === 2 ? level.warp[0] : 1, level.warp.at(-1));
+    session.newGame(skill, episode, map);
   });
   root.addEventListener('pointerdown', (e) => {
     if (e.target === root) onClose();
@@ -60,62 +65,84 @@ export function createPauseMenu({ getPrefs, setPrefs, levels, saves, session, is
       note.textContent = 'This server does not keep saved games.';
       return;
     }
-    note.textContent = 'A save is made when each level starts, and kept on the server for you.';
+    note.textContent = 'Your progress is kept when each level starts. Your save is the one you make here.';
     const rows = [
-      { slot: 0, name: 'Level start', save: false },
-      { slot: 1, name: 'Your save', save: true },
+      { name: 'Level start', describe: async () => describeStart(), read: () => readStart() },
+      { name: 'Your save', save: true, describe: async () => saves.describeManual(), read: () => readManual() },
     ];
-    for (const row of rows) {
-      const line = document.createElement('div');
-      line.className = 'slot';
-      const info = document.createElement('span');
-      info.textContent = `${row.name}: ...`;
-      line.append(info);
-      const load = document.createElement('button');
-      load.type = 'button';
-      load.className = 'btn';
-      load.textContent = 'Load';
+    for (const row of rows) box.append(slotLine(row));
+  }
+
+  async function describeStart() {
+    const entry = await saves.readStart();
+    return entry ? { label: entry.label, at: entry.at, incompatible: entry.incompatible } : null;
+  }
+
+  async function readStart() {
+    const entry = await saves.readStart();
+    if (!entry || entry.incompatible) return entry;
+    return { run: () => session.restoreStart(entry) };
+  }
+
+  async function readManual() {
+    const found = await saves.readManual();
+    if (!found || found.incompatible) return found;
+    return { run: () => session.load(found.bytes) };
+  }
+
+  function slotLine(row) {
+    const line = document.createElement('div');
+    line.className = 'slot';
+    const info = document.createElement('span');
+    info.textContent = `${row.name}: ...`;
+    line.append(info);
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'btn';
+    load.textContent = 'Load';
+    load.disabled = true;
+    load.addEventListener('click', async () => {
       load.disabled = true;
-      load.addEventListener('click', async () => {
-        load.disabled = true;
-        const found = await saves.read(row.slot);
-        if (!found) {
-          toast('That save could not be read');
-          return;
-        }
-        onClose();
-        session.load(found.bytes);
-      });
-      if (row.save) {
-        const save = document.createElement('button');
-        save.type = 'button';
-        save.className = 'btn';
-        save.textContent = 'Save';
-        save.addEventListener('click', async () => {
-          save.disabled = true;
-          const levelName = `E${session.engine.state('episode')}M${session.engine.state('map')}`;
-          const started = session.saveManual(levelName, (result) => {
-            toast(result.ok ? 'Saved' : result.reason);
-            save.disabled = false;
-            drawSlots();
-          });
-          if (!started) {
-            toast('Nothing to save right now');
-            save.disabled = false;
-            return;
-          }
-          session.finishSaves();
-        });
-        line.append(save, load);
-      } else {
-        line.append(document.createElement('span'), load);
+      const found = await row.read();
+      if (!found || found.incompatible) {
+        toast(found?.incompatible ? MISMATCH : 'That save could not be read');
+        return;
       }
-      box.append(line);
-      saves.describe(row.slot).then((d) => {
-        info.textContent = d ? `${row.name}: ${d.label}, ${ago(d.at)}` : `${row.name}: empty`;
-        load.disabled = !d;
-      });
+      onClose();
+      found.run();
+    });
+    if (row.save) {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'btn';
+      save.textContent = 'Save';
+      save.addEventListener('click', () => saveNow(save));
+      line.append(save, load);
+    } else {
+      line.append(document.createElement('span'), load);
     }
+    row.describe().then((d) => {
+      info.textContent = d ? `${row.name}: ${d.label}, ${ago(d.at)}${d.incompatible ? ', from another version' : ''}` : `${row.name}: empty`;
+      load.disabled = !d || d.incompatible === true;
+    });
+    return line;
+  }
+
+  function saveNow(button) {
+    button.disabled = true;
+    const levelName = `E${session.engine.state('episode')}M${session.engine.state('map')}`;
+    const started = session.saveManual(levelName, (result) => {
+      toast(result.ok ? 'Saved' : result.reason);
+      button.disabled = false;
+      drawSlots();
+      if (result.ok) onSaved();
+    });
+    if (!started) {
+      toast('Nothing to save right now');
+      button.disabled = false;
+      return;
+    }
+    session.finishSaves();
   }
 
   return {

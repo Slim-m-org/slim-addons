@@ -13,7 +13,7 @@
         "Keyboard and mouse, or touch with a stick and buttons on a phone in either orientation.",
         "Saves at the start of each level, one save of your own, and volume and mouse settings, kept on the server.",
         "Load your own WAD to play Doom or Doom II from your own copy of the game file.",
-        "Single player only for now."
+        "Single player only for now: several people can open it, and each plays alone."
       ]
     }
   ],
@@ -36,10 +36,10 @@
   "web_app": {
     "title": "Freedoom",
     "permission": "play",
-    "max_players": 1,
+    "max_players": 8,
     "artifact": {
       "path": "modules/freedoom/0.1.0/app.html",
-      "sha256": "e58a9612e75ae4e148f4dda133f9257cc5fb3c346c96f672fefde9e360617f42"
+      "sha256": "253542a993f03e3e0c96eb3fcd526d9ae9597f82527581addba913a0dba49855"
     }
   },
   "permissions": [

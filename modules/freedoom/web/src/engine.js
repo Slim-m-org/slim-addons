@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // The Doom engine compiled to wasm, behind the few calls the page needs.
 
 export const GAMESTATE = { LEVEL: 0, INTERMISSION: 1, FINALE: 2, DEMOSCREEN: 3 };
-const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9 };
+const FIELD = { gamestate: 0, episode: 1, map: 2, tic: 3, health: 4, menu: 5, levelStart: 6, paused: 7, action: 8, userGame: 9, skill: 10, spanStart: 11, spanCount: 12, spanStride: 13, angle: 14, message: 15 };
 
 function cString(heap, ptr) {
   let end = ptr;
@@ -10,7 +11,9 @@ function cString(heap, ptr) {
   return new TextDecoder().decode(heap.subarray(ptr, end));
 }
 
-/** `slim` is what the engine calls back for sound; `log` gets each line the engine prints. */
+/**
+ * @param {{ createDoom: any, wasm: any, wad: any, file: string, args: string[], freedoomNames: boolean, slim: any, log?: (line: string) => void }} options
+ * `slim` is what the engine calls back for sound; `log` gets each line the engine prints. */
 export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNames, slim, log = () => {} }) {
   const lines = [];
   const print = (text) => {
@@ -18,6 +21,7 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
     if (lines.length > 40) lines.shift();
     log(text);
   };
+  /** @type {any} */
   const mod = await createDoom({ wasmBinary: wasm, noInitialRun: true, print, printErr: print, slim });
   mod.FS.writeFile(`/${file}`, wad);
   mod._slim_set_time(1000);
@@ -25,13 +29,24 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
   let dead = null;
   let fill = null;
 
+  const lastError = () => {
+    try {
+      return cString(mod.HEAPU8, mod._slim_last_error()).trim();
+    } catch {
+      return '';
+    }
+  };
+
+  // The engine leaves through exit(), which reaches here as an exception; the error it printed is the reason.
   const guard = (fn) => (...a) => {
     if (dead) return undefined;
     try {
       return fn(...a);
     } catch (e) {
-      const said = lines.filter((l) => /error|^I_Error|Z_Malloc|W_|R_/i.test(l)).at(-1) ?? lines.at(-1) ?? String(e?.message ?? e);
-      dead = { reason: said, exit: e?.name === 'ExitStatus' };
+      const said = lastError();
+      if (said) dead = { reason: said, exit: false };
+      else if (e?.name === 'ExitStatus') dead = { reason: 'The game ended.', exit: e.status === 0 };
+      else dead = { reason: lines.at(-1) ?? String(e?.message ?? e), exit: false };
       return undefined;
     }
   };
@@ -55,6 +70,18 @@ export async function bootEngine({ createDoom, wasm, wad, file, args, freedoomNa
     key: guard((down, code) => mod._slim_key(down ? 1 : 0, code)),
     mouse: guard((dx) => mod._slim_mouse(dx)),
     weapon: guard((dir) => mod._slim_weapon(dir)),
+    /** The numbers a player brings into the level that just started: health, armour, weapons, ammo. */
+    carry() {
+      const ptr = mod._slim_carry();
+      return Array.from(new Int32Array(mod.HEAPU8.buffer, ptr, mod._slim_carry_size()));
+    },
+    applyCarry: guard((numbers) => {
+      const ptr = mod._malloc(numbers.length * 4);
+      new Int32Array(mod.HEAPU8.buffer, ptr, numbers.length).set(numbers);
+      mod._slim_apply_carry(ptr);
+      mod._free(ptr);
+    }),
+    saveVersion: () => mod._slim_save_version(),
     state: (name) => (dead ? -1 : mod._slim_state(FIELD[name])),
     volumes: guard((sfx, music) => mod._slim_volumes(sfx, music)),
     newGame: guard((skill, episode, map) => mod._slim_new_game(skill, episode, map)),

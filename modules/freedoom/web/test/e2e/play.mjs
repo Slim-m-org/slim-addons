@@ -97,7 +97,7 @@ try {
     const b = await state(page);
     return { mode: a.mode, ticFrozen: a.tic === b.tic };
   });
-  await step('autosave kept in the relay store', () => page.eval(`(async () => { const r = __freedoom.relay; const meta = await r.storeGet('sa'); const info = typeof meta === 'string' ? JSON.parse(meta) : meta; let chars = 0; for (let i = 0; info && i < (info.n); i++) chars += ((await r.storeGet('sa.' + i)) ?? '').length; return { meta, chars }; })()`));
+  await step('level start kept in the relay store, small', () => page.eval(`(async () => { const r = await __freedoom.relay.storeRead('a'); return { chars: JSON.stringify(r?.d ?? null).length, entry: r?.d && { skill: r.d.skill, map: r.d.map, label: r.d.label } }; })()`));
   await step('memory', () => page.eval(`({ jsHeapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), wasmMB: +(__freedoom.session.engine.heap.buffer.byteLength / 1048576).toFixed(1) })`));
   await step('close pause', async () => {
     await page.tap('Escape');

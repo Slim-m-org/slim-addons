@@ -17,7 +17,7 @@ This module, page included, is licensed under the GPL, version 2 or later (`LICE
 
 ## The page
 
-One `app.html` of 5.57 MB (5.3 MiB), in a sandboxed frame or a native web view with no network except the relay's socket.
+One `app.html` of about 5.67 MB (5.4 MiB), in a sandboxed frame or a native web view with no network except the relay's socket.
 
 | Part | Size |
 | --- | --- |
@@ -47,10 +47,16 @@ The page says so, and says that it is asked again next time.
 ### Saves
 
 The relay keeps one value of at most 2048 bytes for each person (`save` and `load`), and a store of 2048 byte values, 64 keys and 64 KiB in all (`store`).
-A savegame of the engine is a few tens of KiB, which does not fit the first, so:
+A savegame of the engine is tens of KiB, so:
 
 - settings and the level reached go in the one value (about 120 bytes);
-- the engine's save file is deflated, cut into 1500 byte pieces, written as base64 to the store, and read back with a checksum. There are two slots, one made at the start of each level and one by the person, with at most 15 pieces each (22 KB deflated), so both fit in the 64 KiB the store allows; an engine save of the first level is 61 KB raw and 12 KB deflated.
+- the start of each level is one small store value `a`: level, skill and what the player carries (about 300 bytes). Coming back through it replays the level from its start, so it never needs the engine's save file;
+- a save of your own is the engine's save file. Its world part holds only what changed since the level loaded, its monster records are transposed so that like fields sit together, and the result is deflated (E1M7 at skill 4: 102 KB raw, about 15 KB), cut into 1500 byte pieces and written as base64 under `m.<token>.<n>`, with a new token for every save;
+- the meta value `m` names the token, the piece count, a checksum, the engine save version and the data id. It is switched last, with the store's `ver` check, so a save cut short or two devices saving at once leave the old save whole; the pieces of the loser are removed afterwards;
+- a save made by other game data or another engine layout is refused with a sentence, not loaded.
+
+The engine's own Save Game and Load Game menu entries say that saving is in the page's pause menu.
+Several people can open the page in one room: each plays alone, and nothing from the others is read.
 
 A server without the store, or a page with no relay, plays without saves and says so.
 Saves belong to the bundled Freedoom data only.
@@ -60,7 +66,8 @@ Saves belong to the bundled Freedoom data only.
 ```bash
 cd web && npm ci && node build/build.mjs          # no docker: embeds the committed wasm and data
 engine/build.sh                                   # needs docker; writes web/vendor/doom.js and doom.wasm
-node web/tools/pack.mjs path/to/freedoom1.wad     # re-trims the data and writes web/data and web/vendor/*.z
+node web/tools/pack.mjs                           # repacks the engine alone: vendor/doom.wasm to doom.wasm.z
+node web/tools/pack.mjs path/to/freedoom1.wad     # also re-trims the data (the file must be Freedoom 0.13.0) and writes web/data
 ```
 
 `scripts/package-module.sh modules/freedoom` builds the cover wasm and the page and pins both in the manifest.
@@ -69,12 +76,13 @@ node web/tools/pack.mjs path/to/freedoom1.wad     # re-trims the data and writes
 
 ```bash
 cd web && npm test                                # unit tests, and the checks on the packaged page
-~/.slimm-scratch/tools/gpu.sh node test/e2e/play.mjs    # drives the page in headless Chrome, under the relay's real page policy
+node test/e2e/play.mjs                            # drives the page in headless Chrome, under the relay's real page policy
+npm run typecheck                                 # tsc over the page code
 ```
 
 ## Not done yet
 
-- Co-op over the relay. The engine keeps Chocolate Doom's lockstep hooks (`d_loop.c`, the `NET_CL_*` stubs in `dummy.c`), so the plan is the host as arbiter, each page sending its inputs for a tic in one small frame under the 4096 byte and 60 per second limits, and a notice naming whoever is holding the others up. None of it is written, which is why `max_players` is 1.
+- Co-op over the relay. The engine keeps Chocolate Doom's lockstep hooks (`d_loop.c`, the `NET_CL_*` stubs in `dummy.c`), so the plan is the host as arbiter, each page sending its inputs for a tic in one small frame under the 4096 byte and 60 per second limits, and a notice naming whoever is holding the others up. None of it is written, so each person plays alone, however many are in the room.
 - Real phones and the native web views (WebView2, WebKitGTK) are untested. Everything here was run in headless Chrome under the relay's page policy.
 - Freedoom's DeHackEd fixes (full bright gun flashes, the super shotgun timing) are not applied.
 - Brotli would take the data from 3.9 MB to about 3.1 MB, but it needs a decoder in the page.

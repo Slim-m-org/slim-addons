@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Cuts Freedoom Phase 1 down to its first episode and what that episode uses.
 // Usage: node trim-wad.mjs <freedoom1.wad> <out.wad> [report.json]
 import { createHash } from 'node:crypto';
@@ -12,8 +13,12 @@ const MAPS = ['E1M1', 'E1M2', 'E1M3', 'E1M4', 'E1M5', 'E1M6', 'E1M7', 'E1M8', 'E
 const MAP_PARTS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP'];
 const WEAPON_THINGS = { 2001: 'shotgun', 2002: 'chaingun', 2003: 'missile', 2004: 'plasma', 2005: 'chainsaw', 2006: 'bfg' };
 const ALWAYS = ['MT_PLAYER', 'MT_PUFF', 'MT_BLOOD', 'MT_TFOG', 'MT_IFOG', 'MT_CLIP', 'MT_SHOTGUN', 'MT_CHAINGUN', 'MT_TELEPORTMAN'];
-// Screens and pictures for the other episodes, the help pages (the menu entry is removed), and the end text of Doom 2.
-const DROP_NAMES = /^(DEMO\d|ENDOOM|HELP\d?|WIMAP[12]|WIA[12]\d+|TEXTURE2|DMXGUS|DEHACKED|D_(E[234]M\d|BUNNY)|DP[A-Z0-9]+|DPPSTART|DSPSTART|E[234]M\d|CWILV\d+|END[0-6]|BOSSBACK|VICTORY2|SKY[234]|PFUB[12]|C\d?END|CREDIT|ENDPIC)$/;
+// Screens and pictures for the other episodes, the first help page (the menu entry is removed), and the end text of Doom 2.
+// HELP2 and CREDIT stay: the end of episode 1 draws one of them.
+const DROP_NAMES = /^(DEMO\d|ENDOOM|HELP1|WIMAP[12]|WIA[12]\d+|TEXTURE2|DMXGUS|DEHACKED|D_(E[234]M\d|BUNNY)|DP[A-Z0-9]+|DPPSTART|DSPSTART|E[234]M\d|CWILV\d+|END[0-6]|BOSSBACK|VICTORY2|SKY[234]|PFUB[12]|C\d?END|ENDPIC)$/;
+
+// The background of the text after the last level of episode 1.
+const FINALE_FLATS = ['FLOOR4_8'];
 
 const name8 = (b, at) => b.toString('latin1', at, at + 8).replace(/\0.*$/, '').toUpperCase();
 
@@ -89,7 +94,7 @@ export function trim(wadPath) {
     else if (l.name === 'F_END') section = '';
     else if (section === 'flat' && l.data.length === 4096) flatsInOrder.push(l.name);
   }
-  const keepFlat = new Set(flatNames);
+  const keepFlat = new Set([...flatNames, ...FINALE_FLATS]);
   for (const a of tables.animations.filter((x) => !x.texture)) {
     const from = flatsInOrder.indexOf(a.start);
     const to = flatsInOrder.indexOf(a.end);

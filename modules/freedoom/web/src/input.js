@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Keyboard, mouse and touch, turned into the engine's key presses and mouse turning.
 
 import { KEY, doomKey, keepsFromBrowser } from './keys.js';
@@ -19,6 +20,15 @@ export function stickKeys(x, y) {
   if (x > STICK_DEAD) held.add(KEY.STRAFE_R);
   if (length > STICK_RUN) held.add(KEY.RSHIFT);
   return held;
+}
+
+/** The sideways movement an event stands for: its coalesced events summed, as some web views report the movement only in those. */
+export function movementOf(e) {
+  const parts = e.getCoalescedEvents?.() ?? [];
+  if (!parts.length) return e.movementX;
+  let sum = 0;
+  for (const part of parts) sum += part.movementX;
+  return sum;
 }
 
 /** Whole mouse steps to send for a movement, keeping the fraction for the next one so slow movement is not lost. */
@@ -105,8 +115,8 @@ export function createInput({ doc = document, win = window, canvas, stage, game,
     wasLocked = locked;
     ui.locked(locked);
   });
-  doc.addEventListener('mousemove', (e) => {
-    if (doc.pointerLockElement === canvas && game.playing()) turn(e.movementX, MOUSE_BASE * sens);
+  doc.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && doc.pointerLockElement === canvas && game.playing()) turn(movementOf(e), MOUSE_BASE * sens);
   });
   canvas.addEventListener('mousedown', (e) => {
     if (e.pointerType === 'touch' || !game.playing()) return;
@@ -176,7 +186,7 @@ export function createInput({ doc = document, win = window, canvas, stage, game,
   };
 
   /** A button that holds an engine key while it is held, or runs `tap` when pressed. */
-  const bindButton = (el, { code, tap }) => {
+  const bindButton = (el, { code = 0, tap = null }) => {
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       buttons.set(e.pointerId, el);

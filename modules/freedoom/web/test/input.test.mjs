@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stickKeys, turnSteps } from '../src/input.js';
 import { KEY } from '../src/keys.js';
+import { movementOf, stickKeys, turnSteps } from '../src/input.js';
 
 test('a stick held up walks forward, and a corner walks and strafes', () => {
   assert.deepEqual([...stickKeys(0, -0.6)], [KEY.UP]);
@@ -25,4 +25,10 @@ test('slow mouse movement is carried over instead of lost', () => {
   }
   assert.equal(Math.round(total + carry), 30);
   assert.deepEqual(turnSteps(0, -4, 3), { whole: -12, carry: 0 });
+});
+
+test('the movement of a mouse event is the sum of its coalesced events when it has them', () => {
+  assert.equal(movementOf({ movementX: 2, getCoalescedEvents: () => [{ movementX: 5 }, { movementX: 4 }, { movementX: -1 }] }), 8);
+  assert.equal(movementOf({ movementX: 7, getCoalescedEvents: () => [] }), 7);
+  assert.equal(movementOf({ movementX: 3 }), 3);
 });

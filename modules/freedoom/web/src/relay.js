@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // The page's one network connection: the module relay's WebSocket (decision 0149 in slim-m).
 // Frames are JSON text of at most 4096 bytes. Everything here works with no relay at all, as a page on its own.
 
@@ -48,6 +49,7 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   let nextId = 1;
   let limits = null;
   let welcomed = false;
+  /** @type {{ ticket?: string, resume?: string }} */
   let opening = { ticket };
 
   const api = {
@@ -97,11 +99,18 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
 
   /** The one value the relay keeps for this person, or null. A relay from before this existed never answers. */
   api.load = () => ask({ t: 'load' }).then((f) => (f ? (f.d ?? null) : null));
+  /** `{ ok: true, d }` when the relay answered, `d` being null for nothing saved, and `{ ok: false }` when it did not. */
+  api.loadState = () => ask({ t: 'load' }).then((f) => (f ? { ok: true, d: f.d ?? null } : { ok: false }));
   api.save = (d) => ask({ t: 'save', d }).then((f) => f?.ok === true);
 
   const storeCall = (op, extra) => (limits ? ask({ t: 'store', op, ...extra }) : Promise.resolve(null));
   api.storeGet = (key) => storeCall('get', { key }).then((a) => (a?.ok ? (a.d ?? null) : null));
   api.storeSet = (key, d) => storeCall('set', { key, d }).then((a) => a?.ok === true);
+  /** The value and its version (0 for no value), or null when the server did not answer. */
+  api.storeRead = (key) => storeCall('get', { key }).then((a) => (a?.ok ? { d: a.d ?? null, ver: a.ver ?? 0 } : null));
+  /** `ver` makes the write happen only if the value is still at that version; `error` is the server's word when it is refused. */
+  api.storeWrite = (key, d, ver) => storeCall('set', { key, d, ...(ver === undefined ? {} : { ver }) }).then((a) => (a ? { ok: a.ok === true, error: a.error ?? null } : { ok: false, error: 'offline' }));
+  api.storeKeys = () => storeCall('keys', {}).then((a) => (a?.ok ? (a.keys ?? []) : null));
   api.storeDelete = (key) => storeCall('delete', { key }).then((a) => a?.ok === true);
 
   function receive(frame) {
@@ -177,7 +186,7 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
 
 /** Tells the app to close this page; `stuck` runs if we are still here, as on an app too old to listen. */
 export function leaveApp(stuck = () => {}) {
-  if (globalThis.parent !== globalThis) globalThis.parent.postMessage('slimm:leave', '*');
+  if (globalThis.parent !== /** @type {any} */ (globalThis)) globalThis.parent.postMessage('slimm:leave', '*');
   else globalThis.close();
   globalThis.setTimeout(stuck, 700);
 }

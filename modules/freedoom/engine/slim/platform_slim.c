@@ -13,7 +13,9 @@
 #include "doomstat.h"
 #include "g_game.h"
 #include "m_argv.h"
+#include "p_mobj.h"
 #include "p_saveg.h"
+
 #include "s_sound.h"
 
 #define KEYQUEUE_SIZE 64
@@ -69,19 +71,38 @@ EMSCRIPTEN_KEEPALIVE void slim_key(int pressed, int key)
     key_write = next;
 }
 
+// Movement adds up between tics: the engine takes the last mouse event of a tic, not the sum.
+static int mouse_pending;
+
 EMSCRIPTEN_KEEPALIVE void slim_mouse(int dx)
+{
+    mouse_pending += dx;
+}
+
+static void post_mouse(void)
 {
     event_t ev;
 
+    if (mouse_pending == 0) return;
     ev.type = ev_mouse;
     ev.data1 = 0;
-    ev.data2 = dx;
+    ev.data2 = mouse_pending;
     ev.data3 = 0;
+    mouse_pending = 0;
     D_PostEvent(&ev);
 }
 
+extern char slim_error_text[];
+extern int slim_span_start;
+extern int slim_span_count;
+extern int slim_span_stride;
 extern int slim_freedoom_names;
 void G_SlimNextWeapon(int dir);
+
+EMSCRIPTEN_KEEPALIVE const char *slim_last_error(void)
+{
+    return slim_error_text;
+}
 
 EMSCRIPTEN_KEEPALIVE void slim_names(int freedoom)
 {
@@ -100,6 +121,7 @@ EMSCRIPTEN_KEEPALIVE void slim_weapon(int dir)
 
 EMSCRIPTEN_KEEPALIVE void slim_tick(void)
 {
+    post_mouse();
     doomgeneric_Tick();
 }
 
@@ -123,6 +145,12 @@ EMSCRIPTEN_KEEPALIVE int slim_state(int field)
         case 7: return paused;
         case 8: return gameaction;
         case 9: return usergame;
+        case 10: return gameskill + 1;
+        case 11: return slim_span_start;
+        case 12: return slim_span_count;
+        case 13: return slim_span_stride;
+        case 14: return players[consoleplayer].mo ? (int) (players[consoleplayer].mo->angle >> 16) : -1;
+        case 15: return players[consoleplayer].message != NULL;
         default: return -1;
     }
 }
@@ -131,6 +159,26 @@ EMSCRIPTEN_KEEPALIVE void slim_volumes(int sfx, int music)
 {
     S_SetSfxVolume(sfx);
     S_SetMusicVolume(music);
+}
+
+EMSCRIPTEN_KEEPALIVE int slim_carry_size(void)
+{
+    return G_SlimCarrySize();
+}
+
+EMSCRIPTEN_KEEPALIVE const int *slim_carry(void)
+{
+    return G_SlimCarry();
+}
+
+EMSCRIPTEN_KEEPALIVE void slim_apply_carry(const int *in)
+{
+    G_SlimApplyCarry(in);
+}
+
+EMSCRIPTEN_KEEPALIVE int slim_save_version(void)
+{
+    return SLIM_SAVE_VERSION;
 }
 
 EMSCRIPTEN_KEEPALIVE void slim_save(int slot)

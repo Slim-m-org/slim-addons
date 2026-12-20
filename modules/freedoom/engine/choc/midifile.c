@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): two SDL byte swap calls are replaced by compiler built-ins.
 //
 // Copyright(C) 2005-2014 Simon Howard
 //

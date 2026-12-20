@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // The start screen: skill, level, your own WAD, controls.
 
 import { CONTROLS, SKILLS } from './text.js';
 
-export const $ = (id) => document.getElementById(id);
+/** The element with this id; the page's own markup has them all, so it is never null. */
+export const $ = (id) => /** @type {any} */ (document.getElementById(id));
 
 function fillButtons(root, items, pressed, onPick, label) {
   root.replaceChildren();

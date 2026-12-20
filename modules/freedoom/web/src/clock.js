@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Decides how many game tics are due. The engine runs 35 tics a second and counts time from the clock we hand it,
 // so the clock we hand it is made from tics: a hidden tab or a slow frame never turns into fast or slow motion.
 

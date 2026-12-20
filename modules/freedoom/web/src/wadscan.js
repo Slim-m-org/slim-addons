@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Reads the directory of a WAD the person picked, to tell which game it is and which levels it has.
 
 const MAX_WAD = 64 * 1024 * 1024;
@@ -32,6 +33,8 @@ function lumpNames(bytes) {
 function fileNameFor(names) {
   const set = new Set(names);
   if (set.has('MAP01')) {
+    // Freedoom carries the Final Doom level names too, so it is told apart by its own marker lump.
+    if (set.has('FREEDOOM')) return 'doom2.wad';
     if (set.has('REDTNT2')) return 'tnt.wad';
     if (set.has('CAMO1')) return 'plutonia.wad';
     return 'doom2.wad';

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // What the engine calls for sound effects, wired to the audio object. The bytes are read from the engine's heap.
 
 export function sfxBridge(audio, heapOf) {

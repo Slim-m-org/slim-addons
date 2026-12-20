@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // Web Audio for the engine: sound effects from the game's own sound lumps, music from its OPL chip.
 
 const RATE = 44100;
@@ -138,6 +139,11 @@ export function createAudio() {
     sfxPlaying(channel) {
       const v = voices[channel];
       return Boolean(v && !v.done);
+    },
+    /** A new game file has other sounds under the same lump numbers, so nothing decoded before may be reused. */
+    reset() {
+      api.stopAll();
+      buffers.clear();
     },
     stopAll() {
       for (let i = 0; i < CHANNELS; i++) api.sfxStop(i);

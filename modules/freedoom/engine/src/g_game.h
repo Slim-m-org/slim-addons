@@ -1,3 +1,4 @@
+// Changed 2026-12-19 for the Freedoom page of slim-m (GPL-2.0-or-later section 2a): declarations for the carry-over snapshot calls.
 //
 // Copyright(C) 1993-1996 Id Software, Inc.
 // Copyright(C) 2005-2014 Simon Howard
@@ -75,6 +76,11 @@ void G_DrawMouseSpeedBox(void);
 int G_VanillaVersionCode(void);
 
 extern int vanilla_savegame_limit;
+
+void G_SlimSnapshotCarry(void);
+int G_SlimCarrySize(void);
+const int *G_SlimCarry(void);
+void G_SlimApplyCarry(const int *in);
 extern int vanilla_demo_limit;
 #endif
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// @ts-check
 // The words on the screens.
 
 export const SKILLS = ['I am too young to die', 'Hey, not too rough', 'Hurt me plenty', 'Ultra-violence', 'Nightmare'];
@@ -20,5 +21,3 @@ export const CONTROLS = [
   ['Esc', 'Pause menu and release the mouse'],
   ['Touch', 'Stick to move, drag to turn, buttons to fire, use, change gun and show the map'],
 ];
-
-export const ENGINE_NOTE = 'This page runs the Doom engine. The game data is Freedoom. It is free software under the GPL, and the source is linked in the NOTICE file.';
