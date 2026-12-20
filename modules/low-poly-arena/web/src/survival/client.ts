@@ -77,13 +77,15 @@ export class SurvivalClient {
       return v ? { x: v.x, y: v.y, z: v.z } : null;
     };
     const flat = (slot: number): { x: number; z: number } | null => where(slot);
+    const prompt = me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null;
+    s.useIdle = prompt?.idle === true;
     this.hud.update({
       mirror: s.sv,
       slot: s.mySlot,
       name: (slot) => s.nameOf(slot),
       where,
       project: (x, y, z) => r.project(x, y, z),
-      prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null,
+      prompt,
       held: me.weapon,
       summaryLeftSec: secondsLeft,
       pad,

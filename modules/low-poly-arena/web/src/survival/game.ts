@@ -131,6 +131,7 @@ export class SurvivalGame {
       const lives = startLives(seated.length);
       const back = this.stash.take(key, e.slot, lives);
       if (back) settleDown(back, e);
+      e.spent = true;
       this.players.set(e.slot, back ?? newPlayer(e.slot, startPoints(seated.length), lives));
     }
     for (const [slot, p] of [...this.players]) {
@@ -310,6 +311,7 @@ export class SurvivalGame {
     e.hp = 1;
     e.weapon = CRAWL_GUN;
     e.mag[CRAWL_GUN] = WEAPONS[CRAWL_GUN].mag;
+    e.spent = false;
     p.tick = (p.tick + 1) & 15;
   }
 
