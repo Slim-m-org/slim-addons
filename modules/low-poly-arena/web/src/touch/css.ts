@@ -57,6 +57,6 @@ html.touch #cornerR{left:auto;right:calc(12px + env(safe-area-inset-right));tran
 html.touch #feed{top:calc(400px + env(safe-area-inset-top));width:200px}
 html.touch #streaks{max-width:calc(100vw - 24px);bottom:calc(272px + env(safe-area-inset-bottom))}
 html.touch #notice{bottom:calc(380px + env(safe-area-inset-bottom))}
-html.touch .svt-story{bottom:auto;top:calc(340px + env(safe-area-inset-top))}
+html.touch .svt-story{left:var(--tl);transform:none;bottom:calc(290px + env(safe-area-inset-bottom));max-width:calc(100vw - 160px);text-align:left}
 }
 `;
