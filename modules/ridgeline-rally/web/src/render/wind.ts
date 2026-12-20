@@ -36,12 +36,12 @@ export class WindLines {
   }
 
   // `fraction` is the speed over the top speed, and `boost` pushes the streaks harder.
-  update(dt: number, fraction: number, boost: boolean): void {
+  update(dt: number, fraction: number, boost: boolean, top: number): void {
     const k = Math.min(1, Math.max(0, (fraction - 0.6) / 0.5)) + (boost ? 0.35 : 0);
     this.lines.visible = k > 0.02;
     this.mat.opacity = Math.min(0.5, 0.42 * k);
     if (!this.lines.visible) return;
-    const speed = 34 * fraction * 1.5;
+    const speed = top * fraction * 1.5;
     const len = 1.5 + k * 7;
     for (let i = 0; i < COUNT; i++) {
       this.z[i] += speed * dt;

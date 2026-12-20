@@ -1,5 +1,5 @@
 import type { Controls, Kart } from './kart.ts';
-import { TOP_SPEED, forwardSpeed, speedOf } from './kart.ts';
+import { forwardSpeed, speedOf } from './kart.ts';
 import type { Near, Track } from './track.ts';
 import { wrapAngle } from './util.ts';
 import { clamp } from '../../../../web-shared/src/util.ts';
@@ -43,8 +43,8 @@ export function botDrive(k: Kart, track: Track, mem: BotMem, cfg: BotCfg, dt: nu
   // Corner speed from the sharpest bend in the next stretch.
   let worst = 0;
   for (let d = 8; d <= 12 + speed * 1.1; d += 6) worst = Math.max(worst, Math.abs(track.curv[track.index(near.s + d)]));
-  const corner = worst > 0.002 ? Math.sqrt((LATERAL_G * cfg.skill) / worst) : TOP_SPEED * 2;
-  const want = clamp(Math.min(corner, TOP_SPEED * cfg.skill), 11, TOP_SPEED * cfg.skill);
+  const corner = worst > 0.002 ? Math.sqrt((LATERAL_G * cfg.skill) / worst) : k.top * 2;
+  const want = clamp(Math.min(corner, k.top * cfg.skill), 11, k.top * cfg.skill);
 
   out.steer = clamp(-err * 2.2, -1, 1);
   out.throttle = vf > want + 6 ? -0.8 : vf > want + 1.5 ? 0 : 1;

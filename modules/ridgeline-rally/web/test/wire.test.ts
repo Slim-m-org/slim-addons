@@ -21,9 +21,9 @@ test('a state frame survives the trip and fits well inside a frame', () => {
 
 test('a meta frame for a full grid fits in one frame', () => {
   const meta: MetaMsg = {
-    phase: 3, track: 1, laps: 3, bots: 2, level: 1, clock: 5000, seq: 9,
+    phase: 3, track: 1, laps: 3, bots: 2, level: 1, clock: 5000, top: 46, seq: 9,
     racers: Array.from({ length: 8 }, (_, i) => ({ slot: i, id: `bot-${i}-with-a-long-peer-id`, name: 'A Rather Long Name (bot)', bot: i > 2, color: i, grid: i, lap: 2, finishMs: 91234.5, place: i + 1, best: 40000, last: 41000, present: true, member: 'k1k2k3k4k5k6' })),
-    people: Array.from({ length: 8 }, (_, i) => ({ id: `abcdef${i}`, name: 'Eighteen chars name', color: i, member: 'k1k2k3k4k5k6' })),
+    people: Array.from({ length: 8 }, (_, i) => ({ id: `abcdef${i}`, name: 'Eighteen chars name', color: i, member: 'k1k2k3k4k5k6', ver: 2 })),
     watchers: ['w1', 'w2'],
   };
   const text = encodeMeta(meta);

@@ -1,4 +1,4 @@
-import { BOOST_ITEM_S, giveBoost, SHIELD_S, spinOut, VERGE, type Kart } from './kart.ts';
+import { BOOST_ITEM_S, giveBoost, LEGACY_TOP_SPEED, SHIELD_S, spinOut, VERGE, type Kart } from './kart.ts';
 import type { Racer, RaceEvent } from './race.ts';
 import type { Near, Track } from './track.ts';
 import { wrapAngle } from './util.ts';
@@ -10,8 +10,10 @@ import {
 export const COMET_S = 3.2;
 export const COMET_MUL = 1.6;
 const COMET_MUL_FLOOR = 1.55;
+// Pod speeds at the legacy top speed; a room's pods fly faster by the same share its karts do.
 export const FLARE_SPEED = 66;
 export const SEEKER_SPEED = 44;
+export const podScale = (top: number): number => top / LEGACY_TOP_SPEED;
 export const QUAKE_WINDUP_S = 0.55;
 export const QUAKE_REACH = 22;
 export const MINE_ARM_S = 0.9;
@@ -36,6 +38,7 @@ export interface PodWorld {
   track: Track;
   racers: readonly Racer[];
   nowMs: number;
+  top: number;
   events: RaceEvent[];
   // True for karts the host steers itself: bots, absent players and finished ones.
   driven(r: Racer): boolean;
@@ -234,8 +237,9 @@ export class PodField {
   }
 
   private flare(w: PodWorld, p: Pod, dt: number): boolean {
-    p.x += Math.sin(p.yaw) * FLARE_SPEED * dt;
-    p.z += Math.cos(p.yaw) * FLARE_SPEED * dt;
+    const speed = FLARE_SPEED * podScale(w.top);
+    p.x += Math.sin(p.yaw) * speed * dt;
+    p.z += Math.cos(p.yaw) * speed * dt;
     const victim = this.touched(w, p, HIT_R);
     if (victim) {
       this.hit(w, p, victim, p.x, p.z);
@@ -255,7 +259,7 @@ export class PodField {
       return true;
     }
     this.steer(w, p, target, dt);
-    const speed = Math.min(SEEKER_SPEED, 28 + p.age * 36);
+    const speed = podScale(w.top) * Math.min(SEEKER_SPEED, 28 + p.age * 36);
     p.x += Math.sin(p.yaw) * speed * dt;
     p.z += Math.cos(p.yaw) * speed * dt;
     const victim = this.touched(w, p, HIT_R - 0.2);

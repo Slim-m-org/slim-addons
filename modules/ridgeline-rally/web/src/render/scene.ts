@@ -3,7 +3,8 @@ import {
 } from 'three';
 import type { KartView } from '../session.ts';
 import type { PodRec } from '../wire.ts';
-import { Track } from '../track.ts';
+import { LEGACY_TOP_SPEED } from '../kart.ts';
+import { Track, type Near } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
 import { nearCamera, wrapAngle } from '../util.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
@@ -13,6 +14,8 @@ import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
 import { PodLayer } from './pods.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
+import { chaseYaw, wantedFov } from './chaseyaw.ts';
+import { surfaceAt, type Surface } from './surface.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
 
@@ -43,8 +46,12 @@ export class Scene3D {
   private readonly sun = new DirectionalLight(0xffffff, 1.5);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9);
   private readonly karts = new Map<number, KartMesh>();
-  private readonly slicks = new SlickLayer((x, z) => this.groundAt(x, z));
-  private readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
+  private readonly surf: Surface = { y: 0, yaw: 0, pitch: 0 };
+  private readonly surfNear = {} as Near;
+  private readonly slicks = new SlickLayer((x, z, out) => surfaceAt(this.track, (a, b) => this.terrain?.heightAt(a, b) ?? 0, x, z, out, this.surfNear));
+  // The room's top speed, set by the page each frame from what the host decided.
+  top = LEGACY_TOP_SPEED;
+  readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
   private podList: readonly PodRec[] = [];
   private podAge = 0;
   private camYaw = 0;
@@ -107,6 +114,7 @@ export class Scene3D {
     if (this.decor) this.scene.remove(this.decor.group);
     if (this.terrain) this.scene.remove(this.terrain.mesh);
     this.track = track;
+    this.slicks.set([]);
     this.terrain = new Terrain(track, def);
     this.trackMesh = new TrackMesh(track, def);
     this.decor = new Decor(track, def, this.terrain);
@@ -133,8 +141,9 @@ export class Scene3D {
     this.hemi.groundColor.set(look.hemiGround);
   }
 
+  // The height of whatever a thing lying at this point rests on: the road where there is one, else the terrain.
   groundAt(x: number, z: number): number {
-    return this.terrain ? this.terrain.heightAt(x, z) : 0;
+    return surfaceAt(this.track, (a, b) => this.terrain?.heightAt(a, b) ?? 0, x, z, this.surf, this.surfNear).y;
   }
 
   kick(amount: number): void {
@@ -181,28 +190,30 @@ export class Scene3D {
     this.hideCloseSign();
   }
 
-  chase(v: KartView, dt: number, boost: boolean, shakeOn: boolean): void {
-    const speedFrac = clamp(Math.abs(v.speed) / 34, 0, 1.4);
-    const target = v.yaw + (v.drift !== 0 ? -v.drift * 0.22 : 0);
+  chase(v: KartView, dt: number, boost: boolean, calm: boolean): void {
+    const speedFrac = clamp(Math.abs(v.speed) / this.top, 0, 1.4);
+    // A faster room gets a wider view and a longer chase, so the speed still reads as speed.
+    const extra = clamp((this.top - LEGACY_TOP_SPEED) / 12, 0, 1);
+    const target = chaseYaw(v.yaw, v.drift, calm);
     this.camYaw += wrapAngle(target - this.camYaw) * (1 - Math.exp(-dt * (v.drift !== 0 ? 3.2 : 6.5)));
     const portrait = this.camera.aspect < 0.8;
     const push = clamp((speedFrac - 0.3) / 0.9, 0, 1);
-    const dist = (portrait ? 9.4 : 7.6) + push * 1.7 + (boost ? 0.8 : 0);
+    const dist = (portrait ? 9.4 : 7.6) + push * (1.7 + 0.9 * extra) + (boost ? 0.8 : 0);
     const wantX = v.x - Math.sin(this.camYaw) * dist;
     const wantZ = v.z - Math.cos(this.camYaw) * dist;
     const wantY = v.y + (portrait ? 4.6 : 3.5) - push * 0.25;
-    const k = 1 - Math.exp(-dt * (14 - 6 * push));
+    const k = 1 - Math.exp(-dt * (14 - (6 - 2 * extra) * push));
     this.camPos.x += (wantX - this.camPos.x) * k;
     this.camPos.z += (wantZ - this.camPos.z) * k;
     this.camPos.y += (wantY - this.camPos.y) * (1 - Math.exp(-dt * 9));
     if (Math.hypot(this.camPos.x - wantX, this.camPos.z - wantZ) > 30) this.camPos.set(wantX, wantY, wantZ);
     const floor = Math.max(this.groundAt(this.camPos.x, this.camPos.z), v.y - 1) + 1.3;
     const y = Math.max(this.camPos.y, floor);
-    const sh = shakeOn ? this.shake : 0;
+    const sh = calm ? 0 : this.shake;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * sh * 0.5, y + (Math.random() - 0.5) * sh * 0.5, this.camPos.z + (Math.random() - 0.5) * sh * 0.5);
     this.camera.lookAt(v.x + Math.sin(this.camYaw) * 4.5, v.y + 1.3, v.z + Math.cos(this.camYaw) * 4.5);
-    const wantFov = 62 + Math.pow(Math.min(1.2, speedFrac), 1.5) * 17 + (boost ? 10 : 0);
-    this.wind.update(dt, speedFrac, boost);
+    const wantFov = wantedFov(speedFrac, extra, boost, calm);
+    this.wind.update(dt, speedFrac, boost, this.top);
     this.fov += (wantFov - this.fov) * (1 - Math.exp(-dt * 5));
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;

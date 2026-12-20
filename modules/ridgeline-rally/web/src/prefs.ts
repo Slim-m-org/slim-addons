@@ -1,6 +1,8 @@
 export interface Settings {
   fx: number;
   music: number;
+  // The engines and the wind, on top of the effects volume.
+  engine: number;
   quality: number;
   shake: boolean;
   steer: number;
@@ -9,9 +11,9 @@ export interface Settings {
   mph: boolean;
 }
 
-export const DEFAULTS: Settings = { fx: 0.8, music: 0.5, quality: 2, shake: true, steer: 1, color: -1, mph: false };
+export const DEFAULTS: Settings = { fx: 0.8, music: 0.5, engine: 0.5, quality: 2, shake: true, steer: 1, color: -1, mph: false };
 
-export const RANGES = { fx: [0, 1], music: [0, 1], steer: [0.5, 1.5] } as const;
+export const RANGES = { fx: [0, 1], music: [0, 1], engine: [0, 1], steer: [0.5, 1.5] } as const;
 
 const SAVE_AFTER_MS = 900;
 const KEY = 'prefs';

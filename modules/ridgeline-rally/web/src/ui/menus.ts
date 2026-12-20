@@ -290,7 +290,7 @@ export class Menus {
       if (note) el('small', '', note, l);
       return r;
     };
-    const range = (label: string, key: 'fx' | 'music' | 'steer', note = ''): void => {
+    const range = (label: string, key: 'fx' | 'music' | 'engine' | 'steer', note = ''): void => {
       const r = row(label, note);
       const inp = el('input', '', '', r);
       inp.type = 'range';
@@ -304,6 +304,7 @@ export class Menus {
       this.refreshers.push(() => { if (document.activeElement !== inp) inp.value = String(a.settings()[key]); });
     };
     range('Effects volume', 'fx');
+    range('Engine volume', 'engine');
     range('Music volume', 'music');
     const q = segmented(row('Graphics', 'Lower it if the game stutters'), [{ label: 'Low', value: 0 }, { label: 'Medium', value: 1 }, { label: 'High', value: 2 }, { label: 'Ultra', value: 3 }], () => a.settings().quality, (v) => { a.sound.click(); a.set('quality', v); q.refresh(); });
     const sh = segmented(row('Camera shake'), [{ label: 'On', value: true }, { label: 'Off', value: false }], () => a.settings().shake, (v) => { a.sound.click(); a.set('shake', v); sh.refresh(); });
@@ -335,7 +336,7 @@ export class Menus {
     }
     if (!touchFirst()) {
       line(['W', 'A', 'S', 'D'], 'Gas, steer and brake. The arrow keys work too.');
-      line(['Space'], 'Hold in a turn to drift. Let go to get a mini boost.');
+      line(['Space'], 'Hold in a turn to drift. Shift, Z or a click on the game work too. Let go to get a mini boost.');
       line(['E'], 'Use your item. Ctrl and X work too.');
       line(['R'], 'Put yourself back on the road.');
       line(['Tab'], 'Hold to see the standings.');
@@ -375,12 +376,13 @@ export class Menus {
       el('h3', '', def.name, rec);
       const list = el('ul', '', '', rec);
       const rows = await a.records(def.id);
-      if (rows.length === 0) el('li', '', c.best[def.id] > 0 ? `Your best: ${fmtTime(c.best[def.id])}` : 'No lap times yet', list);
+      if (rows.length === 0) el('li', '', c.fast[def.id] > 0 ? `Your best: ${fmtTime(c.fast[def.id])}` : 'No lap times yet', list);
       rows.forEach((r, i) => {
         const li = el('li', r.me ? 'me' : '', '', list);
         el('span', '', `${i + 1}. ${r.name}`, li);
         el('span', '', fmtTime(r.ms), li);
       });
+      if (c.best[def.id] > 0) el('li', '', `Older, slower karts: ${fmtTime(c.best[def.id])}`, list);
     }
     this.refocus(this.records);
   }

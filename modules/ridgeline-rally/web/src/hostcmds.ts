@@ -23,6 +23,9 @@ export function applyCmd(race: Race, from: string, c: Cmd, hostId: string): bool
       race.setAway(from, c.on);
       return false;
     case 'ping': return false;
+    case 'ver':
+      race.setVersion(from, c.v);
+      return true;
     case 'me':
       race.setColor(from, c.color);
       return true;

@@ -3,7 +3,7 @@ import { botDrive, newBotMem, SKILL, type BotCfg } from './bot.ts';
 import { BOT_FILL, COLORS, COUNTDOWN_MS, FINISH_GRACE_MS, GHOST_AFTER_MS, LAP_CHOICES, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS, RESULTS_AUTO_MS, SIM_DT } from './consts.ts';
 import { groundAt, newGround } from './ground.ts';
 import { botWants, PodField, rollItem } from './items.ts';
-import { bump, BOX_R, KART_R, newKart, SLICK_R, spinOut, stepKart, type Controls, type Ground } from './kart.ts';
+import { bump, BOX_R, KART_R, LEGACY_TOP_SPEED, newKart, RULES_VERSION, TOP_SPEED, SLICK_R, spinOut, stepKart, type Controls, type Ground } from './kart.ts';
 import { Track, loopDelta, type Near } from './track.ts';
 import { trackDef, TRACKS, type TrackDef } from './trackdefs.ts';
 import { cleanName } from './util.ts';
@@ -33,6 +33,8 @@ export class Race {
   laps = 3;
   botMode = 1;
   botLevel = 1;
+  // The room's top speed, fixed when the race starts: the fast karts only when every page in the room knows them.
+  top = TOP_SPEED;
   clock = 0;
   seq = 0;
   track: Track;
@@ -103,16 +105,26 @@ export class Race {
       back.present = true;
       back.heardAt = this.nowMs;
       if (key) back.member = key;
-      this.people.set(id, { id, name: back.name, color: back.color, member: back.member });
+      this.people.set(id, { id, name: back.name, color: back.color, member: back.member, ver: this.vers.get(id) ?? 1 });
       return;
     }
     const taken = this.takenColors();
     let color = colorPref >= 0 && colorPref < MAX_RACERS && !taken.has(colorPref) ? colorPref : -1;
     for (let c = 0; color < 0 && c < MAX_RACERS; c++) if (!taken.has(c)) color = c;
     const shown = uniqueName(name, [...this.people.values()].map((p) => p.name).concat(this.racers.filter((r) => !r.bot).map((r) => r.name)));
-    this.people.set(id, { id, name: shown, color: Math.max(0, color), member: key });
+    this.people.set(id, { id, name: shown, color: Math.max(0, color), member: key, ver: this.vers.get(id) ?? 1 });
     const racing = this.phase === PHASE_COUNTDOWN || this.phase === PHASE_RACING || this.phase === PHASE_RESULTS;
     if (racing && !this.racers.some((r) => r.id === id)) this.watchers.add(id);
+  }
+
+  // The page that runs this race; it always knows the current rules.
+  selfId = '';
+  private readonly vers = new Map<string, number>();
+
+  setVersion(id: string, ver: number): void {
+    this.vers.set(id, ver);
+    const p = this.people.get(id);
+    if (p) p.ver = ver;
   }
 
   setColor(id: string, color: number): void {
@@ -143,7 +155,9 @@ export class Race {
 
   start(): boolean {
     if (this.phase !== PHASE_LOBBY || this.people.size === 0) return false;
+    if (this.selfId) this.setVersion(this.selfId, RULES_VERSION);
     const humans = [...this.people.values()].slice(0, MAX_RACERS);
+    this.top = humans.every((p) => p.ver >= RULES_VERSION) ? TOP_SPEED : LEGACY_TOP_SPEED;
     const list: Array<{ id: string; name: string; color: number; bot: boolean; member: string }> = humans.map((p) => ({ ...p, bot: false }));
     const used = new Set(list.map((p) => p.color));
     const free = COLORS.map((_, i) => i).filter((i) => !used.has(i));
@@ -160,7 +174,7 @@ export class Race {
       const grid = order[slot];
       const s = -(GRID_FIRST + GRID_ROW * Math.floor(grid / 2));
       const at = this.track.at(s, lanes[grid % 2]);
-      const k = newKart(at.x, at.z, at.yaw, at.y);
+      const k = newKart(at.x, at.z, at.yaw, at.y, this.top);
       const near = this.track.nearest(at.x, at.z, 0, {} as Near);
       return {
         slot, id: p.id, name: p.name, bot: p.bot, member: p.member, color: p.color, grid, present: true, quit: false, k, flags: 0, hint: near.i, lastS: near.s, prog: s,
@@ -460,8 +474,8 @@ export class Race {
     const racers: RacerMeta[] = this.racers.map((r) => ({
       slot: r.slot, id: r.id, name: r.name, bot: r.bot, color: r.color, grid: r.grid, lap: r.lap, finishMs: r.finishMs, place: r.place, best: r.best, last: r.lastLap, present: r.present, member: r.member,
     }));
-    const people: PersonMeta[] = [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, member: p.member }));
-    return { phase: this.phase, track: this.trackId, laps: this.laps, bots: this.botMode, level: this.botLevel, clock: this.clock, racers, people, watchers: [...this.watchers], seq: this.seq };
+    const people: PersonMeta[] = [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, member: p.member, ver: p.ver }));
+    return { phase: this.phase, track: this.trackId, laps: this.laps, bots: this.botMode, level: this.botLevel, clock: this.clock, top: this.top, racers, people, watchers: [...this.watchers], seq: this.seq };
   }
 
   drain(): RaceEvent[] {
