@@ -1,3 +1,4 @@
+import { AnimationClip } from 'three';
 import { KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, FOES } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 
@@ -7,10 +8,32 @@ export interface Plan { clip: Clip; rate: number; at: number | null; fade: numbe
 
 export const CLIP_LENGTH: Record<Clip, number> = { Walk: 1.33, Run: 0.67, Crawl: 1.67, Idle: 1, Idle_Attack: 1.67, Punch: 0.75, Run_Attack: 0.67, HitReact: 0.58, Death: 0.75 };
 // Metres a foot travels over the ground in one second of each travelling clip, for a body of scale 1.
-export const GROUND: Partial<Record<Clip, number>> = { Walk: 0.75, Run: 2.3, Crawl: 0.8 };
+export const GROUND: Partial<Record<Clip, number>> = { Walk: 1.75, Run: 4.3, Crawl: 1.85 };
 // Above this share of a walk's pace the clip turns into the run.
 const RUN_FROM = 1.7;
 const STILL = 0.12;
+
+// The walk and run were keyed for a zombie whose hips sit 0.378 up; a person's hips sit higher, so the hip track is lifted by the ratio.
+export const ZOMBIE_HIPS = 0.378;
+// A person drawn at a kind's scale stands a little under what the old zombie boxes were fitted to.
+export const FIT = 1;
+// The kind scales were written for a model 1.6 times its size, so a person is drawn at the scale over this.
+export const SCALE_BASE = 1.6;
+
+// A copy of a clip whose position keys are stretched for a taller skeleton.
+// The crawl lays the hips on the ground, which sinks a thick body; this is how far the hip key is raised, in the skeleton's own units.
+const CRAWL_LIFT = 0.0032;
+
+export function lifted(clip: AnimationClip, k: number): AnimationClip {
+  const tracks = clip.tracks.map((t) => {
+    if (!t.name.endsWith('.position')) return t;
+    const c = t.clone();
+    c.values = c.values.map((x) => x * k);
+    if (clip.name === 'Crawl' && t.name === 'Body.position') for (let i = 1; i < c.values.length; i += 3) c.values[i] += CRAWL_LIFT;
+    return c;
+  });
+  return new AnimationClip(clip.name, clip.duration, tracks);
+}
 
 export const crawls = (kind: number): boolean => kind === KIND_SKITTER || kind === KIND_CRAWLER;
 

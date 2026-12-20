@@ -70,7 +70,7 @@ export class SurvivalView {
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
   // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
-  private readonly torch = new SpotLight(0xffe2b8, 9, 14, 0.61, 1, 1.6);
+  private readonly torch = new SpotLight(0xffe2b8, 3.6, 14, 0.61, 1, 1);
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
   private grid = 0;

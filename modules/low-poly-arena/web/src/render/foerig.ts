@@ -1,11 +1,15 @@
 import { AnimationMixer, BoxGeometry, Color, Euler, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, type AnimationAction, type Bone, type BufferGeometry, type Material, type Object3D, type SkinnedMesh } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { AnimationClip, Vector3 } from 'three';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import zombieBytes from '../../assets/models/zombie.glb';
+import clipBytes from '../../assets/models/clips.glb';
+import peopleA from '../../assets/models/people-a.glb';
+import peopleB from '../../assets/models/people-b.glb';
+import peopleC from '../../assets/models/people-c.glb';
 import { FOES, ST_DYING, ST_STAGGER, ST_STRIKE, ST_WALK, tiltOf } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
-import { crawls, plan, CLIP_LENGTH, type Clip } from './foeplan.ts';
-import { KINDS, type RigKind } from './foekinds.ts';
+import { crawls, plan, lifted, CLIP_LENGTH, FIT, SCALE_BASE, ZOMBIE_HIPS, type Clip } from './foeplan.ts';
+import { CLOTHES, KINDS, type RigKind } from './foekinds.ts';
 import { dress } from './surface.ts';
 
 const HIT = new Color(2.6, 2.6, 2.6);
@@ -39,7 +43,8 @@ class Rig {
   headTilt = 0;
   size = 1;
   dist = 0;
-  constructor(readonly model: Object3D, readonly mesh: SkinnedMesh, readonly kind: number, readonly cfg: RigKind, readonly clips: Map<Clip, import('three').AnimationClip>) {
+  readonly unit: number;
+  constructor(readonly model: Object3D, readonly mesh: SkinnedMesh, readonly kind: number, readonly cfg: RigKind, readonly clips: Map<Clip, import('three').AnimationClip>, readonly body: number) {
     const spec = FOES[kind];
     this.lean.position.y = spec.pivot;
     model.position.y = -spec.pivot;
@@ -48,6 +53,7 @@ class Rig {
     this.root.add(this.lean);
     this.mixer = new AnimationMixer(model);
     const b = (n: string): Bone => model.getObjectByName(n) as Bone;
+    this.unit = 1 / b('Head').getWorldScale(new Vector3()).x;
     this.bones = { body: b('Body'), torso: b('Torso'), head: b('Head'), armL: b('UpperArmL'), armR: b('UpperArmR') };
     this.root.matrixAutoUpdate = true;
     this.mesh.onBeforeRender = (_r, _s, camera): void => {
@@ -66,6 +72,8 @@ class Rig {
   }
 }
 
+const BODIES = [peopleA, peopleB, peopleC];
+
 const tmpQ = new Quaternion();
 const tmpE = new Euler();
 // A habit sits on top of the clip for one step only: the bone is put back before the clip is played on.
@@ -78,9 +86,8 @@ const nudge = (rig: Rig, bone: Bone, x: number, y: number, z: number): void => {
 export class RiggedFoes {
   readonly group = new Group();
   ready = false;
-  private base: Object3D | null = null;
-  private clips = new Map<Clip, import('three').AnimationClip>();
-  private readonly free: Rig[][] = KINDS.map(() => []);
+  private readonly bodies: Array<{ base: Object3D; clips: Map<Clip, AnimationClip>; k: number }> = [];
+  private readonly free: Rig[][] = KINDS.flatMap(() => BODIES.map(() => []));
   private readonly live = new Map<number, Rig>();
   private readonly mats = new Map<string, Material>();
   private readonly geos = new Map<string, BufferGeometry>();
@@ -91,20 +98,25 @@ export class RiggedFoes {
   constructor(private readonly night: boolean) {
     this.hot = new MeshBasicMaterial({ color: HIT, vertexColors: true });
     this.group.visible = false;
-    const bytes = zombieBytes.slice();
-    new GLTFLoader().parse(bytes.buffer, '', (g) => this.accept(g.scene, g.animations), () => undefined);
+    const parse = (b: Uint8Array): Promise<GLTF> => new Promise((ok, bad) => new GLTFLoader().parse(b.slice().buffer, '', ok, bad));
+    void Promise.all([parse(clipBytes), ...BODIES.map(parse)]).then(([clips, ...people]) => this.accept(clips.animations, people));
   }
 
-  private accept(scene: Object3D, animations: import('three').AnimationClip[]): void {
-    this.base = scene;
-    for (const a of animations) this.clips.set(a.name as Clip, a);
-    scene.traverse((o) => {
-      const m = o as SkinnedMesh;
-      if (m.isSkinnedMesh) {
+  private accept(animations: AnimationClip[], people: GLTF[]): void {
+    for (const g of people) {
+      g.scene.updateMatrixWorld(true);
+      const k = g.scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y / ZOMBIE_HIPS;
+      const clips = new Map<Clip, AnimationClip>();
+      for (const a of animations) clips.set(a.name as Clip, lifted(a, k));
+      g.scene.traverse((o) => {
+        const m = o as SkinnedMesh;
+        if (!m.isSkinnedMesh) return;
         m.geometry.computeBoundingSphere();
         m.geometry.boundingSphere!.radius = 2.4;
-      }
-    });
+        m.geometry.computeVertexNormals();
+      });
+      this.bodies.push({ base: g.scene, clips, k });
+    }
     this.ready = true;
     this.group.visible = true;
   }
@@ -120,7 +132,7 @@ export class RiggedFoes {
         const before = lit.onBeforeCompile.bind(lit);
         lit.onBeforeCompile = (shader, renderer): void => {
           before(shader, renderer);
-          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.7 + diffuseColor.rgb * 0.1;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.4 + diffuseColor.rgb * 0.1;');
         };
         lit.customProgramCacheKey = (): string => 'rig-rim';
       }
@@ -143,35 +155,35 @@ export class RiggedFoes {
     return m;
   }
 
-  private build(kind: number): Rig {
+  private build(kind: number, body: number): Rig {
     const cfg = KINDS[kind];
-    const model = clone(this.base!);
+    const def = this.bodies[body];
+    const model = clone(def.base);
     let mesh!: SkinnedMesh;
     model.traverse((o) => {
       if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
     });
     mesh.frustumCulled = true;
-    const rig = new Rig(model, mesh, kind, cfg, this.clips);
-    model.scale.set(...cfg.scale);
+    const rig = new Rig(model, mesh, kind, cfg, def.clips, body);
     rig.bones.head.scale.setScalar(cfg.head);
-    for (const h of cfg.hung) {
-      const part = new Mesh(this.box(h.size), this.flat(h.color, h.glow === true));
-      part.position.set(...h.at);
-      (model.getObjectByName(h.bone) as Bone).add(part);
-    }
-    const eye = this.box([0.028, 0.02, 0.02]);
-    for (const side of [-1, 1]) {
-      const e = new Mesh(eye, this.flat(cfg.eyes, true));
-      e.position.set(side * 0.035, 0.075, 0.068);
-      rig.bones.head.add(e);
-    }
+    const u = rig.unit;
+    const put = (bone: Bone, size: [number, number, number], at: [number, number, number], mat: Material): void => {
+      const part = new Mesh(this.box(size), mat);
+      part.scale.setScalar(u);
+      part.position.set(at[0] * u, at[1] * u, at[2] * u);
+      bone.add(part);
+    };
+    for (const h of cfg.hung) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, h.glow === true));
+    for (const h of CLOTHES[body]) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, false));
+    for (const side of [-1, 1]) put(rig.bones.head, [0.016, 0.012, 0.012], [side * 0.042, 0.13, 0.15], this.flat(cfg.eyes, true));
     return rig;
   }
 
   private take(v: FoeView): Rig {
-    const rig = this.free[v.kind].pop() ?? this.build(v.kind);
+    const body = v.id % BODIES.length;
+    const rig = this.free[v.kind * BODIES.length + body].pop() ?? this.build(v.kind, body);
     rig.id = v.id;
-    rig.variant = v.id % 7;
+    rig.variant = (v.id * 7 + Math.floor(v.id / 3)) % 7;
     const r = ((v.id * 2654435761) >>> 0) / 4294967296;
     rig.limp = (r < 0.5 ? -1 : 1) * (0.4 + 0.6 * (((v.id * 40503) >>> 0) % 100) / 100);
     rig.list = ((((v.id * 7919) >>> 0) % 100) / 100 - 0.4) * 0.22;
@@ -203,7 +215,7 @@ export class RiggedFoes {
       if (seen.has(id)) continue;
       this.live.delete(id);
       this.group.remove(rig.root);
-      this.free[rig.kind].push(rig);
+      this.free[rig.kind * BODIES.length + rig.body].push(rig);
     }
   }
 
@@ -216,21 +228,22 @@ export class RiggedFoes {
   hide(): void {
     for (const rig of this.live.values()) {
       this.group.remove(rig.root);
-      this.free[rig.kind].push(rig);
+      this.free[rig.kind * BODIES.length + rig.body].push(rig);
     }
     this.live.clear();
   }
 
   private drive(rig: Rig, v: FoeView, dt: number): void {
     const cfg = rig.cfg;
-    const scale = cfg.scale[1] * rig.size;
+    const scale = (cfg.scale[1] * rig.size * FIT) / SCALE_BASE;
     const p = plan(v, scale);
     rig.acc += dt;
     const step = rig.dist < NEAR ? 1 : rig.dist < MID ? 2 : 4;
     const due = p.clip !== rig.cur || (this.frame + rig.id) % step === 0 || p.at !== null;
     rig.root.position.set(v.x, v.y, v.z);
     rig.root.rotation.y = v.yaw + (v.state === ST_DYING ? DEATH_YAW[rig.variant % DEATH_YAW.length] * Math.min(1, v.dying * 6) : 0);
-    rig.model.scale.set(cfg.scale[0] * rig.size, cfg.scale[1] * rig.size, cfg.scale[2] * rig.size);
+    const fit = (FIT * rig.size) / SCALE_BASE;
+    rig.model.scale.set(cfg.scale[0] * fit, cfg.scale[1] * fit, cfg.scale[2] * fit);
     rig.mesh.castShadow = rig.dist < NEAR;
     const goal = tiltOf(v.state);
     rig.tilt += (goal - rig.tilt) * Math.min(1, dt * 14);
@@ -301,7 +314,7 @@ export class RiggedFoes {
     const amount = walking ? rig.cfg.limp : 0;
     nudge(rig, b.body, 0, 0, rig.limp * amount * 0.09 * (0.6 + 0.4 * Math.sin((rig.action(clip).time / CLIP_LENGTH[clip]) * Math.PI * 2)));
     nudge(rig, b.torso, rig.list * 0.7 + (v.state === ST_STAGGER ? 0.2 : 0), 0, rig.list * 0.4);
-    nudge(rig, b.head, 0, 0, rig.headTilt);
+    nudge(rig, b.head, 0.28 + rig.cfg.limp * 0.06, 0, rig.headTilt);
     if (clip === 'Idle') nudge(rig, b.torso, 0, s * 0.04, 0);
     if (rig.flinch > 0) {
       nudge(rig, b.torso, -rig.flinch * 0.45, 0, 0);

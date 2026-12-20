@@ -5,7 +5,7 @@ import { GUN_MAKERS } from './guns2.ts';
 import { dress } from './surface.ts';
 
 const BLADE = 7;
-const CHALK = 0xc9c4b4;
+const CHALK = 0xe4dfce;
 const IRON = 0x24282d;
 
 // The weapon a wall sells, hung on its wall as the real thing: a gun lies along two hooks over a chalk outline, a blade stands point up on two pegs.
@@ -56,8 +56,10 @@ function mount(s: Station, out: Vector3, length: number, y: number, chalk: Mater
   } else {
     slab(-half, y - 0.22, 0.0, half, y + 0.22, 0.04, 0x4a3b2c);
     for (const du of [-0.3, 0.25]) slab(du * length - 0.03, y - 0.1, 0.04, du * length + 0.03, y - 0.04, 0.13, IRON);
-    slab(-half + 0.02, y - 0.2, 0.04, half - 0.02, y - 0.185, 0.045, CHALK);
-    slab(-half + 0.02, y + 0.185, 0.04, half - 0.02, y + 0.2, 0.045, CHALK);
+    slab(-half + 0.02, y - 0.2, 0.04, half - 0.02, y - 0.17, 0.05, CHALK);
+    slab(-half + 0.02, y + 0.17, 0.04, half - 0.02, y + 0.2, 0.05, CHALK);
+    slab(-half + 0.02, y - 0.2, 0.04, -half + 0.05, y + 0.2, 0.05, CHALK);
+    slab(half - 0.05, y - 0.2, 0.04, half - 0.02, y + 0.2, 0.05, CHALK);
   }
   const mesh = new Mesh(g.build(), chalk);
   return mesh;

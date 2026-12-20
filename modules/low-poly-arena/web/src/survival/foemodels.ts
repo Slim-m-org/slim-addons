@@ -1,7 +1,7 @@
 import type { FoeLimb, FoePart } from './foes.ts';
 
 // How big each kind is drawn (x, y, z) from the one zombie model; the boxes below are that model's measured shape at this size.
-export const SCALE: Array<[number, number, number]> = [[1.6, 1.6, 1.6], [1.25, 1.25, 1.2], [2.1, 1.8, 2.0], [1.35, 1.85, 1.35], [2.4, 2.4, 2.4], [1.25, 1.85, 1.25], [2.1, 1.55, 1.9], [1.45, 1.35, 1.3]];
+export const SCALE: Array<[number, number, number]> = [[1.6, 1.6, 1.6], [1.25, 1.25, 1.2], [2.0, 1.8, 1.8], [1.35, 1.85, 1.35], [2.4, 2.4, 2.4], [1.25, 1.85, 1.25], [1.7, 1.55, 1.5], [1.45, 1.35, 1.3]];
 
 // The boxes of each kind, facing -z with the feet at y 0. They are both what is drawn (render/foemesh.ts) and what a shot is tested
 // against. `joint` names the part that moves on its own when drawn: the head, or an arm swinging about its shoulder.
@@ -19,13 +19,13 @@ const MAGENTA = 0xff4adf;
 type Box = FoePart['box'];
 const sc = (b: Box, k: number[]): Box => [b[0] * k[0], b[1] * k[1], b[2] * k[2], b[3] * k[0], b[4] * k[1], b[5] * k[2]];
 
-// Measured on the walking, running and idle clips of the zombie at scale 1.6 with the head shrunk, facing -z, feet at 0.
-const UP = { body: [-0.4, 0, -0.65, 0.4, 1.5, 0.5], head: [-0.3, 1.1, -0.56, 0.3, 1.78, -0.1], eye: [-0.16, 1.38, -0.62, 0.16, 1.56, -0.45], armL: [-1, 0.4, -0.9, -0.34, 1.45, 0.2], armR: [0.34, 0.4, -0.9, 1, 1.45, 0.2] } satisfies Record<string, Box>;
+// Measured on the walking, running and idle clips of the three people at scale 1.6 with the head shrunk, facing -z, feet at 0.
+const UP = { body: [-0.42, 0, -1.0, 0.42, 1.7, 0.4], head: [-0.28, 1.3, -1.0, 0.28, 1.9, -0.4], eye: [-0.16, 1.45, -1.0, 0.16, 1.65, -0.8], armL: [-0.72, 0.6, -1.45, -0.3, 1.55, -0.1], armR: [0.3, 0.6, -1.45, 0.72, 1.55, -0.1] } satisfies Record<string, Box>;
 // ...and the crawl clip at scale 1.25 by 1.35.
-const LOW = { body: [-0.5, -0.05, -0.8, 0.5, 0.7, 1.1], head: [-0.32, 0.1, -1.1, 0.32, 0.7, -0.5], eye: [-0.16, 0.3, -1.1, 0.16, 0.5, -0.9], armL: [-0.6, 0, -1.2, -0.3, 0.55, -0.3], armR: [0.3, 0, -1.2, 0.6, 0.55, -0.3] } satisfies Record<string, Box>;
+const LOW = { body: [-0.36, 0, -0.9, 0.42, 0.55, 0.8], head: [-0.22, 0.05, -0.95, 0.22, 0.45, -0.5], eye: [-0.12, 0.15, -0.95, 0.12, 0.35, -0.8], armL: [-0.5, 0, -1.1, -0.2, 0.4, -0.35], armR: [0.2, 0, -1.1, 0.5, 0.4, -0.35] } satisfies Record<string, Box>;
 
 // The swollen one has short arms out of a wide body.
-const narrow = (b: Box, kind: number): Box => (kind === 6 ? [b[0] * 0.6, b[1], b[2], b[3] * 0.6, b[4], b[5]] : b);
+const narrow = (b: Box, kind: number): Box => (kind === 6 ? [b[0] * 0.45, b[1], b[2], b[3] * 0.45, b[4], b[5]] : b);
 
 const person = (kind: number, glow: number, extra: FoePart[] = []): FoePart[] => {
   const k = SCALE[kind].map((v) => v / 1.6);

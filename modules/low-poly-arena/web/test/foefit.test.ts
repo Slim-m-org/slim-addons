@@ -1,47 +1,57 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { AnimationMixer, Vector3, type Bone, type SkinnedMesh } from 'three';
+import { AnimationMixer, Vector3, type AnimationClip, type Bone, type Object3D, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FIT, SCALE_BASE, ZOMBIE_HIPS, lifted } from '../src/render/foeplan.ts';
 import { KINDS } from '../src/render/foekinds.ts';
 import { FOES, KIND_CRAWLER, KIND_SKITTER } from '../src/survival/foes.ts';
 import { HIT_PAD } from '../src/survival/foehit.ts';
 
-const bytes = readFileSync(new URL('../assets/models/zombie.glb', import.meta.url));
-const gltf = await new Promise<{ scene: import('three').Object3D; animations: import('three').AnimationClip[] }>((ok, bad) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '', ok, bad));
-const mesh = gltf.scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
-const names = mesh.skeleton.bones.map((b) => b.name);
-const skin = mesh.geometry.getAttribute('skinIndex');
-const weight = mesh.geometry.getAttribute('skinWeight');
-const headBone = names.indexOf('Head');
-const isHead = (k: number): boolean => [0, 1, 2, 3].some((j) => skin.getComponent(k, j) === headBone && weight.getComponent(k, j) > 0.6);
+interface Loaded { scene: Object3D; animations: AnimationClip[] }
+const load = (file: string): Promise<Loaded> => {
+  const bytes = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
+  return new Promise((ok, bad) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '', ok as never, bad));
+};
+const clips = (await load('clips.glb')).animations;
+const people = await Promise.all(['people-a.glb', 'people-b.glb', 'people-c.glb'].map(load));
 
 // Every drawn vertex of a kind over a few frames of the clips it walks and stands in, in the frame the host tests shots in (facing -z, feet at 0).
-function drawn(kind: number, clips: string[]): { head: Vector3[]; all: Vector3[] } {
+function drawn(kind: number, names: string[]): { head: Vector3[]; all: Vector3[] } {
   const cfg = KINDS[kind];
-  const model = gltf.scene;
-  (model.getObjectByName('Head') as Bone).scale.setScalar(cfg.head);
-  const mixer = new AnimationMixer(model);
   const out = { head: [] as Vector3[], all: [] as Vector3[] };
-  for (const name of clips) {
-    const clip = gltf.animations.find((a) => a.name === name)!;
-    const act = mixer.clipAction(clip).play();
-    for (let i = 0; i < 6; i++) {
-      act.time = (clip.duration * i) / 6;
-      mixer.update(0);
-      model.updateMatrixWorld(true);
-      mesh.skeleton.update();
-      for (let k = 0; k < skin.count; k += 3) {
-        const v = new Vector3();
-        mesh.getVertexPosition(k, v);
-        v.applyMatrix4(mesh.matrixWorld);
-        const q = new Vector3(-v.x * cfg.scale[0], v.y * cfg.scale[1], -v.z * cfg.scale[2]);
-        out.all.push(q);
-        if (isHead(k)) out.head.push(q);
+  for (const { scene } of people) {
+    scene.updateMatrixWorld(true);
+    const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+    const k = scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y / ZOMBIE_HIPS;
+    (scene.getObjectByName('Head') as Bone).scale.setScalar(cfg.head);
+    const bones = mesh.skeleton.bones.map((b) => b.name);
+    const headBone = bones.indexOf('Head');
+    const skin = mesh.geometry.getAttribute('skinIndex');
+    const weight = mesh.geometry.getAttribute('skinWeight');
+    const mixer = new AnimationMixer(scene);
+    for (const name of names) {
+      const clip = lifted(clips.find((a) => a.name === name)!, k);
+      const act = mixer.clipAction(clip).play();
+      for (let i = 0; i < 6; i++) {
+        act.time = (clip.duration * i) / 6;
+        mixer.update(0);
+        scene.updateMatrixWorld(true);
+        mesh.skeleton.update();
+        for (let n = 0; n < skin.count; n += 3) {
+          const v = new Vector3();
+          mesh.getVertexPosition(n, v);
+          v.applyMatrix4(mesh.matrixWorld);
+          const f = FIT / SCALE_BASE;
+          const q = new Vector3(-v.x * cfg.scale[0] * f, v.y * cfg.scale[1] * f, -v.z * cfg.scale[2] * f);
+          out.all.push(q);
+          if ([0, 1, 2, 3].some((j) => skin.getComponent(n, j) === headBone && weight.getComponent(n, j) > 0.6)) out.head.push(q);
+        }
       }
+      act.stop();
+      mixer.uncacheAction(clip);
     }
-    act.stop();
-    mixer.uncacheAction(clip);
+    (scene.getObjectByName('Head') as Bone).scale.setScalar(1);
   }
   return out;
 }

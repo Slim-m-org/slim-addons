@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CLIP_LENGTH, GROUND, plan } from '../src/render/foeplan.ts';
+import { CLIP_LENGTH, FIT, GROUND, SCALE_BASE, plan } from '../src/render/foeplan.ts';
 import { KINDS } from '../src/render/foekinds.ts';
 import { KIND_COMMON, KIND_CRAWLER, ST_CHASE, ST_DYING, ST_STAGGER, ST_STRIKE, ST_TEAR, ST_WINDUP } from '../src/survival/foes.ts';
 import type { FoeView } from '../src/survival/mirror.ts';
 
 const view = (kind: number, state: number, extra: Partial<FoeView> = {}): FoeView => ({ id: 1, kind, x: 0, y: 0, z: 0, yaw: 0, state, hp: 1, phase: 0, speed: 0, dying: 0, cast: 0, age: 0, ...extra });
-const scale = (kind: number): number => KINDS[kind].scale[1];
+const scale = (kind: number): number => (KINDS[kind].scale[1] / SCALE_BASE) * FIT;
 
 test('a foe that is not moving stands, and one that moves plays the clip at the pace that keeps its feet on the ground', () => {
   assert.equal(plan(view(KIND_COMMON, ST_CHASE), scale(0)).clip, 'Idle');

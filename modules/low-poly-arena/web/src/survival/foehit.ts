@@ -4,7 +4,7 @@ import { FOES, foeFrame, type FoeHit, type FoeLimb, type FoePose, type FoeSpec }
 import type { FoeView } from './mirror.ts';
 
 // How far past the drawn body a shot still counts, by kind: the low quick ones are hard to hit and get the most.
-export const HIT_PAD = [0.03, 0.14, 0.04, 0.03, 0.05, 0.04, 0.04, 0.14];
+export const HIT_PAD = [0.03, 0.14, 0.07, 0.03, 0.05, 0.04, 0.05, 0.14];
 
 type Box = [number, number, number, number, number, number];
 type Vec = [number, number, number];

@@ -11,7 +11,7 @@ import type { MapMeshes } from './mapmesh.ts';
 import { wedge } from './mapmesh.ts';
 import { chest, lever, straps } from './stationmesh2.ts';
 import { courses, frames, lampsMesh, stations, type Parts } from './stationmesh.ts';
-import { cellColor, fires, frontageTop, houseAt, inn, LOOK, openings, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
+import { cellColor, fires, frontageTop, houseAt, inn, LOOK, openings, resetLit, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
 
 export const isSquare = (): boolean => layoutId() === SQUARE_ID;
 
@@ -155,12 +155,26 @@ function clock(p: Parts): void {
   for (const [fx, fz, ax] of [[0, -h, 0], [0, h, 0], [-h, 0, 1], [h, 0, 1]]) {
     const o = fz !== 0 ? Math.sign(fz) * 0.04 : 0;
     const q = fx !== 0 ? Math.sign(fx) * 0.04 : 0;
-    p.glow.box(fx - (ax ? 0 : 1.05) + q, y - 1.05, fz - (ax ? 1.05 : 0) + o, fx + (ax ? 0 : 1.05) + q, y + 1.05, fz + (ax ? 1.05 : 0) + o, 0xfff0c8, 1.7);
+    const face = (u0: number, v0: number, u1: number, v1: number, hex: number, mul: number, g = p.glow): void => {
+      const d0 = Math.min(ax ? fx + q : fz + o, (ax ? fx + q : fz + o) + 0.012 * Math.sign(ax ? fx : fz));
+      const d1 = Math.max(ax ? fx + q : fz + o, (ax ? fx + q : fz + o) + 0.012 * Math.sign(ax ? fx : fz));
+      if (ax) g.box(d0, y + v0, fz + u0, d1, y + v1, fz + u1, hex, mul);
+      else g.box(fx + u0, y + v0, d0, fx + u1, y + v1, d1, hex, mul);
+    };
+    face(-1.05, -1.05, 1.05, 1.05, 0xb4c0cc, 0.5);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r = i % 3 === 0 ? 0.82 : 0.9;
+      const w = i % 3 === 0 ? 0.07 : 0.04;
+      const cx = Math.sin(a) * r;
+      const cy = Math.cos(a) * r;
+      face(cx - w, cy - w, cx + w, cy + w, 0x20252c, 1, p.dull);
+    }
     p.metal.block(fx - (ax ? 0.03 : 0.05) + q * 1.4, y - 0.05, fz - (ax ? 0.05 : 0.03) + o * 1.4, fx + (ax ? 0.03 : 0.05) + q * 1.4, y + 0.8, fz + (ax ? 0.05 : 0.03) + o * 1.4, IRON, 0.01);
     p.metal.block(fx - (ax ? 0.03 : 0.55) + q * 1.4, y - 0.05, fz - (ax ? 0.55 : 0.03) + o * 1.4, fx + (ax ? 0.03 : 0.05) + q * 1.4, y + 0.05, fz + (ax ? 0.05 : 0.03) + o * 1.4, IRON, 0.01);
   }
   p.metal.block(-h - 0.3, top - 3.2, -h - 0.3, h + 0.3, top - 3.05, h + 0.3, IRON, 0.03);
-  p.glow.box(-0.9, top - 3.05, -0.9, 0.9, top - 1.4, 0.9, 0xffe7a8, 3.0);
+  p.glow.box(-0.9, top - 3.05, -0.9, 0.9, top - 1.4, 0.9, 0xd8a060, 0.7);
   p.dull.bar([0, top - 1.4, 0], [0, top + 3.0, 0], 2.2, 0.05, 4, 0x7a3a2e);
 }
 
@@ -182,6 +196,7 @@ function steps(p: Parts): void {
 }
 
 export function buildSquareMeshes(world: World): MapMeshes {
+  resetLit();
   const rnd = mulberry32(4044);
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   p.dull.weather = p.metal.weather = true;

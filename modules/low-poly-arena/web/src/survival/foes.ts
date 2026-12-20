@@ -82,7 +82,7 @@ export const FOES: FoeSpec[] = [
   spec(KIND_NAMES[3], CASTER, LIMBS[3], { pivot: 0.9, hp: 55, speed: 0.38, reach: 1.6, windup: 1.2, recover: 1.0, damage: 24, tear: 2.4, height: 2.1, kill: 110, pivots: pv(1.52, 1.45, 0.36), flinch: 0.9 }),
   spec(KIND_NAMES[4], BOSS, LIMBS[4], { pivot: 1.05, hp: 1100, speed: 0.28, reach: 2.7, windup: 0.9, recover: 1.0, damage: 40, tear: 1.0, height: 2.7, kill: 1500, pivots: pv(2.05, 2.1, 0.9), flinch: 0.1 }),
   spec(KIND_NAMES[5], WAILER, LIMBS[5], { pivot: 0.9, hp: 45, speed: 0.36, reach: 1.5, windup: 1.0, recover: 1.0, damage: 12, tear: 3, height: 3.3, kill: 120, pivots: pv(1.65, 1.55, 0.34), flinch: 1.2 }),
-  spec(KIND_NAMES[6], BLISTER, LIMBS[6], { pivot: 0.8, hp: 120, speed: 0.3, reach: 1.8, windup: 0.9, recover: 1.0, damage: 30, tear: 1.5, height: 1.75, kill: 90, pivots: pv(1.5, 1.25, 0.7), flinch: 0.6 }),
+  spec(KIND_NAMES[6], BLISTER, LIMBS[6], { pivot: 0.8, hp: 120, speed: 0.3, reach: 1.8, windup: 0.9, recover: 1.0, damage: 30, tear: 1.5, height: 2.0, kill: 90, pivots: pv(1.5, 1.25, 0.7), flinch: 0.6 }),
   spec(KIND_NAMES[7], CRAWLER, LIMBS[7], { pivot: 0.5, hp: 50, speed: 0.75, reach: 1.5, windup: 0.4, recover: 0.5, damage: 12, tear: 0, height: 0.7, kill: 70, pivots: pv(0.65, 0.55, 0.3), flinch: 1.2 }),
 ];
 
