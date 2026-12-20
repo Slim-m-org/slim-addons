@@ -336,6 +336,7 @@ test('a Wailer quickens every foe while it lives and calls Skitters when it crie
   assert.equal(ctx().cry, 1);
   const w = sv.spawnFoe(KIND_WAILER, 0, [-2, -2], true)!;
   assert.ok(ctx().cry > 1, 'the cry quickens the pack');
+  sv.queue = [KIND_SKITTER, KIND_SKITTER, KIND_SKITTER, KIND_SKITTER];
   const before = sv.foes.filter((f) => f.kind === KIND_SKITTER).length;
   w.state = ST_CAST;
   w.cast = 4;

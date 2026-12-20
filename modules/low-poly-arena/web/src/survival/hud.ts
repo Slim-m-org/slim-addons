@@ -8,6 +8,7 @@ import { heldPerks, perkIcon } from './icons.ts';
 import { UPGRADES, bossName, exitName, exitPlaceName, placeName } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
 import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
+import { clock } from './nights.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
 
 const el = (cls: string, parent?: HTMLElement, slot = ''): HTMLDivElement => {
@@ -174,7 +175,7 @@ export class SurvivalHud {
       return;
     }
     const tag = z.special > 0 ? ` - ${SPECIAL_NAMES[z.special]}` : '';
-    this.text('wave', this.wave, `<b>Wave ${z.wave}</b> <i>/ ${WIN_WAVE} - ${z.left} left${tag}</i>`);
+    this.text('wave', this.wave, `<b>Wave ${z.wave}</b> <i>${z.wave > WIN_WAVE ? '' : `/ ${WIN_WAVE} `}- ${z.left} left${tag}</i>`);
   }
 
   private showBoss(foes: Array<{ kind: number; state: number; hp: number }>): void {
@@ -198,7 +199,8 @@ export class SurvivalHud {
     const cards = '';
     const lives = '';
     const first = z.wave === 0 && z.phase === PHASE_PREP ? this.hints.once('prep', 'Buy at the walls, then hold the windows') : '';
-    const rows = [first, [lives, cards, buffs].filter(Boolean).join(' - ')].filter(Boolean);
+    const time = z.time > 0 ? clock(z.time) : '';
+    const rows = [first, time, [lives, cards, buffs].filter(Boolean).join(' - ')].filter(Boolean);
     this.text('detail', this.detail, rows.map((r) => `<div>${plain(r)}</div>`).join(''));
   }
 
@@ -288,7 +290,8 @@ export class SurvivalHud {
     const best = rows[0]?.slot;
     const body = rows.map((p) => `<tr${p.slot === best ? ' class="best"' : ''}><td>${plain(f.name(p.slot))}</td><td>${p.kills}</td><td>${Math.round(p.dmg)}</td><td>${p.revives}</td><td>${p.repairs}</td><td>${p.downs}</td><td>${p.points}</td></tr>`).join('');
     const title = z.won ? 'YOU MADE IT OUT' : `THE NIGHT TOOK THE ${placeName().toUpperCase()}`;
-    const line = z.won ? `Out on wave ${Math.max(1, z.wave)}` : `Wave ${Math.max(1, z.wave)} of ${WIN_WAVE}`;
-    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
+    const line = z.won ? `Out on wave ${Math.max(1, z.wave)}` : `Wave ${Math.max(1, z.wave)}${z.wave > WIN_WAVE ? '' : ` of ${WIN_WAVE}`}`;
+    const took = z.time > 0 ? ` in ${clock(z.time)}` : '';
+    this.text('over', this.over, `<h1 class="${z.won ? 'win' : ''}">${title}</h1><p>${line}${took}</p><table><tr><th>PLAYER</th><th>KILLS</th><th>DAMAGE</th><th>REVIVES</th><th>REPAIRS</th><th>DOWNED</th><th>POINTS</th></tr>${body}</table><p class="next">New run in ${f.summaryLeftSec} s</p>`);
   }
 }
