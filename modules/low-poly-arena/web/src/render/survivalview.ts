@@ -6,6 +6,7 @@ import { SQUARE_MAP, STATIONS, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH,
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
+import { BoxShow } from './boxshow.ts';
 import { wallGuns } from './wallguns.ts';
 import { barricade, plankGeometry } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
@@ -83,6 +84,7 @@ export class SurvivalView {
   private readonly beam: Mesh;
   private lit = 0;
   private readonly night: NightFx;
+  private readonly box = new BoxShow();
   private drops: Drop[] = [];
   private special = 0;
   private traps: number[] = [];
@@ -129,7 +131,7 @@ export class SurvivalView {
       this.group.add(light);
       this.lights.push(light);
     }
-    this.group.add(wallGuns(STATIONS));
+    this.group.add(wallGuns(STATIONS), this.box.group);
     this.beam = beamWedge();
     this.group.add(this.beam);
     if (layoutId() === SQUARE_MAP) {
@@ -179,6 +181,11 @@ export class SurvivalView {
     this.exit = exit;
   }
 
+  // What the mystery crate is holding out.
+  setBox(box: number): void {
+    this.box.set(box);
+  }
+
   // What the generator and the lamp are doing and where the lamp's beam is pointing.
   setLamp(grid: number, beam: number): void {
     this.grid = grid;
@@ -222,6 +229,7 @@ export class SurvivalView {
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.embers.update(dt);
     this.rise.update(views, dt);
+    this.box.update(dt);
     if (this.rigs?.ready) {
       this.foes.hide();
       this.rigs.update(views, dt);

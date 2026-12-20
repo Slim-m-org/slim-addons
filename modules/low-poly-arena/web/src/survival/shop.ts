@@ -31,16 +31,24 @@ export interface Pl {
   lastHurt: number;
   // The card key held, so that one press is one pick.
   pickHeld: number;
+  // What the mystery crate holds out to them: BOX_NONE, BOX_ROLLING while it picks, or a weapon; and the seconds left of that.
+  box: number;
+  boxT: number;
   use: boolean;
   usePrev: boolean;
   repair: number;
 }
 
+export const BOX_NONE = -1;
+export const BOX_ROLLING = 30;
+export const BOX_ROLL_SECS = 1.8;
+export const BOX_WAIT_SECS = 12;
+
 // A lone player gets two Last Stands and a pair one each, so that a night is fair for any number of people.
 export const startLives = (players: number): number => Math.max(0, 3 - players);
 
 export const newPlayer = (slot: number, points: number, lives = 0): Pl => ({
-  slot, points, earned: 0, kills: 0, st: 0, down: 0, prog: 0, owned: 1, upg: 0, wl: 0, tick: 0, lastHurt: 99, pickHeld: 0, use: false, usePrev: false, repair: 0,
+  slot, points, earned: 0, kills: 0, st: 0, down: 0, prog: 0, owned: 1, upg: 0, wl: 0, tick: 0, lastHurt: 99, pickHeld: 0, box: BOX_NONE, boxT: 0, use: false, usePrev: false, repair: 0,
   cards: 0, offer: [], lives, ready: false, dmg: 0, revives: 0, repairs: 0, downs: 0,
 });
 

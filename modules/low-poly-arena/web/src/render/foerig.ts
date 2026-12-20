@@ -6,11 +6,11 @@ import clipBytes from '../../assets/models/clips.glb';
 import peopleA from '../../assets/models/people-a.glb';
 import peopleB from '../../assets/models/people-b.glb';
 import peopleC from '../../assets/models/people-c.glb';
-import { FOES, ST_DYING, ST_RISE, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, sinkOf, tiltOf } from '../survival/foes.ts';
+import { FOES, ST_CHARGE, ST_DYING, ST_RISE, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, sinkOf, tiltOf } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import { crawls, plan, lifted, CLIP_LENGTH, FIT, SCALE_BASE, ZOMBIE_HIPS, type Clip } from './foeplan.ts';
 import { CLOTHES, KINDS, type RigKind } from './foekinds.ts';
-import { LegSolver } from './foelegs.ts';
+import { cycleOf, LegSolver } from './foelegs.ts';
 import { dress } from './surface.ts';
 
 const HIT = new Color(2.6, 2.6, 2.6);
@@ -20,6 +20,10 @@ const SINK = 0.45;
 const DEATH_YAW = [0, 0.8, -0.8, Math.PI, 2.4, -2.4];
 // How quickly the speed a foe is drawn at follows the one it is measured at, per second.
 const PACE_RATE = 5;
+// How quickly the legs go from what a clip does to walking, and from a walk to a run, per second.
+const GAIT_RATE = 6;
+// How much one leg is dragged along, by the foe's number.
+const DRAG = [0, 0.8, 0.3, 1, 0.5];
 const NEAR = 16;
 const MID = 34;
 
@@ -45,6 +49,10 @@ class Rig {
   limp = 0;
   list = 0;
   pace = 0;
+  // The legs' own walk: where in the cycle they are, how much of a run it is, and how much it shows over the clip.
+  phase = 0;
+  run = 0;
+  gait = 0;
   running = false;
   headTilt = 0;
   size = 1;
@@ -208,6 +216,9 @@ export class RiggedFoes {
     rig.cur = null;
     rig.pace = v.speed;
     rig.running = false;
+    rig.gait = 1;
+    rig.run = 0;
+    rig.phase = (v.id * 0.37) % 1;
     rig.tilt = tiltOf(v.state);
     rig.hp = v.hp;
     rig.flash = 0;
@@ -256,6 +267,13 @@ export class RiggedFoes {
     rig.pace += (v.speed - rig.pace) * Math.min(1, dt * PACE_RATE);
     const p = plan(v, scale, rig.pace, rig.running);
     rig.running = p.clip === 'Run';
+    const walks = p.clip === 'Walk' || p.clip === 'Run' || v.state === ST_CHARGE;
+    const ease = Math.min(1, dt * GAIT_RATE);
+    rig.gait += ((walks ? 1 : 0) - rig.gait) * ease;
+    rig.run += ((p.clip === 'Walk' ? 0 : 1) - rig.run) * (walks ? ease : 0);
+    const cycles = rig.pace / (cycleOf(rig.run) * rig.legs.length * scale);
+    rig.phase = (rig.phase + cycles * dt) % 1;
+    if (p.clip === 'Walk' || p.clip === 'Run') p.rate = Math.max(0.35, cycles * CLIP_LENGTH[p.clip]);
     rig.acc += dt;
     const step = rig.dist < NEAR ? 1 : rig.dist < MID ? 2 : 4;
     const due = p.clip !== rig.cur || (this.frame + rig.id) % step === 0 || p.at !== null;
@@ -279,7 +297,7 @@ export class RiggedFoes {
     rig.mixer.update(step_dt);
     this.overlay(rig, v, step_dt, p.clip);
     if (p.clip === 'Crawl' || p.clip === 'Death') rig.legs.attach();
-    else rig.legs.solve();
+    else rig.legs.solve(undefined, { phase: rig.phase, run: rig.run, weight: rig.gait < 0.02 ? 0 : rig.gait, drag: DRAG[rig.id % DRAG.length] * (1 - rig.run) });
   }
 
   private flashOf(rig: Rig, v: FoeView, dt: number): void {

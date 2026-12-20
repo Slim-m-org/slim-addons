@@ -43,7 +43,7 @@ import { ZipRide } from './zipline.ts';
 import { dirFrom } from './util.ts';
 import { Spectator, watchLine } from './spectate.ts';
 import { heldPerks, perkIcon } from './survival/icons.ts';
-import { UPGRADES } from './survival/layout.ts';
+import { STATIONS, UPGRADES } from './survival/layout.ts';
 import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
@@ -994,6 +994,7 @@ function updatePerf(nowMs: number): void {
 function exposeTestHooks(): void {
   (window as unknown as Record<string, unknown>).__arena = {
     session: () => session,
+    stations: () => STATIONS,
     net: () => net,
     renderer: () => renderer,
     audio: () => audio,

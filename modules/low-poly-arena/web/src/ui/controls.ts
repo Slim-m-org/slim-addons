@@ -16,6 +16,6 @@ export const CONTROLS: Array<[string, string]> = [
   ['V (Long Night)', 'Use: repair, revive, buy'],
   ['3  4  5', 'Killstreak rewards'],
   ['Tab', 'Scoreboard'],
-  ['Esc', 'Menu, and leave the game'],
+  ['Esc', 'Menu, and quit the game'],
   ['Y  N', 'Answer a vote'],
 ];

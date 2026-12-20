@@ -20,7 +20,7 @@ import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { riseFoe } from './groundspawn.ts';
 import { Stash } from './stash.ts';
-import { isRope, useBoards, useStation } from './gameuse.ts';
+import { isRope, stepCrate, useBoards, useStation } from './gameuse.ts';
 import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
@@ -240,6 +240,7 @@ export class SurvivalGame {
       const ent = this.host.ents.get(p.slot);
       if (!ent) continue;
       p.lastHurt += dt;
+      stepCrate(this, p, dt);
       if (p.st === 1) {
         p.down -= dt;
         if (p.down <= 0) {

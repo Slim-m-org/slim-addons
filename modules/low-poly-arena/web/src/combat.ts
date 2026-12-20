@@ -72,6 +72,10 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Anvil', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
   { name: 'Hush Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
   { name: 'Spindle', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
+  // Three guns that no wall and no kit has: only the mystery crate gives them.
+  { name: 'Cinder', damage: 13, pellets: 11, spreadDeg: 3, interval: 0.3, mag: 14, reserve: 98, reload: 2.2, range: 40, headMul: 1.4, kick: 3, climb: 0.1, sway: 0.7, auto: true, zoom: [1.15], hipDeg: 0.4, moveDeg: 0.6, fall: [7, 12, 20] },
+  { name: 'Comet', damage: 190, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 10, reserve: 70, reload: 2.1, range: 300, headMul: 2.2, kick: 3, climb: 0, sway: 0.3, auto: false, zoom: [2], hipDeg: 0.6, moveDeg: 1 },
+  { name: 'Sunlance', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7 },
 ];
 
 export const SNIPER = 2;
@@ -87,6 +91,9 @@ export const TRIAD = 11;
 export const ANVIL = 12;
 export const HUSH = 13;
 export const SPINDLE = 14;
+export const CINDER = 15;
+export const COMET = 16;
+export const SUNLANCE = 17;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 

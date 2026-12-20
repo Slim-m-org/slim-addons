@@ -1,4 +1,5 @@
 import type { Audio3 } from '../audio.ts';
+import { BOX_NONE } from './shop.ts';
 import type { ViewEnt } from '../interp.ts';
 import type { Renderer3D } from '../render/scene3d.ts';
 import type { Session } from '../session.ts';
@@ -104,6 +105,9 @@ export class SurvivalClient {
     this.atmosphere.update(s.sv.frame?.wave ?? 0, this.foes, dt);
     r.setFoes(this.foes, s.sv.frame?.drops ?? [], s.sv.frame?.special ?? 0, s.sv.frame?.traps ?? [], s.sv.frame?.exit ?? 0);
     r.setLamp(s.sv.frame?.power ?? 0, (s.sv.frame?.beam ?? 0) / 100);
+    const held = s.sv.frame?.players ?? [];
+    const mineFirst = [...held.filter((p) => p.slot === s.mySlot), ...held].find((p) => p.box !== BOX_NONE);
+    r.setBox(mineFirst?.box ?? BOX_NONE);
     this.watchStrike(s.sv.frame?.strike ?? STRIKE_NONE);
     if (s.sv.frame) this.watchPower(s.sv.frame.power);
     for (const e of s.sv.drain()) this.sound(e);
@@ -177,7 +181,8 @@ export class SurvivalClient {
     } else if (e.k === 'bought') {
       a.own('sv-buy', 0.7);
       this.hud.pop(e.what, 0x9dffb0);
-    } else if (e.k === 'spent') this.hud.pop(`-${e.amount}`, 0xff8a6a);
+    } else if (e.k === 'box') a.own(e.what === 'roll' ? 'sv-card' : e.what === 'show' ? 'sv-gift' : 'sv-door', 0.5);
+    else if (e.k === 'spent') this.hud.pop(`-${e.amount}`, 0xff8a6a);
     else if (e.k === 'down') {
       a.own('sv-down', 0.5);
     } else if (e.k === 'up') {

@@ -33,20 +33,7 @@ export const BOT_INFO: ChoiceItem[] = [
   { value: 2, title: 'Fill empty spots' },
 ];
 
-export const WEAPON_LINES: Record<number, string> = {
-  0: 'Accurate at every range. Nothing to learn.',
-  1: 'Devastating up close.',
-  2: 'Hold the aim a moment to steady the scope.',
-  3: 'Quickest draw.',
-  4: 'Fastest on foot, quick to aim and reload. Best up close.',
-  5: 'Rewards a measured pace: wait, then fire.',
-  6: 'Steadies the longer you hold the trigger. Slow to draw.',
-  7: 'Two hits, but only at arm reach.',
-  11: 'Three round bursts, precise at range.',
-  12: 'Two hits kill. Heavy kick, six rounds.',
-  13: 'Silent. A head shot kills.',
-  14: 'Spins up. Slow to start, hard to stop.',
-};
+export { WEAPON_LINES } from '../weaponlines.ts';
 
 // What the game accepts: a mode with its own map needs that map, and a map that belongs to a mode only hosts it.
 export function works(mode: number, map: number): boolean {

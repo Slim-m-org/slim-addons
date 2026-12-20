@@ -292,6 +292,10 @@ export class Renderer3D {
     this.survival?.setNight(drops, special, traps, exit);
   }
 
+  setBox(box: number): void {
+    this.survival?.setBox(box);
+  }
+
   // The generator and the lamp of the survival mode, and the angle its beam points.
   setLamp(grid: number, beam: number): void {
     this.survival?.setLamp(grid, beam);

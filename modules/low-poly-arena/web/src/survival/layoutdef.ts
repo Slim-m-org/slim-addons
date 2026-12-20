@@ -40,7 +40,7 @@ export const UPGRADES = [
 // A floor trap: somebody pulls the lever, it works the zone for a few seconds, and it needs time to reset. It only has power once the generator runs.
 export interface Trap { id: number; name: string; text: string; cost: number; cooldown: number; secs: number; x0: number; z0: number; x1: number; z1: number; dps: number; slow: number; shock?: boolean }
 
-export const CRATE_COST = 450;
+export const CRATE_COST = 900;
 export const POWER_COST = 1000;
 export const LAMP_COST = 1800;
 

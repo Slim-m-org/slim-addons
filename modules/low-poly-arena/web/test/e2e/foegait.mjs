@@ -30,6 +30,7 @@ const only = (process.env.SCENES ?? Object.keys(SCENES).join(',')).split(',');
 let failed = 0;
 try {
   const page = await r.open('square', 'u1', 'Ada', { width: 640, height: 480 });
+  await page.eval('navigator.getGamepads = () => []');
   await sleep(2500);
   await page.eval("__arena.session().setOption('mode', 2)");
   for (let i = 0; i < 120 && !(await page.eval('!!__arena.session().host?.ext?.survival && __arena.session().world.id === 4')); i++) await sleep(250);

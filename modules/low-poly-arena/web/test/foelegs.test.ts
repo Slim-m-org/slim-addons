@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { AnimationMixer, Matrix4, Quaternion, Vector3, type AnimationClip, type Bone, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lifted, ZOMBIE_HIPS, type Clip } from '../src/render/foeplan.ts';
-import { LegSolver } from '../src/render/foelegs.ts';
+import { cycleOf, LegSolver } from '../src/render/foelegs.ts';
 
 interface Loaded { scene: Object3D; animations: AnimationClip[] }
 const load = (file: string): Promise<Loaded> => {
@@ -94,4 +94,42 @@ test('no foot sinks through the ground, and the hips keep to a height a leg can 
 test('a crawler or a body on the ground keeps its feet on the ends of its shins', () => {
   rows = sample(LAID, (s) => s.attach());
   assert.equal(worst((r) => r.gap, (v) => v > 0.03), '');
+});
+
+const GAITS: Array<[string, number, number]> = [['walk', 0, 0], ['dragged walk', 0, 1], ['run', 1, 0]];
+test('walking and running, the legs really stride: each foot plants, leaves the ground and passes the other', () => {
+  for (const [name, run, drag] of GAITS) {
+    const { scene } = bodies[0];
+    const solver = new LegSolver(scene);
+    const mixer = new AnimationMixer(scene);
+    const clip = clips.find((a) => a.name === (run ? 'Run' : 'Walk'))!;
+    const act = mixer.clipAction(clip).play();
+    const ankle = (s: string): Vector3 => scene.getObjectByName(`Foot${s}`)!.getWorldPosition(new Vector3());
+    const N = 120;
+    const path: Vector3[][] = [];
+    const hips: number[] = [];
+    for (let i = 0; i < N; i++) {
+      solver.release();
+      act.time = (clip.duration * i) / N;
+      mixer.update(0);
+      solver.solve(undefined, { phase: i / N, run, weight: 1, drag });
+      scene.updateMatrixWorld(true);
+      path.push([ankle('L'), ankle('R')]);
+      hips.push(scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y);
+    }
+    for (const leg of [0, 1]) {
+      const z = path.map((p) => p[leg].z);
+      const y = path.map((p) => p[leg].y);
+      const low = Math.min(...y);
+      assert.ok(Math.max(...hips) - Math.min(...hips) < 0.16 * solver.length, `${name}: the hips bob ${(Math.max(...hips) - Math.min(...hips)).toFixed(2)}`);
+      assert.ok(Math.max(...z) - Math.min(...z) > 0.35 * solver.length, `${name} leg ${leg} goes ${(Math.max(...z) - Math.min(...z)).toFixed(2)}`);
+      assert.ok(Math.max(...y) - low > 0.02, `${name} leg ${leg} leaves the ground`);
+      // While it is down, the foot goes back exactly as fast as the body goes on.
+      const speed = cycleOf(run) * solver.length;
+      for (let i = 1; i < N; i++) if (y[i] - low < 1e-6 && y[i - 1] - low < 1e-6) assert.ok(Math.abs((z[i - 1] - z[i]) * N - speed) < speed * 0.03, `${name} leg ${leg} slides at ${i}: ${((z[i - 1] - z[i]) * N).toFixed(2)} for ${speed.toFixed(2)}`);
+    }
+    assert.ok(path.some((p) => p[0].z > p[1].z + 0.1) && path.some((p) => p[1].z > p[0].z + 0.1), `${name}: the feet pass each other`);
+    act.stop();
+    mixer.uncacheAction(clip);
+  }
 });

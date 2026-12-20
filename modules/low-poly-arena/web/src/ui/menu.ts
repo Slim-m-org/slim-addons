@@ -24,9 +24,8 @@ export interface MenuParts {
   leave: () => void;
 }
 
-// Before a match there is no game to change yet.
 const MATCH_SETUP = 'Match setup';
-const TITLES: Record<Exclude<Page, 'home'>, string> = { settings: 'Settings', game: 'Change game', board: 'Leaderboard', camo: 'Camo', controls: 'Controls' };
+const TITLES: Record<Exclude<Page, 'home'>, string> = { settings: 'Settings', game: MATCH_SETUP, board: 'Leaderboard', camo: 'Camo', controls: 'Controls' };
 
 // The two menus of the game: the main menu before a match, and the short pause menu in one. Each opens its parts as a page of their own.
 export class Menu {
@@ -41,6 +40,8 @@ export class Menu {
   private readonly pageTitle = make('h2');
   private page: Page = 'home';
   private main = true;
+  // Somebody in a match asked for the main menu, which stays up until the menu is closed.
+  private asked = false;
 
   constructor(private readonly p: MenuParts) {
     this.game = make('div', 'menupage');
@@ -58,11 +59,16 @@ export class Menu {
       return b;
     };
     this.tabs.append(tab('game', MATCH_SETUP), tab('settings', 'Settings'), tab('board', 'Leaderboard'), tab('camo', 'Camo'), tab('controls', 'Controls'));
-    const pauseButtons = [tab('settings', 'Settings'), tab('game', 'Change game')];
-    const leave = make('button', 'ui-btn', 'Leave game');
+    const toMain = make('button', 'ui-btn', 'Return to main menu');
+    toMain.type = 'button';
+    toMain.addEventListener('click', () => {
+      this.setKind(true);
+      this.asked = true;
+    });
+    const leave = make('button', 'ui-btn', 'Quit game');
     leave.type = 'button';
     leave.addEventListener('click', p.leave);
-    this.pause.append(...pauseButtons, leave);
+    this.pause.append(tab('settings', 'Settings'), toMain, leave);
     this.root.append(this.home, this.pageHead);
     this.root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || this.page === 'home') return;
@@ -74,8 +80,9 @@ export class Menu {
   }
 
   // Before a match the main menu, in a match the pause menu.
-  setKind(main: boolean): void {
-    if (this.main === main) return;
+  setKind(main: boolean, fresh = false): void {
+    if (fresh) this.asked = false;
+    if (this.main === main || this.asked) return;
     this.main = main;
     this.show('home');
   }
@@ -99,7 +106,7 @@ export class Menu {
     for (const [name, body] of this.pages) body.hidden = name !== this.page;
     this.root.querySelectorAll('.menupage-host').forEach((n) => n.remove());
     if (!home) {
-      this.pageTitle.textContent = this.main && this.page === 'game' ? MATCH_SETUP : TITLES[this.page as Exclude<Page, 'home'>];
+      this.pageTitle.textContent = TITLES[this.page as Exclude<Page, 'home'>];
       this.pageHead.after(this.pages.get(this.page) as HTMLElement);
       if (this.page === 'game') this.game.prepend(this.p.ask, this.p.modes, this.p.maps);
       return;

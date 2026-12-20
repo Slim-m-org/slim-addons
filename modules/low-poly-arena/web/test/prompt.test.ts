@@ -12,6 +12,7 @@ import { QUEST_ROPE } from '../src/survival/layoutdef.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';
 import { promptFor } from '../src/survival/prompt.ts';
+import { BOX_NONE } from '../src/survival/shop.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { advance, Hand } from './survivalbot.ts';
 
@@ -81,7 +82,8 @@ test('the generator says what it does, what needs it says so, and the crate and 
       const was = [me.points, me.owned, JSON.stringify(me.wl)];
       useStation(sv, me, sv.host.byPeer('p0')!, { kind: 'station', id: s.id });
       assert.ok(me.points < (was[0] as number), `${kind} takes the points it asked for`);
-      assert.notDeepEqual([me.owned, JSON.stringify(me.wl)], was.slice(1), `${kind} gives something`);
+      assert.notDeepEqual([me.owned, JSON.stringify(me.wl), me.box], [...was.slice(1), BOX_NONE], `${kind} gives something`);
+      me.box = BOX_NONE;
     }
     const trap = ask(...front('trap'), 9000)!;
     assert.equal(trap.ok, power === 1, trap.text);
