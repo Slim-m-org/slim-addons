@@ -80,7 +80,7 @@ export function frameToWire(f: BombFrame): Record<string, unknown> {
 function tupleOf(v: unknown, n: number, each: (x: unknown, i: number) => number): number[] {
   const a = list(v, n);
   if (a.length !== n) throw new Error('tuple');
-  return a.map(each);
+  return a.map((x, i) => each(x, i));
 }
 
 // Every peer message is hostile input: a clean frame, or an exception the caller turns into a dropped message.
