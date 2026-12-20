@@ -1,6 +1,6 @@
 import {
   DataTexture, DepthTexture, FloatType, GLSL3, HalfFloatType, Matrix4, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, RGBAFormat, RedFormat,
-  RepeatWrapping, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type BufferGeometry, type PerspectiveCamera, type Texture, type WebGLRenderer,
+  RepeatWrapping, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType, Vector2, WebGLRenderTarget, type BufferGeometry, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { TEX_WIDTH, buildBvh, geometryTris, heightGrid, padRows, type Bvh } from './bvh.ts';
 import { skyAt, type Look } from './looks.ts';

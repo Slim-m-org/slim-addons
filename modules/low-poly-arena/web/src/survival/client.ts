@@ -10,11 +10,11 @@ import { surfaceAt } from '../surfaces.ts';
 import { hitFoe } from './foehit.ts';
 import { CAST_CALL, CAST_LANE, CAST_RUSH, CAST_WAIL, KIND_BLISTER, KIND_BOSS, ST_DYING, type FoePose } from './foes.ts';
 import { SurvivalHud, type HudSlots } from './hud.ts';
-import { DOORS, GARAGE, SQUARE_MAP, STATIONS, STRIKE_NONE, bossName, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
+import { SQUARE_MAP, STATIONS, STRIKE_NONE, exitGateName, exitName, isSurvivalMap, strikeState } from './layout.ts';
 import type { FoeView, SvEvent } from './mirror.ts';
 import { storyLine } from './story.ts';
 import { TownStory } from './townstory.ts';
-import { SPECIAL_BLACKOUT, SPECIAL_NAMES, specialRule, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
+import { SPECIAL_BLACKOUT, SPECIAL_RUSH, SPECIAL_WHITEOUT } from './waves.ts';
 
 // What the survival mode needs from the page each frame, kept out of main.ts: foes to the renderer, sounds for what happened, the HUD.
 export class SurvivalClient {
@@ -129,21 +129,17 @@ export class SurvivalClient {
     });
   }
 
-  private announce(wave: number, special: number, boss: boolean): void {
+  private announce(special: number, boss: boolean): void {
     const a = this.audio;
     if (boss) {
       toll();
       a.play('zm-brute', { gain: 1.1, rate: 0.55, echo: 1, delay: 0.4, exact: true });
-      this.hud.banner(`WAVE ${wave}`, `${bossName()} comes. Watch the floor.`, 0xff5a2a);
     } else if (special === SPECIAL_WHITEOUT) {
       a.own('sv-whiteout', 0.6);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0xcfe6ff);
     } else if (special === SPECIAL_BLACKOUT) {
       a.own('sv-blackout', 0.7);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0x8a9bb5);
     } else if (special === SPECIAL_RUSH) {
       a.own('sv-rush', 0.7);
-      this.hud.banner(`WAVE ${wave}: ${SPECIAL_NAMES[special]}`, specialRule(special), 0xff7a5a);
     } else a.own('sv-horn', 0.55);
   }
 
@@ -152,17 +148,14 @@ export class SurvivalClient {
     if (e.k === 'board') a.own(e.up ? 'sv-set' : 'sv-rip', e.up ? 0.4 : 0.55);
     else if (e.k === 'door') {
       a.own('sv-door', 0.6);
-      if (DOORS[e.id].auto === true && DOORS[e.id].cost === 0 && e.id !== GARAGE) return;
-      this.hud.banner(`${DOORS[e.id].label} opened`, 'more of the town is yours, and more ways in for them', 0xffd36a);
     } else if (e.k === 'clear') {
       a.own('sv-horn', 0.3, 1.3);
-      this.hud.banner(`WAVE ${e.wave} CLEARED`, 'repair, spend, move on', 0x9dffb0);
     } else if (e.k === 'earn') this.hud.pop(`+${e.amount}`, 0xffd36a);
     else if (e.k === 'break') {
       a.play('sv-shatter', { at: [e.x, e.y, e.z], gain: 0.6, near: 8, echo: 0.2, rate: 0.8 });
       this.hud.pop(e.stage === 1 ? 'PLATE BROKEN' : 'ARMOUR GONE', 0x9fd3e8);
     }
-    else if (e.k === 'wave') this.announce(e.wave, e.special, e.boss);
+    else if (e.k === 'wave') this.announce(e.special, e.boss);
     else if (e.k === 'gift') {
       a.own('sv-gift', 0.55);
       this.hud.pop(BUFFS[e.type].name, BUFFS[e.type].color);
@@ -183,11 +176,8 @@ export class SurvivalClient {
     } else if (e.k === 'spent') this.hud.pop(`-${e.amount}`, 0xff8a6a);
     else if (e.k === 'down') {
       a.own('sv-down', 0.5);
-      const mine = e.slot === this.session.mySlot;
-      if (!mine) this.hud.banner(`${this.session.nameOf(e.slot)} IS DOWN`, 'get to them and hold use', 0xff6a5a);
     } else if (e.k === 'up') {
       a.own('sv-up', 0.45);
-      this.hud.banner(e.slot === this.session.mySlot ? 'BACK ON YOUR FEET' : `${this.session.nameOf(e.slot)} IS BACK UP`, 'keep moving', 0x9dffb0);
     }
     else if (e.k === 'foe') {
       const at: [number, number, number] = [e.x, e.y, e.z];

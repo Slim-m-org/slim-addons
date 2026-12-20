@@ -23,7 +23,7 @@ import { isRope, useBoards, useStation } from './gameuse.ts';
 import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
-import { ESCAPE_BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, firstSpawnIn, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
+import { ESCAPE_BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, firstSpawnIn, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, START_POINTS } from './waves.ts';
 
 const DEAD_MS = 1500;
 const REGEN_DELAY = 4;
@@ -141,7 +141,7 @@ export class SurvivalGame {
       const back = this.stash.take(key, e.slot, lives);
       if (back) settleDown(back, e);
       e.spent = true;
-      this.players.set(e.slot, back ?? newPlayer(e.slot, startPoints(seated.length), lives));
+      this.players.set(e.slot, back ?? newPlayer(e.slot, START_POINTS, lives));
     }
     for (const [slot, p] of [...this.players]) {
       if (seated.some((e) => e.slot === slot)) continue;

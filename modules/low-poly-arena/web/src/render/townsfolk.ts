@@ -6,7 +6,6 @@ export interface Drawn { box: FoePart['box']; color: number; glow: boolean; join
 // The eyes are the one weak spot drawn at this multiplier; the chest embers and sacs use 2.2.
 const EYE_MUL = 2.5;
 const SKIN = 0xb9b56a;
-const SICK = 0xa3ad55;
 const EYE = 0xffe14a;
 
 // Colours by part index for each kind; the arms differ on purpose so that no two sides match.

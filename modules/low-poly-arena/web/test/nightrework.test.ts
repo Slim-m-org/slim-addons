@@ -8,7 +8,7 @@ import { instanceOf } from '../src/maps.ts';
 import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { parseRoster, parseWorld, PROTO, sameVersion } from '../src/wire.ts';
-import { CARDS, OFFER_EVERY } from '../src/survival/cards.ts';
+import { CARDS } from '../src/survival/cards.ts';
 import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, FOES, ST_CAST, ST_CHARGE, ST_CHASE, ST_DROP, ST_SCALE, ST_STAGGER, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP } from '../src/survival/foes.ts';
 import { KIND } from '../src/survival/town.ts';
 import { REACH_UP } from '../src/survival/foeai.ts';

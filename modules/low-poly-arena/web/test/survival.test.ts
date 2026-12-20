@@ -31,7 +31,6 @@ function room(players: number, seed = 5): { h: Host; hands: Hand[]; sv: Survival
   return { h, hands, sv: svOf(h) };
 }
 
-const toWave = (h: Host, hands: Hand[], sv: SurvivalGame, wave: number): void => run(h, hands, 120, () => sv.wave >= wave);
 
 test('choosing the mode moves the room to the station and choosing a map leaves it', () => {
   const { h } = room(1);

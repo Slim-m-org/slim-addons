@@ -1,8 +1,7 @@
 import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { rayEntity } from './hitbox.ts';
-import { BLADE, HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { Career } from './career.ts';
 import { NightWatch } from './survival/nights.ts';
@@ -525,7 +524,8 @@ function boot(): void {
     onInspect: () => (renderer?.vm as { inspect?: () => void } | undefined)?.inspect?.(),
     meleeOnV: () => !survival.active,
     inspect: () => renderer?.vm.inspect(),
-    picking: () => survival.active && (session.sv.players.get(session.mySlot)?.offer.length ?? 0) > 0,
+    // Rewards are no longer offered, and one from an older host must not take the weapon keys.
+    picking: () => false,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });
   touchPad = attachTouch({ ui, input, lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens), touchSens: () => settings.touchSens, menu: onPadStart, mouse: onMouse });

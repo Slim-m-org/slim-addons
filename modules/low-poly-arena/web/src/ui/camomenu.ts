@@ -55,6 +55,7 @@ export class CamoMenu {
   private opening = false;
 
   constructor(private readonly on: MenuHandlers) {
+    this.root.open = true;
     this.preview.width = 360;
     this.preview.height = 120;
     this.preview.setAttribute('role', 'img');

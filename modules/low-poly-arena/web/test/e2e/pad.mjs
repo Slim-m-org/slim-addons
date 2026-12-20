@@ -47,6 +47,6 @@ try {
   // A page that may not read controllers must not break.
   await p.eval(`navigator.getGamepads = () => { throw new DOMException('not allowed', 'SecurityError'); }`);
   await sleep(800);
-  check(errorsOf(p).length === 0, 'a blocked controller API throws nothing');
+  check(errorsOf(p).length === 0, `a blocked controller API throws nothing ${JSON.stringify(errorsOf(p)).slice(0, 300)}`);
 } finally { await r.close(); }
 process.exitCode = failed ? 1 : 0;

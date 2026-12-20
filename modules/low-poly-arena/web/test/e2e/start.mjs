@@ -9,6 +9,7 @@ const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if
 const radio = (group, title) => `(() => { const g = document.querySelector('[aria-label="${group}"]'); return [...g.querySelectorAll('[role=radio]')].find((b) => b.textContent.startsWith('${title}')); })()`;
 const checkedIn = (group) => `(() => { const b = document.querySelector('[aria-label="${group}"] [aria-checked=true]'); return b ? b.querySelector('b').textContent : ''; })()`;
 const titles = (group) => `[...document.querySelectorAll('[aria-label="${group}"] [role=radio]')].map((b) => b.querySelector('b').textContent).join(',')`;
+const go = (page, text) => page.eval(`[...document.querySelectorAll('#overlay button')].find((x) => x.textContent.trim() === '${text}' && x.offsetParent)?.click()`);
 const press = (page, key, code, vk) => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk });
 try {
   const ada = await r.open('start', 'u1', 'Ada');
@@ -17,9 +18,9 @@ try {
   await ada.shot(`${SHOTS}/start-dark.png`);
   await bea.shot(`${SHOTS}/start-light.png`);
   for (const p of [ada, bea]) {
-    const fit = await p.eval(`(() => { const c = document.getElementById('card'); const play = document.getElementById('play').getBoundingClientRect(); const mapsEnd = document.querySelector('[aria-label="Bots"]').getBoundingClientRect().bottom; return { scroll: c.scrollHeight - c.clientHeight, play: play.height, playTop: play.top, botsEnd: mapsEnd, h: innerHeight }; })()`);
+    const fit = await p.eval(`(() => { const c = document.getElementById('card'); const play = document.getElementById('play').getBoundingClientRect(); const mapsEnd = document.querySelector('[aria-label="Map"]').getBoundingClientRect().bottom; return { scroll: c.scrollHeight - c.clientHeight, play: play.height, playTop: play.top, botsEnd: mapsEnd, h: innerHeight }; })()`);
     console.log(p.name, JSON.stringify(fit));
-    check(fit.botsEnd < fit.h, `${p.name}: mode, map and bots fit without scrolling`);
+    check(fit.botsEnd < fit.h, `${p.name}: mode and map fit without scrolling`);
   }
   check(await ada.eval(titles('Mode')) === 'Free for all,Team deathmatch,Arms race,Long Night', 'the four modes are offered');
   check(await ada.eval(titles('Map')) === 'Arena,Pine Ridge,Brine Works', 'free for all offers three maps');
@@ -44,20 +45,24 @@ try {
   check(await ada.eval('document.activeElement.getAttribute("role")') === 'radio', 'focus stays on the group');
   await ada.eval(`${radio('Mode', 'Team deathmatch')}.click()`);
   await sleep(2000);
+  await go(ada, 'Match setup');
+  await ada.shot(`${SHOTS}/start-setup.png`);
+  check(await ada.eval(`!!document.querySelector('[aria-label="Bots"]')`), 'weapons and bots are set before a match');
   await ada.eval(`${radio('Primary weapon', 'Bulwark LMG')}.click()`);
   await ada.eval(`${radio('Secondary weapon', 'Tern Pistol')}.click()`);
   await sleep(1500);
   check(JSON.stringify(await ada.eval('[__arena.settings().primary, __arena.settings().secondary]')) === '[6,3]', 'the weapon choice is in the saved settings');
+  await go(ada, 'Back');
   const tab = await ada.eval(`(async () => { document.getElementById('play').focus(); return document.activeElement.id; })()`);
   check(tab === 'play', 'Play can be focused');
-  await ada.eval(`document.getElementById('controlsBtn').click()`);
+  await go(ada, 'Controls');
   await sleep(200);
-  check(await ada.eval(`!document.getElementById('keysPanel').classList.contains('hidden')`), 'the controls list opens');
+  check(await ada.eval(`!!document.getElementById('keysPanel')?.offsetParent`), 'the controls list opens');
   await ada.shot(`${SHOTS}/start-controls.png`);
-  await ada.eval(`document.getElementById('controlsBtn').click()`);
+  await go(ada, 'Back');
   // With company a pick is only a draft, then a vote, and everybody sees who asked for what.
   const cy = await r.open('start', 'u3', 'Cy');
-  await sleep(2500);
+  for (let i = 0; i < 60 && (await ada.eval('__arena.session().humanCount()')) < 2; i++) await sleep(500);
   const voteOn = (p) => p.eval(`document.getElementById('vote').classList.contains('hidden') ? '' : document.getElementById('vote').textContent`);
   await ada.eval(`${radio('Map', 'Brine Works')}.click()`);
   await sleep(600);

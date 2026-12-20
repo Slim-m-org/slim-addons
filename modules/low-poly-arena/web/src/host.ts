@@ -21,7 +21,7 @@ import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
-import { newBody, overlapping, stepBody, bodyHeight, type Body } from './physics.ts';
+import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {

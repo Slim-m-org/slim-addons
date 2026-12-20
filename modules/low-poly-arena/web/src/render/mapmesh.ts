@@ -13,7 +13,6 @@ export interface MapMeshes { dull: BufferGeometry; metal: BufferGeometry; glow: 
 
 interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
 
-const STEEL = 0x8f979f;
 const DARK = 0x2b3038;
 const CONCRETE = 0xa7a69f;
 const AMBER = 0xffa63d;

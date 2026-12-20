@@ -9,7 +9,7 @@ import { ST_CHASE } from '../src/survival/foes.ts';
 import { useStation } from '../src/survival/gameuse.ts';
 import { svOf } from '../src/survival/game.ts';
 import { LOST_SECONDS, PUT_BACK_CLEAR, putFoeBack, watchProgress } from '../src/survival/gamesteps.ts';
-import { bossName, exitGateName, placeName, windLine, DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, activateLayout, spawnSpots, SQUARE_MAP, areaAt, areaOpen } from '../src/survival/layout.ts';
+import { bossName, exitGateName, placeName, DOORS, FROSTLINE_MAP, OPENINGS, STRIKE_DELAY_MS, STRIKE_NONE, activateLayout, spawnSpots, SQUARE_MAP, areaAt, areaOpen } from '../src/survival/layout.ts';
 import { parseFrame } from '../src/survival/pack.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { parseRoster, parseWorld } from '../src/wire.ts';
@@ -279,8 +279,8 @@ test('the words on screen name the place being played', () => {
     assert.ok(!/garage gate|THE NIGHT TOOK THE STATION|waits at the garage|\$\{KIND_NAMES\[KIND_BOSS\]/.test(code), `${f} names a place or a boss that only one map has`);
   }
   activateLayout(SQUARE_MAP);
-  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('rooftops')], ['tram stop', 'square', 'The Bellringer', true]);
+  assert.deepEqual([exitGateName(), placeName(), bossName()], ['tram stop', 'square', 'The Bellringer']);
   activateLayout(FROSTLINE_MAP);
-  assert.deepEqual([exitGateName(), placeName(), bossName(), windLine().includes('storm')], ['garage gate', 'station', 'Old Winter', true]);
+  assert.deepEqual([exitGateName(), placeName(), bossName()], ['garage gate', 'station', 'Old Winter']);
   activateLayout(SQUARE_MAP);
 });

@@ -193,7 +193,6 @@ test('the host accepts every speed the movement can reach and still refuses a te
   let top = 0;
   for (let frame = 0; frame < 20 * 14; frame++) {
     for (let k = 0; k < MOVE_STEPS * 3; k++) {
-      const t = frame * 0.05 + (k * DT);
       stepBody(w, b, { ...idle, fwd: 1, side: 0, sprint: true, yaw, jump: b.sliding && ++slid > 12, crouch: b.sliding || (b.onGround && speed(b) > 6.5 && b.slideWait === 0) }, DT);
       if (!b.sliding) slid = 0;
       if (b.z > 24) yaw = 0;

@@ -107,7 +107,6 @@ export const exitGateName = (): string => (current === SQUARE_MAP ? 'tram stop' 
 export const exitPlaceName = (): string => (current === SQUARE_MAP ? 'tram stop' : 'garage');
 export const placeName = (): string => (current === SQUARE_MAP ? 'square' : 'station');
 export const bossName = (): string => (current === SQUARE_MAP ? 'The Bellringer' : 'Old Winter');
-export const windLine = (): string => (current === SQUARE_MAP ? 'The wind drives them over the rooftops. Storm pay: 1.5x' : 'The storm drives them over the roof. Storm pay: 1.5x');
 
 export const areaAt = (x: number, z: number): number => areaAtNow(x, z);
 // A room is open when any door into it is.

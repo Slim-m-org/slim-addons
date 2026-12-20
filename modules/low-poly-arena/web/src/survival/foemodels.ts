@@ -6,10 +6,6 @@ export const SCALE: Array<[number, number, number]> = [[1.6, 1.6, 1.6], [1.25, 1
 // The boxes of each kind, facing -z with the feet at y 0. They are both what is drawn (render/foemesh.ts) and what a shot is tested
 // against. `joint` names the part that moves on its own when drawn: the head, or an arm swinging about its shoulder.
 
-const ICE = 0x9fd3e8;
-const ICE_HI = 0xbfe4f2;
-const IRON = 0x3a4047;
-const WIRE = 0x6e7782;
 const AMBER = 0xffb347;
 const CYAN = 0x7fe9ff;
 const EMBER = 0xff5a2a;

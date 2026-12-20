@@ -33,14 +33,12 @@ function div(cls: string, text = ''): HTMLElement {
   return e;
 }
 
-// Reads a tap on something the game draws itself: a reward card, a streak chip, the buy prompt, the zipline hint.
+// Reads a tap on something the game draws itself: a streak chip, the buy prompt, the zipline hint.
 export function targetOf(el: Element | null): Target | null {
   const at = (sel: string): Element | null => el?.closest(sel) ?? null;
-  const card = at('.sv .cards > div');
-  if (card?.parentElement) return { zone: 'pick', n: Array.prototype.indexOf.call(card.parentElement.children, card) + 1 };
   const chip = at('#streaks .chip');
   if (chip?.parentElement) return { zone: 'streak', n: Array.prototype.indexOf.call(chip.parentElement.children, chip) };
-  if (at('.sv .prompt')) return { zone: 'button', button: 'use' };
+  if (at('.svt-prompt')) return { zone: 'button', button: 'use' };
   if (at('#zipHint')) return { zone: 'button', button: 'zip' };
   return null;
 }

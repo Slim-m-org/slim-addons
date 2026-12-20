@@ -1,7 +1,7 @@
 import { FORGE_BASE } from './shop.ts';
 import { unpackOffer, packOffer } from './cards.ts';
 import { FOES } from './foes.ts';
-import { FIELD_HALF, OPENINGS, STRIKE_NONE, TRAPS } from './layout.ts';
+import { FIELD_HALF, OPENINGS, STRIKE_NONE } from './layout.ts';
 
 const KIND_COUNT = FOES.length;
 

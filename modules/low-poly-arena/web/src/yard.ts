@@ -248,7 +248,6 @@ function stair(w: Acc, ramp: Ramp): void {
   addRailBoxes(w.boxes, ramp, Y.rail);
 }
 
-const yaws = (x: number, z: number): number => Math.atan2(x, z);
 
 function spawnsFor(world: World): Spawn[] {
   const pts: Array<[number, number]> = [

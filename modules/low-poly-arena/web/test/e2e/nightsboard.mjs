@@ -21,6 +21,7 @@ try {
   await ada.eval(`${night({ crew: 1, time: 9120 })}; __arena.career().save(performance.now(), true)`);
   for (const p of [ada, bea]) {
     const press = (text) => p.eval(`[...document.querySelectorAll('#board .picks button')].find((b) => b.textContent === ${JSON.stringify(text)})?.click()`);
+    await p.eval("[...document.querySelectorAll('#overlay button')].find((b) => b.textContent.trim() === 'Leaderboard' && b.offsetParent)?.click()");
     check(await until(p, "!!document.querySelector('#board .picks')", 40000), `${p.name} sees the board`);
     await press('Tramway Square');
     await press('2 players');

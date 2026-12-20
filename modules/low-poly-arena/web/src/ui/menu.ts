@@ -24,6 +24,8 @@ export interface MenuParts {
   leave: () => void;
 }
 
+// Before a match there is no game to change yet.
+const MATCH_SETUP = 'Match setup';
 const TITLES: Record<Exclude<Page, 'home'>, string> = { settings: 'Settings', game: 'Change game', board: 'Leaderboard', camo: 'Camo', controls: 'Controls' };
 
 // The two menus of the game: the main menu before a match, and the short pause menu in one. Each opens its parts as a page of their own.
@@ -55,7 +57,7 @@ export class Menu {
       b.addEventListener('click', () => this.show(page));
       return b;
     };
-    this.tabs.append(tab('settings', 'Settings'), tab('board', 'Leaderboard'), tab('camo', 'Camo'), tab('controls', 'Controls'));
+    this.tabs.append(tab('game', MATCH_SETUP), tab('settings', 'Settings'), tab('board', 'Leaderboard'), tab('camo', 'Camo'), tab('controls', 'Controls'));
     const pauseButtons = [tab('settings', 'Settings'), tab('game', 'Change game')];
     const leave = make('button', 'ui-btn', 'Leave game');
     leave.type = 'button';
@@ -97,7 +99,7 @@ export class Menu {
     for (const [name, body] of this.pages) body.hidden = name !== this.page;
     this.root.querySelectorAll('.menupage-host').forEach((n) => n.remove());
     if (!home) {
-      this.pageTitle.textContent = TITLES[this.page as Exclude<Page, 'home'>];
+      this.pageTitle.textContent = this.main && this.page === 'game' ? MATCH_SETUP : TITLES[this.page as Exclude<Page, 'home'>];
       this.pageHead.after(this.pages.get(this.page) as HTMLElement);
       if (this.page === 'game') this.game.prepend(this.p.ask, this.p.modes, this.p.maps);
       return;

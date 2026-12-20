@@ -1,5 +1,4 @@
 // Timed here and not by the end of the animation, which never comes for someone who turned motion off.
-export const BANNER_MS = 3600;
 export const POP_MS = 1500;
 // How long the extra lines stay after the wave or the phase changed.
 export const DETAIL_MS = 2500;
@@ -13,9 +12,6 @@ export const CSS = `
 .svt-wave i{font-style:normal;opacity:.75;font-weight:500}
 .svt-wave .bar{width:200px;height:3px;margin:4px auto 0;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
 .svt-wave .bar div{height:100%;background:var(--accent)}
-.svt-banner{text-align:center;font-size:20px;letter-spacing:.14em;opacity:0;max-width:94vw;overflow-wrap:break-word}
-.svt-banner.show{animation:svbanner ${BANNER_MS}ms ease-out}
-@keyframes svbanner{0%{opacity:0;transform:scale(1.12)}8%{opacity:1;transform:scale(1)}78%{opacity:1}100%{opacity:0}}
 .svt-boss{width:min(420px,70vw);text-align:center;font-size:13px;letter-spacing:.14em}
 .svt-boss div{position:relative;height:7px;margin-top:3px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}
 .svt-boss div div{height:100%;margin:0;border:0;border-radius:0;background:#ff5a2a}
@@ -79,5 +75,5 @@ export const CSS = `
 .sv .over tr.best td{color:#ffd36a}
 .sv .over .next{opacity:.7;font-size:14px;margin-top:14px}
 body:has(#overlay:not(.hidden)) .sv{display:none}
-@media(prefers-reduced-motion:reduce){.svt-banner.show{animation:none;opacity:1}.sv .pop{position:static;animation:none}}
+@media(prefers-reduced-motion:reduce){.sv .pop{position:static;animation:none}}
 `;

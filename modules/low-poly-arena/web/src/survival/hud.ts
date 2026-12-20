@@ -5,9 +5,9 @@ import { clearZones, declutter, downLine, facing, turnTo, type Box } from './hud
 import { marksOf, MARK_POOL, tornWindows } from './hudmarks.ts';
 import { Hints } from './hints.ts';
 import { heldPerks, perkIcon } from './icons.ts';
-import { UPGRADES, bossName, exitName, exitPlaceName, placeName } from './layout.ts';
+import { bossName, placeName } from './layout.ts';
 import type { Prompt, SvMirror } from './mirror.ts';
-import { PHASE_ON, PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
+import { PHASE_OVER, PHASE_PREP, type SvFrame, type SvPlayer } from './pack.ts';
 import { clock } from './nights.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_NAMES, SPECIAL_RUSH, SPECIAL_WHITEOUT, WIN_WAVE } from './waves.ts';
 
@@ -40,22 +40,10 @@ export interface HudFeed {
 // Where the parts that share the screen with the rest of the game go.
 export interface HudSlots { top: HTMLElement; team: HTMLElement; corner: HTMLElement }
 
-const KEY_PICKS = ['1', '2', '3'];
-const PAD_PICKS = ['Up', 'Left', 'Right'];
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 // Names come from other people, and these lines are set as HTML.
 const plain = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
-
-// What the team is trying to do, in a few words; shown on Tab and for a moment when the wave changes.
-export function goalOf(z: SvFrame, me: SvPlayer | undefined): string {
-  if (me && me.offer.length > 0) return 'Pick a reward';
-  if (z.exit === 1) return `Everyone to the ${exitName()} pad`;
-  if (z.wave >= WIN_WAVE) return `Endless night. The ${exitName()} waits at the ${exitPlaceName()}`;
-  return `Reach wave ${WIN_WAVE}, then the ${exitName()}`;
-}
-
-
 
 // The survival screen: wave line, boss, status, the team, points, the reward strip, the prompt, labels in the world, and the end of the run.
 export class SurvivalHud {
@@ -76,8 +64,6 @@ export class SurvivalHud {
   private readonly mine: HTMLElement[];
   private readonly hints = new Hints();
   private last = new Map<string, string>();
-  private base = new Map<number, { kills: number; repairs: number; revives: number }>();
-  private baseWave = -1;
   private changeKey = '';
   private detailUntil = 0;
 
@@ -163,9 +149,6 @@ export class SurvivalHud {
     window.setTimeout(() => p.remove(), POP_MS);
   }
 
-  // The announcement banners are cut: the wave line, the team list and the story lines say it.
-  banner(_title: string, _sub: string, _color: number): void {}
-
   private showWave(z: SvFrame): void {
     this.shown(this.wave, true);
     if (z.phase === PHASE_PREP && z.breakMs > 0) {
@@ -210,14 +193,8 @@ export class SurvivalHud {
     this.text('pts', this.pts, `<b>${me?.points ?? 0}</b><i>points</i>${perks ? `<div class="perks">${perks}</div>` : ''}`);
   }
 
-  private trackWave(z: SvFrame): void {
-    if (z.phase !== PHASE_ON || this.baseWave === z.wave) return;
-    this.baseWave = z.wave;
-    this.base = new Map(z.players.map((p) => [p.slot, { kills: p.kills, repairs: p.repairs, revives: p.revives }]));
-  }
 
   private showTeam(f: HudFeed, z: SvFrame, more: boolean): void {
-    this.trackWave(z);
     const many = z.players.length > 1;
     this.shown(this.team, many);
     if (!many) return;

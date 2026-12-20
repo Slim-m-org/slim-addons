@@ -3,7 +3,7 @@ import { SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
 import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
-import { areaAt, areaOpen, BOARDS, DOORS, EDGE_X, EDGE_Z, EXIT_PAD, HALL_SPAWNS, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { areaAt, areaOpen, BOARDS, DOORS, EDGE_X, EDGE_Z, EXIT_PAD, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
 import { GUNS_CARRIED, forgeCost, forgeLevel, gunsOf } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';

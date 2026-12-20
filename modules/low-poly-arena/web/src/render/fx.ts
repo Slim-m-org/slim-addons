@@ -10,7 +10,6 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { Tracers, type View } from './tracer.ts';
 import { fleckScale } from './fleck.ts';
 
-const MAX_TRACERS = 40;
 const MAX_PARTICLES = 320;
 const MAX_PUFFS = 160;
 const MAX_HOLES = 200;
