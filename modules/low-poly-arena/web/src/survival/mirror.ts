@@ -166,7 +166,11 @@ export class SvMirror {
     this.tracks.clear();
   }
 
+  // Told of every frame as it comes in, also while the page is hidden and draws nothing.
+  heard: ((z: SvFrame) => void) | null = null;
+
   apply(T: number, z: SvFrame): void {
+    this.heard?.(z);
     this.prev = this.frame;
     this.frame = z;
     this.lastT = T;

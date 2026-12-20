@@ -8,10 +8,15 @@ const MAX_TIME = 864000;
 // Joining later than this does not count as having played the night.
 const JOIN_BY = 2;
 
-// Times are in tenths of a second; `at` is how long the run of the furthest wave took, which tells its team mates apart from others.
-export interface Best { time: number; wave: number; at: number }
+// Nobody can be through ten waves sooner than this, so a shorter time was made up.
+const MIN_ESCAPE = 1200;
+// A new host may lead a run back a few seconds; a clock further back than this is another run.
+const REWIND = 900;
+
+// Times are in tenths of a second. `kills` goes with the fastest escape; `at` and `atKills` are the time and the kills of the furthest night. They tell one run from another.
+export interface Best { time: number; kills: number; wave: number; at: number; atKills: number }
 export type Nights = Record<string, Best>;
-export interface Night { map: number; crew: number; won: boolean; time: number; wave: number }
+export interface Night { map: number; crew: number; won: boolean; time: number; wave: number; kills: number }
 export interface NightRow { value: Nights; name: string; me: boolean }
 export interface Entry { names: string[]; me: boolean; time: number; wave: number }
 
@@ -38,17 +43,18 @@ export function cleanNights(raw: unknown): Nights {
   for (const [key, v] of Object.entries(raw).slice(0, 64)) {
     if (!/^\d{1,2}-[1-4]$/.test(key) || typeof v !== 'object' || v === null) continue;
     const r = v as Record<string, unknown>;
-    out[key] = { time: whole(r.time, MAX_TIME), wave: whole(r.wave, 9999), at: whole(r.at, MAX_TIME) };
+    const time = whole(r.time, MAX_TIME);
+    out[key] = { time: time < MIN_ESCAPE ? 0 : time, kills: whole(r.kills, 999999), wave: whole(r.wave, 9999), at: whole(r.at, MAX_TIME), atKills: whole(r.atKills, 999999) };
   }
   return out;
 }
 
 export function addNight(old: Nights, n: Night): Nights {
   const key = slotKey(n.map, n.crew);
-  const was = old[key] ?? { time: 0, wave: 0, at: 0 };
-  const time = n.won && n.wave >= WIN_WAVE && n.time > 0 && (was.time === 0 || n.time < was.time) ? n.time : was.time;
-  const further = n.wave > was.wave;
-  return { ...old, [key]: { time, wave: further ? n.wave : was.wave, at: further ? n.time : was.at } };
+  const was = old[key] ?? { time: 0, kills: 0, wave: 0, at: 0, atKills: 0 };
+  const faster = n.won && n.wave >= WIN_WAVE && n.time >= MIN_ESCAPE && (was.time === 0 || n.time < was.time);
+  const further = n.wave > was.wave || (n.wave === was.wave && n.time < was.at);
+  return { ...old, [key]: { ...was, ...(faster ? { time: n.time, kills: n.kills } : {}), ...(further ? { wave: n.wave, at: n.time, atKills: n.kills } : {}) } };
 }
 
 // Watches the frames of a run and hands over its result once, for somebody who was there from the start.
@@ -56,24 +62,27 @@ export class NightWatch {
   private there = false;
   private told = false;
   private wave = 0;
+  private time = 0;
 
   step(map: number, f: SvFrame | null, slot: number): Night | null {
     if (!f) return null;
-    if (f.phase !== PHASE_OVER && (this.told || f.wave < this.wave)) {
+    const again = (f.wave === 0 && this.wave > 0) || f.time < this.time - REWIND;
+    if (f.phase !== PHASE_OVER && (this.told || again)) {
       this.there = false;
       this.told = false;
     }
     this.wave = f.wave;
+    this.time = f.time;
     const playing = f.players.some((p) => p.slot === slot);
     if (playing && f.wave <= JOIN_BY) this.there = true;
     if (f.phase !== PHASE_OVER || this.told) return null;
     this.told = true;
     if (!this.there || !playing || f.time <= 0 || f.wave < 1) return null;
-    return { map, crew: Math.min(4, Math.max(1, f.crew)), won: f.won, time: f.time, wave: f.wave };
+    return { map, crew: Math.min(4, Math.max(1, f.crew)), won: f.won, time: f.time, wave: f.wave, kills: f.kills };
   }
 }
 
-// People who were in the same run hold the same numbers, so they share a line.
+// People who were in the same run hold the same numbers, so they share a line; a lone player never does.
 function teams(rows: Array<{ id: string; name: string; me: boolean; time: number; wave: number }>): Entry[] {
   const by = new Map<string, Entry>();
   for (const r of rows) {
@@ -86,12 +95,12 @@ function teams(rows: Array<{ id: string; name: string; me: boolean; time: number
 }
 
 export function fastest(rows: NightRow[], map: number, crew: number): Entry[] {
-  const got = rows.flatMap((r) => { const b = r.value[slotKey(map, crew)]; return b && b.time > 0 ? [{ id: String(b.time), name: r.name, me: r.me, time: b.time, wave: 0 }] : []; });
+  const got = rows.flatMap((r, i) => { const b = r.value[slotKey(map, crew)]; return b && b.time > 0 ? [{ id: crew === 1 ? String(i) : `${b.time}/${b.kills}`, name: r.name, me: r.me, time: b.time, wave: 0 }] : []; });
   return teams(got).sort((a, b) => a.time - b.time);
 }
 
 export function furthest(rows: NightRow[], map: number, crew: number): Entry[] {
-  const got = rows.flatMap((r) => { const b = r.value[slotKey(map, crew)]; return b && b.wave > 0 ? [{ id: `${b.wave}/${b.at}`, name: r.name, me: r.me, time: b.at, wave: b.wave }] : []; });
+  const got = rows.flatMap((r, i) => { const b = r.value[slotKey(map, crew)]; return b && b.wave > 0 ? [{ id: crew === 1 ? String(i) : `${b.wave}/${b.at}/${b.atKills}`, name: r.name, me: r.me, time: b.at, wave: b.wave }] : []; });
   return teams(got).sort((a, b) => b.wave - a.wave || a.time - b.time);
 }
 
@@ -99,6 +108,7 @@ export function furthest(rows: NightRow[], map: number, crew: number): Entry[] {
 export class NightLog {
   private waiting: Night[] = [];
   private busy = false;
+  private last: NightRow[] = [];
 
   constructor(private readonly store: () => NightStore | null) {}
 
@@ -123,8 +133,14 @@ export class NightLog {
     }
   }
 
+  // A list that cannot be read keeps the last one, so the rest of the leaderboard still shows.
   async board(): Promise<NightRow[]> {
-    const rows = (await this.store()?.list({ key: KEY })) ?? [];
-    return rows.map((r) => ({ value: cleanNights(r.value), name: r.name, me: r.mine }));
+    try {
+      const rows = (await this.store()?.list({ key: KEY })) ?? [];
+      this.last = rows.map((r) => ({ value: cleanNights(r.value), name: r.name, me: r.mine }));
+    } catch {
+      return this.last;
+    }
+    return this.last;
   }
 }

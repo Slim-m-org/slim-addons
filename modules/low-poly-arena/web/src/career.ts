@@ -6,6 +6,7 @@ import { NightLog, type NightRow, type NightStore } from './survival/nights.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 
 const REFRESH_MS = 30000;
+const NIGHT_RETRY_MS = 5000;
 
 // Joins the lifetime numbers, the server's storage and the leaderboard on the start screen.
 export class Career {
@@ -14,6 +15,7 @@ export class Career {
   readonly camos: CamoLocker;
   readonly nights: NightLog;
   private readAt = -1e9;
+  private triedAt = -1e9;
   private reading = false;
 
   constructor(net: () => Net | null, private readonly show: (rows: Ranked[] | null, nights: NightRow[]) => void, private readonly changed: () => void = () => undefined) {
@@ -38,12 +40,16 @@ export class Career {
   }
 
   save(nowMs: number, force = false): void {
-    void this.nights.flush().then((saved) => {
-      if (saved) this.readAt = -1e9;
-    });
+    this.sendNights();
     void this.stats.flush(nowMs, force).then((saved) => {
       if (saved) this.readAt = -1e9;
       this.changed();
+    });
+  }
+
+  private sendNights(): void {
+    void this.nights.flush().then((saved) => {
+      if (saved) this.readAt = -1e9;
     });
   }
 
@@ -54,6 +60,10 @@ export class Career {
 
   // Called while the start screen is up.
   refresh(nowMs: number): void {
+    if (nowMs - this.triedAt > NIGHT_RETRY_MS) {
+      this.triedAt = nowMs;
+      this.sendNights();
+    }
     if (this.reading || !this.store.limits || nowMs - this.readAt < REFRESH_MS) return;
     this.reading = true;
     this.readAt = nowMs;

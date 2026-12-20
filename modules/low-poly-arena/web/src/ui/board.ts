@@ -16,8 +16,9 @@ const NIGHTS_SHOWN = 5;
 
 const BOARDS: Array<[string, string]> = [['players', 'Players'], ...SURVIVAL_MAPS.map((id): [string, string] => [String(id), MAP_LABELS[id].replace(/ \(.*/, '')])];
 
-function table(heads: Array<[string, string]>, rows: Array<{ me: boolean; cells: string[] }>): HTMLTableElement {
+function table(heads: Array<[string, string]>, rows: Array<{ me: boolean; cells: string[] }>, cls = ''): HTMLTableElement {
   const t = document.createElement('table');
+  t.className = cls;
   const head = t.createTHead().insertRow();
   for (const [text, hint] of heads) {
     const th = document.createElement('th');
@@ -29,7 +30,11 @@ function table(heads: Array<[string, string]>, rows: Array<{ me: boolean; cells:
   for (const r of rows) {
     const tr = body.insertRow();
     if (r.me) tr.className = 'me';
-    for (const text of r.cells) tr.insertCell().textContent = text;
+    for (const text of r.cells) {
+      const cell = tr.insertCell();
+      cell.textContent = text;
+      cell.title = text;
+    }
   }
   return t;
 }
@@ -55,6 +60,7 @@ export class Board {
   private nights: NightRow[] = [];
   private tab = 'players';
   private crew = 1;
+  private drawn = '';
 
   constructor() {
     this.box.id = 'board';
@@ -64,6 +70,9 @@ export class Board {
   show(rows: Ranked[] | null, nights: NightRow[] = []): void {
     this.box.hidden = rows === null;
     if (rows === null) return;
+    const data = JSON.stringify([rows, nights]);
+    if (data === this.drawn) return;
+    this.drawn = data;
     this.rows = rows;
     this.nights = nights;
     this.draw();
@@ -77,23 +86,31 @@ export class Board {
     for (const [value, text] of list) {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = 'ui-btn ui-btn--sm';
       b.textContent = text;
       b.setAttribute('aria-pressed', String(value === now));
       b.addEventListener('click', () => {
         set(value);
         this.draw();
-        this.box.querySelector<HTMLButtonElement>(`.picks[aria-label="${label}"] [aria-pressed="true"]`)?.focus();
+        this.focus(label);
       });
       row.append(b);
     }
     return row;
   }
 
+  private focus(label: string | undefined | null): void {
+    if (label) this.box.querySelector<HTMLButtonElement>(`.picks[aria-label="${label}"] [aria-pressed="true"]`)?.focus();
+  }
+
+  // A redraw keeps the keyboard in the group it was in.
   private draw(): void {
+    const held = this.box.contains(document.activeElement) ? document.activeElement?.closest('.picks')?.getAttribute('aria-label') : null;
     const title = document.createElement('h3');
     title.textContent = 'Leaderboard';
     const tabs = this.pick(BOARDS, this.tab, 'Leaderboard', (v) => (this.tab = v));
     this.box.replaceChildren(title, tabs, ...(this.tab === 'players' ? this.players() : this.night(Number(this.tab))));
+    this.focus(held);
   }
 
   private players(): HTMLElement[] {
@@ -107,8 +124,8 @@ export class Board {
     const far = top(furthest(this.nights, map, this.crew), NIGHTS_SHOWN).map(([e, i]) => ({ me: e.me, cells: [`${i + 1}. ${e.names.join(', ')}`, String(e.wave)] }));
     return [
       crews,
-      fast.length ? table([['Fastest escape', 'From the first wave until the way out leaves'], ['Time', '']], fast) : say('No escapes yet. The clock runs from the first wave until you leave.'),
-      ...(far.length ? [table([['Furthest night', 'The last wave reached'], ['Wave', '']], far)] : []),
+      fast.length ? table([['Fastest escape', 'From the first wave until the way out leaves'], ['Time', '']], fast, 'night') : say('No escapes yet. The clock runs from the first wave until you leave.'),
+      ...(far.length ? [table([['Furthest night', 'The last wave reached'], ['Wave', '']], far, 'night')] : []),
     ];
   }
 }

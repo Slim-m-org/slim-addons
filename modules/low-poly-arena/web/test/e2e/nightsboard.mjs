@@ -10,7 +10,7 @@ const until = async (page, expr, ms = 20000) => {
   for (let t = 0; t < ms; t += 250) { if (await page.eval(expr)) return true; await sleep(250); }
   return false;
 };
-const night = (o) => `__arena.career().nights.add(${JSON.stringify({ map: 4, crew: 2, won: true, time: 7614, wave: 10, ...o })})`;
+const night = (o) => `__arena.career().nights.add(${JSON.stringify({ map: 4, crew: 2, won: true, time: 7614, wave: 10, kills: 300, ...o })})`;
 try {
   const ada = await r.open('records', 'u1', 'Ada', { width: 1280, height: 720 });
   const bea = await r.open('records', 'u2', 'Bea', { width: 390, height: 844 });

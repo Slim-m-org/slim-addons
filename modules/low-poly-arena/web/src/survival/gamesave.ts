@@ -34,7 +34,7 @@ export function frameOf(g: SurvivalGame): SvFrame {
   return {
     special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(), steam: Math.floor(g.ventClock() / 100) % 3600, strike: g.strikeAt === NO_STRIKE ? STRIKE_NONE : Math.max(-200, Math.min(STRIKE_NONE - 1, Math.round((g.strikeAt - g.ventClock()) / 100))),
     wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
-    kills: g.kills, earned: g.earned, time: Math.round(g.runSecs * 10), crew: g.crew, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
+    kills: g.kills, earned: g.earned, time: g.timed ? Math.round(g.runSecs * 10) : 0, crew: g.crew, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
   };
 }
 
@@ -79,6 +79,7 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   g.boards = saved.boards.slice();
   g.doors = saved.doors;
   g.kills = saved.kills;
+  g.timed = saved.wave === 0 || saved.time > 0;
   g.runSecs = saved.time / 10;
   g.crew = saved.crew;
   g.won = saved.won;
