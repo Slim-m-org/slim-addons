@@ -215,11 +215,13 @@ test('the weapons of 0.5.0 can be bought at the walls, and the host lets you fir
   p.points = 100000;
   const walls = STATIONS.filter((s) => s.kind === 'wall');
   assert.deepEqual(walls.map((s) => s.item).sort((x, y) => x - y), [1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
-  for (const s of walls) assert.ok(buyStation(p, a.ent, s.id));
-  assert.deepEqual(ownedList(p.owned), [0, 1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
-  assert.deepEqual(h.loadoutOf(a.ent), [0, 1, 2, 4, 5, 6, 7, 11, 12, 13, 14]);
-  const z = parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h))));
-  assert.equal(z.players[0].owned, p.owned, 'every weapon bit reaches the other pages');
+  for (const s of walls) {
+    assert.ok(buyStation(p, a.ent, s.id));
+    assert.ok(h.loadoutOf(a.ent).includes(s.item));
+    assert.deepEqual(h.loadoutOf(a.ent), ownedList(p.owned));
+    const z = parseFrame(JSON.parse(JSON.stringify((SURVIVAL.frame as (x: Host) => unknown)(h))));
+    assert.equal(z.players[0].owned, p.owned, 'every weapon bit reaches the other pages');
+  }
 });
 
 test('a spare life brings you back up on your feet and is spent, then the next fall is a real one', () => {
