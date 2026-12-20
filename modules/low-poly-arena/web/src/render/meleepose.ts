@@ -2,7 +2,7 @@ import { SWING_SECONDS } from '../melee.ts';
 
 // How far the gun or blade is moved from where it rests, in the view model's own space: metres and radians.
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
-export type Clip = 'slashA' | 'slashB' | 'bash' | 'stab' | 'draw';
+export type Clip = 'slashA' | 'slashB' | 'bash' | 'stab' | 'draw' | 'inspect' | 'inspectBlade';
 
 export const REST: Pose = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 
@@ -20,12 +20,20 @@ const STAB: Keys = [[0, REST], [0.3, P(0.07, 0.04, 0.09, 0.28, -0.25, -0.2)], [0
 // Up from below with a turn of the wrist, a little past rest and back.
 const DRAW: Keys = [[0, P(0.04, -0.26, 0.08, -0.7, 0.5, 1.4)], [0.55, P(-0.01, 0.02, -0.02, 0.12, -0.2, -0.22)], [0.8, P(0, -0.006, 0.004, -0.03, 0.05, 0.05)], [1, REST]];
 
+// One side of the weapon held up to the light, then turned over to the other, long enough to look at its camo.
+const INSPECT: Keys = [[0, REST], [0.14, P(-0.045, 0.045, 0.02, 0.12, 0.95, 0.3)], [0.42, P(-0.05, 0.05, 0.02, 0.06, 1.12, 0.42)], [0.58, P(-0.02, 0.05, 0.05, 0.25, -0.75, -0.7)], [0.86, P(-0.015, 0.055, 0.05, 0.2, -0.92, -0.85)], [1, REST]];
+const INSPECT_BLADE: Keys = [[0, REST], [0.16, P(-0.05, 0.05, 0.02, 0.3, 0.9, -0.6)], [0.44, P(-0.055, 0.055, 0.02, 0.35, 1.05, -0.8)], [0.6, P(-0.04, 0.05, 0.03, 0.2, 0.8, 1.9)], [0.86, P(-0.045, 0.055, 0.03, 0.25, 0.95, 2.15)], [1, REST]];
+
+export const isInspect = (clip: Clip): boolean => clip === 'inspect' || clip === 'inspectBlade';
+
 const CLIPS: Record<Clip, { keys: Keys; secs: number }> = {
   slashA: { keys: SLASH_A, secs: SWING_SECONDS + 0.08 },
   slashB: { keys: SLASH_B, secs: SWING_SECONDS + 0.08 },
   bash: { keys: BASH, secs: SWING_SECONDS },
   stab: { keys: STAB, secs: 0.55 },
   draw: { keys: DRAW, secs: 0.55 },
+  inspect: { keys: INSPECT, secs: 3.4 },
+  inspectBlade: { keys: INSPECT_BLADE, secs: 3 },
 };
 
 export const clipSeconds = (clip: Clip): number => CLIPS[clip].secs;
