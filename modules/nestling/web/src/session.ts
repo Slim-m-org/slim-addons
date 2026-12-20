@@ -1,4 +1,4 @@
-import { ASK_MS, BEAT_MS, HOST_QUIET_MS, LOST_SHOW_MS, SYNC_GAP_MS } from './consts.ts';
+import { ASK_MS, BEAT_MS, HOST_QUIET_MS, LOST_SHOW_MS, NUDGE_GAP_MS, SYNC_GAP_MS } from './consts.ts';
 import type { PeerInfo, Transport, WelcomeInfo } from '../../../../web-shared/src/net.ts';
 import type { Entry } from './rules/codec.ts';
 import type { Act, Config } from './rules/game.ts';
@@ -47,6 +47,9 @@ export class Session {
   lostAt = 0;
   nudgedBy = '';
   nudgedAt = -1e9;
+  private nudgeReadyAt = -1e9;
+  private nudgeSent = false;
+  private nudgeNoOne = -1e9;
   viewAt = 0;
   private readonly asm = new Assembler();
   private lastPublish = 0;
@@ -190,6 +193,44 @@ export class Session {
 
   nudgeLine(): string {
     return this.nudgedBy && this.o.clock() - this.nudgedAt < LOST_SHOW_MS ? `${this.nudgedBy} is waiting for you` : '';
+  }
+
+  // Milliseconds until this page may nudge again; the button stays off until then.
+  nudgeWait(): number {
+    return Math.max(0, Math.ceil(this.nudgeReadyAt - this.o.clock()));
+  }
+
+  // What the person who nudged is told: that it went out, or that it was held back, and when to try again.
+  nudgeNote(): string {
+    const now = this.o.clock();
+    const wait = this.nudgeWait();
+    if (wait > 0) return `${this.nudgeSent ? 'Nudge sent' : 'Nudged a moment ago'}. You can nudge again in ${Math.ceil(wait / 1000)} s.`;
+    return now - this.nudgeNoOne < LOST_SHOW_MS / 2 ? 'There is nobody to nudge right now.' : '';
+  }
+
+  private nudgeResult(sent: boolean, wait: number): void {
+    const now = this.o.clock();
+    this.nudgeSent = sent;
+    this.nudgeReadyAt = now + wait;
+    if (!sent && wait === 0) this.nudgeNoOne = now;
+  }
+
+  private gotNudge(by: string): void {
+    this.nudgedBy = cleanName(by);
+    this.nudgedAt = this.o.clock();
+  }
+
+  // Tells each person who may be nudged now; the host reaches itself without the relay.
+  private nudgeFrom(by: string, t: Table): void {
+    const r = t.nudgeBy(by);
+    const name = t.nameOf(by);
+    for (const pid of r.sent) {
+      if (pid === this.selfId) this.gotNudge(name);
+      else this.sendTo(pid, { t: 'Z', by: name });
+    }
+    if (by === this.selfId) this.nudgeResult(r.sent.length > 0, r.wait);
+    else this.sendTo(by, { t: 'Y', sent: r.sent.length > 0, wait: r.wait });
+    this.o.events?.changed();
   }
 
   // A short-lived line for the banner after a takeover that found an older copy.
@@ -354,7 +395,7 @@ export class Session {
         if (t.cover(from, m.i)) this.publish(true);
         return;
       case 'nudge':
-        for (const pid of t.nudge(from)) this.sendTo(pid, { t: 'Z', by: t.nameOf(from) });
+        this.nudgeFrom(from, t);
         return;
     }
   }
@@ -397,8 +438,10 @@ export class Session {
         this.lostAt = this.o.clock();
         break;
       case 'Z':
-        this.nudgedBy = cleanName(m.by);
-        this.nudgedAt = this.o.clock();
+        this.gotNudge(m.by);
+        break;
+      case 'Y':
+        this.nudgeResult(m.sent, m.wait);
         break;
     }
     this.o.events?.changed();
@@ -434,9 +477,9 @@ export class Session {
   }
 
   nudge(): void {
-    if (this.isHost && this.table) {
-      for (const pid of this.table.nudge(this.selfId)) this.sendTo(pid, { t: 'Z', by: this.table.nameOf(this.selfId) });
-    } else this.send({ t: 'nudge' });
+    if (this.nudgeWait() > 0) return;
+    if (this.isHost && this.table) this.nudgeFrom(this.selfId, this.table);
+    else if (this.send({ t: 'nudge' })) this.nudgeResult(true, NUDGE_GAP_MS);
   }
 
   claim(i: number): void {

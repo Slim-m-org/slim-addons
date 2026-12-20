@@ -19,6 +19,7 @@ export type FromHost =
   | { t: 'end'; why: string }
   | { t: 'Q' }
   | { t: 'Z'; by: string }
+  | { t: 'Y'; sent: boolean; wait: number }
   | { t: 'M'; n: number };
 
 export interface Lobby {
@@ -73,6 +74,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isStr = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max;
 const arr = (v: unknown, max: number): v is unknown[] => Array.isArray(v) && v.length <= max;
 
+const okDiscard = (v: unknown): boolean => v === undefined || ints(v, 0, 400, 120);
+
 const okGen = (v: unknown): boolean => v === undefined || isFiniteInt(v, 0, 1000000);
 
 function validLobby(l: unknown): boolean {
@@ -85,7 +88,7 @@ function validLobby(l: unknown): boolean {
 function validG(f: Record<string, unknown>): boolean {
   const g = f.g;
   if (!isFiniteInt(f.v, 0, 1000000) || !isObj(g) || !arr(g.seats, 5) || !isFiniteInt(g.v, 0, 1000000)) return false;
-  if (!arr(g.pantry, 12) || !arr(g.display, 12) || !arr(g.goals, 8) || !arr(g.weather, 8) || !isObj(g.mods) || !isStr(g.phase, 8)) return false;
+  if (!arr(g.pantry, 12) || !arr(g.display, 12) || !okDiscard(g.discard) || !arr(g.goals, 8) || !arr(g.weather, 8) || !isObj(g.mods) || !isStr(g.phase, 8)) return false;
   return g.seats.every((x) => isObj(x) && isStr(x.name, 80) && arr(x.food, 4));
 }
 
@@ -105,6 +108,7 @@ export function parseFromHost(d: unknown): FromHost | null {
     case 'N': return isFiniteInt(d.v, 0, 1000000) && arr(d.n, 100) ? (d as FromHost) : null;
     case 'end': return isStr(d.why, 300) ? (d as FromHost) : null;
     case 'Z': return isStr(d.by, 80) ? (d as FromHost) : null;
+    case 'Y': return typeof d.sent === 'boolean' && isFiniteInt(d.wait, 0, 600000) ? (d as FromHost) : null;
     case 'M': return isFiniteInt(d.n, 0, 1000000) ? (d as FromHost) : null;
     default: return null;
   }

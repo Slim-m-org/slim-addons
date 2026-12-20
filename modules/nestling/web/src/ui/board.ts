@@ -6,7 +6,7 @@ import { foodIcon, rowScene } from './art.ts';
 import { handCard, tile } from './cards.ts';
 import { h } from '../../../../../web-shared/src/dom.ts';
 import { ACTION_ICON } from './icons.ts';
-import { previewable } from './sheets.ts';
+import { previewable } from './hover.ts';
 import { boardOf, stockOf, type Env, type Mode } from './types.ts';
 
 export interface Pick { row: number; slot: number }

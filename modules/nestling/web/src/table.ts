@@ -172,19 +172,29 @@ export class Table {
     this.touch();
   }
 
-  // People waiting on this person's move get a nudge at most once in a while; returns who to tell.
-  nudge(pid: string): string[] {
+  // Asks who the table may nudge now and how long until it may again; a person is nudged at most once per gap.
+  nudgeBy(pid: string): { sent: string[]; wait: number } {
     const g = this.g;
-    if (!g || this.seatOf(pid) < 0) return [];
+    if (!g || this.seatOf(pid) < 0) return { sent: [], wait: 0 };
     const now = this.clock();
-    const out: string[] = [];
+    const sent: string[] = [];
+    let wait = 0;
     for (const i of waitingOn(g)) {
       const s = this.seats[i];
-      if (s.bot || s.pid === '' || s.pid === pid || now - (this.nudged.get(s.pid) ?? -1e9) < NUDGE_GAP_MS) continue;
+      if (s.bot || s.pid === '' || s.pid === pid) continue;
+      const left = NUDGE_GAP_MS - (now - (this.nudged.get(s.pid) ?? -1e9));
+      if (left > 0) {
+        wait = wait === 0 ? left : Math.min(wait, left);
+        continue;
+      }
       this.nudged.set(s.pid, now);
-      out.push(s.pid);
+      sent.push(s.pid);
     }
-    return out;
+    return { sent, wait: sent.length > 0 ? NUDGE_GAP_MS : Math.ceil(wait) };
+  }
+
+  nudge(pid: string): string[] {
+    return this.nudgeBy(pid).sent;
   }
 
   // Someone seated lets a bot play for a person who is away and holds everybody up.

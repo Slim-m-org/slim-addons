@@ -34,6 +34,7 @@ export interface PubView {
   pantry: number[];
   display: number[];
   deckN: number;
+  discard?: number[];
   weather: string[];
   goals: string[];
   mods: Mods;
@@ -74,6 +75,7 @@ export function snapshot(g: Game, tid: string, away: boolean[], swap: boolean, o
     pantry: g.pantry.map((f) => FOOD_ORDER.indexOf(f)),
     display: g.display.slice(),
     deckN: g.deck.length,
+    discard: g.discard.slice(),
     weather: g.weather,
     goals: g.goals,
     mods: mods(g),

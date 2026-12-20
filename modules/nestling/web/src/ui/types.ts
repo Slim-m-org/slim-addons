@@ -16,6 +16,8 @@ export interface Model {
   cover(seat: number): void;
   readonly name: string;
   nudgeLine(): string;
+  nudgeWait(): number;
+  nudgeNote(): string;
 }
 
 export interface Mode {
