@@ -76,8 +76,8 @@
     "max_players": 5,
     "shared_data": true,
     "artifact": {
-      "path": "modules/nestling/0.1.4/app.html",
-      "sha256": "7a9630d486f49c1d74a935bf96cec89bf43f6f85ad23151896078246edd5e1c2"
+      "path": "modules/nestling/0.1.5/app.html",
+      "sha256": "4de197bfdfc710d7f834e10e2c79e283c167c7385988e0a4ae2e0e56389dcca3"
     }
   },
   "permissions": [

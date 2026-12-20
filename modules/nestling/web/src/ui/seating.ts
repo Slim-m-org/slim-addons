@@ -13,7 +13,6 @@ export function watching(v: PubView, model: Model): HTMLElement[] {
 
 // Someone else is slow to move: let the table nudge them, or let a bot play while they are away.
 export function nudgeButton(v: PubView, me: number, model: Model): HTMLElement | null {
-<<<<<<< HEAD
   const others = v.waiting.filter((i) => i !== me && v.seats[i] && !v.seats[i].bot);
   if (others.length === 0) return null;
   const here = others.filter((i) => !v.seats[i].away);
@@ -23,13 +22,6 @@ export function nudgeButton(v: PubView, me: number, model: Model): HTMLElement |
   b.disabled = wait > 0;
   const note = model.nudgeNote();
   return h('span', { class: 'nudgebox' }, b, note ? h('span', { class: 'nudgenote ui-dim', attrs: { role: 'status' }, text: note }) : null);
-=======
-  const pend = v.pend;
-  const who = pend ? v.seats[pend.seat] : null;
-  if (!pend || !who || pend.seat === me || who.bot) return null;
-  if (who.away) return btn('Let a bot play', () => model.cover(pend.seat), false, 'ui-btn--sm');
-  return btn('Nudge', () => model.nudge(), false, 'ui-btn--sm');
->>>>>>> origin/main
 }
 
 // A habitat label shows its whole name or just its icon, never half a word.

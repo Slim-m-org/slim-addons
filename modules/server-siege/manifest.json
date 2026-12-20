@@ -9,12 +9,8 @@
     {
       "version": "0.1.5",
       "changes": [
-<<<<<<< HEAD
-        "A bot no longer plays for a person who is in another window or has lost the connection. Their money waits for them."
-=======
         "A bot no longer plays for a person who is in another window or has lost the connection. Their money waits for them.",
         "When somebody leaves, a teammate can let a bot play their seat until they are back."
->>>>>>> origin/main
       ]
     },
     {
@@ -83,11 +79,7 @@
     "shared_data": false,
     "artifact": {
       "path": "modules/server-siege/0.1.5/app.html",
-<<<<<<< HEAD
-      "sha256": "cdea8cd3ecaaed5a16c1bbe5d7abd12dca645c9b64384cf72372c16f5a96997c"
-=======
       "sha256": "d549b5604d364a32048d2b1d3c02899895345e3d4e68730a675fb3b4e5766398"
->>>>>>> origin/main
     }
   },
   "permissions": [

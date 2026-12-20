@@ -11,11 +11,8 @@ import { STATIONS } from '../src/survival/layout.ts';
 import { promptFor } from '../src/survival/prompt.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { GUNS_CARRIED, gunsOf, ownedList, swapsOut, takeWeapon } from '../src/survival/shop.ts';
-<<<<<<< HEAD
-=======
 import { LocalPlayer } from '../src/player.ts';
 import { SvMirror } from '../src/survival/mirror.ts';
->>>>>>> origin/main
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { advance, Hand } from './survivalbot.ts';
 
@@ -90,8 +87,6 @@ test('nobody buys ammunition for a blade, and a blade in hand does not make ammu
   ent.weapon = BLADE;
   assert.equal(ask(box, false)!.price, rifle);
 });
-<<<<<<< HEAD
-=======
 
 test('somebody back on their feet has the blade in hand only when it is all they own', () => {
   const me = new LocalPlayer();
@@ -116,4 +111,3 @@ test('a page with full guns keeps the use key to itself at an ammunition crate, 
   assert.equal(ask(box, true)!.idle, true);
   assert.notEqual(ask(box, false)!.idle, true);
 });
->>>>>>> origin/main

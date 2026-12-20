@@ -10,11 +10,7 @@ export type ToHost =
   | { t: 'claim'; i: number }
   | { t: 'have'; tid: string; v: number; gen?: number }
   | { t: 'hid'; on: boolean }
-<<<<<<< HEAD
   | { t: 'nudge'; seat?: number }
-=======
-  | { t: 'nudge' }
->>>>>>> origin/main
   | { t: 'cover'; i: number };
 
 export type FromHost =
@@ -61,11 +57,7 @@ export function parseToHost(d: unknown): ToHost | null {
   switch (o.t) {
     case 'sync': return { t: 'sync' };
     case 'u': return { t: 'u' };
-<<<<<<< HEAD
     case 'nudge': return isFiniteInt(o.seat, 0, 4) ? { t: 'nudge', seat: o.seat } : { t: 'nudge' };
-=======
-    case 'nudge': return { t: 'nudge' };
->>>>>>> origin/main
     case 'cover': return isFiniteInt(o.i, 0, 7) ? { t: 'cover', i: o.i } : null;
     case 'claim': return isFiniteInt(o.i, 0, 4) ? { t: 'claim', i: o.i } : null;
     case 'have': return typeof o.tid === 'string' && o.tid.length > 0 && o.tid.length <= 12 && isFiniteInt(o.v, 0, 1000000) && okGen(o.gen) ? { t: 'have', tid: o.tid, v: o.v, gen: o.gen as number | undefined } : null;

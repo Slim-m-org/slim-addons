@@ -36,11 +36,7 @@ export function rulesSheet(): Sheet {
     H('Taking a move back'),
     P('Undo is there until something hidden is revealed: a card from the deck or a new pantry token. Choosing eggs, birds and payments can be taken back or cancelled before you confirm.'),
     H('Leaving and coming back'),
-<<<<<<< HEAD
     P('If you leave, your seat stays, and it is yours again when you come back. If everyone is waiting for you, someone at the table can let a bot play until you are back. The host can also set the table so that a bot does this by itself for anyone who is away, and for one turn of someone who is slow to move; you take over again by acting. Anyone waiting can nudge a slow player: they get a sound and a notice, and you are told when you can nudge again. Someone who joins late can take an away seat, or the seat of a bot between turns if the host allows it. Bots play Easy, Normal or Hard, set by the host. The table is saved in this space, so a game can be picked up later from the lobby.'),
-=======
-    P('If you leave, your seat stays, and it is yours again when you come back. If everyone is waiting for you, someone at the table can let a bot play until you are back. The host can also set the table so that a bot does this by itself for anyone who is away, and for one turn of someone who is slow to move; you take over again by acting. Anyone waiting can nudge a slow player. Someone who joins late can take an away seat, or the seat of a bot between turns if the host allows it. Bots play Easy, Normal or Hard, set by the host. The table is saved in this space, so a game can be picked up later from the lobby.'),
->>>>>>> origin/main
     h('p', { class: 'ui-dim', text: 'Settings that change the game are set by the host before it starts.' }));
   return s;
 }
