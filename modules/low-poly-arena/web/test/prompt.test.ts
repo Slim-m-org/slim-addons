@@ -27,7 +27,7 @@ function setup(): { ask: (x: number, z: number, points: number) => ReturnType<ty
     const f = sv.frame();
     const me = f.players[0];
     const use = sv.useState();
-    return promptFor({ x, z, y: 0 }, me, f, use, () => 'Ada', 'VX-7 Rifle', 0);
+    return promptFor({ x, z, y: STATIONS.find((s) => Math.hypot(s.x - x, s.z - z) < 1)?.y ?? 0 }, me, f, use, () => 'Ada', 'VX-7 Rifle', 0);
   };
   return { ask, sv };
 }
