@@ -58,7 +58,7 @@ test('the prompt at the crate offers, waits, then names the gun, what it replace
   p.points = 5000;
   assert.equal(ask().price, 900);
   p.box = BOX_ROLLING;
-  assert.equal(ask().ok, false);
+  assert.deepEqual([ask().key, ask().price], ['', null], 'nothing to press while it picks');
   Object.assign(p, { box: 16, boxT: 8, owned: 1 | (1 << 4) });
   const held = ask();
   assert.equal(held.action, 'Take the Comet');

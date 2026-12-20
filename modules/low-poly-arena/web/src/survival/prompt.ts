@@ -75,7 +75,7 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
     return buy(s.label, s.cost, -1, swapWhy(swapsOut(me.owned, held, s.item)));
   }
   if (s.kind === 'crate') {
-    if (me.box === BOX_ROLLING) return no('The crate is picking');
+    if (me.box === BOX_ROLLING) return { ...make('The crate is picking', { at: spot }), key: '' };
     if (me.box === BOX_NONE) return buy('Mystery crate', CRATE_COST, -1, null, 'A gun no wall sells. Take it or leave it.');
     return make(`Take the ${WEAPONS[me.box].name}`, { at: spot, why: swapWhy(swapsOut(me.owned, held, me.box)), about: `${WEAPON_LINES[me.box]} Walk away to leave it, ${me.boxSec} s.` });
   }

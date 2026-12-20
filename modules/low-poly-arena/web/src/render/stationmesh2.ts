@@ -86,7 +86,7 @@ export function chest(p: Parts, s: Station): void {
   box(-0.57, 0.6, -0.37, 0.57, 0.78, 0.37, 0x7a6244, p.dull);
   box(-0.58, 0.2, -0.38, 0.58, 0.28, 0.38, 0x3a4047, p.metal);
   box(-0.12, 0.5, -0.38, 0.12, 0.7, -0.35, 0xffd36a, p.glow);
-  p.glow.box(s.x - 0.3, 0.8, s.z - 0.2, s.x + 0.3, 0.84, s.z + 0.2, 0xffd36a, 1.8);
+  p.glow.box(s.x - 0.3, 0.8, s.z - 0.2, s.x + 0.3, 0.84, s.z + 0.2, 0xffd36a, 0.9);
 }
 
 export function lever(p: Parts, s: Station): void {

@@ -15,7 +15,7 @@ html.touch .svt-ready{display:inline-block;padding:10px 14px;margin:-8px -14px}
 .svt-wave i{font-style:normal;opacity:.75;font-weight:500}
 .svt-wave .bar{width:200px;height:3px;margin:4px auto 0;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
 .svt-wave .bar div{height:100%;background:var(--accent)}
-.svt-boss{width:min(420px,70vw);text-align:center;font-size:13px;letter-spacing:.14em}
+.svt-boss{width:min(420px,70vw);font-size:13px;letter-spacing:.14em}
 .svt-boss div{position:relative;height:7px;margin-top:3px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}
 .svt-boss div div{height:100%;margin:0;border:0;border-radius:0;background:#ff5a2a}
 .svt-boss i{position:absolute;top:0;bottom:0;width:2px;background:rgba(0,0,0,.7)}
@@ -37,7 +37,7 @@ html.touch .svt-ready{display:inline-block;padding:10px 14px;margin:-8px -14px}
 .svt-pts .perks{display:flex;gap:6px;align-items:center;margin-top:4px}
 .svt-pts small{font-size:12px}
 .perk{vertical-align:middle;margin-right:6px;filter:drop-shadow(0 1px 2px #000)}
-.svt-prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);white-space:nowrap;font-size:16px}
+.svt-prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);white-space:nowrap;font-size:16px;text-align:center;padding:6px 12px;border-radius:8px;background:rgba(10,12,16,.62)}
 .svt-prompt.no{color:#ff9b8f}
 .svt-prompt b{color:var(--accent);margin-left:8px}
 .svt-prompt.no b{color:#ff9b8f}
