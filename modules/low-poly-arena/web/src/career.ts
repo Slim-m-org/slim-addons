@@ -2,6 +2,7 @@ import { CamoLocker, type OwnStore } from './camolocker.ts';
 import { careerPoints } from './camo.ts';
 import type { Net } from '../../../../web-shared/src/net.ts';
 import { Stats, type Ranked, type SharedStore } from './stats.ts';
+import { NightLog, type NightRow, type NightStore } from './survival/nights.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 
 const REFRESH_MS = 30000;
@@ -11,10 +12,11 @@ export class Career {
   private readonly store: ReturnType<typeof createStore>;
   readonly stats: Stats;
   readonly camos: CamoLocker;
+  readonly nights: NightLog;
   private readAt = -1e9;
   private reading = false;
 
-  constructor(net: () => Net | null, private readonly show: (rows: Ranked[] | null) => void, private readonly changed: () => void = () => undefined) {
+  constructor(net: () => Net | null, private readonly show: (rows: Ranked[] | null, nights: NightRow[]) => void, private readonly changed: () => void = () => undefined) {
     this.store = createStore((frame: unknown) => {
       const n = net();
       if (!n) throw new Error('offline');
@@ -22,6 +24,7 @@ export class Career {
     });
     this.camos = new CamoLocker(() => (this.store.limits ? (this.store as unknown as OwnStore) : null), changed);
     this.stats = new Stats(() => (this.store.limits?.shared ? (this.store.shared as unknown as SharedStore) : null));
+    this.nights = new NightLog(() => (this.store.limits?.shared ? (this.store.shared as unknown as NightStore) : null));
   }
 
   onFrame(frame: Record<string, unknown>): void {
@@ -35,6 +38,9 @@ export class Career {
   }
 
   save(nowMs: number, force = false): void {
+    void this.nights.flush().then((saved) => {
+      if (saved) this.readAt = -1e9;
+    });
     void this.stats.flush(nowMs, force).then((saved) => {
       if (saved) this.readAt = -1e9;
       this.changed();
@@ -51,8 +57,8 @@ export class Career {
     if (this.reading || !this.store.limits || nowMs - this.readAt < REFRESH_MS) return;
     this.reading = true;
     this.readAt = nowMs;
-    this.stats.board().then((rows) => {
-      this.show(rows);
+    Promise.all([this.stats.board(), this.nights.board()]).then(([rows, nights]) => {
+      this.show(rows, nights);
       this.changed();
     }, () => undefined).finally(() => (this.reading = false));
   }

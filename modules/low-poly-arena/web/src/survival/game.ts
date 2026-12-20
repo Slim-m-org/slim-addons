@@ -52,6 +52,9 @@ export class SurvivalGame {
   exitOpen = false;
   padT = 0;
   won = false;
+  // Seconds since the first wave began, and the most players the run has had at once.
+  runSecs = 0;
+  crew = 0;
   readonly players = new Map<number, Pl>();
   readonly history = new FoeHistory();
   private spawnIn = 0;
@@ -90,6 +93,8 @@ export class SurvivalGame {
     this.exitOpen = false;
     this.padT = 0;
     this.won = false;
+    this.runSecs = 0;
+    this.crew = 0;
     this.trapPay = 0;
     this.players.clear();
     this.history.clear();
@@ -182,6 +187,8 @@ export class SurvivalGame {
       return;
     }
     if (this.players.size === 0) return;
+    if (this.wave > 0) this.runSecs += dt;
+    this.crew = Math.max(this.crew, this.players.size);
     this.stepGifts(dt);
     this.stepPlayers(dt);
     this.stepWaves(dt);
@@ -331,7 +338,8 @@ export class SurvivalGame {
     }
     runStalemate(this, dt, alive);
     this.spawnIn -= dt;
-    if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n)) {
+    // A fallen foe holds its number until it is gone; with none free the next one waits its turn.
+    if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n) && this.freeId() >= 0) {
       this.spawnFoe(this.queue.shift() as number);
       this.spawnIn = spawnGap(this.wave, n);
     }
@@ -447,7 +455,10 @@ export class SurvivalGame {
       strike: (f, t, mul = 1) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       hurtAt: (f, t, mul) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       summon: (f, kind, n) => runSummon(this, f, kind, n),
-      burst: (f) => this.fire.burst(f, -1),
+      burst: (f) => {
+        if (f.state !== ST_DYING) this.kills++;
+        this.fire.burst(f, -1);
+      },
       room: () => Math.min(maxAlive(this.wave, this.players.size), 31) - this.foes.filter((o) => o.state !== ST_DYING).length,
       boardOff: (op) => {
         this.boards[op] = Math.max(0, this.boards[op] - 1);

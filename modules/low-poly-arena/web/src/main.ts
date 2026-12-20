@@ -4,6 +4,7 @@ import { rayEntity } from './hitbox.ts';
 import { BLADE, HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { Career } from './career.ts';
+import { NightWatch } from './survival/nights.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { HitFeel } from './hitfeel.ts';
 import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
@@ -143,7 +144,8 @@ function chooseKit(kit: Kit): void {
   prefs.changed();
 }
 
-const career = new Career(() => net, (rows) => ui.board.show(rows));
+const nightWatch = new NightWatch();
+const career = new Career(() => net, (rows, nights) => ui.board.show(rows, nights));
 const camos = new CamoControl(ui, career, () => session, () => renderer, (text) => ui.showNotice(text), Math.random);
 const streakHud = new StreakHud(ui.extras, ui.leftCol);
 const numbers = new DamageNumbers(ui.extras);
@@ -766,6 +768,11 @@ function frame(nowMs: number): void {
     name: (by >= 0 && session.scoreboard().find((row) => row.slot === by)?.name) || 'Somebody', now: { mode: session.mode, map: session.world.id, bots: session.bots, level: session.level },
   });
   ui.setKit(session.kit, session.usesKits);
+  const night = nightWatch.step(session.world.id, session.sv.frame, session.mySlot);
+  if (night) {
+    career.nights.add(night);
+    career.save(nowMs, true);
+  }
   ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);

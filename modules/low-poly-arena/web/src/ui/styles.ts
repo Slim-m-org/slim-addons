@@ -91,6 +91,10 @@ select option{background:var(--surface-raised);color:var(--text)}
 select:disabled{opacity:.6}
 #board{margin-top:20px}
 #board h3{margin:0 0 4px;font-size:var(--fs-caption);font-weight:500;color:var(--muted)}
+#board .picks{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#board .picks button{padding:5px 10px;font-size:var(--fs-caption)}
+#board .picks button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#board table+table{margin-top:12px}
 #board td:first-child{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #warn{margin-top:12px;color:var(--warm);font-size:13px;min-height:1em}
 #fatal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--fatal);color:var(--text);pointer-events:auto;z-index:10}
