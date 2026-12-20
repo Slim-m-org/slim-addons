@@ -64,6 +64,11 @@ const CLOSED_TEXT: Record<string, string> = {
 };
 
 const TOP = 48;
+
+// A phone held sideways: short, wide and touched. Its map takes the full height.
+export const isPhoneLandscape = (w: number, h: number): boolean =>
+  h <= 500 && w > h * 1.3 && (globalThis.matchMedia?.('(pointer:coarse)').matches || globalThis.navigator?.maxTouchPoints > 0);
+export const landSideWidth = (w: number, h: number): number => Math.max(220, Math.min(260, Math.round(w - h * 1.5)));
 const LEVEL_THUMBS = new Map<number, string>();
 
 function thumb(id: number): string {
@@ -93,6 +98,7 @@ export class Ui {
   private last: UiModel | null = null;
   private stuck = false;
   private narrow = false;
+  private land = false;
   private readonly el: Record<string, HTMLElement> = {};
   private mapRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -104,8 +110,9 @@ export class Ui {
     document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'ui';
-    const ids = ['start', 'lobby', 'top', 'side', 'toast', 'results', 'help', 'settings', 'enemy', 'closed', 'banner'];
+    const ids = ['probe', 'start', 'lobby', 'top', 'side', 'toast', 'results', 'help', 'settings', 'enemy', 'closed', 'banner'];
     root.innerHTML = [
+      '<div id="probe" class="probe"></div>',
       '<section id="start" class="screen"></section>',
       '<section id="lobby" class="lobby hidden"></section>',
       '<header id="top" class="topbar hidden"></header>',
@@ -242,7 +249,9 @@ export class Ui {
   private layout(playing: boolean): void {
     const w = globalThis.innerWidth;
     const h = globalThis.innerHeight;
-    this.narrow = !(w >= 760 && w > h * 1.05);
+    this.land = isPhoneLandscape(w, h);
+    this.narrow = !this.land && !(w >= 760 && w > h * 1.05);
+    document.body.classList.toggle('land', this.land);
     const side = this.el.side;
     side.classList.toggle('narrow', this.narrow);
     side.classList.toggle('focus', !!this.last && (this.last.shop >= 0 || this.last.selected > 0));
@@ -250,7 +259,15 @@ export class Ui {
       this.mapRect = { x: 0, y: 0, w, h };
       return;
     }
-    if (this.narrow) {
+    if (this.land) {
+      const [left, right] = this.insets();
+      const sw = landSideWidth(w, h);
+      const root = document.documentElement.style;
+      root.setProperty('--sw', `${sw + right}px`);
+      side.style.height = '';
+      side.style.width = '';
+      this.mapRect = { x: left, y: 0, w: w - sw - right - left, h };
+    } else if (this.narrow) {
       const sideH = Math.round(Math.max(250, Math.min(340, h * 0.4)));
       side.style.height = `${sideH}px`;
       side.style.width = '';
@@ -260,6 +277,12 @@ export class Ui {
       side.style.width = '308px';
       this.mapRect = { x: 0, y: TOP, w: w - 308, h: h - TOP };
     }
+  }
+
+  private insets(): [number, number] {
+    const probe = this.el.probe;
+    const cs = getComputedStyle(probe);
+    return [Number.parseFloat(cs.paddingLeft) || 0, Number.parseFloat(cs.paddingRight) || 0];
   }
 
   private paintStart(m: UiModel): void {
