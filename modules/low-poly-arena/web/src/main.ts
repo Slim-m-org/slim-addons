@@ -513,6 +513,7 @@ function boot(): void {
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
     meleeOnV: () => !survival.active,
+    inspect: () => renderer?.vm.inspect(),
     picking: () => survival.active && (session.sv.players.get(session.mySlot)?.offer.length ?? 0) > 0,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
   });

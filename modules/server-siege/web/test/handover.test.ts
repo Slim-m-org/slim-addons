@@ -70,7 +70,7 @@ test('a connected old host keeps their seat when a spectator arrives', () => {
   assert.equal(mine(seats[1], 'Ed')?.slot, -1);
 });
 
-test('a lost "visible" report does not leave a player played by a bot while they act', () => {
+test('a lost "visible" report does not leave a player counted as hidden while they act', () => {
   const { room, seats: [a, b] } = go(2);
   const h = a.session.host!;
   b.session.command({ c: 'vis', hidden: true });
@@ -131,15 +131,16 @@ test('a host that comes back by welcome after another took over asks first and t
   assert.equal(c.session.state()!.towers.length, a.session.host!.sim!.towers.length);
 });
 
-test('someone who left just before a handover still gets a bot and frees their seat', () => {
+test('someone who left just before a handover is not played by a bot, and frees their seat', () => {
   const { room, seats } = go(4);
   room.leave(seats[3].id);
   room.run(1);
   room.handoff(seats[1].id);
   room.run(1);
   for (const p of seats[1].session.host!.sim!.players) p.money = 3000;
+  const built = towersOf(seats[1], 3);
   room.run(30);
-  assert.ok(towersOf(seats[1], 3) > 0, 'a bot built for the absent player');
+  assert.equal(towersOf(seats[1], 3), built, 'nobody builds for the absent player');
   room.join('Ed', 7, 'm9');
   room.run(30);
   assert.ok((mine(seats[1], 'Ed')?.slot ?? -1) >= 0, 'the spectator took the freed seat');

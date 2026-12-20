@@ -5,7 +5,7 @@ import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
 import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
 import { areaAt, areaOpen, BOARDS, DOORS, EDGE_X, EDGE_Z, EXIT_PAD, HALL_SPAWNS, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
-import { forgeCost, forgeLevel } from '../src/survival/shop.ts';
+import { GUNS_CARRIED, forgeCost, forgeLevel, gunsOf } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';
 
 export const advance = (h: Host, seconds: number, each?: (t: number) => void): void => {
@@ -202,7 +202,7 @@ export class Hand {
       if (!open(s.x, s.z)) continue;
       const at = { x: s.x, z: s.z, ax: s.x - Math.sin(s.yaw) * 1.1, az: s.z - Math.cos(s.yaw) * 1.1 };
       if (s.y > 0 || (needsPower(s) && sv.grid < 1)) continue;
-      if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
+      if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0 && gunsOf(p.owned).length < GUNS_CARRIED) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
       if (s.kind === 'bench' && (p.upg & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 3 + s.cost / 10000 });
       if (s.kind === 'power' && sv.grid < 1) wants.push({ ...at, cost: s.cost, rank: 4.5 });
       if (s.kind === 'lamp' && sv.grid === 1) wants.push({ ...at, cost: s.cost, rank: 6.5 });

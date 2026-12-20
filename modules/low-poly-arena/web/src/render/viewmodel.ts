@@ -47,6 +47,9 @@ const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
 // How big the muzzle flash is drawn, 0 for a weapon that does not flash.
 const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0 };
 
+// How long after a shot a running player lowers the gun again.
+const LOWER_AFTER = 0.6;
+
 // A value that overshoots a little and settles, for recoil, landing and sway.
 class Spring {
   x = 0;
@@ -109,6 +112,8 @@ export class ViewModel {
   private swings = 0;
   // How fast the spindle's barrels are turning, 0 to 1.
   private spinV = 0;
+  // Seconds since the last shot: a gun being fired is held level, also at a run.
+  private quiet = 9;
 
   constructor() {
     const std = (roughness: number, metalness: number): MeshStandardMaterial => new MeshStandardMaterial({ vertexColors: true, roughness, metalness });
@@ -191,6 +196,8 @@ export class ViewModel {
   }
 
   kick(weapon: number): void {
+    this.quiet = 0;
+    this.run.x *= 0.35;
     if (this.clip && isInspect(this.clip.name)) this.clip = null;
     const heavy = HEAVY[weapon] ?? 1;
     if (weapon === BLADE) {
@@ -292,7 +299,8 @@ export class ViewModel {
     const kp = this.kickP.step(dt);
     const kr = this.kickR.step(dt);
     const down = this.drop.step(dt);
-    const run = this.run.step(dt, s.sprinting && s.reloadFrac === 0 ? 1 : 0);
+    this.quiet += dt;
+    const run = this.run.step(dt, s.sprinting && s.reloadFrac === 0 && this.quiet > LOWER_AFTER ? 1 : 0);
     const slide = this.slide.step(dt, s.sliding ? 1 : 0);
     const raise = 1 - ease(this.raise);
     const r = s.reloadFrac;

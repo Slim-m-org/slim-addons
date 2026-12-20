@@ -72,6 +72,8 @@ export interface HostEnt {
   seen: number[];
   reloading: boolean;
   reloads: number;
+  // A shot has been fired since the guns were last filled.
+  spent: boolean;
   scoped: boolean;
   brain?: BotBrain;
   fireLeft: number;
@@ -200,7 +202,7 @@ export class Host {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
       respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), ground: MAX_SPEED, mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0), reloadFrom: WEAPONS.map(() => 0),
-      hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, reloads: -1, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
+      hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, reloads: -1, spent: true, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
     this.ents.set(slot, ent);
@@ -509,6 +511,7 @@ export class Host {
     ent.protectUntil = this.t + PROTECT_MS;
     ent.rc = (ent.rc + 1) & 255;
     ent.mag = WEAPONS.map((w) => w.mag);
+    ent.spent = false;
     ent.reloadUntil = WEAPONS.map(() => 0);
     ent.reloadFrom = WEAPONS.map(() => 0);
     ent.scoped = false;
@@ -633,7 +636,10 @@ export class Host {
       this.stats.shotsRejected++;
       return;
     }
-    if (!unlimited) ent.mag[claim.w] -= 1;
+    if (!unlimited) {
+      ent.mag[claim.w] -= 1;
+      ent.spent = true;
+    }
     // A spinning gun is held to its spin-up, counted in shots since the last pause.
     const row = w.spool && this.t - ent.lastFire[claim.w] < w.spool.slow * 2000 ? (ent.row ?? 0) + 1 : 0;
     ent.row = row;

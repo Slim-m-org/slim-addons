@@ -71,7 +71,7 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Triad', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07 },
   { name: 'Anvil', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
   { name: 'Hush Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
-  { name: 'Spindle', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.1], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
+  { name: 'Spindle', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
 ];
 
 export const SNIPER = 2;
