@@ -10,10 +10,12 @@ function page({ framed = true } = {}) {
   const browser = { hidden: false };
   const win = Object.assign(new EventTarget(), { document: new Doc(), Event });
   win.parent = framed ? {} : win;
+  win.top = win.parent;
+  win.self = win;
   const seen = [];
   win.document.addEventListener('visibilitychange', () => seen.push(win.document.hidden));
   followHost(win);
-  const say = (data, source = win.parent) => win.dispatchEvent(Object.assign(new Event('message'), { data, source }));
+  const say = (data, source = win.parent, origin = 'https://chat.example') => win.dispatchEvent(Object.assign(new Event('message'), { data, source, origin }));
   return { win, browser, seen, say };
 }
 
@@ -42,6 +44,7 @@ test('only the app above the page is believed, and only in its own words', () =>
   p.say({ type: 'slimm:visible', visible: 'no' });
   p.say('slimm:visible');
   p.say(null);
+  p.say({ type: 'slimm:visible', visible: false }, p.win.parent, 'null');
   assert.equal(p.win.document.hidden, false);
   const alone = page({ framed: false });
   alone.say({ type: 'slimm:visible', visible: false });
