@@ -1,0 +1,315 @@
+import { AnimationMixer, BoxGeometry, Color, Euler, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, type AnimationAction, type Bone, type BufferGeometry, type Material, type Object3D, type SkinnedMesh } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import zombieBytes from '../../assets/models/zombie.glb';
+import { FOES, ST_DYING, ST_STAGGER, ST_STRIKE, ST_WALK, tiltOf } from '../survival/foes.ts';
+import type { FoeView } from '../survival/mirror.ts';
+import { crawls, plan, CLIP_LENGTH, type Clip } from './foeplan.ts';
+import { KINDS, type RigKind } from './foekinds.ts';
+import { dress } from './surface.ts';
+
+const HIT = new Color(2.6, 2.6, 2.6);
+// Where the head box and the body box of the host sit relative to where the model's feet are: the model stands 1.2 units, scaled up.
+const SINK_AT = 1.0;
+const SINK = 0.45;
+const DEATH_YAW = [0, 0.8, -0.8, Math.PI, 2.4, -2.4];
+const NEAR = 16;
+const MID = 34;
+
+interface Bones { body: Bone; torso: Bone; head: Bone; armL: Bone; armR: Bone }
+
+// One foe on the field: a skinned copy of the zombie with its own clock, shared geometry and a few shared materials.
+class Rig {
+  readonly root = new Group();
+  readonly lean = new Group();
+  readonly mixer: AnimationMixer;
+  readonly actions = new Map<Clip, AnimationAction>();
+  readonly saved = new Map<Bone, Quaternion>();
+  readonly bones: Bones;
+  id = -1;
+  variant = 0;
+  cur: Clip | null = null;
+  acc = 0;
+  tilt = 0;
+  flinch = 0;
+  hp = 1;
+  flash = 0;
+  limp = 0;
+  list = 0;
+  headTilt = 0;
+  size = 1;
+  dist = 0;
+  constructor(readonly model: Object3D, readonly mesh: SkinnedMesh, readonly kind: number, readonly cfg: RigKind, readonly clips: Map<Clip, import('three').AnimationClip>) {
+    const spec = FOES[kind];
+    this.lean.position.y = spec.pivot;
+    model.position.y = -spec.pivot;
+    model.rotation.y = Math.PI;
+    this.lean.add(model);
+    this.root.add(this.lean);
+    this.mixer = new AnimationMixer(model);
+    const b = (n: string): Bone => model.getObjectByName(n) as Bone;
+    this.bones = { body: b('Body'), torso: b('Torso'), head: b('Head'), armL: b('UpperArmL'), armR: b('UpperArmR') };
+    this.root.matrixAutoUpdate = true;
+    this.mesh.onBeforeRender = (_r, _s, camera): void => {
+      const e = camera.matrixWorld.elements;
+      this.dist = Math.hypot(e[12] - this.root.position.x, e[14] - this.root.position.z);
+    };
+  }
+
+  action(c: Clip): AnimationAction {
+    let a = this.actions.get(c);
+    if (!a) {
+      a = this.mixer.clipAction(this.clips.get(c)!);
+      this.actions.set(c, a);
+    }
+    return a;
+  }
+}
+
+const tmpQ = new Quaternion();
+const tmpE = new Euler();
+// A habit sits on top of the clip for one step only: the bone is put back before the clip is played on.
+const nudge = (rig: Rig, bone: Bone, x: number, y: number, z: number): void => {
+  if (!rig.saved.has(bone)) rig.saved.set(bone, bone.quaternion.clone());
+  bone.quaternion.multiply(tmpQ.setFromEuler(tmpE.set(x, y, z)));
+};
+
+// Every foe drawn as the skinned zombie once it has been decoded; until then `ready` is false and the boxes stand in.
+export class RiggedFoes {
+  readonly group = new Group();
+  ready = false;
+  private base: Object3D | null = null;
+  private clips = new Map<Clip, import('three').AnimationClip>();
+  private readonly free: Rig[][] = KINDS.map(() => []);
+  private readonly live = new Map<number, Rig>();
+  private readonly mats = new Map<string, Material>();
+  private readonly geos = new Map<string, BufferGeometry>();
+  private readonly hot: MeshBasicMaterial;
+  private frame = 0;
+  private clock = 0;
+
+  constructor(private readonly night: boolean) {
+    this.hot = new MeshBasicMaterial({ color: HIT, vertexColors: true });
+    this.group.visible = false;
+    const bytes = zombieBytes.slice();
+    new GLTFLoader().parse(bytes.buffer, '', (g) => this.accept(g.scene, g.animations), () => undefined);
+  }
+
+  private accept(scene: Object3D, animations: import('three').AnimationClip[]): void {
+    this.base = scene;
+    for (const a of animations) this.clips.set(a.name as Clip, a);
+    scene.traverse((o) => {
+      const m = o as SkinnedMesh;
+      if (m.isSkinnedMesh) {
+        m.geometry.computeBoundingSphere();
+        m.geometry.boundingSphere!.radius = 2.4;
+      }
+    });
+    this.ready = true;
+    this.group.visible = true;
+  }
+
+  private material(kind: number, variant: number): Material {
+    const key = `${kind}.${variant}`;
+    let m = this.mats.get(key);
+    if (!m) {
+      const cfg = KINDS[kind];
+      const lit = new MeshLambertMaterial({ vertexColors: true, color: new Color(cfg.tints[variant % cfg.tints.length]) });
+      m = dress(lit, { grain: 0.15 });
+      if (this.night) {
+        const before = lit.onBeforeCompile.bind(lit);
+        lit.onBeforeCompile = (shader, renderer): void => {
+          before(shader, renderer);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.35, 0.42, 0.5) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.2) * 0.8;');
+        };
+        lit.customProgramCacheKey = (): string => 'rig-rim';
+      }
+      this.mats.set(key, m);
+    }
+    return m;
+  }
+
+  private box(size: [number, number, number]): BufferGeometry {
+    const key = size.join();
+    let g = this.geos.get(key);
+    if (!g) this.geos.set(key, (g = new BoxGeometry(...size)));
+    return g;
+  }
+
+  private flat(color: number, glow: boolean): Material {
+    const key = `${color}.${glow}`;
+    let m = this.mats.get(key);
+    if (!m) this.mats.set(key, (m = glow ? new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.6) }) : new MeshLambertMaterial({ color })));
+    return m;
+  }
+
+  private build(kind: number): Rig {
+    const cfg = KINDS[kind];
+    const model = clone(this.base!);
+    let mesh!: SkinnedMesh;
+    model.traverse((o) => {
+      if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
+    });
+    mesh.frustumCulled = true;
+    const rig = new Rig(model, mesh, kind, cfg, this.clips);
+    model.scale.set(...cfg.scale);
+    rig.bones.head.scale.setScalar(cfg.head);
+    for (const h of cfg.hung) {
+      const part = new Mesh(this.box(h.size), this.flat(h.color, h.glow === true));
+      part.position.set(...h.at);
+      (model.getObjectByName(h.bone) as Bone).add(part);
+    }
+    const eye = this.box([0.028, 0.02, 0.02]);
+    for (const side of [-1, 1]) {
+      const e = new Mesh(eye, this.flat(cfg.eyes, true));
+      e.position.set(side * 0.035, 0.075, 0.068);
+      rig.bones.head.add(e);
+    }
+    return rig;
+  }
+
+  private take(v: FoeView): Rig {
+    const rig = this.free[v.kind].pop() ?? this.build(v.kind);
+    rig.id = v.id;
+    rig.variant = v.id % 7;
+    const r = ((v.id * 2654435761) >>> 0) / 4294967296;
+    rig.limp = (r < 0.5 ? -1 : 1) * (0.4 + 0.6 * (((v.id * 40503) >>> 0) % 100) / 100);
+    rig.list = ((((v.id * 7919) >>> 0) % 100) / 100 - 0.4) * 0.22;
+    rig.headTilt = ((((v.id * 104729) >>> 0) % 100) / 100 - 0.5) * 0.5;
+    rig.size = 0.94 + ((((v.id * 31337) >>> 0) % 100) / 100) * 0.12;
+    rig.mesh.material = this.material(v.kind, rig.variant);
+    rig.cur = null;
+    rig.tilt = tiltOf(v.state);
+    rig.hp = v.hp;
+    rig.flash = 0;
+    rig.acc = 0;
+    rig.mixer.stopAllAction();
+    rig.saved.clear();
+    this.group.add(rig.root);
+    return rig;
+  }
+
+  update(views: FoeView[], dt: number): void {
+    if (!this.ready) return;
+    this.frame++;
+    this.clock += dt;
+    const seen = new Set<number>();
+    for (const v of views) {
+      seen.add(v.id);
+      const rig = this.live.get(v.id) ?? this.add(v);
+      this.drive(rig, v, dt);
+    }
+    for (const [id, rig] of this.live) {
+      if (seen.has(id)) continue;
+      this.live.delete(id);
+      this.group.remove(rig.root);
+      this.free[rig.kind].push(rig);
+    }
+  }
+
+  private add(v: FoeView): Rig {
+    const rig = this.take(v);
+    this.live.set(v.id, rig);
+    return rig;
+  }
+
+  hide(): void {
+    for (const rig of this.live.values()) {
+      this.group.remove(rig.root);
+      this.free[rig.kind].push(rig);
+    }
+    this.live.clear();
+  }
+
+  private drive(rig: Rig, v: FoeView, dt: number): void {
+    const cfg = rig.cfg;
+    const scale = cfg.scale[1] * rig.size;
+    const p = plan(v, scale);
+    rig.acc += dt;
+    const step = rig.dist < NEAR ? 1 : rig.dist < MID ? 2 : 4;
+    const due = p.clip !== rig.cur || (this.frame + rig.id) % step === 0 || p.at !== null;
+    rig.root.position.set(v.x, v.y, v.z);
+    rig.root.rotation.y = v.yaw + (v.state === ST_DYING ? DEATH_YAW[rig.variant % DEATH_YAW.length] * Math.min(1, v.dying * 6) : 0);
+    rig.model.scale.set(cfg.scale[0] * rig.size, cfg.scale[1] * rig.size, cfg.scale[2] * rig.size);
+    rig.mesh.castShadow = rig.dist < NEAR;
+    const goal = tiltOf(v.state);
+    rig.tilt += (goal - rig.tilt) * Math.min(1, dt * 14);
+    rig.lean.rotation.x = rig.tilt;
+    this.sink(rig, v);
+    this.flashOf(rig, v, dt);
+    if (!due) return;
+    const step_dt = rig.acc;
+    rig.acc = 0;
+    for (const [bone, q] of rig.saved) bone.quaternion.copy(q);
+    rig.saved.clear();
+    this.play(rig, p);
+    rig.mixer.update(step_dt);
+    this.overlay(rig, v, step_dt, p.clip);
+  }
+
+  private flashOf(rig: Rig, v: FoeView, dt: number): void {
+    if (v.hp < rig.hp - 1e-6) {
+      rig.flash = 0.12;
+      rig.flinch = Math.min(1, 0.35 + (rig.hp - v.hp) * 6) * FOES[v.kind].flinch;
+    }
+    rig.hp = v.hp;
+    rig.flash = Math.max(0, rig.flash - dt);
+    rig.flinch = Math.max(0, rig.flinch - dt * 3);
+    rig.mesh.material = rig.flash > 0 && v.state !== ST_DYING ? this.hot : this.material(rig.kind, rig.variant);
+  }
+
+  // A body that is down sinks away; the crawling kinds roll onto their backs first.
+  private sink(rig: Rig, v: FoeView): void {
+    let lift = 0;
+    let k = 1;
+    let roll = 0;
+    if (v.state === ST_DYING) {
+      const s = Math.min(1, Math.max(0, (v.dying - SINK_AT) / SINK));
+      lift = -0.5 * s;
+      k = 1 - 0.8 * s * s;
+      if (crawls(v.kind)) roll = Math.PI * Math.min(1, v.dying * 4) * (rig.variant % 2 ? 1 : -1);
+    }
+    rig.root.position.y += lift * rig.size;
+    rig.lean.scale.setScalar(k);
+    rig.lean.rotation.z = roll;
+  }
+
+  private play(rig: Rig, p: ReturnType<typeof plan>): void {
+    const next = rig.action(p.clip);
+    if (rig.cur !== p.clip) {
+      const prev = rig.cur ? rig.action(rig.cur) : null;
+      const phase = prev && p.at === null && prev.timeScale !== 0 ? prev.time / CLIP_LENGTH[rig.cur!] : ((rig.id * 0.37) % 1);
+      next.reset();
+      next.enabled = true;
+      next.setEffectiveWeight(1);
+      next.play();
+      if (p.at === null) next.time = (phase % 1) * CLIP_LENGTH[p.clip];
+      if (prev) next.crossFadeFrom(prev, p.fade, false);
+      rig.cur = p.clip;
+    }
+    if (p.at !== null) {
+      next.timeScale = 0;
+      next.time = p.at;
+    } else next.timeScale = p.rate * (0.92 + 0.16 * ((rig.id * 17) % 10) / 10);
+  }
+
+  // The foe's own habits on top of the clip: a limp, a list to one side, a head that hangs, and a start when it is hit.
+  private overlay(rig: Rig, v: FoeView, dt: number, clip: Clip): void {
+    const b = rig.bones;
+    const s = Math.sin(this.clock * 6.3 + rig.id);
+    const walking = clip === 'Walk' || clip === 'Run';
+    const amount = walking ? rig.cfg.limp : 0;
+    nudge(rig, b.body, 0, 0, rig.limp * amount * 0.09 * (0.6 + 0.4 * Math.sin((rig.action(clip).time / CLIP_LENGTH[clip]) * Math.PI * 2)));
+    nudge(rig, b.torso, rig.list * 0.7 + (v.state === ST_STAGGER ? 0.2 : 0), 0, rig.list * 0.4);
+    nudge(rig, b.head, 0, 0, rig.headTilt);
+    if (clip === 'Idle') nudge(rig, b.torso, 0, s * 0.04, 0);
+    if (rig.flinch > 0) {
+      nudge(rig, b.torso, -rig.flinch * 0.45, 0, 0);
+      nudge(rig, b.head, -rig.flinch * 0.6, 0, 0);
+      nudge(rig, b.armL, 0, 0, rig.flinch * 0.5);
+      nudge(rig, b.armR, 0, 0, -rig.flinch * 0.5);
+    }
+    if (v.state === ST_WALK && rig.limp > 0.8) nudge(rig, b.armL, 0.5, 0, 0);
+    if (v.state === ST_STRIKE) nudge(rig, b.torso, 0.15, 0, 0);
+  }
+}

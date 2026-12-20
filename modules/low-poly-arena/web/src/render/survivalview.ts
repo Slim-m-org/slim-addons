@@ -3,12 +3,13 @@ import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
+import { SQUARE_MAP, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
 import { barricade } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
+import { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from '../survival/layout.ts';
@@ -63,6 +64,7 @@ export class SurvivalView {
   private readonly gates: Gate[] = [];
   private readonly chips: Chip[] = [];
   private readonly foes = new FoeRenderer();
+  private readonly rigs = new RiggedFoes(layoutId() === SQUARE_MAP);
   private readonly snow = snowfall();
   readonly steam = new SteamFx();
   private readonly embers = new Embers();
@@ -114,7 +116,7 @@ export class SurvivalView {
     this.group.add(this.beam);
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
-    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
+    this.group.add(this.foes.group, this.rigs.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
   }
 
   private open(gate: number): boolean {
@@ -185,7 +187,10 @@ export class SurvivalView {
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.steam.update(dt);
     this.embers.update(dt);
-    this.foes.update(views, dt);
+    if (this.rigs.ready) {
+      this.foes.hide();
+      this.rigs.update(views, dt);
+    } else this.foes.update(views, dt);
     return this.dark;
   }
 
