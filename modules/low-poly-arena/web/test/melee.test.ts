@@ -1,3 +1,4 @@
+import { ST_RISE } from '../src/survival/foes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARMS_ORDER } from '../src/armsrace.ts';
@@ -205,6 +206,7 @@ test('in survival a strike hurts a foe, and a teammate is never hurt', () => {
     foe = sv.foes[0];
   }
   assert.ok(foe, 'a foe turned up');
+  for (let i = 0; i < 60 && foe.state === ST_RISE; i++) advanceSv(h, 0.2);
   place(a, foe.body.x + 1.3, foe.body.z);
   h.buildSnapshot();
   const before = foe.hp;

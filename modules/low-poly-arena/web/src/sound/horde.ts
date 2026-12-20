@@ -1,5 +1,5 @@
 import type { Spot, Voice } from '../audio.ts';
-import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WINDUP } from '../survival/foes.ts';
+import { KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_RISE, ST_TEAR, ST_WINDUP } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Surface } from '../surfaces.ts';
 
@@ -31,7 +31,7 @@ export const MAX_TALKERS = 6;
 export const HEARING = 42;
 const FEET = 3;
 
-interface Track { next: number; voice: Voice | null; ends: number; hp: number; step: number; scratch: number; breath: number; pain: number; dist: number; pos: Spot }
+interface Track { next: number; voice: Voice | null; ends: number; hp: number; step: number; scratch: number; breath: number; pain: number; rising: boolean; dist: number; pos: Spot }
 
 export class Horde {
   private readonly tracks = new Map<number, Track>();
@@ -76,7 +76,7 @@ export class Horde {
   private track(f: FoeView): Track {
     let t = this.tracks.get(f.id);
     if (!t) {
-      t = { next: this.between(0.4, 5), voice: null, ends: 0, hp: f.hp, step: 0, scratch: 1, breath: 2, pain: 0, dist: 99, pos: [f.x, f.y, f.z] };
+      t = { next: this.between(0.4, 5), voice: null, ends: 0, hp: f.hp, step: 0, scratch: 1, breath: 2, pain: 0, rising: false, dist: 99, pos: [f.x, f.y, f.z] };
       this.tracks.set(f.id, t);
     }
     return t;
@@ -96,12 +96,38 @@ export class Horde {
       t.voice = null;
       return;
     }
+    if (f.state === ST_RISE) {
+      this.digging(f, t, dt);
+      t.hp = f.hp;
+      return;
+    }
+    if (t.rising) this.emerged(f, t);
     if (t.hp - f.hp > 0.04 && t.pain <= this.clock && this.rnd() < 0.5) this.hurt(f, t);
     t.hp = f.hp;
     t.next -= dt;
     if (t.next <= 0) this.talk(f, t, rank);
     this.feet(f, t, d, rank, dt);
     this.noises(f, t, dt);
+  }
+
+  // Claws in earth while a foe is still under it, with a dull knock now and then.
+  private digging(f: FoeView, t: Track, dt: number): void {
+    t.rising = true;
+    t.scratch -= dt;
+    if (t.scratch > 0) return;
+    t.scratch = this.between(0.55, 1.1);
+    const at: Spot = [f.x, 0.1, f.z];
+    this.stage.voice('zm-crawl', { at, gain: 0.8, rate: 0.8, near: 4, bus: 'voices', echo: 0.3 });
+    if (this.rnd() < 0.5) this.stage.voice('sv-thud', { at, gain: 0.5, rate: 0.7, near: 4, bus: 'voices', echo: 0.2 });
+  }
+
+  // The moment its arms are free: earth giving way, then the first breath.
+  private emerged(f: FoeView, t: Track): void {
+    t.rising = false;
+    t.next = this.between(0.6, 1.4);
+    const at: Spot = [f.x, 0.1, f.z];
+    this.stage.voice('sv-thud', { at, gain: 0.9, rate: 0.6, near: 5, bus: 'voices', echo: 0.2 });
+    this.stage.voice('zm-breath', { at: this.spot(f), gain: 0.9, near: 4, bus: 'voices', echo: 0.3 });
   }
 
   private talk(f: FoeView, t: Track, rank: number): void {

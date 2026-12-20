@@ -3,7 +3,7 @@ import type { HostEnt } from '../host.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
-import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING } from './foes.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
@@ -24,7 +24,7 @@ export function fillPlayer(p: Pl, sp: SvPlayer & { earned: number }): void {
 }
 
 function recOf(f: Foe): FoeRec {
-  return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
+  return { id: f.id, kind: f.kind, state: f.state, x: f.body.x, y: f.body.y, z: f.body.z, yaw: f.yaw, hp: Math.max(f.hp > 0 ? 1 : 0, Math.ceil((15 * f.hp) / f.max)), ph: f.state === ST_CAST ? f.cast : f.state === ST_RISE ? Math.min(15, Math.floor(riseOf(f.t) * 16)) : Math.floor((f.phase / (Math.PI * 2)) * 16) & 15 };
 }
 
 // A reward can only be picked between waves, so that is when pages hear of it; the keys belong to the weapons the rest of the time.

@@ -1,6 +1,6 @@
 // Which windows and rooftops the foes come in by.
 import type { Foe, Target } from './foeai.ts';
-import { KIND_CRAWLER, ST_TEAR, ST_WALK } from './foes.ts';
+import { KIND_CRAWLER, ST_RISE, ST_TEAR, ST_WALK } from './foes.ts';
 import { DOORS, NEAR_ENTRY, OPENINGS, VENTS, areaAt, areaOpen, type Opening } from './layout.ts';
 
 export function openEntries(doors: number): number[] {
@@ -24,7 +24,7 @@ export function liveEntries(doors: number, targets: Target[]): number[] {
   return [...live];
 }
 
-const outside = (f: Foe): boolean => f.kind !== KIND_CRAWLER && (f.state === ST_WALK || f.state === ST_TEAR);
+const outside = (f: Foe): boolean => f.kind !== KIND_CRAWLER && (f.state === ST_WALK || f.state === ST_TEAR || (f.state === ST_RISE && f.was === ST_WALK));
 
 // The window with fewer foes already at it, out of two chosen at random, so that a wave is spread out.
 export function quietEntry(ops: number[], foes: Foe[], rnd: () => number): number {

@@ -6,7 +6,7 @@ import { FALLBACK } from '../src/sound/aliases.ts';
 import { SOUNDS } from '../src/sound/bank.ts';
 import { Atmosphere } from '../src/sound/atmosphere.ts';
 import { DEATH_RATE, Horde, HEARING, MAX_TALKERS, type Stage } from '../src/sound/horde.ts';
-import { KIND_BOSS, KIND_BRUTE, ST_CHASE, ST_DYING, ST_WALK } from '../src/survival/foes.ts';
+import { KIND_BOSS, KIND_BRUTE, ST_CHASE, ST_DYING, ST_RISE, ST_WALK } from '../src/survival/foes.ts';
 import type { FoeView } from '../src/survival/mirror.ts';
 
 const SOUND_DIR = new URL('../assets/sounds/', import.meta.url);
@@ -125,4 +125,18 @@ test('the atmosphere rises with a crowd at the door and falls away in the quiet'
   assert.ok(a.level < 0.05, `falls to ${a.level}`);
   const dread = (): number => calls.filter((c) => c[0] === 'bed-dread').at(-1)![1];
   assert.equal(dread(), 0);
+});
+
+test('a foe under the ground scratches at the earth, makes no footsteps or moans, and gives a thud and a breath when it is out', () => {
+  const st = stage();
+  const h = new Horde(st, () => 'stone', seeded());
+  const one = foe(1, 6, { state: ST_RISE, rise: 0.3 });
+  for (let i = 0; i < 60; i++) h.update([one], 0.05);
+  const under = st.played.map((p) => p.name);
+  assert.ok(under.filter((n) => n === 'zm-crawl').length >= 2, 'it claws at the earth');
+  assert.ok(!under.some((n) => n === 'zm-idle' || n.startsWith('step-')), `${under.join(',')}`);
+  const before = st.played.length;
+  h.update([{ ...one, state: ST_CHASE, rise: 1 }], 0.05);
+  const out = st.played.slice(before).map((p) => p.name).filter((n) => !n.startsWith('step-'));
+  assert.deepEqual(out.sort(), ['sv-thud', 'zm-breath']);
 });

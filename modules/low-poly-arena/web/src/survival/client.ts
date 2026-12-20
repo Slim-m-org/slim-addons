@@ -74,7 +74,7 @@ export class SurvivalClient {
     let found = false;
     for (const f of this.foes) {
       if (f.state === ST_DYING) continue;
-      const pose: FoePose = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, state: f.state };
+      const pose: FoePose = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, state: f.state, rise: f.rise };
       const r = hitFoe(o[0], o[1], o[2], d[0], d[1], d[2], f.kind, pose);
       if (r && r.t < best) {
         best = r.t;

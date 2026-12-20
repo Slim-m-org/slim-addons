@@ -1,4 +1,4 @@
-import { KIND_BLISTER, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, type FoeSpec } from '../survival/foes.ts';
+import { KIND_BLISTER, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_RISE, ST_SCALE, sinkOf, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, type FoeSpec } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 
 // How a foe holds itself this frame, from what it is doing and how long it has been doing it. Angles are about the x axis, so a
@@ -86,6 +86,11 @@ export function foePose(v: FoeView, spec: FoeSpec, gait: number, flinch: number,
     p.head = 0.5 * k;
     if (v.kind === KIND_WAILER) p.head = 0.9 * k + Math.sin(clock * 24) * 0.08 * k;
     p.roll = Math.sin(clock * 22) * 0.04 * k;
+  } else if (v.state === ST_RISE) {
+    const k = v.rise ?? 1;
+    p.armL = p.armR = -2.3 + 1.4 * k;
+    p.lift = -sinkOf(v.kind, k);
+    p.head = 0.3;
   } else if (v.state === ST_SCALE || v.state === ST_DROP) {
     p.legs = Math.sin(g * 3) * 0.9;
     p.roll = Math.sin(g * 3) * 0.12;

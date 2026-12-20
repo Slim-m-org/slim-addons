@@ -1,0 +1,92 @@
+import { BoxGeometry, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
+import { ST_RISE } from '../survival/foes.ts';
+import type { FoeView } from '../survival/mirror.ts';
+
+const MOUND = new Color(0x5a4630);
+const CRACK = 0x120e0a;
+const SPOKES = 5;
+// Seconds the heaped earth takes to slump once the foe is out.
+const SLUMP = 0.9;
+const DUST_EVERY = 0.32;
+
+interface Scar { root: Group; mound: Mesh; id: number; at: number[]; leaving: number; since: number }
+
+// What a foe leaves in the ground as it claws up: cracks first, a mound heaving over its shoulders, and dust thrown up, which slumps back when it is out.
+export class RiseFx {
+  readonly group = new Group();
+  private readonly live = new Map<number, Scar>();
+  private readonly spare: Scar[] = [];
+  private readonly dirt = new MeshLambertMaterial({ color: MOUND });
+  private readonly crack = new MeshBasicMaterial({ color: CRACK });
+  private readonly dome = new IcosahedronGeometry(1, 0);
+  private readonly bar = new BoxGeometry(1, 0.02, 0.07);
+
+  // `dust` puts a puff of earth into the air, as big as the number says.
+  constructor(private readonly dust: (at: number[], big: number) => void) {}
+
+  update(views: FoeView[], dt: number): void {
+    const rising = new Set<number>();
+    for (const v of views) {
+      if (v.state !== ST_RISE) continue;
+      rising.add(v.id);
+      const s = this.live.get(v.id) ?? this.start(v);
+      s.leaving = 0;
+      s.since += dt;
+      this.show(s, v.rise ?? 1, 1);
+      if (s.since >= DUST_EVERY) {
+        s.since = 0;
+        this.dust([s.at[0], s.at[1] + 0.1, s.at[2]], 0.3 + 0.7 * (v.rise ?? 1));
+      }
+    }
+    for (const [id, s] of this.live) {
+      if (rising.has(id)) continue;
+      s.leaving += dt;
+      if (s.leaving >= SLUMP) {
+        this.live.delete(id);
+        s.root.visible = false;
+        this.spare.push(s);
+      } else this.show(s, 1, 1 - s.leaving / SLUMP);
+    }
+  }
+
+  private start(v: FoeView): Scar {
+    const s = this.spare.pop() ?? this.make();
+    s.id = v.id;
+    s.at = [v.x, v.y, v.z];
+    s.leaving = 0;
+    s.since = DUST_EVERY;
+    s.root.position.set(v.x, v.y, v.z);
+    s.root.rotation.y = v.id * 2.399;
+    s.root.visible = true;
+    this.live.set(v.id, s);
+    return s;
+  }
+
+  private make(): Scar {
+    const root = new Group();
+    const mound = new Mesh(this.dome, this.dirt);
+    mound.castShadow = false;
+    root.add(mound);
+    for (let k = 0; k < SPOKES; k++) {
+      const bar = new Mesh(this.bar, this.crack);
+      const a = (k / SPOKES) * Math.PI * 2 + k * 0.4;
+      bar.rotation.y = a;
+      bar.position.set(Math.cos(a) * 1.15, 0.012, -Math.sin(a) * 1.15);
+      bar.scale.x = 0.5 + (k % 3) * 0.25;
+      root.add(bar);
+    }
+    this.group.add(root);
+    return { root, mound, id: -1, at: [0, 0, 0], leaving: 0, since: 0 };
+  }
+
+  // The earth heaves as the foe rises and settles when it is out; the cracks run out ahead of it.
+  private show(s: Scar, rise: number, left: number): void {
+    const heave = Math.sin(Math.min(1, rise * 1.25) * Math.PI) * 0.17 + 0.04;
+    const wide = 0.55 + 0.45 * Math.min(1, rise * 2);
+    s.mound.scale.set(wide, heave * left, wide);
+    s.mound.position.y = heave * left * 0.1;
+    s.root.children.forEach((c, i) => {
+      if (i > 0) c.visible = left > 0.05;
+    });
+  }
+}

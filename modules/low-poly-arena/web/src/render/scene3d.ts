@@ -176,6 +176,10 @@ export class Renderer3D {
     this.chars.keepBodies = isSurvivalMap(world.id);
     this.survival = isSurvivalMap(world.id) ? new SurvivalView(world) : null;
     if (this.survival) {
+      this.survival.dust = (at, big): void => {
+        this.fx.burst(at, [0, 1, 0], 0x6b5638, Math.round(4 * big), 3);
+        for (let i = 0; i < 2; i++) this.fx.puff(at, [(Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.6], 0.3 * big + 0.15, 1, [0.34, 0.28, 0.19], 0.45);
+      };
       this.map.add(this.survival.group);
       this.survival.setPixels(this.drawnHeight);
     }

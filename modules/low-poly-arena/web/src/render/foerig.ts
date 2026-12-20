@@ -6,7 +6,7 @@ import clipBytes from '../../assets/models/clips.glb';
 import peopleA from '../../assets/models/people-a.glb';
 import peopleB from '../../assets/models/people-b.glb';
 import peopleC from '../../assets/models/people-c.glb';
-import { FOES, ST_DYING, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, tiltOf } from '../survival/foes.ts';
+import { FOES, ST_DYING, ST_RISE, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, sinkOf, tiltOf } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import { crawls, plan, lifted, CLIP_LENGTH, FIT, SCALE_BASE, ZOMBIE_HIPS, type Clip } from './foeplan.ts';
 import { CLOTHES, KINDS, type RigKind } from './foekinds.ts';
@@ -259,7 +259,7 @@ export class RiggedFoes {
     rig.acc += dt;
     const step = rig.dist < NEAR ? 1 : rig.dist < MID ? 2 : 4;
     const due = p.clip !== rig.cur || (this.frame + rig.id) % step === 0 || p.at !== null;
-    rig.root.position.set(v.x, v.y, v.z);
+    rig.root.position.set(v.x, v.y - (v.state === ST_RISE ? sinkOf(v.kind, v.rise ?? 1) : 0), v.z);
     rig.root.rotation.y = v.yaw + (v.state === ST_DYING ? DEATH_YAW[rig.variant % DEATH_YAW.length] * Math.min(1, v.dying * 6) : 0);
     const fit = (FIT * rig.size) / SCALE_BASE;
     rig.model.scale.set(cfg.scale[0] * fit, cfg.scale[1] * fit, cfg.scale[2] * fit);

@@ -1,5 +1,5 @@
 import { AnimationClip } from 'three';
-import { KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, FOES } from '../survival/foes.ts';
+import { KIND_CRAWLER, KIND_SKITTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DROP, ST_DYING, ST_RISE, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, FOES } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 
 // What a foe should be playing this frame: a clip and either a rate (it loops) or an exact time (the host's clock drives it).
@@ -12,6 +12,8 @@ export const GROUND: Partial<Record<Clip, number>> = { Walk: 1.1, Run: 1.75, Cra
 // Above this share of a walk's pace the clip turns into the run.
 const RUN_FROM = 1.7;
 const STILL = 0.12;
+// Until this far up, all that shows of a rising foe is the hands, held up.
+const RISE_HANDS = 0.5;
 const HOLD = 0.85;
 
 // The walk and run were keyed for a zombie whose hips sit 0.378 up; a person's hips sit higher, so the hip track is lifted by the ratio.
@@ -50,6 +52,7 @@ export function plan(v: FoeView, scale: number, pace = v.speed, running = false)
     case ST_CLIMB: return { clip: 'Run_Attack', rate: 0.75, at: null, fade: 0.2 };
     case ST_CAST: return { clip: 'Punch', rate: 0, at: 0.25 + Math.sin(v.age * 7) * 0.02, fade: 0.2 };
     case ST_STAGGER: return { clip: 'HitReact', rate: 0, at: clamp(v.age / 0.5, 0, 1) * 0.55, fade: 0.05 };
+    case ST_RISE: return (v.rise ?? 1) < RISE_HANDS ? { clip: 'Punch', rate: 0, at: 0.25 + Math.sin(v.age * 9) * 0.015, fade: 0.1 } : { clip: 'Idle_Attack', rate: 1.4, at: null, fade: 0.3 };
     case ST_STUN: return { clip: 'HitReact', rate: 0, at: 0.3, fade: 0.2 };
     case ST_CHARGE: return { clip: 'Run_Attack', rate: 1.35, at: null, fade: 0.15 };
     case ST_DYING: return { clip: 'Death', rate: 0, at: clamp(v.dying, 0, CLIP_LENGTH.Death - 0.01), fade: 0.06 };
