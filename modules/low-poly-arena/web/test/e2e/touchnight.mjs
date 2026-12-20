@@ -110,7 +110,7 @@ try {
   // Buy from a wall.
   await sv('for (const p of sv.players.values()) p.points = 9000; return 0;');
   const wall = STATIONS[0];
-  await where('b', wall.x, wall.z - 1.0);
+  await where('b', wall.x - Math.sin(wall.yaw), wall.z - Math.cos(wall.yaw), wall.yaw + Math.PI);
   await until(() => visible('.svt-prompt'), 8000);
   await shot('wall');
   await report('wall');

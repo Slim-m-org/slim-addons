@@ -23,6 +23,6 @@ try {
   await sleep(2000);
   check((await isHost(g)) && !(await isHost(h)), 'showing it again does not take the role back');
   const rows = await g.eval(`__arena.session().scoreboard().length`);
-  check(rows === 6, `no doubled bots (${rows} entries, ${await g.eval('__arena.session().bots')} bots wanted, mode ${await g.eval('__arena.session().mode')}, host had ${hadRows})`);
+  check(rows === hadRows, `no doubled bots (${rows} entries, ${await g.eval('__arena.session().bots')} bots wanted, mode ${await g.eval('__arena.session().mode')}, host had ${hadRows})`);
 } finally { await r.close(); }
 process.exit(failed ? 1 : 0);

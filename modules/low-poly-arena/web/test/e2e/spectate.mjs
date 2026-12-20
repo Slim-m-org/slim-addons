@@ -62,19 +62,34 @@ try {
   await sleep(1500);
   const back = (await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate';
   check(back === first, `Q switches back (${back})`);
+  // Leaving and coming back in the same wave is still out, and still watching.
+  await watcher.close();
+  for (let i = 0; i < 40 && await sv(`return sv.players.has(${wSlot}) ? 1 : 0;`); i++) await sleep(500);
+  const again = await r.open('spec10', ['u1', 'u2', 'u3'][pages.indexOf(watcher)], ['Ada', 'Bea', 'Cy'][pages.indexOf(watcher)]);
+  await sleep(4000);
+  await again.eval('__arena.start()');
+  await sleep(3000);
+  const seat = await again.eval('__arena.session().mySlot');
+  check(await sv(`return sv.players.get(${seat})?.st;`) === 2, 'a player who left while out comes back out');
+  const c4 = await cam(again);
+  const gap = async (slot) => { const b = await again.eval(`(() => { const v = __arena.session().views().find((q) => q.slot === ${slot}); return v ? { x: v.x, z: v.z } : null; })()`); return b ? Math.hypot(b.x - c4.x, b.z - c4.z) : 1e9; };
+  check(Math.min(await gap(hSlot), await gap(mSlot)) < 6, 'and goes on watching a living teammate');
+  await again.shot(`${OUT}/${TAG}-spectate-return.png`);
+  pages[pages.indexOf(watcher)] = again;
   // Everybody else goes out.
   await sv(`for (const slot of [${hSlot}, ${mSlot}]) { const p = sv.players.get(slot); const e = __arena.session().host.ents.get(slot); e.protectUntil = 0; p.lives = 0; e.hp = 0; sv.hurt(slot, 5, { body: { x: 0, z: 0 } }); p.down = 0.01; } return 0;`);
   await sleep(500);
   await sv(`sv.phase = 1; for (const p of sv.players.values()) if (p.st === 0) { p.st = 0; } return 0;`);
   await sleep(2500);
   console.log('states', await sv(`return JSON.stringify([...sv.players.values()].map((p) => [p.slot, p.st, p.down]));`));
-  const c2 = await cam(watcher);
+  const c2 = await cam(again);
   await sleep(1500);
-  const c3 = await cam(watcher);
+  const c3 = await cam(again);
   const drift = Math.hypot(c3.x - c2.x, c3.z - c2.z);
   console.log(`last look ${JSON.stringify(c2)} drift ${drift.toFixed(2)}`);
-  check(Math.hypot(c2.x, c2.z) < 14, 'with nobody left the camera stays near where the player fell');
-  await watcher.shot(`${OUT}/${TAG}-spectate-3.png`);
+  const fell = await again.eval('(() => { const b = __arena.session().me.body; return { x: b.x, z: b.z }; })()');
+  check(Math.hypot(c2.x - fell.x, c2.z - fell.z) < 6 && drift < 3, `with nobody left the camera stays by the player's own spot (${JSON.stringify(fell)})`);
+  await again.shot(`${OUT}/${TAG}-spectate-3.png`);
   const errs = pages.flatMap((p) => p.logs.filter((l) => /error|exception/.test(l.type) && !/webrtc/.test(l.text)));
   check(errs.length === 0, `console is clean ${errs.length ? JSON.stringify(errs).slice(0, 400) : ''}`);
 } finally { await r.close(); }

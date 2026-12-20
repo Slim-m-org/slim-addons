@@ -62,6 +62,7 @@ function floors(p: Parts, rnd: () => number): void {
 }
 
 function walls(p: Parts, world: World, rnd: () => number): void {
+  const upstairs = mulberry32(77);
   for (const b of world.boxes) {
     if (b.gate !== undefined || b.hidden) continue;
     if (b.color === KIND.stone) {
@@ -71,6 +72,7 @@ function walls(p: Parts, world: World, rnd: () => number): void {
       if (b.y1 - b.y0 > 4) {
         frontageTop(p, b, rnd);
         openings(p, b, rnd, FRAME);
+        openings(p, b, upstairs, FRAME, 1);
         wallDressing(p, b, rnd);
       }
     } else if (b.color === KIND.wall) {
@@ -83,6 +85,7 @@ function walls(p: Parts, world: World, rnd: () => number): void {
       if (b.y1 - b.y0 > 3 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3.5) {
         timber(p, b, look?.trim ?? FRAME);
         openings(p, b, rnd, look?.trim ?? FRAME);
+        if (b.y0 < 0.1 && b.y1 > 6) openings(p, b, upstairs, look?.trim ?? FRAME, 1);
         wallDressing(p, b, rnd);
       }
     } else if (b.color === KIND.lintel) {

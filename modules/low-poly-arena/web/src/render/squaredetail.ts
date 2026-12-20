@@ -16,10 +16,15 @@ const BRICK = 0x6d3b30;
 const PANE = 0x16202e;
 
 // Only a few windows have a light behind them, and none of them is bright: a house that is lived in is the exception here.
-let litLeft = 6;
+// The street and the floor above each have their own few.
+const LIT = [6, 6];
+let litLeft = [...LIT];
 export const resetLit = (): void => {
-  litLeft = 6;
+  litLeft = [...LIT];
 };
+
+// How far the upstairs windows stand above the ones on the street.
+const STOREY = 2.95;
 
 export interface Slab { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }
 
@@ -98,21 +103,29 @@ function pane(glow: GeoBuilder, dull: GeoBuilder, u0: number, u1: number, v0: nu
   }
 }
 
-export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): void {
+// A wall face behind a shop sign, which covers the windows there.
+const behindSign = (b: Slab, t: number): boolean => HOUSES.some((h) => {
+  const x = h.x1 < 0 ? h.x1 : h.x0;
+  return b.x0 - 0.3 < x && b.x1 + 0.3 > x && b.z1 - b.z0 > b.x1 - b.x0
+    && Math.abs(t - (h.z0 + h.z1) / 2) < signWidth(LOOK[h.name].text, h.name === 'inn' ? 0.28 : 0.16) / 2 + 0.7;
+});
+
+export function openings(p: Parts, b: Slab, rnd: () => number, trim: number, floor: 0 | 1 = 0): void {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
   const from = (alongX ? b.x0 : b.z0) + 0.9;
   const to = (alongX ? b.x1 : b.z1) - 0.9;
   const mid = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
   for (let t = from; t < to; t += 2.4 + rnd() * 1.3) {
     const kind = [0, 0, 0, 1, 1, 2, 3, 4][Math.floor(rnd() * 8)];
-    const y0 = 1.35 + rnd() * 0.35;
+    const y0 = 1.35 + floor * STOREY + rnd() * 0.35;
     const y1 = y0 + 1.15 + rnd() * 0.4;
+    if (floor === 1 && behindSign(b, t)) continue;
     for (const side of [-1, 1]) {
       const o = mid + side * 0.17;
       const w = 0.45 + rnd() * 0.1;
-      const on = litLeft > 0 && rnd() < 0.18;
+      const on = litLeft[floor] > 0 && rnd() < 0.18;
       const glass = -0.6 + rnd() * 0.35;
-      if (on) litLeft--;
+      if (on) litLeft[floor]--;
       // Shutters and boards stand proud of the pane by a hand, so that they never share a plane with it.
       const slab = (u0: number, u1: number, v0: number, v1: number, hex: number, lit = false, proud = 0): void => {
         const d0 = Math.min(o - 0.03, o + side * (0.03 + proud));

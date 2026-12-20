@@ -1,7 +1,7 @@
 // The start and pause screen's match choices. It follows the theme variables of styles.ts, so both themes use the same rules.
 export const START_CSS = `
 #card{width:min(600px,94vw);padding:var(--s5) var(--s6);position:relative}
-.cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 #sub{margin:2px 0 12px;font-size:14px}
 #warn{margin-top:8px;min-height:0}
 #warn:empty{display:none}
@@ -23,7 +23,7 @@ export const START_CSS = `
 .kitrows{display:grid;grid-template-columns:68px 1fr;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted)}
 .kitrows .choice{min-width:0}
 .pick .hint{line-height:1.4}
-.askrow{display:flex;gap:8px;align-items:center;min-height:32px;margin:0 0 12px}
+.askrow{display:flex;gap:8px;align-items:center;min-height:32px;margin:0}
 .askrow .hint{flex:1;margin:0}
 .askrow .ui-btn[hidden]{display:none}
 .askrow[hidden]{display:none}
@@ -54,8 +54,9 @@ export const START_CSS = `
 .menupicks .pick,.menupage .pick{margin:0}
 .menulist{display:flex;flex-direction:column;gap:8px}
 .menulist .ui-btn{min-height:44px}
-.menutabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media(max-width:520px){.menutabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.menutabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.menutabs .ui-btn{padding-left:4px;padding-right:4px}
+@media(max-width:520px){.menutabs{grid-template-columns:repeat(2,minmax(0,1fr))}.menutabs .ui-btn:first-child{grid-column:1/-1}}
 .choice.cards,.choice.cards3{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
 .opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:var(--s2)}
 .swatch{display:block;width:100%;height:30px;border-radius:5px;margin-bottom:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}

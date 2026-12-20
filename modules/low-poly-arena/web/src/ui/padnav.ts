@@ -1,12 +1,21 @@
 const DEAD = 0.5;
 
+// A page that is not allowed to see controllers gets an error for asking, and then never has one.
+function firstPad(): Gamepad | null {
+  try {
+    return navigator.getGamepads?.().find((g) => g !== null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Lets a controller move through the buttons of a menu: the d-pad or left stick steps, A presses, B goes back.
 export function padNav(root: HTMLElement, back: () => (() => void) | null): void {
   let held = '';
   const tick = (): void => {
     window.requestAnimationFrame(tick);
     if (!root.isConnected || root.closest('.hidden') !== null) return;
-    const pad = navigator.getGamepads?.().find((g) => g !== null);
+    const pad = firstPad();
     if (!pad) return;
     const x = pad.axes[0] ?? 0;
     const y = pad.axes[1] ?? 0;

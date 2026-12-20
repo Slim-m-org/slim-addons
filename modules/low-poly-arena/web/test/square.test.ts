@@ -178,6 +178,17 @@ test('nothing behind a shut gate can be bought through the wall, and the cheapes
   for (const label of ['Wasp SMG', 'Scatter', 'Rail current']) assert.ok(near.includes(label), label);
 });
 
+test('every shop of both towns can be used from the side it faces', () => {
+  for (const map of [FROSTLINE_MAP, SQUARE_MAP]) {
+    activateLayout(map);
+    const whole = { boards: OPENINGS.map(() => 5), doors: (1 << DOORS.length) - 1, downed: [] };
+    for (const s of STATIONS) {
+      const [x, z] = [s.x - Math.sin(s.yaw), s.z - Math.cos(s.yaw)];
+      assert.deepEqual(pickUse(x, z, s.y, whole), { kind: 'station', id: s.id }, `map ${map}: ${s.label} from ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
+});
+
 test('every part of a street gate offers the buy, from either side, and the pair is bought through the first leaf', () => {
   activateLayout(SQUARE_MAP);
   const shut = { boards: OPENINGS.map(() => 5), doors: 0, downed: [] };

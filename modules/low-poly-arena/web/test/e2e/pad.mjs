@@ -6,6 +6,7 @@ mkdirSync(SHOTS, { recursive: true });
 const r = await rig({ port: Number(process.env.PORT ?? 9461), max: 4 });
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
+const until = async (fn) => { for (let i = 0; i < 40; i++) { if (await fn()) return; await sleep(250); } };
 const fake = (id) => `(() => {
   const pad = { id: ${JSON.stringify(id)}, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
   window.__pad = pad;
@@ -25,6 +26,7 @@ try {
   await sleep(3500);
   const overlayGone = await p.eval(`(() => { const s = __arena.session(); return s.playing && !document.body.innerText.includes('Click to play'); })()`);
   check(overlayGone, 'the menu button starts the match');
+  await until(() => p.eval('__arena.session().me.alive && __arena.session().me.placed'));
   const before = JSON.parse(await p.eval(`JSON.stringify([__arena.session().me.body.x, __arena.session().me.body.z, __arena.session().me.yaw])`));
   await p.eval('__pad.axes[1] = -1');
   await sleep(1500);
