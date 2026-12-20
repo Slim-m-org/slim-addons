@@ -102,6 +102,8 @@ export class LocalPlayer {
   private pressedMs = -1e9;
   // How long the current reload has run.
   private reloadedFor = 0;
+  // Reloads begun, so the host sees a new one that follows another within a single message.
+  reloads = 0;
   private wasGround = true;
 
   get reloading(): boolean {
@@ -362,6 +364,7 @@ export class LocalPlayer {
       this.reloadLen = reloadSeconds(w, this.mag[this.weapon]) * this.reloadScale;
       this.reloadLeft = this.reloadLen;
       this.reloadedFor = 0;
+      this.reloads = (this.reloads + 1) & 255;
       this.burstLeft = 0;
       res.reloadStarted = true;
     }
