@@ -133,3 +133,10 @@ test('walking and running, the legs really stride: each foot plants, leaves the 
     mixer.uncacheAction(clip);
   }
 });
+
+test('a crawler drags its legs along the ground instead of holding them out in the air', () => {
+  rows = sample(['Crawl'], (s) => s.drag());
+  assert.equal(worst((r) => r.gap, (v) => v > 0.03), '');
+  assert.equal(worst((r) => r.floor, (v) => v > 0.2 || v < -0.03), '');
+  assert.equal(worst((r) => r.stride, (v) => v > 0), '');
+});

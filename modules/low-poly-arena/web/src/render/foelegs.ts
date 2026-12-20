@@ -134,6 +134,19 @@ export class LegSolver {
     }
   }
 
+  // A crawling body drags its legs: the clip holds them out level with the hips, so each foot is let down to the ground and the knee turned out.
+  drag(): void {
+    this.attach();
+    for (const l of this.legs) {
+      const h = this.at(l.thigh);
+      const t = this.at(l.foot);
+      t.y = Math.min(t.y, l.floor);
+      const far = Math.sqrt(Math.max(0, (this.length * 0.97) ** 2 - (h.y - t.y) ** 2 - (t.x - h.x) ** 2));
+      t.z = Math.min(h.z - far * 0.6, Math.max(h.z - far, t.z));
+      this.reach(l, t, new Vector3(Math.sign(h.x) || 1, 0.25, 0));
+    }
+  }
+
   private lower(by: number): void {
     if (by <= 0) return;
     this.place(this.body, this.at(this.body).sub(new Vector3(0, by, 0)));
@@ -181,13 +194,13 @@ export class LegSolver {
     return h.y - t.y - room;
   }
 
-  private reach(l: Leg, t: Vector3): void {
+  private reach(l: Leg, t: Vector3, knees = AHEAD): void {
     const h = this.at(l.thigh);
     const span = t.clone().sub(h);
     const span0 = span.length();
     const d = Math.min(span0, (l.lt + l.ls) * 0.999);
     const axis = span.normalize();
-    const side = AHEAD.clone().addScaledVector(axis, -AHEAD.dot(axis));
+    const side = knees.clone().addScaledVector(axis, -knees.dot(axis));
     if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
     side.normalize();
     const along = (l.lt * l.lt + d * d - l.ls * l.ls) / (2 * d);

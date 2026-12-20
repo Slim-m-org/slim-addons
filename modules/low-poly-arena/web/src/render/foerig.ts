@@ -296,7 +296,8 @@ export class RiggedFoes {
     rig.legs.release();
     rig.mixer.update(step_dt);
     this.overlay(rig, v, step_dt, p.clip);
-    if (p.clip === 'Crawl' || p.clip === 'Death') rig.legs.attach();
+    if (p.clip === 'Crawl') rig.legs.drag();
+    else if (p.clip === 'Death') rig.legs.attach();
     else rig.legs.solve(undefined, { phase: rig.phase, run: rig.run, weight: rig.gait < 0.02 ? 0 : rig.gait, drag: DRAG[rig.id % DRAG.length] * (1 - rig.run) });
   }
 

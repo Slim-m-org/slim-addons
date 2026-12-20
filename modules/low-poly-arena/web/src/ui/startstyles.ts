@@ -3,7 +3,7 @@ export const START_CSS = `
 #card{width:min(600px,94vw);padding:var(--s5) var(--s6);position:relative}
 .cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 #sub{margin:2px 0 12px;font-size:14px}
-#warn{margin-top:8px;min-height:0}
+#warn{margin:8px 0 12px;min-height:0}
 #warn:empty{display:none}
 .startgrid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:28px;margin-top:14px}
 @media(max-width:820px){.startgrid{grid-template-columns:1fr}}

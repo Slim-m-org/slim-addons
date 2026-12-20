@@ -2,8 +2,9 @@ import { Color, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial } from 'th
 import { ST_RISE } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 
-const MOUND = new Color(0x5a4630);
+const MOUND = new Color(0x3d3126);
 const CLODS = 11;
+const AHEAD = 0.4;
 // Seconds the heaped earth takes to slump once the foe is out.
 const SLUMP = 0.9;
 const DUST_EVERY = 0.32;
@@ -53,7 +54,8 @@ export class RiseFx {
     s.at = [v.x, v.y, v.z];
     s.leaving = 0;
     s.since = DUST_EVERY;
-    s.root.position.set(v.x, v.y, v.z);
+    // A foe leans ahead as it climbs, so the heap sits a little in front of where it stands.
+    s.root.position.set(v.x - Math.sin(v.yaw) * AHEAD, v.y, v.z - Math.cos(v.yaw) * AHEAD);
     s.root.rotation.y = v.id * 2.399;
     s.root.visible = true;
     this.live.set(v.id, s);
@@ -81,7 +83,7 @@ export class RiseFx {
   // The earth heaves as the foe rises and settles when it is out; the clods roll out to its edge.
   private show(s: Scar, rise: number, left: number): void {
     const heave = Math.sin(Math.min(1, rise * 1.25) * Math.PI) * 0.17 + 0.04;
-    const wide = 0.55 + 0.45 * Math.min(1, rise * 2);
+    const wide = 0.4 + 0.3 * Math.min(1, rise * 2);
     s.mound.scale.set(wide, heave * left, wide);
     s.mound.position.y = heave * left * 0.1;
     for (const c of s.root.children.slice(1)) {

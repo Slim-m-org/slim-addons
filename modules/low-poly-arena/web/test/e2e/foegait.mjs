@@ -6,7 +6,7 @@ import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 mkdirSync(SHOTS, { recursive: true });
 const r = await rig({ port: Number(process.env.PORT ?? 9561) });
 const PREFIX = process.env.PREFIX ?? 'gait';
-const ST = { walk: 0, tear: 1, chase: 3, windup: 4, strike: 5, dying: 6, cast: 7, stagger: 8, charge: 9, climb: 2, scale: 10, stun: 12 };
+const ST = { walk: 0, tear: 1, chase: 3, windup: 4, strike: 5, dying: 6, cast: 7, stagger: 8, charge: 9, climb: 2, scale: 10, stun: 12, rise: 13 };
 // name, kind, state, speed in metres per second, seconds the frames span
 const SCENES = {
   'walk-slow': [0, 'walk', 1.2, 1.4],
@@ -25,6 +25,7 @@ const SCENES = {
   'tear': [0, 'tear', 0, 1.6],
   'strike': [0, 'strike', 0, 0.9],
   'dying': [0, 'dying', 0, 1.0],
+  'rise': [0, 'rise', 0, 3.2],
 };
 const only = (process.env.SCENES ?? Object.keys(SCENES).join(',')).split(',');
 let failed = 0;
@@ -47,11 +48,14 @@ try {
     window.__foe = { id: 3, kind: 0, x: 4.9, y: 0, z: 8, yaw: 0, state: 3, hp: 1, phase: 0, speed: 0, dying: 0, cast: 0, age: 0 };
     window.__adv = 0;
     window.__rigs = rigs;
+    const earth = __arena.renderer().survival.rise;
+    const heave = earth.update.bind(earth);
+    earth.update = () => heave(window.__on ? [window.__foe] : [], window.__adv);
     rigs.update = (views, dt) => { const d = window.__adv; window.__adv = 0; orig(window.__on ? [window.__foe] : [], d); };
   })()`);
   const advance = async (dt, n = 1) => {
     for (let i = 0; i < n; i++) {
-      await page.eval(`window.__adv = ${dt}; window.__foe.age += ${dt}; if (window.__foe.state === 6) window.__foe.dying += ${dt}; 0`);
+      await page.eval(`window.__adv = ${dt}; window.__foe.age += ${dt}; if (window.__foe.state === 6) window.__foe.dying += ${dt}; if (window.__foe.state === 13) window.__foe.rise = Math.min(1, window.__foe.age / 3.4); 0`);
       for (let k = 0; k < 100 && (await page.eval('window.__adv')) !== 0; k++) await sleep(25);
     }
   };
@@ -60,7 +64,7 @@ try {
     const [kind, state, speed, span] = SCENES[name];
     for (const [vn, cam] of Object.entries(view)) {
       await page.eval(`(() => { const f = window.__foe; f.kind = ${kind}; f.state = ${ST[state]}; f.speed = ${speed}; f.age = 0; f.dying = 0; f.yaw = ${vn === 'side' ? 0 : Math.PI}; f.id = 3 + ${kind}; window.__on = true; __arena.camera(${JSON.stringify(cam)}); })()`);
-      await advance(1 / 30, 36);
+      await advance(1 / 30, state === 'rise' ? 8 : 36);
       for (let i = 0; i < 8; i++) {
         await advance(span / 8);
         await sleep(350);
