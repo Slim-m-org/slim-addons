@@ -145,7 +145,7 @@ export function frames(p: Parts): void {
 export function stations(p: Parts): void {
   const heart = [0xff5a2a, 0x58d3ff, 0xffd36a, 0x7dff9a, 0xff6a8a];
   for (const s of STATIONS) {
-    if (s.kind === 'crate' || s.kind === 'trap' || s.kind === 'plate') continue;
+    if (s.kind === 'crate' || s.kind === 'trap' || s.kind === 'plate' || s.kind === 'quest') continue;
     if (s.kind === 'wall') rack(p, s);
     else if (s.kind === 'power' || s.kind === 'lamp') cabinet(p, s);
     else if (s.kind === 'ammo') {

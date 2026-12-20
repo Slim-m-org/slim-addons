@@ -6,7 +6,7 @@ import clipBytes from '../../assets/models/clips.glb';
 import peopleA from '../../assets/models/people-a.glb';
 import peopleB from '../../assets/models/people-b.glb';
 import peopleC from '../../assets/models/people-c.glb';
-import { FOES, ST_DYING, ST_STAGGER, ST_STRIKE, ST_WALK, tiltOf } from '../survival/foes.ts';
+import { FOES, ST_DYING, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, tiltOf } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import { crawls, plan, lifted, CLIP_LENGTH, FIT, SCALE_BASE, ZOMBIE_HIPS, type Clip } from './foeplan.ts';
 import { CLOTHES, KINDS, type RigKind } from './foekinds.ts';
@@ -316,6 +316,11 @@ export class RiggedFoes {
     nudge(rig, b.torso, rig.list * 0.7 + (v.state === ST_STAGGER ? 0.2 : 0), 0, rig.list * 0.4);
     nudge(rig, b.head, 0.28 + rig.cfg.limp * 0.06, 0, rig.headTilt);
     if (clip === 'Idle') nudge(rig, b.torso, 0, s * 0.04, 0);
+    // One arm hangs dead for most of them, which is the lopsided look of a body that has stopped caring.
+    if (rig.id % 3 !== 2 && (walking || clip === 'Idle') && v.state !== ST_STRIKE && v.state !== ST_WINDUP) {
+      const left = rig.id % 2 === 0;
+      nudge(rig, left ? b.armL : b.armR, -1.1, left ? 0.8 : -0.8, left ? -0.8 : 0.8);
+    }
     if (rig.flinch > 0) {
       nudge(rig, b.torso, -rig.flinch * 0.45, 0, 0);
       nudge(rig, b.head, -rig.flinch * 0.6, 0, 0);

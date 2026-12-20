@@ -171,7 +171,7 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
   const len = alongX ? b.x1 - b.x0 : b.z1 - b.z0;
   const from = alongX ? b.x0 : b.z0;
   const mid = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
-  const paper = [0xe8dcc0, 0xd96b4c, 0x8cb6c9, 0xe3c75b];
+  const paper = [0x8d8570, 0x7c4c3c, 0x586a74, 0x8a7a44];
   const face = (u: number, y0: number, y1: number, w: number, hex: number, d: number, side: number): void => {
     const o = mid + side * (0.17 + d);
     if (alongX) blk(p.dull, u - w, y0, Math.min(o, o + side * 0.01), u + w, y1, Math.max(o, o + side * 0.01), hex);
@@ -180,7 +180,14 @@ export function wallDressing(p: Parts, b: Slab, rnd: () => number): void {
   for (let u = from + 1.0; u < from + len - 1.0; u += 1.6 + rnd() * 1.6) {
     const side = rnd() > 0.5 ? 1 : -1;
     const kind = Math.floor(rnd() * 4);
-    if (kind === 0) for (let i = 0; i < 3; i++) face(u + (i - 1) * 0.55, 1.0 + rnd() * 0.6, 1.8 + rnd() * 0.6, 0.22, paper[Math.floor(rnd() * 4)], 0, side);
+    if (kind === 0) for (let i = 0; i < 3; i++) {
+      const y0 = 1.0 + rnd() * 0.6;
+      const y1 = y0 + 0.5 + rnd() * 0.35;
+      const w = 0.14 + rnd() * 0.1;
+      face(u + (i - 1) * 0.55, y0, y1, w, paper[Math.floor(rnd() * 4)], 0, side);
+      face(u + (i - 1) * 0.55, y1 - 0.05, y1, w * 0.4, 0x2a2824, 0.012, side);
+      face(u + (i - 1) * 0.55 + w * 0.2, y0 + 0.1, y0 + 0.14, w * 0.6, 0x3a362e, 0.012, side);
+    }
     else if (kind === 1) face(u, 0.25, 3.6, 0.05, 0x3a3f45, 0.06, side);
     else if (kind === 2) face(u, 0.25, 1.2, 0.9 + rnd() * 0.6, 0x2a2420, 0.0, side);
     else face(u, 2.9, 3.0, 0.7, 0x2a2f35, 0.12, side);

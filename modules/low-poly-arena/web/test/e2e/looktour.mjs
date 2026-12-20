@@ -69,6 +69,10 @@ try {
     await cam({ x: 15, y: 1.7, z: 0, yaw: -1.57, pitch: -0.1 }); await shot('props-wreck');
     await cam({ x: 15, y: 1.7, z: -12, yaw: -2.2, pitch: -0.1 }); await shot('props-pharmacy');
     await cam({ x: -10, y: 1.7, z: -3, yaw: 1.2, pitch: -0.1 }); await shot('props-inn');
+    await cam({ x: -0.6, y: 1.6, z: 0, yaw: -1.57, pitch: 0.05 }); await shot('props-rope');
+    await cam({ x: 27, y: 1.6, z: -1.5, yaw: -1.57, pitch: 0.05 }); await shot('props-lantern');
+    await cam({ x: -1, y: 3.4, z: -14.6, yaw: 0.25, pitch: -0.05 }); await shot('props-generator');
+    await cam({ x: 0, y: 1.7, z: -1, yaw: 3.14, pitch: -0.05 }); await shot('props-clock');
   }
   console.log(JSON.stringify(errorsOf(page).slice(0, 5)));
 } finally { await r.close(); }
