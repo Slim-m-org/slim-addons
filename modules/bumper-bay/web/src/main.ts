@@ -1,3 +1,4 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { Audio } from './audio.ts';
 import * as C from './consts.ts';
 import { Demo } from './demo.ts';

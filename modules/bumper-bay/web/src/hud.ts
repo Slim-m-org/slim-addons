@@ -1,4 +1,4 @@
-import { arenaById } from './arena.ts';
+import { arenaName } from './arena.ts';
 import * as C from './consts.ts';
 import { drawLabel } from './draw.ts';
 import { pickupIcon } from './draw_items.ts';
@@ -27,7 +27,7 @@ export interface HudScene {
 }
 
 export function rulesLine(st: StateMsg): string {
-  const parts: string[] = [MODES[st.settings.mode]?.name ?? '', arenaById(st.ar).name];
+  const parts: string[] = [MODES[st.settings.mode]?.name ?? '', arenaName(st.ar)];
   if (st.md > 0) parts.push(MODIFIERS[st.md]?.name ?? '');
   return parts.filter(Boolean).join(' - ');
 }
