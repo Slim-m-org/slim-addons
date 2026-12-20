@@ -1,3 +1,4 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { frameLoop } from './util.ts';
 import { Audio } from './audio.ts';
 import { bestCell } from './bots.ts';

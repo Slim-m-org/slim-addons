@@ -1,3 +1,5 @@
+import '../../../../web-shared/src/safepads.js';
+import '../../../../web-shared/src/hostvisible.js';
 import { Audio } from './audio.ts';
 import { isLight } from './theme.ts';
 import type { Handling } from './controls.ts';

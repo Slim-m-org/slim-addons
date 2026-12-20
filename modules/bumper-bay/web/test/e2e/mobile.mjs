@@ -61,8 +61,8 @@ try {
     check(await a.eval(`document.getElementById('lobby') && !document.getElementById('lobby').classList.contains('hidden')`), `${label}: a tap on Play opens the lobby`);
     await tap(a, '#lobby [data-act=mode][data-v="1"]');
     check(await setting(a, 'mode', 1), `${label}: tapping Teams picks teams`);
-    await tap(a, '#lobby [data-act=arena][data-v="3"]');
-    check(await setting(a, 'arena', 3), `${label}: tapping Rapids picks the rapids`);
+    await tap(a, '#lobby [data-act=arena][data-v="7"]');
+    check(await setting(a, 'arena', 7), `${label}: tapping Rapids picks the rapids`);
     await tap(a, '#lobby [data-act=mod][data-v="2"]');
     check(await setting(a, 'mod', 2), `${label}: tapping Gale picks the gale`);
     await tap(a, '#lobby [data-act=mode][data-v="0"]');

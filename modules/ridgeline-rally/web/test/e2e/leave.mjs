@@ -4,7 +4,7 @@ import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 const r = await rig();
-const shown = "[...document.querySelectorAll('button')].filter((b) => b.offsetParent && /Leave game|Use the back/.test(b.textContent))";
+const shown = "[...document.querySelectorAll('button')].filter((b) => b.offsetParent && /Quit game|Use the back/.test(b.textContent))";
 const named = (t) => `[...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.includes('${t}'))`;
 try {
   for (const [label, width, height] of [['desk', 1280, 720], ['phone', 390, 844]]) {

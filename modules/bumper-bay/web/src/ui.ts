@@ -66,7 +66,7 @@ export class Ui {
   private modal: ModalName = null;
   private sig = new Map<string, string>();
   private last: UiModel | null = null;
-  // The app did not answer Leave game, so the button says where its own way out is.
+  // The app did not answer Quit game, so the button says where its own way out is.
   private stuck = false;
   private heldDrawn = -1;
   private readonly el: Record<string, HTMLElement> = {};
@@ -88,8 +88,6 @@ export class Ui {
       '<div id="banner" class="banner ui-notice hidden" role="status"></div>',
       '<div id="topbar" class="topbar hidden"></div>',
       '<div id="chip" class="chip ui-hud hidden" role="status"></div>',
-      '<div id="stick"><div id="knob"></div></div>',
-      '<div id="tbtns"><button id="tuse" aria-label="Use item"><canvas width="68" height="68"></canvas><span>ITEM</span></button><button id="thop" aria-label="Hop">HOP</button><button id="tdash" aria-label="Dash">DASH</button></div>',
     ].join('');
     document.body.appendChild(root);
     for (const id of ['start', 'lobby', 'results', 'help', 'settings', 'closed', 'wait', 'banner', 'topbar', 'chip']) this.el[id] = root.querySelector(`#${id}`) as HTMLElement;
@@ -99,12 +97,6 @@ export class Ui {
     globalThis.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.modal) { this.openModal(null); e.preventDefault(); }
     });
-    const press = (id: string, fn: () => void): void => {
-      document.getElementById(id)!.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-    };
-    press('tdash', () => this.h.dash());
-    press('tuse', () => this.h.use());
-    press('thop', () => this.h.hop());
   }
 
   modalOpen(): boolean {
@@ -113,10 +105,10 @@ export class Ui {
 
   get reserve(): { left: number; right: number; bottom: number } {
     const wide = globalThis.innerWidth > 900;
-    const shortWide = !wide && globalThis.innerWidth >= 700 && globalThis.innerHeight <= 560;
+    const shortWide = !wide && globalThis.innerWidth >= 600 && globalThis.innerHeight <= 560;
     if (!this.el.start.classList.contains('hidden')) return wide ? { left: Math.min(620, Math.round(globalThis.innerWidth * 0.46)), right: 0, bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.36) };
     if (this.el.lobby.classList.contains('hidden')) return { left: 0, right: 0, bottom: 0 };
-    return wide || shortWide ? { left: 0, right: Math.min(352, Math.round(globalThis.innerWidth * 0.42) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.5) };
+    return wide || shortWide ? { left: 0, right: Math.min(352, Math.max(300, Math.round(globalThis.innerWidth * 0.42)) + 12), bottom: 0 } : { left: 0, right: 0, bottom: Math.round(globalThis.innerHeight * 0.5) };
   }
 
   openModal(name: ModalName): void {
@@ -217,14 +209,18 @@ export class Ui {
     this.paintSettings(m);
   }
 
-  // The ITEM button shows the icon of what it will use.
+  // The item button shows what it will use.
   private paintUse(kind: number): void {
-    if (kind === this.heldDrawn) return;
-    this.heldDrawn = kind;
     const btn = document.getElementById('tuse');
-    const c = btn?.querySelector('canvas');
-    const g = c?.getContext('2d');
-    if (!btn || !c || !g) return;
+    if (kind === this.heldDrawn || !btn) return;
+    this.heldDrawn = kind;
+    let c = btn.querySelector('canvas');
+    if (!c) {
+      c = Object.assign(document.createElement('canvas'), { width: 68, height: 68 });
+      btn.prepend(c);
+    }
+    const g = c.getContext('2d');
+    if (!g) return;
     btn.classList.toggle('has', kind > 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
@@ -251,7 +247,7 @@ export class Ui {
       <div class="row">
         <button class="ui-btn" data-act="help">${ICON.help} How to play</button>
         <button class="ui-btn" data-act="settings">${ICON.gear} Settings</button>
-        <button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button>
+        <button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button>
       </div>
       <div class="stats-line">${esc(stats)}</div>
       ${m.name ? `<div class="who">Playing as <b>${esc(m.name)}</b></div>` : ''}`);
@@ -362,7 +358,7 @@ export class Ui {
       <div class="slider"><label for="music">Music volume</label><output id="musicOut"></output><input id="music" type="range" min="0" max="100" data-pref="music"></div>
       <div class="field"><h3>Screen shake</h3><div class="ui-seg" role="group" aria-label="Screen shake">${shake.map(([v, t]) => `<button data-act="shake" data-v="${v}">${t}</button>`).join('')}</div></div>
       <p class="hint">Settings are saved on the server for you, so they follow you between devices.</p>
-      <div class="row"><button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div>
+      <div class="row"><button class="ui-btn" data-act="leave">${ICON.home} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button></div>
     </div>`);
     const root = this.el.settings;
     for (const key of ['sfx', 'music'] as const) {

@@ -25,6 +25,18 @@ const mapTap = async (page, touch, cx, cy) => {
   await sleep(300);
 };
 
+// Held sideways the map takes the full height and no panel covers a playable cell.
+async function sidewaysCheck(page, label, height) {
+  const g = await page.eval(`(() => { const r = __siege.rect(); const hit = (sel) => { const e = document.querySelector(sel); if (!e || e.classList.contains('hidden')) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }; return { rect: r, cols: 14, rows: 9, side: hit('#side'), top: hit('#top'), scrollH: document.documentElement.scrollHeight, h: innerHeight, ox: __siege.toScreen(0, 0), ex: __siege.toScreen(14, 9) }; })()`);
+  const left = Math.min(g.ox[0], g.ex[0]), right = Math.max(g.ox[0], g.ex[0]);
+  const top = Math.min(g.ox[1], g.ex[1]), bottom = Math.max(g.ox[1], g.ex[1]);
+  const covers = (p) => p && p.l < right && p.r > left && p.t < bottom && p.b > top;
+  check(g.rect.h === height, `${label}: the map area is the full height (${g.rect.h} of ${height})`);
+  check(bottom - top >= (height >= 340 ? 300 : 0), `${label}: the map is ${Math.round(bottom - top)} px tall, at least 300`);
+  check(!covers(g.side) && !covers(g.top), `${label}: no panel covers the map ${JSON.stringify([g.side, g.top])}`);
+  check(g.scrollH <= g.h, `${label}: the page does not scroll`);
+}
+
 async function flow(label, width, height, touch) {
   const a = await r.open(`taps-${label}`, 'u1', 'Ada', { width, height, touch });
   await sleep(2200);
@@ -39,6 +51,7 @@ async function flow(label, width, height, touch) {
   await sleep(500);
   check(await a.eval('__siege.state().ph') === 1, `${label}: Start begins the game`);
   check((await tappable(a)).length === 0, `${label}: game buttons all hit ${JSON.stringify(await tappable(a))}`);
+  if (touch && width > height) await sidewaysCheck(a, label, height);
   await a.eval('__siege.sim().players[0].money = 3000');
   await sleep(300);
   // Pick the gamer, place on a free cell next to the road.
@@ -77,6 +90,7 @@ try {
   await flow('desk', 1280, 720, false);
   await flow('phone', 390, 844, true);
   await flow('land', 844, 390, true);
+  await flow('land-s', 740, 340, true);
 } finally {
   await r.close();
 }

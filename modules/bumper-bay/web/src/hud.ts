@@ -197,7 +197,12 @@ function barLabel(g: CanvasRenderingContext2D, x: number, y: number, k: number, 
 function self(g: CanvasRenderingContext2D, l: Layout, sc: HudScene, frame: Frame | null): void {
   const me = frame?.boats.find((b) => b.slot === sc.me);
   if (!me || !me.alive) return;
-  const phone = sc.touch || l.w < 500;
+  // On the pad the buttons themselves show how far they have recharged, and what the item is.
+  if (sc.touch) {
+    effects(g, l.chips, { ...me, item: 0 }, true);
+    return;
+  }
+  const phone = l.w < 500;
   const dashK = 1 - me.dashCd / C.DASH_CD;
   const hopK = 1 - me.hopCd / (me.pogo > 0 ? C.POGO_CD : C.HOP_CD);
   const b = l.bars;

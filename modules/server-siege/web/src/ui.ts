@@ -64,6 +64,11 @@ const CLOSED_TEXT: Record<string, string> = {
 };
 
 const TOP = 48;
+
+// A phone held sideways: short, wide and touched. Its map takes the full height.
+export const isPhoneLandscape = (w: number, h: number): boolean =>
+  h <= 500 && w > h * 1.3 && (globalThis.matchMedia?.('(pointer:coarse)').matches || globalThis.navigator?.maxTouchPoints > 0);
+export const landSideWidth = (w: number, h: number): number => Math.max(220, Math.min(260, Math.round(w - h * 1.5)));
 const LEVEL_THUMBS = new Map<number, string>();
 
 function thumb(id: number): string {
@@ -93,6 +98,7 @@ export class Ui {
   private last: UiModel | null = null;
   private stuck = false;
   private narrow = false;
+  private land = false;
   private readonly el: Record<string, HTMLElement> = {};
   private mapRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -104,8 +110,9 @@ export class Ui {
     document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'ui';
-    const ids = ['start', 'lobby', 'top', 'side', 'toast', 'results', 'help', 'settings', 'enemy', 'closed', 'banner'];
+    const ids = ['probe', 'start', 'lobby', 'top', 'side', 'toast', 'results', 'help', 'settings', 'enemy', 'closed', 'banner'];
     root.innerHTML = [
+      '<div id="probe" class="probe"></div>',
       '<section id="start" class="screen"></section>',
       '<section id="lobby" class="lobby hidden"></section>',
       '<header id="top" class="topbar hidden"></header>',
@@ -242,7 +249,9 @@ export class Ui {
   private layout(playing: boolean): void {
     const w = globalThis.innerWidth;
     const h = globalThis.innerHeight;
-    this.narrow = !(w >= 760 && w > h * 1.05);
+    this.land = isPhoneLandscape(w, h);
+    this.narrow = !this.land && !(w >= 760 && w > h * 1.05);
+    document.body.classList.toggle('land', this.land);
     const side = this.el.side;
     side.classList.toggle('narrow', this.narrow);
     side.classList.toggle('focus', !!this.last && (this.last.shop >= 0 || this.last.selected > 0));
@@ -250,7 +259,15 @@ export class Ui {
       this.mapRect = { x: 0, y: 0, w, h };
       return;
     }
-    if (this.narrow) {
+    if (this.land) {
+      const [left, right] = this.insets();
+      const sw = landSideWidth(w, h);
+      const root = document.documentElement.style;
+      root.setProperty('--sw', `${sw + right}px`);
+      side.style.height = '';
+      side.style.width = '';
+      this.mapRect = { x: left, y: 0, w: w - sw - right - left, h };
+    } else if (this.narrow) {
       const sideH = Math.round(Math.max(250, Math.min(340, h * 0.4)));
       side.style.height = `${sideH}px`;
       side.style.width = '';
@@ -260,6 +277,12 @@ export class Ui {
       side.style.width = '308px';
       this.mapRect = { x: 0, y: TOP, w: w - 308, h: h - TOP };
     }
+  }
+
+  private insets(): [number, number] {
+    const probe = this.el.probe;
+    const cs = getComputedStyle(probe);
+    return [Number.parseFloat(cs.paddingLeft) || 0, Number.parseFloat(cs.paddingRight) || 0];
   }
 
   private paintStart(m: UiModel): void {
@@ -273,14 +296,14 @@ export class Ui {
       <div class="row">
         <button class="ui-btn" data-act="help">${ICON.help} How to play</button>
         <button class="ui-btn" data-act="settings">${ICON.gear} Settings</button>
-        <button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button>
+        <button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button>
       </div>
       <div class="stats-line">${esc(stats)}</div></div>`);
   }
 
   private paintClosed(m: UiModel): void {
     const text = CLOSED_TEXT[m.net.detail] ?? (m.net.detail || 'The connection closed.');
-    this.put('closed', `<div class="ui-sheet"><h2>Disconnected</h2><p>${esc(text)}</p><div class="row"><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div></div>`);
+    this.put('closed', `<div class="ui-sheet"><h2>Disconnected</h2><p>${esc(text)}</p><div class="row"><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button></div></div>`);
   }
 
   private paintLobby(m: UiModel, st: StateMsg): void {
@@ -301,7 +324,7 @@ export class Ui {
       <div class="field"><span class="ui-label">Game</span><div class="ui-seg"><button data-act="mode" data-v="0" aria-pressed="${!s.endless}"${dis}>${C.WAVES} waves</button><button data-act="mode" data-v="1" aria-pressed="${s.endless}"${dis}>Endless</button></div></div>
       <div class="field"><span class="ui-label">Bot allies</span><div class="ui-seg">${bots}</div></div>
       <div class="foot">${host ? `<button class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-act="start">${ICON.play} Start</button>` : '<div class="wait">Waiting for the host to start. Only the host changes these.</div>'}
-      <div class="row"><button class="ui-btn" data-act="help">${ICON.help} How to play</button><button class="ui-btn" data-act="settings">${ICON.gear} Settings</button><button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div></div></div>`);
+      <div class="row"><button class="ui-btn" data-act="help">${ICON.help} How to play</button><button class="ui-btn" data-act="settings">${ICON.gear} Settings</button><button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button></div></div></div>`);
   }
 
   private paintResults(m: UiModel, st: StateMsg): void {
@@ -314,7 +337,7 @@ export class Ui {
     const where = st.settings.endless ? `Held out to wave ${f?.wave ?? 0}` : won ? `All ${C.WAVES} waves held` : `Fell on wave ${f?.wave ?? 0} of ${C.WAVES}`;
     this.put('results', `<div class="ui-sheet"><h2>${won ? 'The server held' : 'The server went down'}</h2><p>${esc(where)}. Uptime left: ${f?.lives ?? 0}.${best ? ` ${esc(best)}` : ''}</p>${won || !advice ? '' : `<p class="ui-notice">${esc(advice)}</p>`}
       <table class="ui-table res-table"><thead><tr><th>Player</th><th>Sent home</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="row" style="margin-top:12px">${host ? `<button class="ui-btn ui-btn--primary" data-act="again">Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button>` : '<span class="ui-muted">Waiting for the host.</span>'}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button></div></div>`);
+      <div class="row" style="margin-top:12px">${host ? `<button class="ui-btn ui-btn--primary" data-act="again">Play again</button><button class="ui-btn" data-act="tolobby">Back to lobby</button>` : '<span class="ui-muted">Waiting for the host.</span>'}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button></div></div>`);
   }
 
   private paintGame(m: UiModel, st: StateMsg): void {
@@ -419,6 +442,6 @@ export class Ui {
       <label class="ui-slider"><span>Effects</span><input type="range" min="0" max="100" value="${Math.round(p.sfx * 100)}" data-pref="sfx" aria-label="Effects volume"></label>
       <label class="ui-slider"><span>Music</span><input type="range" min="0" max="100" value="${Math.round(p.music * 100)}" data-pref="music" aria-label="Music volume"></label>
       <div class="field"><span class="ui-label">Screen shake</span><div class="ui-seg"><button data-act="shake" data-v="0" aria-pressed="${p.shake === 0}">Off</button><button data-act="shake" data-v="0.5" aria-pressed="${p.shake === 0.5}">Low</button><button data-act="shake" data-v="1" aria-pressed="${p.shake === 1}">Full</button></div></div>
-      <div class="row" style="margin-top:12px"><button class="ui-btn" data-act="mute" aria-pressed="${m.muted}">${m.muted ? ICON.mute : ICON.sound} ${m.muted ? 'Unmute' : 'Mute'}</button><button class="ui-btn" data-act="help">${ICON.help} How to play</button>${m.screen === 'play' ? `<button class="ui-btn" data-act="menu">Back to menu</button>` : ''}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Leave game'}</button><button class="ui-btn ui-btn--primary" data-act="close">Done</button></div></div>`);
+      <div class="row" style="margin-top:12px"><button class="ui-btn" data-act="mute" aria-pressed="${m.muted}">${m.muted ? ICON.mute : ICON.sound} ${m.muted ? 'Unmute' : 'Mute'}</button><button class="ui-btn" data-act="help">${ICON.help} How to play</button>${m.screen === 'play' ? `<button class="ui-btn" data-act="menu">Back to menu</button>` : ''}<button class="ui-btn" data-act="leave">${ICON.door} ${this.stuck ? STUCK_TEXT : 'Quit game'}</button><button class="ui-btn ui-btn--primary" data-act="close">Done</button></div></div>`);
   }
 }

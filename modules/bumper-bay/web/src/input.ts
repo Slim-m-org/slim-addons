@@ -1,4 +1,7 @@
-import { clamp } from '../../../../web-shared/src/util.ts';
+import { ControlPad } from '../../../../web-shared/src/pad.ts';
+import { arcSpots, mainSpot } from '../../../../web-shared/src/padlayout.ts';
+import { PAD_BUTTON } from './layout.ts';
+import type { PadButton } from '../../../../web-shared/src/padview.ts';
 
 export interface InputHooks {
   onDash(): void;
@@ -13,8 +16,14 @@ export interface InputHooks {
   onStep(): void;
 }
 
-const STICK_R = 62;
 const DEAD = 0.16;
+
+const [HOP_AT, USE_AT] = arcSpots(0, 2, PAD_BUTTON);
+const BUTTONS: PadButton[] = [
+  { id: 'use', label: 'Item', icon: 'box', spot: USE_AT },
+  { id: 'hop', label: 'Hop', icon: 'jump', spot: HOP_AT },
+  { id: 'dash', label: 'Dash', icon: 'dash', spot: mainSpot() },
+];
 
 const KEYS: Record<string, [number, number]> = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -26,7 +35,8 @@ export class Input {
   // Set while the player is out, so a touch is a tap on a boat and not a stick.
   spectating = false;
   private down = new Set<string>();
-  private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  private stick: [number, number] = [0, 0];
+  readonly pad: ControlPad;
   private padDash = false;
   private padUse = false;
   private padHop = false;
@@ -37,13 +47,20 @@ export class Input {
       this.touch = true;
       document.body.classList.add('touch');
     }
+    this.pad = new ControlPad(BUTTONS, {
+      press: (id) => {
+        this.hooks.onGesture();
+        if (id === 'dash') this.hooks.onDash();
+        else if (id === 'hop') this.hooks.onHop();
+        else this.hooks.onUse();
+      },
+      stick: (x, y) => { this.stick = [x, y]; },
+    });
+    for (const b of BUTTONS) this.pad.button(b.id).id = `t${b.id}`;
     globalThis.addEventListener('keydown', (e) => this.key(e, true));
     globalThis.addEventListener('keyup', (e) => this.key(e, false));
-    globalThis.addEventListener('blur', () => { this.down.clear(); this.stick = null; });
+    globalThis.addEventListener('blur', () => { this.down.clear(); });
     host.addEventListener('pointerdown', (e) => this.pointerDown(e));
-    globalThis.addEventListener('pointermove', (e) => this.pointerMove(e));
-    globalThis.addEventListener('pointerup', (e) => this.pointerUp(e));
-    globalThis.addEventListener('pointercancel', (e) => this.pointerUp(e));
   }
 
   // Tests and bots drive the boat through this instead of the keys.
@@ -78,37 +95,6 @@ export class Input {
     if (e.pointerType !== 'touch') return;
     this.touch = true;
     document.body.classList.add('touch');
-    if (onUi) return;
-    if (this.stick || e.clientX > globalThis.innerWidth * 0.62) return;
-    this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
-    this.paintStick();
-  }
-
-  private pointerMove(e: PointerEvent): void {
-    if (!this.stick || e.pointerId !== this.stick.id) return;
-    this.stick.x = e.clientX;
-    this.stick.y = e.clientY;
-    this.paintStick();
-  }
-
-  private pointerUp(e: PointerEvent): void {
-    if (!this.stick || e.pointerId !== this.stick.id) return;
-    this.stick = null;
-    this.paintStick();
-  }
-
-  private paintStick(): void {
-    const base = document.getElementById('stick');
-    const knob = document.getElementById('knob');
-    if (!base || !knob) return;
-    const s = this.stick;
-    base.style.display = s ? 'block' : 'none';
-    if (!s) return;
-    base.style.left = `${s.ox - STICK_R}px`;
-    base.style.top = `${s.oy - STICK_R}px`;
-    const dx = clamp(s.x - s.ox, -STICK_R, STICK_R);
-    const dy = clamp(s.y - s.oy, -STICK_R, STICK_R);
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
   move(): [number, number] {
@@ -116,12 +102,8 @@ export class Input {
     let x = 0;
     let y = 0;
     for (const k of this.down) { x += KEYS[k][0]; y += KEYS[k][1]; }
-    if (this.stick) {
-      const dx = this.stick.x - this.stick.ox;
-      const dy = this.stick.y - this.stick.oy;
-      const len = Math.hypot(dx, dy);
-      if (len > 8) { x += (dx / Math.max(len, STICK_R)) * Math.min(1, len / STICK_R); y += (dy / Math.max(len, STICK_R)) * Math.min(1, len / STICK_R); }
-    }
+    x += this.stick[0];
+    y += this.stick[1];
     const pad = this.readPad();
     x += pad[0];
     y += pad[1];

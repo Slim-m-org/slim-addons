@@ -1,3 +1,4 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
 import { setSeatOrder } from './ui/dom.ts';

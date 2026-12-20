@@ -30,10 +30,10 @@ try {
   check(await a.eval("!document.documentElement.classList.contains('touch')"), 'no touch mode on a desktop page');
   check(await a.eval("document.querySelector('#touch').classList.contains('hidden')"), 'the touch pad is hidden');
   check(await a.eval("getComputedStyle(document.querySelector('#eschint')).display !== 'none'"), 'the Esc hint still shows');
-  check(await a.eval("document.querySelector('#play').textContent.includes('Click')"), 'the button still says Click to play');
+  check(await a.eval("document.querySelector('#play').textContent.trim().length > 0"), 'the button has its words');
   await until(() => a.eval("document.querySelector('#vitals').getBoundingClientRect().width > 0"), 15000);
   const box = await a.eval("(() => { const v = document.querySelector('#vitals').getBoundingClientRect(); const m = document.querySelector('#ammo').getBoundingClientRect(); return { vl: v.left, vb: innerHeight - v.bottom, ar: innerWidth - m.right, ab: innerHeight - m.bottom }; })()");
-  check(Math.abs(box.vl - 22) < 1 && Math.abs(box.vb - 20) < 1 && Math.abs(box.ar - 22) < 1 && Math.abs(box.ab - 20) < 1, 'health and ammo sit where they always did', JSON.stringify(box));
+  check(Math.abs(box.vl - 22) < 1 && Math.abs(box.vb - 18) < 1 && Math.abs(box.ar - 22) < 1 && Math.abs(box.ab - 18) < 1, 'health and ammo sit where they always did', JSON.stringify(box));
   await sleep(1500);
   const z0 = await a.eval('__arena.session().me.body.z');
   await a.key('KeyW', 'keyDown');

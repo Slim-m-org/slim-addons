@@ -7,8 +7,8 @@ Each part keeps its own notices, listed here.
 
 Corresponding source
 --------------------
-The exact source of this page is the tag freedoom-v0.1.0 of the slim-addons repository:
-https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.1.0/modules/freedoom
+The exact source of this page is the tag freedoom-v0.2.0 of the slim-addons repository:
+https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.2.0/modules/freedoom
 It holds everything needed to build the page again, under modules/freedoom:
 
   engine/   the engine sources, our additions, and build.sh (docker, pinned emscripten image)
@@ -84,10 +84,13 @@ The module template and our own shared file
 -------------------------------------------
 src/lib.rs and web/dev (the stand-in server used while developing) are from the
 slim-addons module template, MIT licence. Neither is part of the page.
-The page does include two of our own files under the MIT licence:
-web-shared/src/hostvisible.js, which makes document.hidden follow what the app says, and
-web-shared/src/leave.js, which asks the app to close the page. The MIT text is in
-licenses/MIT.txt.
+The page does include some of our own files under the MIT licence, all from
+web-shared: hostvisible.js, which makes document.hidden follow what the app says,
+leave.js, which asks the app to close the page, sideways.js, sidewaysinner.js,
+turned.js and safepads.js, which turn the page sideways on a phone, and pad.ts,
+padlayout.ts, padview.ts and padicons.ts, the on screen controls. The MIT text is
+in licenses/MIT.txt. The icons on the controls are from Lucide, ISC licence, in
+licenses/lucide-LICENSE.txt.
 
 The small cover module (module.wasm, built from src/lib.rs) is compiled with two Rust crates,
 serde and serde_json, both dual licensed MIT or Apache-2.0 and used here under the MIT licence.

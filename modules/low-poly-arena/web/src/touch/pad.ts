@@ -1,3 +1,5 @@
+import { arcSpots, mainSpot } from '../../../../../web-shared/src/padlayout.ts';
+import { installPadStyle, padButton, type PadButton } from '../../../../../web-shared/src/padview.ts';
 import { TOUCH_CSS } from './css.ts';
 import { TouchMode } from './mode.ts';
 import { bindReleases } from './release.ts';
@@ -18,9 +20,19 @@ export interface TouchPadHost {
 
 export interface TouchResult { frame: TouchFrame; dyaw: number; dpitch: number }
 
-const BUTTONS: ReadonlyArray<[ButtonName, string]> = [
-  ['use', 'Use'], ['grenade', 'Grenade'], ['melee', 'Melee'], ['reload', 'Reload'], ['aim', 'Aim'],
-  ['swap', 'Swap'], ['fire', 'Fire'], ['crouch', 'Crouch'], ['jump', 'Jump'],
+// What a thumb wants in a fight is nearest to Fire; the rest is one arc further out.
+const NEAR = arcSpots(0, 4);
+const FAR = arcSpots(1, 4);
+const BUTTONS: ReadonlyArray<PadButton & { id: ButtonName }> = [
+  { id: 'fire', label: 'Fire', icon: 'crosshair', spot: mainSpot() },
+  { id: 'jump', label: 'Jump', icon: 'jump', spot: NEAR[0] },
+  { id: 'crouch', label: 'Crouch', icon: 'crouch', spot: NEAR[1] },
+  { id: 'aim', label: 'Aim', icon: 'aim', spot: NEAR[2] },
+  { id: 'reload', label: 'Reload', icon: 'reload', spot: NEAR[3] },
+  { id: 'use', label: 'Use', icon: 'use', spot: FAR[0] },
+  { id: 'melee', label: 'Melee', icon: 'melee', spot: FAR[1] },
+  { id: 'grenade', label: 'Grenade', icon: 'grenade', spot: FAR[2] },
+  { id: 'swap', label: 'Swap', icon: 'swap', spot: FAR[3] },
 ];
 
 // Pixels of drag to radians, on top of the owner's sensitivity.
@@ -51,9 +63,9 @@ export class TouchPad {
   private readonly state = new TouchState();
   private readonly look = div('tlook');
   private readonly zone = div('tstick');
-  private readonly ghost = div('tghost');
-  private readonly ring = div('tring');
-  private readonly knob = div('tknob');
+  private readonly ghost = div('tghost sp-rest');
+  private readonly ring = div('tring sp-stick');
+  private readonly knob = div('tknob sp-knob');
   private readonly lit = new Map<number, HTMLElement>();
   // Kept so the browser keeps telling us when the main pointer changes.
   private readonly coarse: MediaQueryList | null;
@@ -61,6 +73,7 @@ export class TouchPad {
   private alive = true;
 
   constructor(private readonly host: TouchPadHost) {
+    installPadStyle();
     const style = document.createElement('style');
     style.textContent = TOUCH_CSS;
     document.head.appendChild(style);
@@ -71,15 +84,13 @@ export class TouchPad {
     this.root.classList.add('hidden');
     this.ring.hidden = true;
     this.ring.appendChild(this.knob);
+    this.ghost.appendChild(div('sp-knob'));
     const btns = div('tbtns');
     btns.dataset.slot = 'touchbuttons';
-    for (const [name, label] of BUTTONS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = name === 'fire' ? 'tbtn fire' : 'tbtn';
-      b.style.gridArea = name;
-      b.dataset.btn = name;
-      b.textContent = label;
+    for (const spec of BUTTONS) {
+      const b = padButton(spec);
+      b.classList.add('tbtn');
+      b.dataset.btn = spec.id;
       btns.appendChild(b);
     }
     const menu = document.createElement('button');

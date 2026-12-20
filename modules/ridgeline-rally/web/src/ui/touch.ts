@@ -1,9 +1,15 @@
+import { arcSpots, mainSpot } from '../../../../../web-shared/src/padlayout.ts';
+import { installPadStyle, padButton } from '../../../../../web-shared/src/padview.ts';
 import { stripSteer, WheelFinger } from '../touchsteer.ts';
 import { el } from './dom.ts';
 
 export interface TouchState { left: boolean; right: boolean; brake: boolean; drift: boolean; steer: number }
 
-// On screen controls for a phone: a wheel strip to steer on the left, drift and brake on the right; the item box is tapped. The gas is always on.
+const SIDE = 64;
+const [BRAKE_AT, ITEM_AT] = arcSpots(0, 2, SIDE);
+const [RESET_AT] = arcSpots(1, 1, 44);
+
+// On screen controls for a phone: a wheel strip to steer on the left, drift and brake on the right, and the item box among them. The gas is always on.
 export class TouchPad {
   readonly state: TouchState = { left: false, right: false, brake: false, drift: false, steer: 0 };
   private thumb: HTMLElement | null = null;
@@ -16,12 +22,19 @@ export class TouchPad {
     this.root = el('div', 'touchpad', '', parent);
     const steer = el('div', 'tp-steer', '', this.root);
     this.wheel(steer);
-    const acts = el('div', 'tp-acts', '', this.root);
-    this.hold(el('button', 'tp tp-b', 'Brake', acts), 'brake', 'Brake');
-    this.hold(el('button', 'tp tp-d', 'Drift', acts), 'drift', 'Drift');
-    const rst = el('button', 'tp tp-x', 'Reset', acts);
-    rst.type = 'button';
+    installPadStyle();
+    parent.style.setProperty('--item-x', ITEM_AT.right.toFixed(1));
+    parent.style.setProperty('--item-y', ITEM_AT.bottom.toFixed(1));
+    const brake = padButton({ id: 'brake', label: 'Brake', icon: 'brake', spot: BRAKE_AT });
+    brake.classList.add('tp-b');
+    const drift = padButton({ id: 'drift', label: 'Drift', icon: 'drift', spot: mainSpot() });
+    drift.classList.add('tp-d');
+    const rst = padButton({ id: 'reset', label: 'Reset', icon: 'road', spot: RESET_AT });
+    rst.classList.add('tp-x');
     rst.setAttribute('aria-label', 'Reset to the road');
+    this.root.append(brake, drift, rst);
+    this.hold(brake, 'brake');
+    this.hold(drift, 'drift');
     rst.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.used = true;
@@ -68,12 +81,10 @@ export class TouchPad {
     strip.setAttribute('aria-valuenow', v.toFixed(2));
   }
 
-  private hold(b: HTMLButtonElement, key: 'brake' | 'drift', label: string): void {
-    b.type = 'button';
-    b.setAttribute('aria-label', label);
+  private hold(b: HTMLButtonElement, key: 'brake' | 'drift'): void {
     const set = (on: boolean): void => {
       this.state[key] = on;
-      b.classList.toggle('down', on);
+      b.classList.toggle('on', on);
     };
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();

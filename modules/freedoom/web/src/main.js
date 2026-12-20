@@ -210,9 +210,6 @@ function layout() {
   const box = video.resize(W, H - reserve, devicePixelRatio || 1);
   if (portrait) {
     document.body.style.setProperty('--panel-h', `${H - box.height}px`);
-    document.body.style.setProperty('--pad', `${Math.round(Math.min((H - box.height) * 0.72, W * 0.4))}px`);
-  } else {
-    document.body.style.setProperty('--pad', `${Math.round(Math.min(H * 0.36, 150))}px`);
   }
 }
 
@@ -292,11 +289,12 @@ const input = createInput({
   ui: { pause: openPause, locked: () => {} },
 });
 
-input.bindStick($('stick'), $('stick').firstElementChild);
-for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-hold]'))) input.bindButton(b, { code: { fire: KEY.FIRE, use: KEY.USE, map: KEY.TAB }[b.dataset.hold] });
-input.bindButton(document.querySelector('[data-tap=gun]'), { tap: () => session.engine?.weapon(1) });
-input.bindButton($('menubtn'), { tap: openPause });
-input.bindLook($('stage'));
+input.addPad($('touch'));
+// Opened as the finger lands, so the click that follows its lift would press whatever the menu put there.
+$('menubtn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  openPause();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && ask.cancel()) return;

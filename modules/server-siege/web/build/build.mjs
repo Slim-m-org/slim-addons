@@ -7,4 +7,5 @@ await buildApp({
   build,
   root: fileURLToPath(new URL('..', import.meta.url)),
   title: 'Server Siege',
+  turn: true,
 });
