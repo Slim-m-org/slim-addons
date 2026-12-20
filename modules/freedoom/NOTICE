@@ -1,0 +1,77 @@
+Freedoom module for slim-m: notices and where the source is.
+
+This module's page (web/dist/app.html, shipped as app.html) is one file that holds
+several works. As a whole it is licensed under the GNU General Public License,
+version 2 or (at your option) any later version. The full text is in LICENSE.
+Each part keeps its own notices, listed here.
+
+Corresponding source
+--------------------
+Everything needed to build the page again is in this directory of the slim-addons
+repository, https://github.com/Slim-m-org/slim-addons, under modules/freedoom:
+
+  engine/   the engine sources, our additions, and build.sh (docker, pinned emscripten image)
+  web/      the page: src/, the build, tests, and tools/ that trim the game data
+  web/vendor/doom.wasm and doom.js   what engine/build.sh produces
+  web/data/ the trimmed Freedoom data and a list of every lump in it
+
+The engine in the page is the one built from engine/. To change it, run
+engine/build.sh, then web/tools/pack.mjs, then web/build/build.mjs.
+
+The Doom engine (doomgeneric)
+-----------------------------
+engine/src is doomgeneric, https://github.com/ozkl/doomgeneric, commit
+e257a09527062bfb986b6e5e0780839b6cbd5b71, GPL-2.0-or-later. It is a port of the
+Doom source released by id Software in 1997 under the GPL, through Chocolate Doom
+and fbDoom.
+Copyright 1993-1996 id Software, Inc.; 2005-2014 Simon Howard; ozkl and the
+doomgeneric contributors; and the other holders named in each file.
+
+What we changed in it (every change is in engine/src or engine/slim):
+  - removed the SDL, Allegro, X11, Windows and Linux console front ends and the SDL sound
+  - added engine/slim: the page's side of the engine (clock, keys, mouse, saves),
+    a sound effect module for Web Audio, and an OPL chip driver without threads
+  - i_sound.c, i_sound.h: music goes through the OPL module
+  - i_video.c: pixels come out as RGBA for a canvas
+  - d_main.c: no screen melt, and only the title screen between games, no demos
+  - m_menu.c: the Read This screens are removed, their pictures are not in the data
+  - g_game.c, hu_stuff.c, d_englsh.h: a call to change weapons, and Freedoom's level names
+
+Music and the OPL chip
+----------------------
+engine/choc has files from Chocolate Doom 2.3.0,
+https://github.com/chocolate-doom/chocolate-doom, commit
+939cbfeb115338cf7868e516019a4ae832b1ebde, GPL-2.0-or-later:
+i_oplmusic.c, midifile.c, midifile.h, opl.h, opl_queue.c, opl_queue.h and
+opl3.c, opl3.h. opl3.c is Nuked OPL3, Copyright 2013-2018 Alexey Khokholov
+(Nuke.YKT), distributed there under the GPL version 2 or later.
+Chocolate Doom's COPYING is in engine/choc/COPYING.chocolate-doom.
+In midifile.c two SDL byte swap calls were replaced by compiler built-ins.
+
+Emscripten runtime and C library
+--------------------------------
+web/vendor/doom.js is the JavaScript that emscripten 4.0.10 writes next to the
+wasm, and the wasm contains parts of emscripten's libraries and of musl libc.
+Emscripten is under the MIT and University of Illinois/NCSA licences, and musl
+under the MIT licence with the notices in licenses/musl-COPYRIGHT.txt. The
+emscripten licence is in licenses/emscripten-LICENSE.txt.
+
+The game data: Freedoom
+-----------------------
+The levels, pictures, sounds, music and instrument data in the page are from
+Freedoom Phase 1, release v0.13.0 (https://freedoom.github.io), trimmed to its
+first episode and what that episode uses (web/tools/trim-wad.mjs). Freedoom is
+Copyright 2001-2024 Contributors to the Freedoom project, under the 3 clause BSD
+licence in licenses/freedoom-COPYING.txt. Its contributors are in
+licenses/freedoom-CREDITS.txt and licenses/freedoom-CREDITS-MUSIC.txt.
+The release zip was checked against the SHA-256 in its signed CHECKSUM file:
+  freedoom-0.13.0.zip  3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59
+
+Nothing of id Software's game data is in this module. The page asks people to
+pick their own WAD file if they want to play id Software's Doom or Doom II; that
+file stays in the browser's memory and is not sent anywhere.
+
+The module template
+-------------------
+src/lib.rs and web/dev (the stand-in server used while developing) are from the
+slim-addons module template, MIT licence. Neither is part of the page.
