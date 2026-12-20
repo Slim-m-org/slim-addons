@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ARENA_GEN } from '../src/arena.ts';
 import { MAX_FRAME } from '../src/consts.ts';
 import { newBoat } from '../src/sim.ts';
-import { DEFAULT_SETTINGS, PH_PLAYING, cleanName, decodeCmd, decodeInput, decodeSnap, decodeState, encodeCmd, encodeInput, encodeSnap, encodeState } from '../src/wire.ts';
+import { ARENA_UNKNOWN, DEFAULT_SETTINGS, PH_PLAYING, cleanName, decodeCmd, decodeInput, decodeSnap, decodeState, encodeCmd, encodeInput, encodeSnap, encodeState } from '../src/wire.ts';
 import type { Snap, StateMsg } from '../src/wire.ts';
 
 const snap = (): Snap => {
@@ -96,7 +97,7 @@ test('a backed boat, a call count and a rematch ask round trip, and bad ones are
 test('an arena or twist outside the list is clamped, not trusted', () => {
   const raw = JSON.parse(encodeState(state()));
   const d = decodeState({ ...raw, ar: 99, md: -4, cfg: [1, 4, 5, 99, 9, 99] })!;
-  assert.deepEqual([d.ar, d.md, d.settings.arena, d.settings.mode, d.settings.mod], [4, 0, 5, 2, 6]);
+  assert.deepEqual([d.ar, d.md, d.settings.arena, d.settings.mode, d.settings.mod], [ARENA_UNKNOWN, 0, 5, 2, 6]);
 });
 
 test('a roster that is too long or malformed is refused', () => {
@@ -109,8 +110,8 @@ test('a roster that is too long or malformed is refused', () => {
 
 test('input is rounded, clamped and counted', () => {
   const o = JSON.parse(encodeInput({ x: 0.5, y: -1, d: 3, u: 1, h: 4 }));
-  assert.deepEqual(decodeInput(o), { x: 0.5, y: -1, d: 3, u: 1, h: 4 });
-  assert.deepEqual(decodeInput({ ...o, x: 9999 }), { x: 1, y: -1, d: 3, u: 1, h: 4 });
+  assert.deepEqual(decodeInput(o), { x: 0.5, y: -1, d: 3, u: 1, h: 4, ca: ARENA_GEN });
+  assert.deepEqual(decodeInput({ ...o, x: 9999 }), { x: 1, y: -1, d: 3, u: 1, h: 4, ca: ARENA_GEN });
   assert.equal(decodeInput({ x: 0, y: 0, d: 1, u: 1 })!.h, 0);
   assert.equal(decodeInput({ x: 'a', y: 0, d: 0, u: 0 }), null);
 });

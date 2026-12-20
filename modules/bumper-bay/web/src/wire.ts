@@ -1,4 +1,4 @@
-import { ARENAS } from './arena.ts';
+import { ARENA_GEN, knownArena } from './arena.ts';
 import * as C from './consts.ts';
 import { cut } from '../../../../web-shared/src/util.ts';
 import { MODES, MODIFIERS, MOD_RANDOM, ARENA_RANDOM } from './rules.ts';
@@ -42,6 +42,8 @@ export interface Settings {
 export const BOTS_OFF = 0;
 export const BOTS_ALONE = 1;
 export const BOTS_FILL = 2;
+// An arena id this page has never heard of: drawn as the pond and named as a newer map.
+export const ARENA_UNKNOWN = -1;
 export const DEFAULT_SETTINGS: Settings = { bots: BOTS_ALONE, fill: 4, target: 5, arena: ARENA_RANDOM, mode: 0, mod: MOD_RANDOM };
 
 export interface StateMsg {
@@ -91,7 +93,8 @@ export interface Snap {
   events: Ev[];
 }
 
-export interface InputMsg { x: number; y: number; d: number; u: number; h: number; v?: number }
+// `ca` is the arena generation of the page that sent it; a page from before it sends none, which reads as generation 0.
+export interface InputMsg { x: number; y: number; d: number; u: number; h: number; v?: number; ca?: number }
 export type Cmd =
   | { c: 'start' }
   | { c: 'again' }
@@ -181,8 +184,8 @@ export function decodeState(o: unknown): StateMsg | null {
   for (const m of members) if (cl[m.slot] > 0) m.calls = cl[m.slot];
   return {
     ep: r.ep, ph: r.ph, rd: r.rd, rw: r.rw, win: r.win,
-    ar: clampId(r.ar, ARENAS.length - 1), md: clampId(r.md, MODIFIERS.length - 1),
-    settings: { bots: cfg[0], fill: cfg[1], target: cfg[2], arena: clampId(cfg[3], ARENA_RANDOM), mode: clampId(cfg[4], MODES.length - 1), mod: clampId(cfg[5], MOD_RANDOM) },
+    ar: knownArena(r.ar) ? Math.floor(r.ar) : ARENA_UNKNOWN, md: clampId(r.md, MODIFIERS.length - 1),
+    settings: { bots: cfg[0], fill: cfg[1], target: cfg[2], arena: knownArena(cfg[3]) ? Math.floor(cfg[3]) : ARENA_RANDOM, mode: clampId(cfg[4], MODES.length - 1), mod: clampId(cfg[5], MOD_RANDOM) },
     members,
     away,
     wait: typeof r.wt === 'string' ? cut(r.wt, 24) : '',
@@ -248,12 +251,12 @@ export function decodeSnap(o: unknown): Snap | null {
 }
 
 export function encodeInput(i: InputMsg): string {
-  return JSON.stringify({ m: 'in', x: int(i.x, 100), y: int(i.y, 100), d: i.d, u: i.u, h: i.h, ...(i.v === 0 ? { v: 0 } : {}) });
+  return JSON.stringify({ m: 'in', x: int(i.x, 100), y: int(i.y, 100), d: i.d, u: i.u, h: i.h, ca: ARENA_GEN, ...(i.v === 0 ? { v: 0 } : {}) });
 }
 
 export function decodeInput(o: Record<string, unknown>): InputMsg | null {
   if (!isNum(o.x) || !isNum(o.y) || !isNum(o.d) || !isNum(o.u)) return null;
-  return { x: Math.max(-1, Math.min(1, o.x / 100)), y: Math.max(-1, Math.min(1, o.y / 100)), d: Math.floor(o.d), u: Math.floor(o.u), h: isNum(o.h) ? Math.floor(o.h) : 0, ...(o.v === 0 ? { v: 0 } : {}) };
+  return { x: Math.max(-1, Math.min(1, o.x / 100)), y: Math.max(-1, Math.min(1, o.y / 100)), d: Math.floor(o.d), u: Math.floor(o.u), h: isNum(o.h) ? Math.floor(o.h) : 0, ca: isNum(o.ca) ? Math.max(0, Math.floor(o.ca)) : 0, ...(o.v === 0 ? { v: 0 } : {}) };
 }
 
 export function encodeCmd(c: Cmd): string {
@@ -269,7 +272,7 @@ export function decodeCmd(o: Record<string, unknown>): Cmd | null {
   if (isNum(o.bots) && [0, 1, 2].includes(o.bots)) out.bots = o.bots;
   if (isNum(o.fill) && Number.isInteger(o.fill) && o.fill >= 2 && o.fill <= C.MAX_PLAYERS) out.fill = o.fill;
   if (isNum(o.target) && (C.WIN_TARGETS as readonly number[]).includes(o.target)) out.target = o.target;
-  if (isNum(o.arena) && Number.isInteger(o.arena) && o.arena >= 0 && o.arena <= ARENA_RANDOM) out.arena = o.arena;
+  if (isNum(o.arena) && Number.isInteger(o.arena) && (knownArena(o.arena) || o.arena === ARENA_RANDOM)) out.arena = o.arena;
   if (isNum(o.mode) && Number.isInteger(o.mode) && o.mode >= 0 && o.mode < MODES.length) out.mode = o.mode;
   if (isNum(o.mod) && Number.isInteger(o.mod) && o.mod >= 0 && o.mod <= MOD_RANDOM) out.mod = o.mod;
   return out;

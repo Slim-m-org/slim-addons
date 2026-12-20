@@ -7,6 +7,11 @@ export interface Arena {
   id: number;
   name: string;
   blurb: string;
+  // An old shape kept only so a room led by an older page still draws and plays it; the lobby never offers it.
+  legacy?: boolean;
+  // The page generation that first knew this id, and the id an older page can draw in its place; a room plays it only when every page is new enough.
+  gen?: number;
+  older?: number;
   // Half the width and height the camera must show.
   half: [number, number];
   // The water drains to these fractions of its full size, then collapses.
@@ -19,6 +24,18 @@ export interface Arena {
   // The current under the boats, as an acceleration.
   flow(x: number, y: number, t: number): [number, number];
   spawn(i: number, n: number, off: number): [number, number, number];
+}
+
+// A point a fraction p of the way round a rectangle with the given half sides, starting at the middle of its right side.
+function onRect(hw: number, hh: number, p: number): [number, number] {
+  const perim = 4 * (hw + hh);
+  let d = ((p * perim + hh) % perim + perim) % perim;
+  if (d < 2 * hh) return [hw, -hh + d];
+  d -= 2 * hh;
+  if (d < 2 * hw) return [hw - d, hh];
+  d -= 2 * hw;
+  if (d < 2 * hh) return [-hw, hh - d];
+  return [-hw + (d - 2 * hh), -hh];
 }
 
 const facing = (x: number, y: number): number => Math.atan2(-y, -x);
@@ -42,6 +59,29 @@ export const twinR = (ring: number): number => 6.6 * (0.62 + 0.38 * (ring / C.R0
 export const plusHalf = (ring: number): [number, number] => [16 * (ring / C.R0), 4.9 * (0.55 + 0.45 * (ring / C.R0))];
 export const rapidsHalf = (ring: number): [number, number] => [16.5 * (ring / C.R0), 10.4 * (ring / C.R0)];
 export const whirlR = (ring: number): number => 16 * (ring / C.R0);
+
+export const CROSS_ARM = 16.6;
+export const CROSS_W = 6.4;
+// The four arms shorten and thin with the tide, and their ends round off until the cross is a pill-shaped blob; at the end they close to nothing.
+export function crossDims(ring: number): [number, number, number] {
+  const k = ring / C.R0;
+  const close = Math.min(1, k / 0.5);
+  const l = CROSS_ARM * k * close;
+  const w = CROSS_W * (0.62 + 0.38 * k) * close;
+  const r = Math.min(w, l, 2.4 + (1 - k) * 2.4);
+  return [l, w, r];
+}
+
+export const RIVER_BANK_R = 3.6;
+export const RIVER_PUSH = 5;
+// Seats sit on a rectangle the same distance inside the bank all the way round, so none starts nearer the drop.
+export const RIVER_SEAT_W = 12.4;
+export const RIVER_SEAT_H = 6.2;
+export const RIVER_SWING = 3.4;
+export const riverHalf = (ring: number): [number, number] => {
+  const k = ring / C.R0;
+  return [16.8 * k * Math.min(1, k / 0.5), 10.6 * (0.5 + 0.5 * k) * Math.min(1, k / 0.5)];
+};
 
 const pond: Arena = {
   id: 0, name: 'Pond', blurb: 'The classic round pond. It drains from the edges.',
@@ -76,7 +116,7 @@ const whirlpool: Arena = {
 };
 
 const crossroads: Arena = {
-  id: 2, name: 'Crossroads', blurb: 'Two narrow planks cross over a post. The arms shorten as the tide drops.',
+  id: 2, legacy: true, name: 'Crossroads', blurb: 'Two narrow planks cross over a post. The arms shorten as the tide drops.',
   half: [18, 18], minFrac: 0.62, endFrac: 0.45, rocks: [{ x: 0, y: 0, r: 1.8 }],
   hills: [[7.4, 0], [0, 7.4], [-7.4, 0], [0, -7.4]],
   sdf(x, y, _t, ring) {
@@ -95,7 +135,7 @@ const crossroads: Arena = {
 };
 
 const rapids: Arena = {
-  id: 3, name: 'Rapids', blurb: 'A wide river with rocks. The current swings one way, then the other.',
+  id: 3, legacy: true, name: 'Rapids', blurb: 'A wide river with rocks. The current swings one way, then the other.',
   half: [18.4, 12.2], minFrac: 0.62, endFrac: 0.48,
   rocks: [{ x: -4, y: -1.8, r: 1.4 }, { x: 3.6, y: 1.6, r: 1.4 }, { x: 0.4, y: -2.2, r: 1.1 }],
   hills: [[0, 0], [-9, 0], [9, 0]],
@@ -137,8 +177,63 @@ const twin: Arena = {
   },
 };
 
-export const ARENAS: Arena[] = [pond, whirlpool, crossroads, rapids, twin];
-export const arenaById = (id: number): Arena => ARENAS[id] ?? pond;
+// Four arms a boat can line up a run along, no post in the way, so the middle is where everything meets.
+const crossroads2: Arena = {
+  id: 6, gen: 1, older: 2, name: 'Crossroads', blurb: 'Four wide arms meet in an open middle. The arms shorten and round off as the tide drops.',
+  half: [18.8, 18.8], minFrac: 0.62, endFrac: 0.45, rocks: [],
+  hills: [[0, 0], [8.4, 0], [0, 8.4], [-8.4, 0], [0, -8.4]],
+  sdf(x, y, _t, ring) {
+    const [l, w, r] = crossDims(ring);
+    return Math.max(rounded(x, y, l, w, r), rounded(x, y, w, l, r));
+  },
+  flow: () => NO_FLOW,
+  spawn(i, n) {
+    const arm = (n <= 4 ? [0, 2, 1, 3] : [0, 1, 2, 3])[i % 4];
+    const side = n <= 4 ? 0 : i < 4 ? -1 : 1;
+    const a = (arm * Math.PI) / 2;
+    const dist = 10.4;
+    const lat = side * 2.3;
+    const x = Math.cos(a) * dist - Math.sin(a) * lat;
+    const y = Math.sin(a) * dist + Math.cos(a) * lat;
+    return [x, y, facing(x, y)];
+  },
+};
+
+// A river with a still middle: the water runs one way on the north bank and the other on the south, and swings.
+const rapids2: Arena = {
+  id: 7, gen: 1, older: 3, name: 'Rapids', blurb: 'A wide river with a few rocks. The banks run opposite ways and swing; the middle is still.',
+  half: [18.4, 12.2], minFrac: 0.62, endFrac: 0.48,
+  rocks: [{ x: -5, y: -3.2, r: 1.2 }, { x: 5, y: 3.2, r: 1.2 }, { x: 5, y: -3.2, r: 1.2 }, { x: -5, y: 3.2, r: 1.2 }],
+  hills: [[0, 0], [-9, 0], [9, 0]],
+  sdf(x, y, _t, ring) {
+    const [hw, hh] = riverHalf(ring);
+    return rounded(x, y, hw, hh, Math.min(RIVER_BANK_R, hh, hw));
+  },
+  flow: (_x, y, t) => [Math.sin(t / RIVER_SWING) * RIVER_PUSH * clamp(y / 8, -1, 1), 0],
+  spawn(i, n, off) {
+    const p = (off / (Math.PI * 2) + i / n) % 1;
+    const [x, y] = onRect(RIVER_SEAT_W, RIVER_SEAT_H, p);
+    return [x, y, facing(x, y)];
+  },
+};
+
+// What the lobby offers and Random draws from, in the order it lists them.
+export const ARENAS: Arena[] = [pond, whirlpool, crossroads2, rapids2, twin];
+// Every map this page can draw and play, the retired shapes included.
+export const ALL_ARENAS: Arena[] = [...ARENAS, crossroads, rapids];
+const EVERY = ALL_ARENAS;
+// The page's own id for a map it can name; an id it cannot is a newer map than this page knows.
+export const knownArena = (id: number): boolean => EVERY.some((a) => a.id === id);
+export const arenaById = (id: number): Arena => EVERY.find((a) => a.id === id) ?? pond;
+// The newest arena set this page can draw; it rides on every input message so the host knows what each page can show.
+export const ARENA_GEN = 1;
+// The id a room whose oldest page knows only `gen` may play in place of `id`, following each map back to the one it replaced.
+export function playableId(id: number, gen: number): number {
+  const a = arenaById(id);
+  return (a.gen ?? 0) <= gen ? a.id : playableId(a.older ?? 0, gen);
+}
+// What to call a map this page has no entry for, which only a newer host can send.
+export const arenaName = (id: number): string => (knownArena(id) ? arenaById(id).name : 'Newer map');
 
 export function hillAt(arena: Arena, t: number): [number, number] {
   return arena.hills[Math.floor(Math.max(0, t) / C.HILL_MOVE) % arena.hills.length];

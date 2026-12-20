@@ -1,4 +1,4 @@
-import { ARENAS } from './arena.ts';
+import { ARENAS, arenaById, knownArena } from './arena.ts';
 import * as C from './consts.ts';
 import { ICON } from './icons.ts';
 import { ARENA_RANDOM, MODES, MODIFIERS, MOD_RANDOM } from './rules.ts';
@@ -20,7 +20,7 @@ const note = (text: string): string => `<p class="hint pick-note">${esc(text)}</
 function rules(cfg: StateMsg['settings'], host: boolean): string {
   const arenas: Array<[number, string]> = [...ARENAS.map((a): [number, string] => [a.id, a.name]), [ARENA_RANDOM, 'Random']];
   const twists: Array<[number, string]> = [[MOD_RANDOM, 'Random'], ...MODIFIERS.map((x): [number, string] => [x.id, x.name])];
-  const arena = cfg.arena === ARENA_RANDOM ? 'A different arena every round.' : ARENAS[cfg.arena]?.blurb ?? '';
+  const arena = cfg.arena === ARENA_RANDOM ? 'A different arena every round.' : (knownArena(cfg.arena) ? arenaById(cfg.arena).blurb : '');
   const twist = cfg.mod === MOD_RANDOM ? 'A twist picked each round, or none.' : MODIFIERS[cfg.mod]?.blurb ?? '';
   return `<div class="field"><h3>Mode</h3>${seg('mode', cfg.mode, MODES.map((x): [number, string] => [x.id, x.name]), 'Mode', !host)}${note(MODES[cfg.mode]?.blurb ?? '')}</div>
     <div class="field"><h3>Arena</h3>${seg('arena', cfg.arena, arenas, 'Arena', !host)}${note(arena)}</div>

@@ -3,7 +3,7 @@ import { claimAway, shortKey } from './members.ts';
 import { Pads, waitingFor } from './pads.ts';
 import { newMind, thinkBot } from './bots.ts';
 import type { BotMind } from './bots.ts';
-import { arenaById } from './arena.ts';
+import { ARENAS, ARENA_GEN, arenaById, playableId } from './arena.ts';
 import { TEAM_BASE, assignTeams, callers, clearTeams, isTeamWin, slotsOnTeam, verdict } from './modes.ts';
 import { ARENA_RANDOM, MODE_HILL, MODE_TEAMS, MOD_DRAW, MOD_RANDOM, graceFor } from './rules.ts';
 import { EV_BUMP, EV_SINK, Sim } from './sim.ts';
@@ -191,7 +191,26 @@ export class Host {
   input(id: string, msg: InputMsg): void {
     const m = this.byId(id);
     if (!m || m.bot) return;
-    this.pads.take(m.slot, msg, this.clock);
+    if (this.pads.take(m.slot, msg, this.clock) && this.ph === PH_LOBBY) this.showRules();
+  }
+
+  // The newest arena set every page here can draw; a page that has not said yet counts as the oldest.
+  private roomGen(): number {
+    const others = this.humans().filter((m) => m.id !== this.selfId).map((m) => m.slot);
+    return others.length ? Math.min(ARENA_GEN, this.pads.oldestGen(others)) : ARENA_GEN;
+  }
+
+  // The map a setting means for this room right now, falling back to the one a map replaced while any page is too old to draw it.
+  private arenaFor(setting: number, draw: () => number): number {
+    const id = setting === ARENA_RANDOM ? ARENAS[Math.floor(draw() * ARENAS.length)].id : setting;
+    return playableId(id, this.roomGen());
+  }
+
+  // What goes on the wire: the same state, but an older page is never told an arena setting it would misread as Random.
+  private wireState(): StateMsg {
+    const st = this.state();
+    const shown = playableId(st.settings.arena, this.roomGen());
+    return st.settings.arena === ARENA_RANDOM || shown === st.settings.arena ? st : { ...st, settings: { ...st.settings, arena: shown } };
   }
 
   handle(from: string, d: unknown): void {
@@ -224,7 +243,7 @@ export class Host {
   private sendNow(): void {
     this.dirty = false;
     this.stAcc = 0;
-    this.deps.send('all', encodeState(this.state()));
+    this.deps.send('all', encodeState(this.wireState()));
   }
 
   private apply(c: Cmd): void {
@@ -271,7 +290,7 @@ export class Host {
 
   // The lobby pond is the arena the match will use, so people can drive around it while they wait.
   private showRules(): void {
-    const id = this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena;
+    const id = this.arenaFor(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena, () => 0);
     this.cur = { arena: id, mod: 0 };
     this.sim.mode = this.settings.mode;
     this.sim.mod = 0;
@@ -294,7 +313,7 @@ export class Host {
     clearTeams(this.members);
     this.sim.lobby = true;
     this.sim.hold = false;
-    this.sim.arena = arenaById(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena);
+    this.sim.arena = arenaById(this.arenaFor(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena, () => 0));
     this.sim.mode = this.settings.mode;
     this.sim.mod = 0;
     this.cur = { arena: this.sim.arena.id, mod: 0 };
@@ -349,7 +368,7 @@ export class Host {
 
   private pickRules(): void {
     const { arena, mod, mode } = this.settings;
-    const id = arena === ARENA_RANDOM ? Math.floor(this.sim.rand() * 5) : arena;
+    const id = this.arenaFor(arena, () => this.sim.rand());
     const m = mod === MOD_RANDOM ? MOD_DRAW[Math.floor(this.sim.rand() * MOD_DRAW.length)] : mod;
     this.cur = { arena: id, mod: m };
     this.sim.arena = arenaById(id);
@@ -378,7 +397,7 @@ export class Host {
     if (this.dirty || this.stAcc >= 1) {
       this.stAcc = 0;
       this.dirty = false;
-      this.deps.send('all', encodeState(this.state()));
+      this.deps.send('all', encodeState(this.wireState()));
     }
   }
 

@@ -11,9 +11,11 @@ interface Pad {
   hidden: boolean;
   // When the page first said it was hidden, so a heartbeat cannot reset how long it has been away.
   hiddenSince: number;
+  // The newest arena set this page said it can draw; 0 until it says, which is also what a page from before the field means.
+  gen: number;
 }
 
-const fresh = (): Pad => ({ x: 0, y: 0, dash: false, use: false, hop: false, seenD: 0, seenU: 0, seenH: 0, seeded: false, last: 0, hidden: false, hiddenSince: -1 });
+const fresh = (): Pad => ({ x: 0, y: 0, dash: false, use: false, hop: false, seenD: 0, seenU: 0, seenH: 0, seeded: false, last: 0, hidden: false, hiddenSince: -1, gen: 0 });
 
 // What each seat's page last told the host: where it steers, what it pressed, and when it was last heard.
 export class Pads {
@@ -23,8 +25,16 @@ export class Pads {
     this.pads[slot] = { ...fresh(), last: clock };
   }
 
-  take(slot: number, msg: InputMsg, clock: number): void {
+  // The arena set the oldest page among these seats can draw.
+  oldestGen(slots: number[]): number {
+    return slots.reduce((lo, s) => Math.min(lo, this.pads[s].gen), Infinity);
+  }
+
+  // True when this message told the host something new about what the page can draw.
+  take(slot: number, msg: InputMsg, clock: number): boolean {
     const p = this.pads[slot];
+    const grew = (msg.ca ?? 0) > p.gen;
+    p.gen = msg.ca ?? 0;
     p.last = clock;
     p.hidden = msg.v === 0;
     if (!p.hidden) p.hiddenSince = -1;
@@ -36,11 +46,12 @@ export class Pads {
       p.seenD = msg.d;
       p.seenU = msg.u;
       p.seenH = msg.h;
-      return;
+      return grew;
     }
     if (msg.d !== p.seenD) { p.dash = true; p.seenD = msg.d; }
     if (msg.u !== p.seenU) { p.use = true; p.seenU = msg.u; }
     if (msg.h !== p.seenH) { p.hop = true; p.seenH = msg.h; }
+    return grew;
   }
 
   inputs(members: Member[]): Array<Input | null> {
