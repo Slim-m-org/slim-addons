@@ -172,6 +172,7 @@ export class Ui {
       case 'sell': if (m) this.h.command({ c: 'sell', id: m.selected }); break;
       case 'tgt': if (m) this.h.command({ c: 'tgt', id: m.selected, mode: Number(v) }); break;
       case 'give': this.h.command({ c: 'give', to: Number(t.dataset.to), amt: Number(t.dataset.amt) }); break;
+      case 'cover': this.h.command({ c: 'cover', slot: Number(v) }); break;
       case 'speed': if (m?.frame) this.cycleSpeed(m); break;
       case 'ready': if (m?.frame) this.h.command({ c: 'ready', on: !this.isReady(m) }); break;
       default:

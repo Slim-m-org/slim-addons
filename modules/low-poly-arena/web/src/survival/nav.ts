@@ -1,6 +1,7 @@
 import { buildNav, nearestNode, type NavNode } from '../nav.ts';
 import { DOORS, OPENINGS, layoutId, doorGap, gateOfOpening, openingGap } from './layout.ts';
 import { buildStation } from './map.ts';
+import type { World } from '../world.ts';
 
 // The walking graph of the station with every door and board gone, and for each link which gate it passes through, if any.
 // `rev` lists, for each node, the links that arrive there; `len` is the length of each link; `cell` finds the nodes near a spot without a scan.
@@ -9,6 +10,7 @@ export interface StationNav { nodes: NavNode[]; gateOf: number[][]; rev: Array<A
 export const CELL_SIZE = 1.5;
 export const cellKey = (x: number, z: number): number => (Math.round(x / CELL_SIZE) + 512) * 1024 + (Math.round(z / CELL_SIZE) + 512);
 
+const foeWorld = (w: World): World => w.foeView ?? w;
 const cached = new Map<number, StationNav>();
 
 function gateRects(): Array<{ x0: number; x1: number; z0: number; z1: number; gate: number }> {
@@ -21,7 +23,7 @@ function gateRects(): Array<{ x0: number; x1: number; z0: number; z1: number; ga
 export function stationNav(): StationNav {
   const known = cached.get(layoutId());
   if (known) return known;
-  const nodes = buildNav(buildStation({ open: true }));
+  const nodes = buildNav(foeWorld(buildStation({ open: true })));
   const rects = gateRects();
   const through = (a: NavNode, b: NavNode): number => {
     for (let k = 0; k <= 12; k++) {
@@ -31,6 +33,14 @@ export function stationNav(): StationNav {
     }
     return -1;
   };
+  // Nobody can be outside to be chased, so a window is a way in and never a short cut round the back.
+  const wayOut = (a: NavNode, b: NavNode): boolean => {
+    const gate = through(a, b);
+    if (gate < DOORS.length) return false;
+    const o = OPENINGS[gate - DOORS.length];
+    return (b.x - a.x) * o.dx + (b.z - a.z) * o.dz <= 0;
+  };
+  for (const n of nodes) n.links = n.links.filter((j) => !wayOut(n, nodes[j]));
   const gateOf = nodes.map((n) => n.links.map((j) => through(n, nodes[j])));
   const rev: Array<Array<[number, number]>> = nodes.map(() => []);
   nodes.forEach((n, i) => n.links.forEach((j, k) => rev[j].push([i, k])));

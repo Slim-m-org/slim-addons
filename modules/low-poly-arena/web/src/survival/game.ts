@@ -52,6 +52,11 @@ export class SurvivalGame {
   exitOpen = false;
   padT = 0;
   won = false;
+  // Seconds since the first wave began, and the most players the run has had at once.
+  runSecs = 0;
+  crew = 0;
+  // False once an older host has led the run, as the time it took is then not known.
+  timed = true;
   readonly players = new Map<number, Pl>();
   readonly history = new FoeHistory();
   private spawnIn = 0;
@@ -90,6 +95,9 @@ export class SurvivalGame {
     this.exitOpen = false;
     this.padT = 0;
     this.won = false;
+    this.runSecs = 0;
+    this.crew = 0;
+    this.timed = true;
     this.trapPay = 0;
     this.players.clear();
     this.history.clear();
@@ -131,6 +139,7 @@ export class SurvivalGame {
       const lives = startLives(seated.length);
       const back = this.stash.take(key, e.slot, lives);
       if (back) settleDown(back, e);
+      e.spent = true;
       this.players.set(e.slot, back ?? newPlayer(e.slot, startPoints(seated.length), lives));
     }
     for (const [slot, p] of [...this.players]) {
@@ -181,6 +190,10 @@ export class SurvivalGame {
       return;
     }
     if (this.players.size === 0) return;
+    if (this.wave > 0) {
+      this.runSecs += dt;
+      this.crew = Math.max(this.crew, this.players.size);
+    }
     this.stepGifts(dt);
     this.stepPlayers(dt);
     this.stepWaves(dt);
@@ -310,6 +323,7 @@ export class SurvivalGame {
     e.hp = 1;
     e.weapon = CRAWL_GUN;
     e.mag[CRAWL_GUN] = WEAPONS[CRAWL_GUN].mag;
+    e.spent = false;
     p.tick = (p.tick + 1) & 15;
   }
 
@@ -329,7 +343,8 @@ export class SurvivalGame {
     }
     runStalemate(this, dt, alive);
     this.spawnIn -= dt;
-    if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n)) {
+    // A fallen foe holds its number until it is gone; with none free the next one waits its turn.
+    if (this.spawnIn <= 0 && this.queue.length > 0 && alive < maxAlive(this.wave, n) && this.freeId() >= 0) {
       this.spawnFoe(this.queue.shift() as number);
       this.spawnIn = spawnGap(this.wave, n);
     }
@@ -435,7 +450,7 @@ export class SurvivalGame {
     const gateKey = `${this.doors}|${this.boards.map((b) => (b <= 0 ? 1 : 0)).join('')}`;
     const wailing = this.foes.some((f) => f.kind === KIND_WAILER && f.state !== ST_DYING);
     return {
-      world: this.host.world, nav, gates: this.gates,
+      world: this.host.world.foeView ?? this.host.world, nav, gates: this.gates,
       fieldTo: (f, x, z, y) => {
         const node = nodeAt(nav, x, z, y);
         return f.state === ST_WALK || f.state === ST_TEAR ? cache.forSpot(node) : cache.forTarget(node, this.gates, gateKey);
@@ -445,7 +460,10 @@ export class SurvivalGame {
       strike: (f, t, mul = 1) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       hurtAt: (f, t, mul) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       summon: (f, kind, n) => runSummon(this, f, kind, n),
-      burst: (f) => this.fire.burst(f, -1),
+      burst: (f) => {
+        if (f.state !== ST_DYING) this.kills++;
+        this.fire.burst(f, -1);
+      },
       room: () => Math.min(maxAlive(this.wave, this.players.size), 31) - this.foes.filter((o) => o.state !== ST_DYING).length,
       boardOff: (op) => {
         this.boards[op] = Math.max(0, this.boards[op] - 1);

@@ -13,6 +13,10 @@ export interface Box {
   hidden?: boolean;
   // Solid to a body, but made of bars: shots and sight pass through.
   open?: boolean;
+  // Solid to a body only: a thrown grenade goes through as well.
+  pane?: boolean;
+  // In the way of people only: foes climb through a window that a player may not leave by.
+  people?: boolean;
   // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
   gate?: number;
   slat?: number;
@@ -74,8 +78,16 @@ export interface World extends MapRules {
   terrain: Terrain | null;
   forest: ForestProps | null;
   live?: LiveGates;
+  // The same place as a foe finds it, where that differs.
+  foeView?: World;
   query(minx: number, minz: number, maxx: number, maxz: number): Box[];
   queryRay(ox: number, oz: number, dx: number, dz: number, maxT: number): Box[];
+}
+
+// What a foe walks through: everything but what stops only people.
+export function withFoeView(w: World): World {
+  w.foeView = { ...w, query: (a, b, c, d) => w.query(a, b, c, d).filter((x) => !x.people) };
+  return w;
 }
 
 export const groundAt = (w: World, x: number, z: number): number => (w.terrain ? w.terrain.height(x, z) : 0);
@@ -146,6 +158,20 @@ export function openRails(boxes: Box[], color: number): void {
   for (const b of boxes) if (b.color === color) b.open = true;
 }
 
+export const PANE_TOP = 40;
+
+// A box only bodies feel, from `y0` up: shots, sight and grenades pass, and nothing is drawn.
+export const paneBox = (x0: number, x1: number, z0: number, z1: number, y0: number, y1 = PANE_TOP): Box => ({ x0, x1, z0, z1, y0, y1, color: 0, hidden: true, open: true, pane: true });
+
+// A pane over a solid box's footprint from just under its top: the top can be neither reached nor stood on.
+export const capOf = (b: Box, under = 0.5): Box => paneBox(b.x0, b.x1, b.z0, b.z1, b.y1 - under);
+
+// Four panes along the lines x = +-hx and z = +-hz, `t` thick each side, from `y0` up: a wall's top can neither be reached nor stood on.
+export function paneRing(boxes: Box[], hx: number, hz: number, t: number, y0: number): void {
+  boxes.push(paneBox(-hx - t, hx + t, -hz - t, -hz + t, y0), paneBox(-hx - t, hx + t, hz - t, hz + t, y0));
+  boxes.push(paneBox(-hx - t, -hx + t, -hz - t, hz + t, y0), paneBox(hx - t, hx + t, -hz - t, hz + t, y0));
+}
+
 function perimeter(boxes: Box[]): void {
   const t = 1.5;
   const h = 7;
@@ -154,6 +180,7 @@ function perimeter(boxes: Box[]): void {
   boxes.push({ x0: -HALF - t, x1: HALF + t, z0: HALF, z1: HALF + t, y0: 0, y1: h, color: c });
   boxes.push({ x0: -HALF - t, x1: -HALF, z0: -HALF, z1: HALF, y0: 0, y1: h, color: c });
   boxes.push({ x0: HALF, x1: HALF + t, z0: -HALF, z1: HALF, y0: 0, y1: h, color: c });
+  paneRing(boxes, HALF + t / 2, HALF + t / 2, t / 2, h - 0.5);
 }
 
 function deck(boxes: Box[]): void {

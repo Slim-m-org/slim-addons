@@ -77,13 +77,15 @@ export class SurvivalClient {
       return v ? { x: v.x, y: v.y, z: v.z } : null;
     };
     const flat = (slot: number): { x: number; z: number } | null => where(slot);
+    const prompt = me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon, me.stocked) : null;
+    s.useIdle = prompt?.idle === true;
     this.hud.update({
       mirror: s.sv,
       slot: s.mySlot,
       name: (slot) => s.nameOf(slot),
       where,
       project: (x, y, z) => r.project(x, y, z),
-      prompt: me.placed && me.alive ? s.sv.prompt(me.body.x, me.body.z, me.body.y, s.mySlot, flat, (slot) => s.nameOf(slot), me.weapon) : null,
+      prompt,
       held: me.weapon,
       summaryLeftSec: secondsLeft,
       pad,
@@ -134,8 +136,13 @@ export class SurvivalClient {
       a.own('sv-horn', 0.6);
       this.hud.banner(`THE ${exitName().toUpperCase()} IS HERE`, `Everyone to the pad past the ${exitGateName()}, or stay for the endless night`, 0x9dffb0);
     }
-    else if (e.k === 'forge') a.own('sv-forge', 0.6);
-    else if (e.k === 'bought') a.own('sv-buy', 0.5);
+    else if (e.k === 'forge') {
+      a.own('sv-forge', 0.6);
+      this.hud.pop(`Sharpened to +${e.level}`, 0x9dffb0);
+    } else if (e.k === 'bought') {
+      a.own('sv-buy', 0.7);
+      this.hud.pop(e.what, 0x9dffb0);
+    } else if (e.k === 'spent') this.hud.pop(`-${e.amount}`, 0xff8a6a);
     else if (e.k === 'down') {
       a.own('sv-down', 0.5);
       const mine = e.slot === this.session.mySlot;

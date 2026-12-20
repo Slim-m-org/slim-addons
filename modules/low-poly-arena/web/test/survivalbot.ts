@@ -3,9 +3,9 @@ import { SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
 import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
-import { areaAt, areaOpen, BOARDS, DOORS, EXIT_PAD, HALL_SPAWNS, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
+import { areaAt, areaOpen, BOARDS, DOORS, EDGE_X, EDGE_Z, EXIT_PAD, HALL_SPAWNS, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
-import { forgeCost, forgeLevel } from '../src/survival/shop.ts';
+import { GUNS_CARRIED, forgeCost, forgeLevel, gunsOf } from '../src/survival/shop.ts';
 import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg } from '../src/wire.ts';
 
 export const advance = (h: Host, seconds: number, each?: (t: number) => void): void => {
@@ -93,7 +93,7 @@ export class Hand {
     if (!this.goal || this.goal[0] !== x || this.goal[1] !== z || this.route.length === 0) {
       this.goal = [x, z];
       const nav = stationNav();
-      const gates = { open: (g: number) => (g < DOORS.length ? (svOf(this.h).doors & (1 << g)) !== 0 : svOf(this.h).boards[g - DOORS.length] <= 0) };
+      const gates = { open: (g: number) => (g < DOORS.length ? (svOf(this.h).doors & (1 << g)) !== 0 : false) };
       this.route = findRoute(nav, nodeAt(nav, e.body.x, e.body.z), nodeAt(nav, x, z), gates);
     }
     const nav = stationNav();
@@ -163,7 +163,9 @@ export class Hand {
         const o = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z].map((v) => Math.round(v * 100)) as [number, number, number];
         shots.push({ n: ++this.shotN, w, o, yaw: Math.round(aim.yaw * SHOT_ANGLE), pitch: Math.round(aim.pitch * SHOT_ANGLE), seed: this.shotN * 7 + 3, at: t });
       }
-      if (aim.d < 5.5) this.retreat(dt);
+      // On the pad a player stands its ground.
+      const holding = sv.exitOpen && Math.hypot(EXIT_PAD.x - e.body.x, EXIT_PAD.z - e.body.z) < EXIT_PAD.r;
+      if (aim.d < 5.5 && !holding) this.retreat(dt);
     } else this.errand(dt);
     this.send(flags, shots);
   }
@@ -178,7 +180,7 @@ export class Hand {
       const c: [number, number] = [me.x + Math.cos(k * 0.785) * 10, me.z + Math.sin(k * 0.785) * 10];
       const nav = stationNav();
       const node = nav.nodes[nodeAt(nav, c[0], c[1], me.y)];
-      if (!node || Math.hypot(node.x - c[0], node.z - c[1]) > 2 || !areaOpen(areaAt(node.x, node.z), sv.doors)) continue;
+      if (!node || Math.hypot(node.x - c[0], node.z - c[1]) > 2 || !areaOpen(areaAt(node.x, node.z), sv.doors) || Math.abs(node.x) > EDGE_X || Math.abs(node.z) > EDGE_Z) continue;
       const others = [...sv.players.values()].filter((p) => p.slot !== this.ent.slot).map((p) => this.h.ents.get(p.slot)!).map((o) => Math.hypot(o.body.x - node.x, o.body.z - node.z) * 0.5);
       const near = Math.min(...sv.foes.filter((f) => f.state !== ST_DYING).map((f) => Math.hypot(f.body.x - node.x, f.body.z - node.z)), ...others, 99);
       if (near > far) {
@@ -200,7 +202,7 @@ export class Hand {
       if (!open(s.x, s.z)) continue;
       const at = { x: s.x, z: s.z, ax: s.x - Math.sin(s.yaw) * 1.1, az: s.z - Math.cos(s.yaw) * 1.1 };
       if (s.y > 0 || (needsPower(s) && sv.grid < 1)) continue;
-      if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
+      if (s.kind === 'wall' && (p.owned & (1 << s.item)) === 0 && gunsOf(p.owned).length < GUNS_CARRIED) wants.push({ ...at, cost: s.cost, rank: 0 + [1, 4, 5, 6, 2, 7].indexOf(s.item) / 10 });
       if (s.kind === 'bench' && (p.upg & (1 << s.item)) === 0) wants.push({ ...at, cost: s.cost, rank: 3 + s.cost / 10000 });
       if (s.kind === 'power' && sv.grid < 1) wants.push({ ...at, cost: s.cost, rank: 4.5 });
       if (s.kind === 'lamp' && sv.grid === 1) wants.push({ ...at, cost: s.cost, rank: 6.5 });

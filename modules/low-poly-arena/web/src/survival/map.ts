@@ -1,5 +1,6 @@
-import { addRamp, indexBoxes, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
-import { activateLayout, layoutId, FROSTLINE_MAP, BOARDS, DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, HALL_SPAWNS, MAP_NAME, OPENINGS, SLAT_H, WALL_H, WALL_T, doorGap, gateOfOpening, openingGap, spawnYaw } from './layout.ts';
+import { addRamp, indexBoxes, paneBox, paneRing, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
+import { activateLayout, layoutId, FROSTLINE_MAP, BOARDS, DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, HALL_SPAWNS, MAP_NAME, OPENINGS, WALL_H, WALL_T, doorGap, gateOfOpening, spawnYaw } from './layout.ts';
+import { exitPen, plankBoxes, windowBoxes } from './planks.ts';
 import { buildSquare } from './squaremap.ts';
 import { SQUARE_ID } from './square.ts';
 import { GROUND_RAMPS, KIND, RAMPS, buildTown, roofBoxes } from './town.ts';
@@ -23,8 +24,8 @@ const RUNS: Run[] = [
   { fixed: -0.75, from: -EDGE_Z, to: -8.25, alongX: false, color: KIND.stone }, { fixed: 0.75, from: 8.25, to: EDGE_Z, alongX: false, color: KIND.wall },
 ];
 
-// A jump and a mantle from the bluff or a deck reach 4.7 m, so a fence has to stand above that.
-export const FENCE_H = 5;
+// A jump and a mantle from the bluff or a deck reach 4.7 m, and from a crypt 5.7 m, so a fence has to stand above that.
+export const FENCE_H = 7;
 
 function gapsOn(run: Run): number[] {
   const near = (v: number): boolean => Math.abs(v - run.fixed) < 0.01;
@@ -49,17 +50,14 @@ function walls(boxes: Box[]): void {
       at = c + GAP_W / 2;
     }
     put(at, run.to + t / 2, 0, height, run.color);
+    const [lo, hi] = [run.from - t / 2, run.to + t / 2];
+    boxes.push(run.alongX ? paneBox(lo, hi, run.fixed - t / 2, run.fixed + t / 2, height - 0.5) : paneBox(run.fixed - t / 2, run.fixed + t / 2, lo, hi, height - 0.5));
   }
 }
 
 function gates(boxes: Box[]): void {
   for (const d of DOORS) boxes.push({ ...doorGap(d), y0: 0, y1: GAP_H, color: KIND.door, gate: d.id });
-  for (const o of OPENINGS) {
-    const g = openingGap(o);
-    const thin = 0.16;
-    const slab = o.dx === 0 ? { x0: g.x0, x1: g.x1, z0: o.z - thin / 2, z1: o.z + thin / 2 } : { x0: o.x - thin / 2, x1: o.x + thin / 2, z0: g.z0, z1: g.z1 };
-    for (let i = 0; i < BOARDS; i++) boxes.push({ ...slab, y0: i * SLAT_H, y1: (i + 1) * SLAT_H, color: KIND.slat, gate: gateOfOpening(o.id), slat: i });
-  }
+  for (const o of OPENINGS) boxes.push(...windowBoxes(o, KIND.lintel), ...plankBoxes(o, gateOfOpening(o.id), KIND.slat));
 }
 
 function field(boxes: Box[]): void {
@@ -77,6 +75,8 @@ export function buildStation(opts: { open?: boolean; id?: number } = {}): World 
   buildTown(boxes);
   roofBoxes(boxes);
   field(boxes);
+  boxes.push(...exitPen(KIND.fence));
+  paneRing(boxes, EDGE_X, EDGE_Z, WALL_T, FENCE_H - 0.5);
   const live: LiveGates = {
     doors: opts.open ? (1 << DOORS.length) - 1 : 0,
     boards: OPENINGS.map(() => (opts.open ? 0 : BOARDS)),
@@ -90,10 +90,10 @@ export function buildStation(opts: { open?: boolean; id?: number } = {}): World 
   for (const r of [...RAMPS, ...GROUND_RAMPS]) addRamp({ boxes, ramps }, r);
   const base = indexBoxes(boxes, FIELD_HALF);
   const spawns: Spawn[] = HALL_SPAWNS.map(([x, z]) => ({ x, y: 0, z, yaw: spawnYaw(x, z) }));
-  return {
+  return withFoeView({
     id: FROSTLINE_MAP, name: MAP_NAME, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
     boxes, ramps, spawns, pickups: [], ziplines: [], half: FIELD_HALF, terrain: null, forest: null, live,
     query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
     queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),
-  };
+  });
 }

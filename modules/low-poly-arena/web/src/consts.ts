@@ -50,7 +50,9 @@ export const SLIDE_DRAG = 5.2;
 // How much of gravity along the slope a slide takes on, up or down.
 export const SLIDE_SLOPE = 0.65;
 export const SLIDE_END = 3.6;
-export const SLIDE_WAIT = 0.7;
+export const SLIDE_WAIT = 0.12;
+// A slide can be cut short and started again at once, but the push off only comes back in full after this long, so spamming it gains little over running.
+export const SLIDE_FRESH = 1.1;
 // A crouch press counts toward a slide this long, so one pressed just before the speed is there still takes.
 export const SLIDE_BUFFER = 0.15;
 // A slide begun this soon after landing from a fast jump chains: it starts faster, up to the cap.
