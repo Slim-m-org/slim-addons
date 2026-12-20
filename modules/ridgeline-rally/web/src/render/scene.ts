@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { KartView } from '../session.ts';
 import type { PodRec } from '../wire.ts';
-import { Track } from '../track.ts';
+import { Track, type Near } from '../track.ts';
 import type { TrackDef } from '../trackdefs.ts';
 import { nearCamera, wrapAngle } from '../util.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
@@ -13,6 +13,7 @@ import { WindLines } from './wind.ts';
 import { KartMesh } from './kartmesh.ts';
 import { PodLayer } from './pods.ts';
 import { SlickLayer, type SlickSpot } from './slicks.ts';
+import { surfaceAt, type Surface } from './surface.ts';
 import { Terrain } from './terrain.ts';
 import { TrackMesh } from './trackmesh.ts';
 
@@ -43,7 +44,9 @@ export class Scene3D {
   private readonly sun = new DirectionalLight(0xffffff, 1.5);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 0.9);
   private readonly karts = new Map<number, KartMesh>();
-  private readonly slicks = new SlickLayer((x, z) => this.groundAt(x, z));
+  private readonly surf: Surface = { y: 0, yaw: 0, pitch: 0 };
+  private readonly surfNear = {} as Near;
+  private readonly slicks = new SlickLayer((x, z, out) => surfaceAt(this.track, (a, b) => this.terrain?.heightAt(a, b) ?? 0, x, z, out, this.surfNear));
   private readonly podLayer = new PodLayer((x, z) => this.groundAt(x, z));
   private podList: readonly PodRec[] = [];
   private podAge = 0;
@@ -107,6 +110,7 @@ export class Scene3D {
     if (this.decor) this.scene.remove(this.decor.group);
     if (this.terrain) this.scene.remove(this.terrain.mesh);
     this.track = track;
+    this.slicks.set([]);
     this.terrain = new Terrain(track, def);
     this.trackMesh = new TrackMesh(track, def);
     this.decor = new Decor(track, def, this.terrain);
@@ -133,8 +137,9 @@ export class Scene3D {
     this.hemi.groundColor.set(look.hemiGround);
   }
 
+  // The height of whatever a thing lying at this point rests on: the road where there is one, else the terrain.
   groundAt(x: number, z: number): number {
-    return this.terrain ? this.terrain.heightAt(x, z) : 0;
+    return surfaceAt(this.track, (a, b) => this.terrain?.heightAt(a, b) ?? 0, x, z, this.surf, this.surfNear).y;
   }
 
   kick(amount: number): void {
