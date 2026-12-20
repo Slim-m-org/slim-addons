@@ -63,6 +63,13 @@ try {
   const note = await q(other, "document.querySelector('.nudgenote')?.textContent ?? ''");
   check(/Nudge sent\. You can nudge again in \d+ s\./.test(note), `the sender is told: ${note}`);
   check(await q(other, "document.querySelector('.nudgebox .ui-btn').disabled"), 'the sender cannot nudge again yet');
+  // The countdown changes only its own text and leaves keyboard focus alone.
+  await other.eval("document.querySelector('.menubtn').focus()");
+  const before = await q(other, "document.querySelector('.nudgenote').textContent");
+  await sleep(2600);
+  const after = await q(other, "document.querySelector('.nudgenote')?.textContent");
+  check(before !== after && /again in/.test(after), `the countdown ticks (${before} -> ${after})`);
+  check(await q(other, "document.activeElement.classList.contains('menubtn')"), 'the countdown does not take keyboard focus away');
   await other.shot(`${SHOTS}/nudge-sent-${other === a ? 'desk' : 'phone'}.png`);
   // Deck sheet on both pages.
   for (const [p, how] of [[a, 'clickSel'], [b, 'tapSel']]) {
@@ -70,8 +77,16 @@ try {
     await p.eval("document.querySelector('.menubtn').click()");
     await p.eval("[...document.querySelectorAll('.ui-overlay.on button')].find((x) => x.textContent.startsWith('Deck'))?.click()");
     await until(async () => p.eval("document.querySelectorAll('.birdrow').length > 50"), 5000);
-    check(await p.eval("document.querySelectorAll('.faceup .fcard').length") === 3, `${tag}: three face-up cards at full size`);
+    check(await p.eval("document.querySelectorAll('.faceup .fcard, .faceup .hcard').length") === 3, `${tag}: three face-up cards`);
     check(await p.eval("document.querySelector('.deckcount').textContent.includes('cards left in the deck')"), `${tag}: the deck count shows`);
+    if (p === b) {
+      check(await p.eval("document.querySelectorAll('.faceup .hcard').length") === 3 && await p.eval("document.querySelectorAll('.faceup .fcard').length") === 0, 'phone: the face-up cards are a compact row');
+      const top = await p.eval("document.querySelector('.ui-overlay.on input[type=search]').getBoundingClientRect().top");
+      check(top < 700, `phone: the search is within reach (${Math.round(top)}px down)`);
+      await p.eval("document.querySelector('.faceup .hcard').click()");
+      check(await p.eval("document.querySelectorAll('.fcard').length") >= 1, 'phone: a tap on a small card opens the full card');
+      await p.key('Escape');
+    }
     await p.shot(`${SHOTS}/deck-${tag}.png`);
     await p.eval("(() => { const i = document.querySelector('.ui-overlay.on input[type=search]'); i.value = 'wren'; i.dispatchEvent(new Event('input')); })()");
     const n = await p.eval("document.querySelectorAll('.birdrow').length");
@@ -81,9 +96,36 @@ try {
     await p.key('Escape');
     await p.eval("window.__nestling.deck.close()");
   }
+  // Keyboard: focus goes in and comes back, and Escape closes only the top sheet.
+  await a.eval("(() => { const b = document.querySelector('.deckbtn'); b.focus(); b.click(); })()");
+  await until(async () => a.eval('window.__nestling.deck.isOpen'), 3000);
+  await sleep(100);
+  check(await a.eval("!!document.activeElement.closest('.ui-sheet')"), 'focus moves into the deck sheet');
+  await a.eval("(() => { const i = document.querySelector('.ui-overlay.on input[type=search]'); i.value = ''; i.dispatchEvent(new Event('input')); [...document.querySelectorAll('.habfilter button')].find((x) => x.textContent === 'All').click(); document.querySelector('.birdrow').click(); })()");
+  await sleep(200);
+  await a.key('Escape');
+  await sleep(200);
+  check(await a.eval('window.__nestling.deck.isOpen'), 'the first Escape closes only the card on top');
+  await a.key('Escape');
+  await sleep(200);
+  check(!(await a.eval('window.__nestling.deck.isOpen')), 'the second Escape closes the deck');
+  check(await a.eval("document.activeElement.classList.contains('deckbtn')"), 'focus is back on the Deck button');
+  // An older host sends no discard pile: the sheet says nothing about it.
+  await a.eval("(() => { const n = window.__nestling; const v = { ...n.session.view }; delete v.discard; n.deck.open(v); })()");
+  check(!(await a.eval("document.querySelector('.decktop').textContent.includes('iscard')")), 'without a discard pile from the host, the sheet leaves it out');
+  await a.eval('window.__nestling.deck.close()');
   await a.eval("document.querySelector('[data-deck]').click()");
   check(await a.eval("window.__nestling.deck.isOpen"), 'clicking the deck opens the sheet');
   await a.eval('window.__nestling.deck.close()');
+  // When the game ends the preview and the deck sheet go with the table.
+  const hc = await a.centerSoon('.display .hcard[data-disp]', 0);
+  await a.move(hc[0], hc[1]);
+  await until(async () => (await a.eval("document.querySelectorAll('.hover-card').length")) === 1, 3000);
+  await a.eval('window.__nestling.deck.open(window.__nestling.session.view)');
+  await a.eval("(() => { const n = window.__nestling; n.session.table.g.phase = 'over'; n.session.table.g.v += 1; n.session.publish(true); })()");
+  await until(async () => (await screen(a)) === 'results', 5000);
+  await sleep(700);
+  check(!(await a.eval('window.__nestling.deck.isOpen')) && (await a.eval("document.querySelectorAll('.hover-card').length")) === 0, 'the deck sheet and any preview are gone on the results screen');
   const errs = errorsOf(a).concat(errorsOf(b));
   check(errs.length === 0, `no page errors ${JSON.stringify(errs.slice(0, 2))}`);
 } finally {

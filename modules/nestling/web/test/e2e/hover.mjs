@@ -84,6 +84,21 @@ try {
   check(!stale, 'after the row scrolled, no preview is left for a card that moved away');
   await a.move(5, 5);
   await sleep(200);
+  // A log that overflows scrolls itself at every redraw; that must not blink the preview.
+  await a.eval("(() => { const p = window.__nestling.play; p.steps.lines = Array.from({ length: 60 }, (_, i) => ({ kind: 'act', seat: 0, text: `Ada did thing number ${i}` })); p.update(); })()");
+  const lc = await a.centerSoon('.display .hcard[data-disp]', 0);
+  await a.move(lc[0], lc[1]);
+  await until(async () => (await cards(a)).length === 1, 3000);
+  let blinks = 0;
+  for (let i = 0; i < 8; i++) {
+    await a.eval('window.__nestling.play.update()');
+    await sleep(60);
+    if ((await cards(a)).length !== 1) blinks++;
+    await sleep(190);
+  }
+  check(blinks === 0, `the preview does not blink while the log redraws (${blinks} of 8 samples empty)`);
+  await a.move(5, 5);
+  await sleep(200);
   // Phone: a touch must never leave a preview, and a long press opens the card sheet only.
   const c = await b.centerSoon('.tray .hcard', 0);
   if (c) {

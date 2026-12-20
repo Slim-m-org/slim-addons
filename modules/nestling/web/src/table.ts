@@ -173,7 +173,7 @@ export class Table {
   }
 
   // Asks who the table may nudge now and how long until it may again; a person is nudged at most once per gap.
-  nudgeBy(pid: string): { sent: string[]; wait: number } {
+  nudgeBy(pid: string, meant?: number): { sent: string[]; wait: number } {
     const g = this.g;
     if (!g || this.seatOf(pid) < 0) return { sent: [], wait: 0 };
     const now = this.clock();
@@ -181,6 +181,7 @@ export class Table {
     let wait = 0;
     for (const i of waitingOn(g)) {
       const s = this.seats[i];
+      if (meant !== undefined && i !== meant) continue;
       if (s.bot || s.pid === '' || s.pid === pid) continue;
       const left = NUDGE_GAP_MS - (now - (this.nudged.get(s.pid) ?? -1e9));
       if (left > 0) {

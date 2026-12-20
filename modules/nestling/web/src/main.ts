@@ -1,7 +1,9 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { Attention, alertFor, easyToMiss, needsMe, titleFor, type Alert } from './attention.ts';
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
 import { botAct } from './rules/bot.ts';
+import type { Act } from './rules/game.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
@@ -16,6 +18,7 @@ import { Tutorial, STEPS } from './tutorial.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { h, setText, toggle } from '../../../../web-shared/src/dom.ts';
 import { DeckSheet } from './ui/deck.ts';
+import { hidePreview } from './ui/hover.ts';
 import { LobbyScreen } from './ui/lobby.ts';
 import { PlayScreen } from './ui/play.ts';
 import { ResultsScreen } from './ui/results.ts';
@@ -61,6 +64,7 @@ const attention = new Attention();
 const baseTitle = document.title;
 let callout: Alert | null = null;
 let dismissed = '';
+let turnAt = 0;
 
 const store = createStore((frame: unknown) => {
   if (!net) throw new Error('offline');
@@ -263,7 +267,7 @@ function render(): void {
   toggle(play.el, 'on', which === 'play');
   toggle(results.el, 'on', which === 'results');
   const now = performance.now();
-  const key = `${which}.${session.view?.v}.${session.lobby ? JSON.stringify(session.lobby) : ''}.${session.priv?.v}.${session.nudgeLine()}.${session.nudgeNote()}.${session.peers.size}.${lobby.saved.length}.${lobby.noticeKey()}.${session.ended}`;
+  const key = `${which}.${session.view?.v}.${session.lobby ? JSON.stringify(session.lobby) : ''}.${session.priv?.v}.${session.nudgeLine()}.${session.nudgeNote().replace(/\d+ s/, '')}.${session.peers.size}.${lobby.saved.length}.${lobby.noticeKey()}.${session.ended}`;
   if (which === 'start') start.update({ online: netStatus === 'online', detail: netDetail, here: session.peers.size, running: !!session.lobby?.started });
   if (key !== lastKey || which !== lastScreen) {
     lastKey = key;
@@ -274,6 +278,12 @@ function render(): void {
     }
     else if (which === 'results') results.update(session);
   }
+  if (which !== lastScreen) {
+    hidePreview();
+    deck.close();
+  }
+  const note = play.el.querySelector('.nudgenote');
+  if (note && note.textContent !== session.nudgeNote()) setText(note as HTMLElement, session.nudgeNote());
   if (which !== 'play') play.steps.hideRecap();
   if (which === 'results' && lastScreen !== 'results') sound.cue('end');
   lastScreen = which;
@@ -340,11 +350,12 @@ function startNet(): void {
   globalThis.addEventListener('pagehide', () => prefs.flush());
 }
 
+// Escape closes the sheet on top and nothing else; the later in the page, the higher it sits.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    for (const s of [menu, rules, prefsSheet, info, ruleSheet, deck]) s.close();
-    cards.el.classList.remove('on');
-  }
+  if (e.key !== 'Escape') return;
+  const stack: Array<{ el: HTMLElement; close(): void }> = [menu, ruleSheet, rules, prefsSheet, info, deck, { el: cards.el, close: () => cards.el.classList.remove('on') }]
+    .map((x) => ('modal' in x ? { el: x.modal, close: x.close } : x));
+  stack.filter((x) => x.el.classList.contains('on')).pop()?.close();
 });
 document.addEventListener('pointerdown', () => sound.unlock(), { once: true });
 document.addEventListener('visibilitychange', () => {
@@ -366,9 +377,10 @@ function watchTurn(): void {
   if (ping) {
     sound.cue(ping.kind === 'nudge' ? 'nudge' : 'turn');
     play.pulse();
+    if (ping.kind === 'turn') turnAt = performance.now();
   }
   const glance = { hidden: document.hidden, focused: document.hasFocus(), width: innerWidth, height: innerHeight };
-  callout = alertFor(mine, { by: session.nudgedBy, at: session.nudgedAt, now: performance.now() }, easyToMiss(glance), String(attention.turn));
+  callout = alertFor(mine, { by: session.nudgedBy, at: session.nudgedAt, now: performance.now() }, easyToMiss(glance), { key: String(attention.turn), age: performance.now() - turnAt });
   document.title = titleFor(baseTitle, callout, glance.hidden || !glance.focused);
 }
 
@@ -387,8 +399,14 @@ if (params.test) {
     drive: (stop: number) => {
       const t = session.table;
       for (let i = 0; i < 4000 && t?.g && t.g.phase !== 'over' && t.g.round < stop; i++) {
-        if (t.g.pend && t.g.pend.seat === session.seat) session.act(botAct(t.g, session.seat, { rnd: Math.random, skill: 1 }));
-        else {
+        if (t.g.pend?.kind === 'keep') {
+          t.g.seats.forEach((st, k) => !st.goal && (t as unknown as { move(by: number, a: Act): string | null }).move(k, { t: 'k', s: k, i: 0 }));
+          session.publish(true);
+        } else if (t.g.pend && t.g.pend.seat === session.seat) session.act(botAct(t.g, session.seat, { rnd: Math.random, skill: 1 }));
+        else if (t.g.pend && t.g.seats[t.g.pend.seat]?.bot === false) {
+          (t as unknown as { move(by: number, a: Act): string | null }).move(t.g.pend.seat, botAct(t.g, t.g.pend.seat, { rnd: Math.random, skill: 1 }));
+          session.publish(true);
+        } else {
           (t as unknown as { changedAt: number }).changedAt = -1e9;
           session.tick();
         }

@@ -19,6 +19,7 @@ let shownFor: Def | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pending = false;
 let quiet = -1;
+let overRect: DOMRect | null = null;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
 let wired = false;
 
@@ -72,6 +73,7 @@ function show(el: HTMLElement): void {
 // A bird that was just pressed stays quiet until the mouse moves on, so the card never rises over what the press opened.
 function enter(el: HTMLElement | null): void {
   over = el;
+  overRect = el ? el.getBoundingClientRect() : null;
   hidePreview();
   const idx = el ? defs.get(el)?.idx : undefined;
   if (idx !== quiet) quiet = -1;
@@ -87,6 +89,7 @@ export function settlePreview(): void {
   const def = el ? defs.get(el) : undefined;
   if (el && card && def && shownFor && def.idx === shownFor.idx && def.hab === shownFor.hab) {
     over = el;
+    overRect = el.getBoundingClientRect();
     place(el, card);
   } else if (el !== over) enter(el);
 }
@@ -112,7 +115,12 @@ function wire(): void {
       enter(null);
     }
   }, true);
-  document.addEventListener('scroll', () => {
+  document.addEventListener('scroll', (e) => {
+    if (!over?.isConnected || !overRect) return;
+    const t = e.target;
+    if (t instanceof Node && t !== document && !t.contains(over)) return;
+    const r = over.getBoundingClientRect();
+    if (Math.abs(r.left - overRect.left) < 1 && Math.abs(r.top - overRect.top) < 1) return;
     hidePreview();
     over = null;
     clearTimeout(settleTimer);

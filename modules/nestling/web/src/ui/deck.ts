@@ -1,7 +1,7 @@
 import { BIRDS } from '../data/index.ts';
 import { HAB_NAME, HABS, type Hab } from '../rules/types.ts';
 import type { PubView } from '../view.ts';
-import { costChips, effectText, fullCard } from './cards.ts';
+import { costChips, effectText, fullCard, handCard } from './cards.ts';
 import { h } from '../../../../../web-shared/src/dom.ts';
 import { sheet, type CardSheet, type Sheet } from './sheets.ts';
 import { withFoodIcons } from './art.ts';
@@ -44,7 +44,28 @@ export class DeckSheet {
       });
       habs.append(b);
     }
+    new MutationObserver(() => this.focusMoved()).observe(this.s.modal, { attributes: true, attributeFilter: ['class'] });
     this.s.body.append(this.top, h('h3', { class: 'decklab', text: 'Every bird' }), find, habs, this.list);
+  }
+
+  private opener: Element | null = null;
+  private was = false;
+
+  // Focus goes into the sheet when it opens and back to where it came from when it closes.
+  private focusMoved(): void {
+    const on = this.isOpen;
+    if (on === this.was) return;
+    this.was = on;
+    if (on) {
+      this.opener = document.activeElement;
+      const box = this.s.modal.querySelector<HTMLElement>('.ui-sheet');
+      box?.setAttribute('tabindex', '-1');
+      box?.focus();
+      return;
+    }
+    const back = this.opener?.isConnected ? this.opener : document.querySelector('.deckbtn');
+    (back as HTMLElement | null)?.focus();
+    this.opener = null;
   }
 
   get el(): HTMLElement {
@@ -76,15 +97,21 @@ export class DeckSheet {
       this.top.replaceChildren(h('p', { class: 'ui-dim', text: 'No game is on yet.' }));
       return;
     }
-    const gone = v.discard ?? [];
-    const faceUp = h('div', { class: 'faceup' }, ...v.display.map((c) => fullCard(c, BIRDS[c].habs[0])));
+    const gone = v.discard;
+    const compact = matchMedia('(max-width:719px)').matches;
+    const faceUp = h('div', { class: `faceup${compact ? ' compact' : ''}` }, ...v.display.map((c) => {
+      if (!compact) return fullCard(c, BIRDS[c].habs[0]);
+      const el = handCard(c);
+      el.addEventListener('click', () => this.cards.show(c, BIRDS[c].habs[0]));
+      return el;
+    }));
     this.top.replaceChildren(
       h('p', { class: 'deckcount' }, h('b', { text: `${v.deckN} ${v.deckN === 1 ? 'card' : 'cards'} left in the deck.` }),
-        ` ${gone.length} ${gone.length === 1 ? 'card is' : 'cards are'} in the discard pile; it is shuffled back in when the deck runs out.`),
+        gone ? ` ${gone.length} ${gone.length === 1 ? 'card is' : 'cards are'} in the discard pile; it is shuffled back in when the deck runs out.` : ''),
       h('h3', { class: 'decklab', text: 'Face up' }),
       v.display.length ? faceUp : h('p', { class: 'ui-dim', text: 'Nothing is face up.' }),
-      h('h3', { class: 'decklab', text: 'Discarded' }),
-      gone.length ? h('p', { class: 'gone' }, ...gone.map((c) => this.chip(c))) : h('p', { class: 'ui-dim', text: 'Nothing has been discarded.' }));
+      ...(gone ? [h('h3', { class: 'decklab', text: 'Discarded' }),
+        gone.length ? h('p', { class: 'gone' }, ...gone.map((c) => this.chip(c))) : h('p', { class: 'ui-dim', text: 'Nothing has been discarded.' })] : []));
   }
 
   private chip(c: number): HTMLElement {

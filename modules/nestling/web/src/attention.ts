@@ -1,4 +1,4 @@
-import { LOST_SHOW_MS } from './consts.ts';
+import { LOST_SHOW_MS, SMALL_SHOW_MS } from './consts.ts';
 import type { PrivView, PubView } from './view.ts';
 
 // Whether the table is waiting on this person: their move, or their private goal during setup.
@@ -32,15 +32,21 @@ export class Attention {
 
 export interface Glance { hidden: boolean; focused: boolean; width: number; height: number }
 
-// A window that is hidden, behind another, or tiny is easy to forget about.
-export const easyToMiss = (g: Glance): boolean => g.hidden || !g.focused || g.width < 360 || g.height < 440;
+export type Miss = 'away' | 'small' | '';
+
+// A window that is hidden or behind another is easy to forget; a tiny one only until it has been seen for a moment.
+export function easyToMiss(g: Glance): Miss {
+  if (g.hidden || !g.focused) return 'away';
+  return g.width < 360 || g.height < 440 ? 'small' : '';
+}
 
 export interface Alert { key: string; text: string }
 
 // The words for the banner and the tab title; a nudge always counts, a turn only where it could be missed.
-export function alertFor(mine: boolean, nudge: { by: string; at: number; now: number }, miss: boolean, turnKey: string): Alert | null {
+export function alertFor(mine: boolean, nudge: { by: string; at: number; now: number }, miss: Miss, turn: { key: string; age: number }): Alert | null {
   if (mine && nudge.by && nudge.now - nudge.at < LOST_SHOW_MS) return { key: `n${nudge.at}`, text: `${nudge.by} is waiting for you` };
-  return mine && miss ? { key: `t${turnKey}`, text: 'Your turn' } : null;
+  const shown = miss === 'away' || (miss === 'small' && turn.age < SMALL_SHOW_MS);
+  return mine && shown ? { key: `t${turn.key}`, text: 'Your turn' } : null;
 }
 
 export const titleFor = (base: string, a: Alert | null, away: boolean): string => (a && away ? `${a.text} - ${base}` : base);

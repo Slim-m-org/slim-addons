@@ -88,7 +88,7 @@ body{overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:mani
 .turn{display:flex;align-items:center;gap:var(--s2);min-height:26px;flex-wrap:wrap}
 .turn .msg{flex:1 1 120px;min-width:0;font-weight:600;overflow-wrap:anywhere}.turn .left{flex:none;white-space:nowrap;font-size:var(--fs-caption);color:var(--text-2)}
 .reason{padding:4px var(--s2);border-radius:var(--r);background:var(--surface-sunken);border:1px solid var(--border-strong);font-size:var(--fs-caption)}
-.turn.yours{border-radius:var(--r);padding:2px 8px;background:var(--accent);color:var(--accent-on)}.turn.yours .msg,.turn.yours .left{color:var(--accent-on)}
+.turn.yours{border-radius:var(--r);padding:2px 8px;background:var(--accent);color:var(--accent-on)}.turn.yours .msg,.turn.yours .left,.turn.yours .nudgenote{color:var(--accent-on)}.turn.yours .ui-btn{color:var(--text)}
 .screen.play.myturn::after{content:'';position:absolute;inset:0;border:3px solid var(--accent);pointer-events:none;z-index:5}
 .screen.play.arrive::after{animation:arrive 1.4s var(--ease)}
 @keyframes arrive{0%,50%{box-shadow:inset 0 0 0 10px var(--accent-ring)}100%{box-shadow:inset 0 0 0 0 transparent}}
@@ -98,6 +98,7 @@ body{overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:mani
 .panelhead{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:6px}.panelhead h3{margin:0}
 .decktop{display:flex;flex-direction:column;gap:var(--s2);flex:none}.decktop>*{flex:none}.decklab{margin:var(--s2) 0 0;font-size:var(--fs-micro);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
 .deckcount{margin:0}.faceup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:var(--s3);align-items:start}.faceup .fcard{margin:0;width:100%}
+.faceup.compact{display:flex;overflow-x:auto}.faceup.compact .hcard{flex:none;width:124px;height:150px}
 .gone{display:flex;flex-wrap:wrap;gap:4px;margin:0}.gonebird{cursor:pointer;border:0}
 .habfilter{display:flex;gap:6px;flex-wrap:wrap}.habfilter .ui-btn[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
 .birdlist{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto;padding-right:2px}

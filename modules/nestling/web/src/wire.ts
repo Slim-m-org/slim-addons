@@ -10,7 +10,7 @@ export type ToHost =
   | { t: 'claim'; i: number }
   | { t: 'have'; tid: string; v: number; gen?: number }
   | { t: 'hid'; on: boolean }
-  | { t: 'nudge' }
+  | { t: 'nudge'; seat?: number }
   | { t: 'cover'; i: number };
 
 export type FromHost =
@@ -18,7 +18,7 @@ export type FromHost =
   | { t: 'L'; lobby: Lobby }
   | { t: 'end'; why: string }
   | { t: 'Q' }
-  | { t: 'Z'; by: string }
+  | { t: 'Z'; by: string; seat?: number; v?: number }
   | { t: 'Y'; sent: boolean; wait: number }
   | { t: 'M'; n: number };
 
@@ -57,7 +57,7 @@ export function parseToHost(d: unknown): ToHost | null {
   switch (o.t) {
     case 'sync': return { t: 'sync' };
     case 'u': return { t: 'u' };
-    case 'nudge': return { t: 'nudge' };
+    case 'nudge': return isFiniteInt(o.seat, 0, 4) ? { t: 'nudge', seat: o.seat } : { t: 'nudge' };
     case 'cover': return isFiniteInt(o.i, 0, 7) ? { t: 'cover', i: o.i } : null;
     case 'claim': return isFiniteInt(o.i, 0, 4) ? { t: 'claim', i: o.i } : null;
     case 'have': return typeof o.tid === 'string' && o.tid.length > 0 && o.tid.length <= 12 && isFiniteInt(o.v, 0, 1000000) && okGen(o.gen) ? { t: 'have', tid: o.tid, v: o.v, gen: o.gen as number | undefined } : null;
@@ -107,7 +107,7 @@ export function parseFromHost(d: unknown): FromHost | null {
     case 'H': return isObj(d.p) && isFiniteInt(d.p.seat, -1, 4) && arr(d.p.hand, 40) && isStr(d.p.goal, 40) && arr(d.p.opts, 12) && isFiniteInt(d.p.v, 0, 1000000) ? (d as FromHost) : null;
     case 'N': return isFiniteInt(d.v, 0, 1000000) && arr(d.n, 100) ? (d as FromHost) : null;
     case 'end': return isStr(d.why, 300) ? (d as FromHost) : null;
-    case 'Z': return isStr(d.by, 80) ? (d as FromHost) : null;
+    case 'Z': return isStr(d.by, 80) && (d.seat === undefined || isFiniteInt(d.seat, 0, 4)) && (d.v === undefined || isFiniteInt(d.v, 0, 1000000)) ? (d as FromHost) : null;
     case 'Y': return typeof d.sent === 'boolean' && isFiniteInt(d.wait, 0, 600000) ? (d as FromHost) : null;
     case 'M': return isFiniteInt(d.n, 0, 1000000) ? (d as FromHost) : null;
     default: return null;
