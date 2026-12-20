@@ -72,8 +72,8 @@ export function swapsOut(owned: number, held: number, taking: number): number {
 }
 
 export function takeWeapon(p: { owned: number }, held: number, taking: number): void {
-  const out = swapsOut(p.owned, held, taking);
-  if (out >= 0) p.owned &= ~(1 << out);
+  const dropped = swapsOut(p.owned, held, taking);
+  if (dropped >= 0) p.owned &= ~(1 << dropped);
   p.owned |= 1 << taking;
 }
 
