@@ -234,6 +234,12 @@
       "name": "Nestling",
       "version": "0.1.5",
       "summary": "An engine building board game for 1 to 5 players about welcoming birds to a valley, with bots, goals and a Short or Full game."
+    },
+    {
+      "id": "freedoom",
+      "name": "Freedoom",
+      "version": "0.1.0",
+      "summary": "The Doom engine in a page, with the free Freedoom levels: the first episode, nine levels, with sound and music. You can also load your own WAD."
     }
   ]
 }

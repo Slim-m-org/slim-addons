@@ -1,0 +1,19 @@
+{
+  "name": "freedoom-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "dev": "npm run build && node dev/server.mjs --app dist/app.html --module freedoom",
+    "pretest": "npm run build",
+    "test": "node --test-reporter=spec --test-force-exit --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
