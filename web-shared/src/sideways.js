@@ -78,7 +78,7 @@ function runTurned() {
 
   const fill = () => {
     // Inside the app the app decides how much of the screen the game has.
-    if (parent !== globalThis || doc.fullscreenElement) return;
+    if (window.parent !== window || doc.fullscreenElement) return;
     root.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => undefined);
   };
 
@@ -86,14 +86,14 @@ function runTurned() {
     if (data === TURNED) { up = true; place(); frame.focus(); }
     else if (data === UPRIGHT) { still = true; place(); }
     else if (data === TOUCHED) fill();
-    else if (parent !== globalThis) parent.postMessage(data, '*');
+    else if (window.parent !== window) window.parent.postMessage(data, '*');
     else if (data === LEAVE) close();
   };
 
   function hear(e) {
     if (e.source === frame.contentWindow) fromGame(e.data);
     // Only the app is above us, and it always has a real origin, which another sandboxed page never has.
-    else if (parent !== globalThis && e.source === parent && e.origin && e.origin !== 'null') frame.contentWindow?.postMessage(e.data, '*');
+    else if (window.parent !== window && e.source === window.parent && e.origin && e.origin !== 'null') frame.contentWindow?.postMessage(e.data, '*');
   }
 
   addEventListener('message', hear);
