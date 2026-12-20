@@ -1,3 +1,4 @@
+import '../../../../web-shared/src/hostvisible.js';
 import { Sound } from './audio.ts';
 import { Stats, type CareerStore } from './career.ts';
 import { BYE_TEXT, COLORS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from './consts.ts';
