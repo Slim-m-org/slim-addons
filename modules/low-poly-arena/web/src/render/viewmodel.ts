@@ -8,7 +8,7 @@ import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, HUSH, SPINDLE } from '../combat.ts';
-import { add, clipSeconds, idle, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
+import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
 
@@ -191,6 +191,7 @@ export class ViewModel {
   }
 
   kick(weapon: number): void {
+    if (this.clip && isInspect(this.clip.name)) this.clip = null;
     const heavy = HEAVY[weapon] ?? 1;
     if (weapon === BLADE) {
       this.swing(this.swings++ % 2 === 0 ? 'slashA' : 'slashB');
@@ -211,6 +212,20 @@ export class ViewModel {
   // The quick strike with whatever is in hand: the blade cuts, anything else is swung as a bash.
   strike(weapon: number, heavy = false): void {
     this.swing(heavy ? 'stab' : weapon === BLADE ? (this.swings++ % 2 === 0 ? 'slashA' : 'slashB') : 'bash');
+  }
+
+  // Holds the weapon up to be looked at; pressed again it is put down.
+  inspect(): void {
+    if (this.clip) {
+      if (isInspect(this.clip.name)) this.putDown();
+      return;
+    }
+    this.clip = { name: this.weapon === BLADE ? 'inspectBlade' : 'inspect', age: 0 };
+  }
+
+  // Straight to the last part of the clip, so the weapon comes home instead of jumping.
+  private putDown(): void {
+    if (this.clip && isInspect(this.clip.name)) this.clip.age = Math.max(this.clip.age, clipSeconds(this.clip.name) * 0.93);
   }
 
   private swing(name: Clip): void {
@@ -248,6 +263,7 @@ export class ViewModel {
       this.clip = null;
       if (s.weapon === BLADE) this.swing('draw');
     }
+    if (s.reloadFrac > 0 || s.aim > 0.1 || s.sprinting || s.sliding || s.climbing || !s.alive || (s.nade !== undefined && s.nade.phase !== 'idle')) this.putDown();
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
     this.pump = Math.min(1, this.pump + dt / (CYCLE_SECS[this.weapon] ?? 0.7));

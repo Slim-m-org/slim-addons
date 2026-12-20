@@ -47,8 +47,8 @@ export const POLE_Z = [-9.5, 15.5];
 export const POLE_R = 0.12;
 
 export const RAMPS_SQ: Ramp[] = [
-  { x0: -8.25, x1: -3.75, z0: -18.75, z1: -14.25, axis: 'x', hiAt: -3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
-  { x0: 3.75, x1: 8.25, z0: -18.75, z1: -14.25, axis: 'x', hiAt: 3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
+  { x0: -8.25, x1: -3.75, z0: -18.6, z1: -14.25, axis: 'x', hiAt: -3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
+  { x0: 3.75, x1: 8.25, z0: -18.6, z1: -14.25, axis: 'x', hiAt: 3.75, yHi: TERRACE_H, yLo: 0, color: KIND.ramp },
   { x0: -25.5, x1: -19.5, z0: -11.25, z1: -7.5, axis: 'x', hiAt: -25.5, yHi: LOFT_Y, yLo: 0, color: KIND.ramp },
 ];
 

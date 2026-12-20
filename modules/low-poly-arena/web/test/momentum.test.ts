@@ -252,3 +252,26 @@ test('a light or heavy gun pace does not bring back chained jumps or slides whil
     assert.equal(slides, 1, `slides at ${boost}`);
   }
 });
+
+test('a slide can be cut short and started again at once, and doing it over and over is no faster than running', () => {
+  const w = flat();
+  const b = sprinter(w);
+  run(w, b, { fwd: 1, sprint: true, crouch: true }, 0.25);
+  assert.ok(b.sliding);
+  run(w, b, { fwd: 1, sprint: true }, 0.15);
+  assert.ok(!b.sliding && !b.crouch, 'letting go stands up');
+  assert.ok(speed(b) > SPRINT - 0.1, `still at a run: ${speed(b)}`);
+  run(w, b, { fwd: 1, sprint: true, crouch: true }, 0.02);
+  assert.ok(b.sliding, 'and the next one takes at once');
+  const far = (inp: (t: number) => Partial<MoveInput>): number => {
+    const c = sprinter(w);
+    const z = c.z;
+    for (let t = 0; t < 8; t += DT) stepBody(w, c, { ...idle, fwd: 1, sprint: true, ...inp(t) }, DT);
+    return Math.abs(c.z - z);
+  };
+  const ran = far(() => ({}));
+  for (const [down, up] of [[0.1, 0.15], [0.2, 0.15], [0.3, 0.2], [0.5, 0.15]]) {
+    const got = far((t) => ({ crouch: t % (down + up) < down }));
+    assert.ok(got < ran * 1.12, `${down} down, ${up} up: ${got.toFixed(1)} m against ${ran.toFixed(1)} m`);
+  }
+});
