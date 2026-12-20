@@ -27,6 +27,9 @@ export const specialRule = (special: number): string => (special === SPECIAL_WHI
 // The wave each kind first turns up in.
 export const INTRO = [1, 2, 4, 8, BOSS_EVERY, 7, 6, 3];
 
+// How many waves past the last one of the night: from here on every wave is harder than the one before, with no ceiling on their health.
+export const pastWin = (wave: number): number => Math.max(0, wave - WIN_WAVE);
+
 export interface WavePlan { counts: number[] }
 
 export const isBossWave = (wave: number): boolean => wave > 0 && wave % BOSS_EVERY === 0;
@@ -55,7 +58,7 @@ export function planWave(wave: number, players: number, lit = false): WavePlan {
   const sp = specialOf(wave);
   const boss = isBossWave(wave);
   const crowd = 0.5 + 0.5 * p;
-  const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + 0.6 * (wave - 10);
+  const base = wave <= 10 ? 5 + 2.6 * (wave - 1) : 28.4 + Math.min(40, 2 * pastWin(wave));
   const total = Math.round(base * crowdScale(p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1) * (lit ? LAMP_CROWD : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
@@ -77,7 +80,7 @@ export function maxAlive(wave: number, players: number): number {
   return Math.min(MAX_ALIVE, 3 + 2 * Math.max(1, players) + 2 * wave);
 }
 
-export const spawnGap = (wave: number, players: number): number => (Math.max(0.45, 2 - 0.12 * wave) / (0.8 + 0.2 * Math.max(1, players))) * (specialOf(wave) === SPECIAL_RUSH ? 0.6 : 1);
+export const spawnGap = (wave: number, players: number): number => ((wave <= WIN_WAVE ? 2 - 0.12 * wave : Math.max(0.3, 0.8 - 0.05 * pastWin(wave))) / (0.8 + 0.2 * Math.max(1, players))) * (specialOf(wave) === SPECIAL_RUSH ? 0.6 : 1);
 
 // How far into the wave each of the rarer kinds first shows up, as a share of it.
 const ARRIVE: Record<number, number> = { [KIND_BRUTE]: 0.35, [KIND_BLISTER]: 0.3, [KIND_CASTER]: 0.25, [KIND_WAILER]: 0.45, [KIND_BOSS]: 0.3 };
