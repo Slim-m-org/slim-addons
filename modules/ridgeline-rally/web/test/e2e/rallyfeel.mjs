@@ -87,6 +87,7 @@ try {
 
   // Oil slicks: lay one ahead of the kart and look at it from far to near, at every quality, on every track.
   const slickShot = async (track, q, dist) => {
+    if ((await ev('__rally.session.phase')) !== 2) { await toLobby(); await startRace(track); }
     await ev(`(() => { __rally.settings.quality = ${q}; __rally.scene.setQuality(${q}); const s = __rally.session; const race = s.race; const t = race.track; const from = 40; s.driver.place(from, 0); const at = t.at(from + ${dist}, 0); race.slicks.length = 0; race.slicks.push({ id: race.nextSlick++, x: at.x, z: at.z, owner: -1, age: 0 }); return 1; })()`);
     await sleep(1800);
     await a.shot(`${SHOTS}/rallyfeel-slick-t${track}-q${q}-${dist}.png`);
@@ -95,8 +96,7 @@ try {
   await toLobby();
   for (const track of [0, 1, 2]) {
     await startRace(track);
-    for (const dist of [90, 45, 18]) await slickShot(track, 2, dist);
-    if (track === 0) for (const q of [0, 1, 3]) await slickShot(track, q, 60);
+    for (const q of [0, 3]) for (const dist of [90, 45, 20]) await slickShot(track, q, dist);
     await toLobby();
   }
   });
