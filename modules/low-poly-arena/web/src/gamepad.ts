@@ -101,10 +101,11 @@ export interface PadFrame {
   zip: boolean;
   melee: boolean;
   switchToggle: boolean;
+  inspect: boolean;
   streak: number;
 }
 
-const IDLE: PadFrame = { active: false, fwd: 0, side: 0, dyaw: 0, dpitch: 0, fire: false, aim: false, jump: false, crouch: false, sprint: false, grenade: false, use: false, score: false, reload: false, zip: false, melee: false, switchToggle: false, streak: -1 };
+const IDLE: PadFrame = { active: false, fwd: 0, side: 0, dyaw: 0, dpitch: 0, fire: false, aim: false, jump: false, crouch: false, sprint: false, grenade: false, use: false, score: false, reload: false, zip: false, melee: false, switchToggle: false, inspect: false, streak: -1 };
 
 function browserPads(): ArrayLike<PadLike | null> {
   return navigator.getGamepads?.() ?? [];
@@ -180,7 +181,7 @@ export class Gamepad {
     }
     if (edge(B.menu)) this.onStart?.();
     if (held[B.view] && edge(B.r3)) this.assist = !this.assist;
-    if (edge(B.l3)) this.sprintLatch = !this.sprintLatch;
+    if (edge(B.l3) && !held[B.view]) this.sprintLatch = !this.sprintLatch;
     if (mx === 0 && my === 0) this.sprintLatch = false;
     const slow = this.assist ? 1 - FRICTION * this.friction() : 1;
     const turn = TURN_RATE * this.lookScale() * slow * dt;
@@ -205,6 +206,7 @@ export class Gamepad {
       zip: edge(B.rb),
       melee: !held[B.view] && edge(B.r3),
       switchToggle: edge(B.y),
+      inspect: held[B.view] === true && edge(B.l3),
       streak,
     };
     this.prev = held;

@@ -134,6 +134,9 @@ export function rayFoe(ox: number, oy: number, oz: number, dx: number, dy: numbe
 // One player does all the damage to a boss, so it carries less health for them than the head count rule gives.
 const SOLO_BOSS = 0.7;
 
+// Past the tenth wave each one is this much tougher than the last, so an endless night ends for everybody at some point.
+const ENDLESS_HP = 1.07;
+
 export interface Growth { hp: number; speed: number }
 
 // What a foe is worth at a given wave and head count: more health with the wave and a little with each extra player, and quicker as it goes on.
@@ -141,7 +144,9 @@ export function growth(kind: number, wave: number, players: number): Growth {
   const spec = FOES[kind];
   const w = wave - 1;
   const crowd = players === 1 && kind === KIND_BOSS ? SOLO_BOSS : 1 + (kind === KIND_BOSS ? 0.25 : 0.08) * (players - 1);
-  const rise = kind === KIND_BOSS ? 0.75 + 0.1 * wave : w <= 8 ? 1 + 0.1 * w + 0.01 * w * w : 2.44 + 0.07 * (w - 8);
-  const speed = Math.min(1.15, spec.speed * (1 + Math.min(0.45, 0.05 * w)) * (1 + 0.03 * (players - 1)));
+  const rise = kind === KIND_BOSS ? (0.75 + 0.1 * wave) * ENDLESS_HP ** Math.max(0, w - 9) : w <= 8 ? 1 + 0.1 * w + 0.01 * w * w : 2.51 * ENDLESS_HP ** (w - 9);
+  const late = 0.01 * Math.min(20, Math.max(0, w - 9));
+  // With a Wailer crying on top of this, a sprint is still just faster.
+  const speed = Math.min(1.15, spec.speed * (1 + Math.min(0.45, 0.05 * w) + late) * (1 + 0.03 * (players - 1)));
   return { hp: Math.round(spec.hp * rise * crowd), speed };
 }

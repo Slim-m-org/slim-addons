@@ -21,7 +21,6 @@ export interface HostDeps {
   seed?: number;
 }
 
-const AUTOPILOT_AFTER = 8;
 // An away player's seat is kept for them this long before a spectator may take it.
 const SEAT_HOLD = 20;
 // A newcomer has this long to say nobody is looking at its page before it is given a seat.
@@ -34,7 +33,7 @@ const CMD_BURST = 30;
 // Refusals are told to a guest a few times a second at most, so a flood cannot push the host over its own send budget.
 const REPLY_RATE = 4;
 const REPLY_BURST = 6;
-// A tab hidden this long stops counting for speed votes and ready checks, and its seat is played by a bot.
+// A tab hidden this long stops counting for speed votes and ready checks.
 const HIDDEN_GRACE = 6;
 
 export class Host {
@@ -306,6 +305,11 @@ export class Host {
         if (to && !to.away) s.give(slot, c.to, c.amt);
         return null;
       }
+      case 'cover': {
+        const gone = this.bySlot(c.slot);
+        if (gone?.away && !gone.bot) gone.cov = true;
+        return null;
+      }
       case 'ready':
         if (c.on) this.ready.add(slot);
         else this.ready.delete(slot);
@@ -381,7 +385,9 @@ export class Host {
     if (s.t < this.botAt) return;
     this.botAt = s.t + BOT_EVERY;
     for (const m of this.members) {
-      if (m.slot < 0 || !(m.bot || this.hiddenLong(m) || (m.away && this.clock - (this.awaySince.get(m.id) ?? this.clock) > AUTOPILOT_AFTER))) continue;
+      if (m.cov && !m.away) m.cov = undefined;
+      // A person's seat and money are theirs, unless they left and a teammate let a bot play on.
+      if (m.slot < 0 || !(m.bot || m.cov)) continue;
       let mind = this.minds.get(m.slot);
       if (!mind) { mind = newMind(); this.minds.set(m.slot, mind); }
       think(s, m.slot, this.plan(m.slot), mind);

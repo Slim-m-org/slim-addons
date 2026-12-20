@@ -4,7 +4,7 @@ import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
 import { CRATE_COST, DOORS, LAMP_COST, STATIONS, needsPower } from './layout.ts';
 import { QUEST_ROPE } from './layoutdef.ts';
-import { buyDoor, buyStation, refill, repairGap, type Pl } from './shop.ts';
+import { buyDoor, buyStation, refill, repairGap, takeWeapon, type Pl } from './shop.ts';
 import type { UseTarget } from './use.ts';
 import { REPAIR_POINTS } from './waves.ts';
 
@@ -62,7 +62,7 @@ function crate(game: SurvivalGame, p: Pl, ent: HostEnt): void {
   if (p.points < CRATE_COST) return;
   p.points -= CRATE_COST;
   const unowned = WEAPONS.map((_, i) => i).filter((i) => !NOT_CARRIED.has(i) && (p.owned & (1 << i)) === 0);
-  if (unowned.length > 0) p.owned |= 1 << unowned[Math.floor(game.host.random() * unowned.length)];
+  if (unowned.length > 0) takeWeapon(p, ent.weapon, unowned[Math.floor(game.host.random() * unowned.length)]);
   refill(p, ent);
 }
 

@@ -11,11 +11,12 @@ export function watching(v: PubView, model: Model): HTMLElement[] {
   return [row];
 }
 
-// Someone else is slow to move: let the table nudge them.
+// Someone else is slow to move: let the table nudge them, or let a bot play while they are away.
 export function nudgeButton(v: PubView, me: number, model: Model): HTMLElement | null {
   const pend = v.pend;
   const who = pend ? v.seats[pend.seat] : null;
-  if (!pend || !who || pend.seat === me || who.bot || who.away) return null;
+  if (!pend || !who || pend.seat === me || who.bot) return null;
+  if (who.away) return btn('Let a bot play', () => model.cover(pend.seat), false, 'ui-btn--sm');
   return btn('Nudge', () => model.nudge(), false, 'ui-btn--sm');
 }
 

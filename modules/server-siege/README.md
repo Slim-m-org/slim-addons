@@ -10,7 +10,7 @@ Bot allies can fill empty seats, so one person can play alone.
 - Each player has their own money and towers. Kills pay the owner most of the reward and share the rest.
 - Money can be sent to a teammate from the crew list.
 - The host picks the map, the difficulty, 25 waves or endless, and the number of bot allies. Nobody else changes them.
-- The next wave starts early only when every human has pressed ready. Game speed follows the slowest vote. A player who has not voted has no preference, and a tab hidden for more than six seconds no longer holds the table back or blocks the early start; a bot plays its seat meanwhile.
+- The next wave starts early only when every human has pressed ready. Game speed follows the slowest vote. A player who has not voted has no preference, and a tab hidden for more than six seconds no longer holds the table back or blocks the early start. Nobody builds with the money of a person who is away. Once they have left, a teammate can let a bot play their seat until they are back.
 - Only the host can start, restart, return to the lobby or change settings, and the host refuses those commands from anyone else. A guest who floods commands is cut off for a moment.
 
 ## Towers

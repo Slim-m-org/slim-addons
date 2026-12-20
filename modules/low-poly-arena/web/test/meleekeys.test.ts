@@ -7,7 +7,7 @@ async function rig(onV: boolean, picking = false, pads: unknown[] = []) {
   Object.assign(globalThis, { window: target, document: { ...target, pointerLockElement: null } });
   Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Chrome', getGamepads: () => pads }, configurable: true });
   const { Input } = await import('../src/input.ts');
-  const input = new Input({ addEventListener: (t: string, fn: (e: unknown) => void) => target.addEventListener(t, fn) } as unknown as HTMLElement, { onLockChange: () => undefined, onToggleScore: () => undefined, onTogglePerf: () => undefined, onToggleStress: () => undefined, lookScale: () => 1, meleeOnV: () => onV, picking: () => picking });
+  const input = new Input({ addEventListener: (t: string, fn: (e: unknown) => void) => target.addEventListener(t, fn) } as unknown as HTMLElement, { onLockChange: () => undefined, onToggleScore: () => undefined, onTogglePerf: () => undefined, onToggleStress: () => undefined, lookScale: () => 1, meleeOnV: () => onV, inspect: () => undefined, picking: () => picking });
   input.active = true;
   const key = (code: string, down = true): void => { for (const fn of listeners.get(down ? 'keydown' : 'keyup') ?? []) fn({ code, repeat: false, preventDefault: () => undefined, altKey: false, ctrlKey: false, metaKey: false }); };
   return { input, key };

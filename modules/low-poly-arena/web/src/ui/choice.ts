@@ -1,6 +1,6 @@
 const PENDING_MS = 1500;
 
-export interface ChoiceItem { value: number; title: string; line?: string }
+export interface ChoiceItem { value: number; title: string; line?: string; color?: string }
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -27,7 +27,7 @@ export class Choice {
 
   // Replaces the options; one that is already there keeps its button.
   setItems(items: ChoiceItem[]): void {
-    const key = items.map((i) => `${i.value}:${i.title}:${i.line ?? ''}`).join('|');
+    const key = items.map((i) => `${i.value}:${i.title}:${i.line ?? ''}:${i.color ?? ''}`).join('|');
     if (this.root.dataset.key === key) return;
     this.root.dataset.key = key;
     this.buttons.clear();
@@ -36,6 +36,11 @@ export class Choice {
       const b = make('button', 'opt ui-choice');
       b.type = 'button';
       b.setAttribute('role', 'radio');
+      if (item.color) {
+        const sw = make('i', 'swatch');
+        sw.style.background = item.color;
+        b.append(sw);
+      }
       b.append(make('b', '', item.title));
       if (item.line) b.append(make('span', '', item.line));
       b.addEventListener('click', (e) => {

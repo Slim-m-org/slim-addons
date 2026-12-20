@@ -29,8 +29,17 @@ export function declutter(points: Array<{ x: number; y: number } | null>, zones:
   });
 }
 
-// The start-the-wave prompt is shown unless it would sit on the reward cards.
-export const promptVisible = (has: boolean, cardsUp: boolean): boolean => has && !cardsUp;
+// The angle in radians between where the camera looks and a spot on the floor, from -PI to PI; positive is to the left.
+export function turnTo(yaw: number, from: { x: number; z: number }, to: { x: number; z: number }): number {
+  const d = Math.atan2(-(to.x - from.x), -(to.z - from.z)) - yaw;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
+
+// A prompt shows while its target is in front of the player, or so close that it cannot be missed.
+export function facing(yaw: number, from: { x: number; z: number }, to: { x: number; z: number } | null): boolean {
+  if (!to) return true;
+  return Math.hypot(to.x - from.x, to.z - from.z) < 1.4 || Math.abs(turnTo(yaw, from, to)) < 1.15;
+}
 
 // What one player did since the wave began, as a short line; nothing when the start of the wave was not seen.
 export function recapLine(base: { kills: number; repairs: number; revives: number } | undefined, now: { kills: number; repairs: number; revives: number }): string {
@@ -38,5 +47,5 @@ export function recapLine(base: { kills: number; repairs: number; revives: numbe
   return `${now.kills - base.kills} kills, ${now.repairs - base.repairs} repairs, ${now.revives - base.revives} revives`;
 }
 
-// The one standing message about being down, so the banner that flashes when you fall has nothing left to add.
-export const downText = (st: number, rem: number): string => (st === 1 ? `You are down<small>Crawl, shoot the pistol, wait for a hand - ${rem} s left</small>` : 'You are out<small>You are back when the next wave starts</small>');
+// The one standing message about being down or out.
+export const downLine = (st: number, rem: number): string => (st === 1 ? `Down - ${rem} s` : 'Out');

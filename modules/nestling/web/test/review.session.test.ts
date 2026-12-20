@@ -172,6 +172,7 @@ test('8 a host who hides the tab is played by a bot, and a hidden guest is repor
   const qa = q.join('a', 'Ada');
   const qb = q.join('b', 'Ben');
   const qc = q.join('c', 'Cy');
+  qa.table!.autopilot = true;
   qa.startGame();
   [qa, qb, qc].forEach((x, k) => x.act({ t: 'k', s: k, i: 0 }));
   await q.save(qa, 'a');

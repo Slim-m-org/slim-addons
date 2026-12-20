@@ -51,7 +51,7 @@ export function windowBoxes(op: Opening, color: number): Box[] {
 }
 
 const PEN_H = 3;
-const PEN_SIDE = 3.6;
+export const PEN_SIDE = 3.6;
 const PEN_SKY = 14;
 
 // The yard outside the exit gate: the way out of town is as far as anybody gets.
