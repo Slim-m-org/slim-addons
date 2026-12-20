@@ -21,8 +21,10 @@ export class Samples {
   private readonly last = new Map<string, number>();
   private readonly busy = new Map<string, number>();
 
+  done: Promise<void> = Promise.resolve();
+
   load(ctx: BaseAudioContext): void {
-    void (async () => {
+    this.done = (async () => {
       for (const file of ORDER) {
         const i = SHEET_FILES.indexOf(file);
         try {

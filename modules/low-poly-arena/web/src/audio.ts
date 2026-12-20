@@ -2,6 +2,9 @@ import { ANVIL, BLADE, HUSH, MELEE, SNIPER, SPINDLE, TRIAD, WEAPONS } from './co
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { aliasOf, FALLBACK } from './sound/aliases.ts';
+import { Loops } from './sound/loops.ts';
+import { reloadPlan } from './sound/reload.ts';
+import { behindOpen } from './sound/place.ts';
 import { Samples } from './sound/samples.ts';
 import { bindCues } from './sound/cues.ts';
 import { room } from './sound/synth.ts';
@@ -47,7 +50,7 @@ export class Audio3 {
   private hall: ConvolverNode | null = null;
   private voiceBus: GainNode | null = null;
   private readonly samples = new Samples();
-  private readonly loops = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; base: number }>();
+  private readonly loops = new Loops(this.samples);
   private fwd: Spot = [0, 0, -1];
   private readonly waves = new Map<string, AudioBuffer[]>();
   private readonly lastTake = new Map<string, number>();
@@ -70,7 +73,13 @@ export class Audio3 {
   volume = DEFAULT_VOLUME;
   ambienceLevel = DEFAULT_AMBIENCE;
 
-  start(): void {
+  // Resolves once every recorded sheet has been decoded or has failed.
+  get loaded(): Promise<void> {
+    return this.samples.done;
+  }
+
+  // A context may be handed in, so that the page's sounds can be rendered offline.
+  start(given?: AudioContext): void {
     if (this.ctx) {
       void this.ctx.resume();
       return;
@@ -78,7 +87,7 @@ export class Audio3 {
     try {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
-      const c = new Ctor({ latencyHint: 'interactive' });
+      const c = given ?? new Ctor({ latencyHint: 'interactive' });
       this.ctx = c;
       const limit = c.createDynamicsCompressor();
       limit.threshold.value = LIMITER.threshold;
@@ -199,7 +208,7 @@ export class Audio3 {
     src.connect(level);
     let end: AudioNode = level;
     // Air takes the top off distant sounds, and walls take more; a source behind the listener loses its top too.
-    const open = Math.min(muffled ? 850 : 20000, 20000 / (1 + (d / 55) ** 1.4), at ? this.behindOpen(at) : 20000);
+    const open = Math.min(muffled ? 850 : 20000, 20000 / (1 + (d / 55) ** 1.4), at ? behindOpen(at, this.ear, this.fwd) : 20000);
     if (open < 15000) {
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
@@ -243,17 +252,6 @@ export class Audio3 {
     return { src, stop };
   }
 
-  // 20000 in front of the listener, falling to a muffled 1800 Hz straight behind.
-  private behindOpen(at: Spot): number {
-    const dx = at[0] - this.ear[0];
-    const dy = at[1] - this.ear[1];
-    const dz = at[2] - this.ear[2];
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 1.5) return 20000;
-    const cos = (dx * this.fwd[0] + dy * this.fwd[1] + dz * this.fwd[2]) / len;
-    return cos > 0 ? 20000 : 20000 * Math.pow(1800 / 20000, Math.min(1, -cos));
-  }
-
   // Cuts or restores every creature voice at once, as the tower's toll does.
   gateVoices(open: boolean, fade = 0.08): void {
     const c = this.ctx;
@@ -271,39 +269,12 @@ export class Audio3 {
 
   // A named loop under the ambience bus, started when its recording is ready and faded to `level`.
   bedLevel(name: string, level: number, secs = 1.5): void {
-    const c = this.ctx;
-    if (!c || !this.ducker) return;
-    let loop = this.loops.get(name);
-    if (!loop) {
-      if (level <= 0) return;
-      const clip = this.samples.pick(name);
-      if (!clip) return;
-      const src = c.createBufferSource();
-      src.buffer = clip.buffer;
-      src.loop = true;
-      src.loopStart = clip.start;
-      src.loopEnd = clip.start + clip.dur;
-      src.playbackRate.value = clip.rate;
-      const gain = c.createGain();
-      gain.gain.value = 0;
-      src.connect(gain);
-      gain.connect(this.ducker);
-      src.start(0, clip.start);
-      loop = { src, gain, base: clip.gain };
-      this.loops.set(name, loop);
-    }
-    loop.gain.gain.setTargetAtTime(level * loop.base, c.currentTime, Math.max(0.05, secs / 3));
+    if (this.ctx && this.ducker) this.loops.level(this.ctx, this.ducker, name, level, secs);
   }
 
   // Lets every named loop go, as the page does between runs.
   endBeds(): void {
-    const c = this.ctx;
-    if (!c) return;
-    for (const l of this.loops.values()) {
-      l.gain.gain.setTargetAtTime(0, c.currentTime, 0.3);
-      l.src.stop(c.currentTime + 1.5);
-    }
-    this.loops.clear();
+    if (this.ctx) this.loops.end(this.ctx);
   }
 
   get now(): number {
@@ -438,30 +409,10 @@ export class Audio3 {
   reload(weapon: number, secs: number, shells = 0): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    const at = (name: string, k: number, gain: number): void => {
+    for (const [name, k, gain] of reloadPlan(weapon, secs, shells)) {
       const src = this.play(name, { gain, delay: k * secs, echo: 0.08 });
       if (src) this.reloading.push(src);
-    };
-    const shell = WEAPONS[weapon].shell;
-    if (shell) {
-      for (let i = 0; i < shells; i++) at('shell', (0.35 + i * shell) / secs, 0.34);
-      at('pump', 0.93, 0.42);
-      return;
     }
-    if (weapon === ANVIL) {
-      at('magOut', 0.1, 0.4);
-      for (const k of [0.4, 0.5, 0.6]) at('shell', k, 0.22);
-      at('magIn', 0.8, 0.46);
-      return;
-    }
-    if (weapon === HUSH) {
-      at('rack', 0.3, 0.3);
-      at('magIn', 0.7, 0.3);
-      return;
-    }
-    at('magOut', 0.12, 0.36);
-    at('magIn', 0.62, 0.46);
-    at(weapon === SNIPER ? 'bolt' : 'rack', 0.8, 0.42);
   }
 
   // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
