@@ -137,7 +137,7 @@ try {
       return { touch: await p.eval(`!document.getElementById('touch').hidden`) };
     });
     await step(`${name} stick, fire, use`, async () => {
-      const rect = JSON.parse(await p.eval(`JSON.stringify(document.getElementById('stick').getBoundingClientRect())`));
+      const rect = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('.sp-rest').getBoundingClientRect())`));
       const cx = rect.x + rect.width / 2;
       const cy = rect.y + rect.height / 2;
       const before = await state(p);
@@ -145,7 +145,7 @@ try {
       await p.touch('touchMove', [[cx, cy - rect.height * 0.4, 1]]);
       await sleep(1500);
       await p.shot(`${SHOTS}/12-${name}-stick.png`);
-      const fire = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('[data-hold=fire]').getBoundingClientRect())`));
+      const fire = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('[data-pad=fire]').getBoundingClientRect())`));
       await p.touch('touchStart', [[cx, cy - rect.height * 0.4, 1], [fire.x + fire.width / 2, fire.y + fire.height / 2, 2]]);
       await sleep(400);
       await p.shot(`${SHOTS}/13-${name}-fire.png`);

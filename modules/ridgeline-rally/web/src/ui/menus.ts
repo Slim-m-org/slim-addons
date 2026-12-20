@@ -40,7 +40,7 @@ function modal(parent: HTMLElement, id: string): { root: HTMLElement; box: HTMLE
 }
 
 function leaveButton(): HTMLButtonElement {
-  const b: HTMLButtonElement = button('Leave game', '', () => leaveApp(() => setText(b.querySelector('span')!, STUCK_TEXT)), 'back');
+  const b: HTMLButtonElement = button('Quit game', '', () => leaveApp(() => setText(b.querySelector('span')!, STUCK_TEXT)), 'back');
   return b;
 }
 

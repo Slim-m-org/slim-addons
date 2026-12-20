@@ -23,6 +23,9 @@ try {
     for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
       const p = rects[names[i]];
       const q = rects[names[j]];
+      // The pad's buttons are round, so their corners may share a little empty space.
+      const round = touch && [names[i], names[j]].every((n) => ['.itembox', '.tp-b', '.tp-d', '.tp-x'].includes(n));
+      if (round && Math.hypot(p[0] + p[2] - q[0] - q[2], p[1] + p[3] - q[1] - q[3]) / 2 >= (p[2] - p[0] + q[2] - q[0]) / 2) continue;
       if (p[0] < q[2] - 1 && q[0] < p[2] - 1 && p[1] < q[3] - 1 && q[1] < p[3] - 1) clash.push(`${names[i]}+${names[j]}`);
     }
     check(clash.length === 0, `${label}: nothing overlaps ${clash.join(' ')}`);

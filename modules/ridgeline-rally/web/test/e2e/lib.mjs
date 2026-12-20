@@ -17,7 +17,7 @@ export async function rig({ port = Number(process.env.PORT ?? 9371), size = '128
   const pages = [];
   const open = async (room, user, name, { width = 1280, height = 720, extra = '', theme = 'dark', touch = false, frame = false } = {}) => {
     const s = await (await fetch(`${base}/sessions?room=${room}&user=${user}&name=${encodeURIComponent(name)}`)).json();
-    const url = `${s.url.replace('theme=dark', `theme=${theme}`)}&test=1${extra}`;
+    const url = `${s.url.replace('theme=dark', `theme=${theme}`)}&test=1&flat=1${extra}`;
     const page = await openPage(chrome.port, frame ? `${base}/nothing` : url, { width, height, touch });
     if (frame) {
       await sleep(300);

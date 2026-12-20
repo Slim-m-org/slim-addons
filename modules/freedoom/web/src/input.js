@@ -2,12 +2,24 @@
 // @ts-check
 // Keyboard, mouse and touch, turned into the engine's key presses and mouse turning.
 
+import { ControlPad } from '../../../../web-shared/src/pad.ts';
+import { arcSpots, mainSpot } from '../../../../web-shared/src/padlayout.ts';
 import { KEY, doomKey, keepsFromBrowser } from './keys.js';
 
 const MOUSE_BASE = 3;
 const TOUCH_TURN = 4.5;
 const STICK_DEAD = 0.28;
 const STICK_RUN = 0.9;
+
+const [USE_AT, GUN_AT, MAP_AT] = arcSpots(0, 3, 56);
+/** @type {import('../../../../web-shared/src/padview.ts').PadButton[]} */
+const PAD = [
+  { id: 'fire', label: 'Fire', icon: 'crosshair', spot: mainSpot(), turns: true },
+  { id: 'use', label: 'Use', icon: 'use', spot: USE_AT },
+  { id: 'gun', label: 'Gun', icon: 'swap', spot: GUN_AT },
+  { id: 'map', label: 'Map', icon: 'map', spot: MAP_AT },
+];
+const HOLDS = { fire: KEY.FIRE, use: KEY.USE, map: KEY.TAB };
 
 /** Which engine keys a stick position holds down. */
 export function stickKeys(x, y) {
@@ -44,12 +56,11 @@ export function turnSteps(carry, dx, scale) {
  */
 export function createInput({ doc = document, win = window, canvas, stage, game, ui }) {
   const held = new Map();
-  const stick = { id: null, keys: new Set(), x: 0, y: 0 };
-  const buttons = new Map();
+  const stick = { keys: new Set() };
+  let pad = null;
   let sens = 1;
   let carry = 0;
   let wasLocked = false;
-  let look = null;
 
   const press = (code) => {
     held.set(code, (held.get(code) ?? 0) + 1);
@@ -64,12 +75,10 @@ export function createInput({ doc = document, win = window, canvas, stage, game,
     }
   };
   const releaseAll = () => {
+    pad?.releaseAll();
     for (const code of held.keys()) game.send(false, code);
     held.clear();
     stick.keys.clear();
-    stick.id = null;
-    buttons.clear();
-    look = null;
   };
 
   const turn = (dx, scale) => {
@@ -139,94 +148,27 @@ export function createInput({ doc = document, win = window, canvas, stage, game,
     game.weapon(e.deltaY > 0 ? 1 : -1);
   }, { passive: false });
 
-  const syncStick = () => {
-    const next = stickKeys(stick.x, stick.y);
+  const pushStick = (x, y) => {
+    const next = stickKeys(x, y);
     for (const code of stick.keys) if (!next.has(code)) release(code);
     for (const code of next) if (!stick.keys.has(code)) press(code);
     stick.keys = next;
   };
 
-  /** A round stick: `pad` is its box and `knob` the part that moves. */
-  const bindStick = (pad, knob) => {
-    const move = (e) => {
-      const r = pad.getBoundingClientRect();
-      const radius = r.width / 2;
-      let x = (e.clientX - (r.left + radius)) / radius;
-      let y = (e.clientY - (r.top + radius)) / radius;
-      const length = Math.hypot(x, y);
-      if (length > 1) {
-        x /= length;
-        y /= length;
-      }
-      stick.x = x;
-      stick.y = y;
-      knob.style.transform = `translate(${x * radius * 0.55}px, ${y * radius * 0.55}px)`;
-      syncStick();
-    };
-    pad.addEventListener('pointerdown', (e) => {
-      if (stick.id !== null) return;
-      stick.id = e.pointerId;
-      pad.setPointerCapture(e.pointerId);
-      move(e);
-      e.preventDefault();
-    });
-    pad.addEventListener('pointermove', (e) => {
-      if (e.pointerId === stick.id) move(e);
-    });
-    const end = (e) => {
-      if (e.pointerId !== stick.id) return;
-      stick.id = null;
-      stick.x = 0;
-      stick.y = 0;
-      knob.style.transform = '';
-      syncStick();
-    };
-    pad.addEventListener('pointerup', end);
-    pad.addEventListener('pointercancel', end);
-  };
-
-  /** A button that holds an engine key while it is held, or runs `tap` when pressed. */
-  const bindButton = (el, { code = 0, tap = null }) => {
-    el.addEventListener('pointerdown', (e) => {
-      el.setPointerCapture(e.pointerId);
-      buttons.set(e.pointerId, el);
-      el.classList.add('down');
-      if (code) press(code);
-      else tap?.();
-      e.preventDefault();
-    });
-    const end = (e) => {
-      if (!buttons.delete(e.pointerId)) return;
-      el.classList.remove('down');
-      if (code) release(code);
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-  };
-
-  /** Dragging across `area` turns the player. */
-  const bindLook = (area) => {
-    area.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch' || look || e.target.closest('[data-hold],[data-tap],.pad')) return;
-      look = { id: e.pointerId, x: e.clientX };
-      area.setPointerCapture(e.pointerId);
-    });
-    area.addEventListener('pointermove', (e) => {
-      if (!look || e.pointerId !== look.id) return;
-      turn(e.clientX - look.x, TOUCH_TURN * sens);
-      look.x = e.clientX;
-    });
-    const end = (e) => {
-      if (look && e.pointerId === look.id) look = null;
-    };
-    area.addEventListener('pointerup', end);
-    area.addEventListener('pointercancel', end);
+  /** The on screen pad, inside `parent`, which says when it shows. */
+  const addPad = (parent) => {
+    pad = new ControlPad(PAD, {
+      press: (id) => (id === 'gun' ? game.weapon(1) : press(HOLDS[id])),
+      release: (id) => HOLDS[id] && release(HOLDS[id]),
+      look: (dx) => turn(dx, TOUCH_TURN * sens),
+      stick: pushStick,
+    }, parent);
+    pad.show(true);
+    return pad;
   };
 
   return {
-    bindStick,
-    bindButton,
-    bindLook,
+    addPad,
     releaseAll() {
       keyCodes.clear();
       releaseAll();

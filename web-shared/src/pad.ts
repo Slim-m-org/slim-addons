@@ -17,8 +17,11 @@ interface Finger { job: Job; x0: number; y0: number; x: number; y: number }
 /** Which finger does what, with no page behind it. */
 export class PadFingers {
   private readonly fingers = new Map<number, Finger>();
+  private readonly hooks: PadHooks;
 
-  constructor(private readonly hooks: PadHooks) {}
+  constructor(hooks: PadHooks) {
+    this.hooks = hooks;
+  }
 
   down(finger: number, job: Job, x: number, y: number): boolean {
     if (this.fingers.has(finger) || (job.kind === 'stick' && this.thumb)) return false;

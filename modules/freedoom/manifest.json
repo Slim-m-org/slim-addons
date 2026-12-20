@@ -2,10 +2,17 @@
   "schema": 1,
   "id": "freedoom",
   "name": "Freedoom",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "summary": "The Doom engine in a page, with the free Freedoom levels: the first episode, nine levels, with sound and music. You can also load your own WAD.",
   "description": "Launch it from the apps menu and a Play button opens a first person shooter inside the app. It runs the Doom engine (a GPL source port, compiled to WebAssembly) on your device, with the first episode of Freedoom, a free game made for it: nine levels, the monsters, sound effects and music. Pick a skill and a level, play with the keyboard and mouse or on a phone with a stick and buttons, and pause with Escape. The game saves at the start of each level and you can save and load your own game; saves, volume and mouse settings are kept on this server for each person. The game data of id Software's Doom is not included. To play it, or Doom II, choose Load your own WAD and pick the file from your own copy: it stays in the page's memory, is never sent anywhere, and has to be picked again each time. This version is single player: each person who opens it plays their own game, and nothing is shared between them beyond the server keeping their saves. The page sees the display names of the people in the room, can pass messages to them (it does not yet), and keeps each person's saves and settings on the server, nothing else. The page is licensed under the GPL, version 2 or later; its source is in the slim-addons repository.",
   "changelog": [
+    {
+      "version": "0.2.0",
+      "changes": [
+        "On a phone the game now turns itself sideways, however the phone is locked, and fills the screen.",
+        "New touch buttons with icons. Dragging from Fire turns you while you shoot, and the stick comes up wherever your left thumb lands."
+      ]
+    },
     {
       "version": "0.1.0",
       "changes": [
@@ -30,16 +37,16 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/freedoom/0.1.0/module.wasm",
-    "sha256": "3e1bbec08a71dfddc036061b31cc1782456fcab8c8876190072a58904daedc3f"
+    "path": "modules/freedoom/0.2.0/module.wasm",
+    "sha256": "33297cf954fc1e1b50aa57a22fcc4137c50fd882ef39ec225e3ad9a439e9fce1"
   },
   "web_app": {
     "title": "Freedoom",
     "permission": "play",
     "max_players": 8,
     "artifact": {
-      "path": "modules/freedoom/0.1.0/app.html",
-      "sha256": "3c9e1ac8b9b164bf4c89e3bd512d980e41ad5aba7f9882eec7fe758c750b6173"
+      "path": "modules/freedoom/0.2.0/app.html",
+      "sha256": "cad9f8ce25308adf1767747b83f7a861300885f7bd6d86c76e37ac8647d4e61b"
     }
   },
   "permissions": [

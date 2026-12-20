@@ -42,9 +42,10 @@ const escape = (t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replace
 const texts = [
   ['Notices: what is in this page and who wrote it', '../NOTICE'],
   ['GNU General Public License, version 2', '../LICENSE'],
-  ['MIT licence, for the template files and the file that follows what the app says', '../licenses/MIT.txt'],
+  ['MIT licence, for the template files and the files shared by our games', '../licenses/MIT.txt'],
   ['Freedoom, 3 clause BSD licence', '../licenses/freedoom-COPYING.txt'],
   ['Freedoom contributors', '../licenses/freedoom-CREDITS.txt'],
+  ['Lucide icons, ISC licence', '../licenses/lucide-LICENSE.txt'],
   ['Emscripten', '../licenses/emscripten-LICENSE.txt'],
   ['musl libc', '../licenses/musl-COPYRIGHT.txt'],
 ].map(([title, path]) => `<h3>${title}</h3>\n<pre>${escape(readFileSync(resolve(root, path), 'utf8').replace(/^\uFEFF/, ''))}</pre>`).join('\n');

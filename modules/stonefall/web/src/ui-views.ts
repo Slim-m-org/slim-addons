@@ -79,7 +79,7 @@ export function startView(m: UiModel): string {
       <button class="ui-btn" data-act="board">${ICON.board} Leaderboard</button>
       <button class="ui-btn" data-act="help">${ICON.help} How to play</button>
       <button class="ui-btn" data-act="settings">${ICON.gear} Settings</button>
-      <button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button>
+      <button class="ui-btn" data-act="leave">${ICON.leave} Quit game</button>
     </div>
     <div class="stats-line">${esc(line)}</div>`;
 }
@@ -128,7 +128,7 @@ export function lobbyView(m: UiModel): string {
     <div class="foot">
       <button class="ui-btn ui-btn--primary ui-btn--lg" data-act="start"${host && m.canStart ? '' : ' disabled'}>${host ? `Start ${esc(C.MODE_NAMES[cfg.mode])}` : `Waiting for the host (${esc(C.MODE_NAMES[cfg.mode])})`}</button>
       ${reason && host ? `<p class="hint">${esc(reason)}</p>` : ''}
-      <div class="row2"><button class="ui-btn" data-act="menu">${ICON.home} Menu</button><button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button></div>
+      <div class="row2"><button class="ui-btn" data-act="menu">${ICON.home} Menu</button><button class="ui-btn" data-act="leave">${ICON.leave} Quit game</button></div>
     </div>`;
 }
 
@@ -180,7 +180,7 @@ export function resultsView(m: UiModel): string {
     </div>
     <footer>
       <button class="ui-btn" data-act="hideresults">Look at the boards</button>
-      ${host ? '<button class="ui-btn" data-act="tolobby">Lobby</button><button class="ui-btn ui-btn--primary" data-act="again">Play again</button>' : '<button class="ui-btn" data-act="leave">Leave game</button>'}
+      ${host ? '<button class="ui-btn" data-act="tolobby">Lobby</button><button class="ui-btn ui-btn--primary" data-act="again">Play again</button>' : '<button class="ui-btn" data-act="leave">Quit game</button>'}
     </footer></div>`;
 }
 
@@ -225,7 +225,7 @@ export function settingsView(m: UiModel): string {
         ${slider('sdf', 'Soft drop speed', p.sdf >= 60 ? 'Max' : `x${Math.round(p.sdf)}`, Math.round(p.sdf), 5, 60, 1)}</section>
       ${m.touch && !m.keyboard ? '' : `<section><h3>Keys</h3><div class="keys">${keyRows}</div><p class="hint" style="margin-top:8px">Click a key, then press the new one. Escape cancels. A key used elsewhere is swapped.</p>${m.rebindNote ? `<p class="hint note">${esc(m.rebindNote)}</p>` : ''}</section>`}
     </div>
-    <footer><button class="ui-btn" data-act="resetkeys">Reset keys</button><button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button><button class="ui-btn ui-btn--primary" data-act="close">Done</button></footer></div>`;
+    <footer><button class="ui-btn" data-act="resetkeys">Reset keys</button><button class="ui-btn" data-act="leave">${ICON.leave} Quit game</button><button class="ui-btn ui-btn--primary" data-act="close">Done</button></footer></div>`;
 }
 
 const TOUCH_HELP = `<p><b>Buttons.</b> Arrows move, the down arrow is a soft drop, the double arrow drops at once, the two circular arrows turn left and right, the box is Hold and the crosshair is Aim, who your gravel goes to.</p>
@@ -286,7 +286,7 @@ export function confirmView(): string {
 
 export function closedView(m: UiModel): string {
   return `<div class="ui-sheet"><h2>Disconnected</h2><p>${esc(closedText(m.net.detail))}</p>
-    <footer><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.leave} Leave game</button></footer></div>`;
+    <footer><button class="ui-btn ui-btn--primary" data-act="retry">Try again</button><button class="ui-btn" data-act="leave">${ICON.leave} Quit game</button></footer></div>`;
 }
 
 // Who leads the match, as a sentence to tack on; empty until someone has won a round.

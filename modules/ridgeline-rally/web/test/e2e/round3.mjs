@@ -20,7 +20,7 @@ try {
   await ada.eval('__rally.touchPad.used = true');
   await sleep(1000);
   await ada.shot(`${SHOTS}/r3b-race-390.png`);
-  const gap = await ada.eval("(() => { const a = document.querySelector('.itembox').getBoundingClientRect(); const b = document.querySelector('.tp-d').getBoundingClientRect(); const c = document.querySelector('.tp-x').getBoundingClientRect(); return Math.min(...[b, c].map((x) => x.top - a.bottom)); })()");
+  const gap = await ada.eval("(() => { const a = document.querySelector('.itembox').getBoundingClientRect(); const b = document.querySelector('.tp-d').getBoundingClientRect(); const c = document.querySelector('.tp-x').getBoundingClientRect(); return Math.min(...[b, c].map((x) => Math.hypot(x.x + x.width / 2 - a.x - a.width / 2, x.y + x.height / 2 - a.y - a.height / 2) - (x.width + a.width) / 2)); })()");
   check(gap >= 8, `item box clears the touch buttons (${gap}px)`);
 } finally {
   for (const p of r.pages) await p.close?.();
