@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS } from '../src/arena.ts';
+import { ALL_ARENAS, arenaById } from '../src/arena.ts';
 import { newMind, thinkBot } from '../src/bots.ts';
 import * as C from '../src/consts.ts';
 import { assignTeams, TEAM_BASE, verdict } from '../src/modes.ts';
@@ -18,7 +18,7 @@ function members(slots: number[]): Member[] {
 // Plays bots (or nobody, when `still`) until the round is decided; returns when and by whom.
 function play(arena: number, mode: number, mod: number, slots: number[], seed: number, still = false): { t: number; winner: number; over: boolean } {
   const sim = new Sim(seed);
-  sim.arena = ARENAS[arena];
+  sim.arena = arenaById(arena);
   sim.mode = mode;
   sim.mod = mod;
   const ms = members(slots);
@@ -48,7 +48,7 @@ test('every arena, mode and twist ends a round by the limit, with a winner', () 
   const limit = (mode: number): number => (mode === MODE_HILL ? C.HILL_LIMIT : C.ROUND_LIMIT);
   let draws = 0;
   let rounds = 0;
-  for (const arena of ARENAS) {
+  for (const arena of ALL_ARENAS) {
     for (const mode of [MODE_LAST, MODE_TEAMS, MODE_HILL]) {
       for (const mod of MODIFIERS.map((m) => m.id)) {
         for (const slots of [[0, 4], [0, 2, 4, 6]]) {
@@ -71,14 +71,14 @@ test('two boats that sit still, one on each island, are still decided before the
 });
 
 test('the islands of Twin isles shrink to nothing as the water collapses', () => {
-  const twin = ARENAS[4];
+  const twin = arenaById(4);
   assert.ok(twin.sdf(-9.2, 0, 60, 0) <= 0 && twin.sdf(9.2, 0, 60, 0) <= 0, 'no island is left once the water has gone');
   assert.ok(twin.sdf(-9.2, 0, 60, C.R0) > 5, 'a full pond still has its islands');
 });
 
 test('at the limit the boat that is further from the edge wins, and a team with more boats wins', () => {
   const sim = new Sim(1);
-  sim.arena = ARENAS[0];
+  sim.arena = arenaById(0);
   sim.place([0, 1]);
   sim.t = C.ROUND_LIMIT;
   sim.ring = 12;
@@ -108,7 +108,7 @@ test('king of the raft takes about half a minute to a minute at every table size
 });
 
 test('no round is decided in its first moments, even on Slick or with eight boats', () => {
-  for (const arena of ARENAS) {
+  for (const arena of ALL_ARENAS) {
     for (const mod of MODIFIERS.map((m) => m.id)) {
       for (const slots of [[0, 4], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6, 7]]) {
         for (const seed of [1, 2, 3]) {
@@ -122,7 +122,7 @@ test('no round is decided in its first moments, even on Slick or with eight boat
 
 test('boats are held in by the edge during the grace and sink after it', () => {
   const sim = new Sim(1);
-  sim.arena = ARENAS[0];
+  sim.arena = arenaById(0);
   sim.place([0, 1]);
   sim.grace = graceFor(0);
   const b = sim.boats[0]!;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS, arenaById, hillAt, inward, twinBridge, TWIN_C } from '../src/arena.ts';
+import { ALL_ARENAS, ARENAS, arenaById, hillAt, inward, twinBridge, TWIN_C } from '../src/arena.ts';
 import * as C from '../src/consts.ts';
 import { MODE_HILL } from '../src/rules.ts';
 import { EV_ROCK, EV_SINK, newBoat, Sim } from '../src/sim.ts';
@@ -16,7 +16,7 @@ test('there are at least four arenas with different shapes and names', () => {
 });
 
 test('every arena places one to eight boats in the water, clear of rocks and of each other', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     for (let n = 1; n <= 8; n++) {
       for (let i = 0; i < n; i++) {
         const [x, y] = a.spawn(i, n, 0.7);
@@ -32,13 +32,13 @@ test('every arena places one to eight boats in the water, clear of rocks and of 
 });
 
 test('every arena keeps its king of the raft spots in the water, even at the smallest size', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     for (const [x, y] of a.hills) assert.ok(a.sdf(x, y, 40, C.R0 * 0.8) > C.HILL_R, `${a.name} hill at ${x},${y}`);
   }
 });
 
 test('the water drains from every arena and ends at nothing', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     const sim = new Sim(1);
     sim.arena = a;
     const early = sim.ringFor(0);
@@ -154,7 +154,7 @@ test('the king of the raft spot moves on a timer', () => {
 });
 
 test('the way in points toward the water from any edge', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     const [x, y] = a.spawn(0, 2, 0);
     const [nx, ny] = inward(a, x * 1.6, y * 1.6, 0, C.R0);
     assert.ok(Number.isFinite(nx) && Number.isFinite(ny));
@@ -163,7 +163,7 @@ test('the way in points toward the water from any edge', () => {
 });
 
 test('in the lobby a boat is held inside any arena', () => {
-  for (const a of ARENAS) {
+  for (const a of ALL_ARENAS) {
     const s = new Sim(2);
     s.arena = a;
     s.lobby = true;

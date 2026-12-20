@@ -17,3 +17,4 @@ export const SLOW_MS = 90000;
 export const NUDGE_GAP_MS = 15000;
 export const HOLD_MS = 60000;
 export const RULES_VERSION = 3;
+export const SMALL_SHOW_MS = 4000;

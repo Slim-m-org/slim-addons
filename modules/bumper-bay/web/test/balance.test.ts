@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS } from '../src/arena.ts';
+import { arenaById } from '../src/arena.ts';
 import { newMind, thinkBot } from '../src/bots.ts';
 import * as C from '../src/consts.ts';
 import { Sim } from '../src/sim.ts';
@@ -21,7 +21,7 @@ const IDLE = { mx: 0, my: 0, dash: false, use: false, hop: false };
 // One seeded fight between bots with no new pickups; the boat in slot 0 starts with the item.
 function fight(arena: number, slots: number[], seed: number, give?: (b: Boat) => void): boolean {
   const sim = new Sim(seed);
-  sim.arena = ARENAS[arena];
+  sim.arena = arenaById(arena);
   sim.place(slots);
   if (give) give(sim.boats[slots[0]]!);
   const minds = slots.map((s) => newMind(seed * 31 + s, 0.7));

@@ -20,8 +20,9 @@ try {
     await sleep(600);
     await set(a, { bots: 2, fill: 5, mod: 0 });
     const names = ['pond', 'whirlpool', 'crossroads', 'rapids', 'twin'];
+    const ids = [0, 1, 6, 7, 8];
     for (let i = 0; i < names.length; i++) {
-      await set(a, { arena: i, mode: 0 });
+      await set(a, { arena: ids[i], mode: 0 });
       await sleep(500);
       if (label !== 'land' || i === 0) await a.shot(`${SHOTS}/${label}-lobby-${names[i]}.png`);
       await click(a, '[data-act=start]');
@@ -29,7 +30,7 @@ try {
       await a.eval('__bay.warp(7)');
       await sleep(900);
       await a.shot(`${SHOTS}/${label}-play-${names[i]}.png`);
-      check(await a.eval('__bay.state().ar') === i, `${label}: ${names[i]} is the arena in play`);
+      check(await a.eval('__bay.state().ar') === ids[i], `${label}: ${names[i]} is the arena in play`);
       await a.eval('__bay.session.host.toLobby()');
       await sleep(300);
     }
@@ -43,7 +44,13 @@ try {
       await a.eval('__bay.session.host.toLobby()');
       await sleep(300);
     }
-    await set(a, { arena: 3, mode: 0, mod: 2 });
+    await set(a, { arena: 8, mode: 2, mod: 0 });
+    await click(a, '[data-act=start]');
+    await sleep(5000);
+    await a.shot(`${SHOTS}/${label}-play-hill-twin.png`);
+    await a.eval('__bay.session.host.toLobby()');
+    await sleep(300);
+    await set(a, { arena: 7, mode: 0, mod: 2 });
     await click(a, '[data-act=start]');
     await sleep(5000);
     await a.shot(`${SHOTS}/${label}-play-gale.png`);

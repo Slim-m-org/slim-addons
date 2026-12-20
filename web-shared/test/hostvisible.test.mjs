@@ -10,6 +10,8 @@ function page({ framed = true } = {}) {
   const browser = { hidden: false };
   const win = Object.assign(new EventTarget(), { document: new Doc(), Event });
   win.parent = framed ? {} : win;
+  win.top = win.parent;
+  win.self = win;
   const seen = [];
   win.document.addEventListener('visibilitychange', () => seen.push(win.document.hidden));
   followHost(win);

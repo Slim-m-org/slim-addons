@@ -202,7 +202,7 @@
     {
       "id": "ridgeline-rally",
       "name": "Ridgeline Rally",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "summary": "A low poly kart racing game for two to eight: three tracks, drifting with mini boosts, eight pickups, and bots that fill empty spots. The host chooses the settings and starts the race."
     },
     {
@@ -214,7 +214,7 @@
     {
       "id": "bumper-bay",
       "name": "Bumper Bay",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "summary": "A top-down bumper boat brawl for 2 to 8 players on a pond that keeps shrinking: shove everyone off the edge, with or without bots."
     },
     {
@@ -232,7 +232,7 @@
     {
       "id": "nestling",
       "name": "Nestling",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "summary": "An engine building board game for 1 to 5 players about welcoming birds to a valley, with bots, goals and a Short or Full game."
     },
     {

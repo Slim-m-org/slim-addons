@@ -22,6 +22,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
   race.botLevel = meta.level;
   race.phase = meta.phase;
   race.clock = state?.clock ?? meta.clock;
+  race.top = meta.top;
   race.seq = meta.seq + 1;
   race.nowMs = nowMs;
   for (const p of meta.people) if (peers.has(p.id)) race.people.set(p.id, { ...p });
@@ -31,7 +32,7 @@ export function adopt(meta: MetaMsg, state: StateMsg | null, peers: Set<string>,
     const rec = state?.karts.find((k) => k.slot === m.slot);
     const gridS = -(GRID_FIRST + GRID_ROW * Math.floor(m.grid / 2));
     const at = race.track.at(gridS, m.grid % 2 === 0 ? -3.2 : 3.2);
-    const k = newKart(rec?.x ?? at.x, rec?.z ?? at.z, rec?.yaw ?? at.yaw);
+    const k = newKart(rec?.x ?? at.x, rec?.z ?? at.z, rec?.yaw ?? at.yaw, 0, meta.top);
     k.vx = rec?.vx ?? 0;
     k.vz = rec?.vz ?? 0;
     const near = race.track.nearest(k.x, k.z, 0, {} as Near);

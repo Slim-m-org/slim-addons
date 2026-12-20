@@ -1,11 +1,19 @@
 const MIDI = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
 
+// The loudest the output may get, as a share of full scale: about -2 dB.
+const CEILING = 0.8;
+const COMPRESSOR_TRIM = 0.8;
+// What every other kart's engine may add up to, however many are close.
+const OTHERS_TOTAL = 0.03;
+
 interface Voice { osc: OscillatorNode; gain: GainNode; pan: StereoPannerNode }
 
 // Everything you hear is made here from oscillators and noise, so the game ships no sound files.
 export class Sound {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
+  private live: AudioContext | null = null;
   private fx!: GainNode;
+  private engineBus!: GainNode;
   private music!: GainNode;
   private noise!: AudioBuffer;
   private engine: { a: OscillatorNode; b: OscillatorNode; filt: BiquadFilterNode; gain: GainNode } | null = null;
@@ -14,6 +22,7 @@ export class Sound {
   private readonly others: Voice[] = [];
   fxVol = 0.8;
   musicVol = 0.5;
+  engineVol = 0.5;
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextAt = 0;
   private step = 0;
@@ -23,48 +32,82 @@ export class Sound {
   // Browsers only allow sound after a key or click, so this is called from those.
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.live?.state === 'suspended') void this.live.resume();
       return;
     }
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    const ctx = new Ctor();
+    this.live = new Ctor();
+    this.attach(this.live);
+  }
+
+  // Builds the sound graph on a context; a test can hand it an offline one and render the mix.
+  attach(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     this.fx = ctx.createGain();
+    this.engineBus = ctx.createGain();
     this.music = ctx.createGain();
-    this.fx.connect(ctx.destination);
-    this.music.connect(ctx.destination);
+    this.engineBus.connect(this.fx);
+    const out = this.buildOutput(ctx);
+    this.fx.connect(out);
+    this.music.connect(out);
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.setVolumes(this.fxVol, this.musicVol);
+    this.setVolumes(this.fxVol, this.musicVol, this.engineVol);
     this.buildEngine(ctx);
     if (this.mode !== 'off') this.startMusic(this.mode, this.theme);
   }
 
-  setVolumes(fx: number, music: number): void {
+  // Everything passes a high shelf, a compressor and a soft clip last, so no mix of effects can come out painful.
+  private buildOutput(ctx: BaseAudioContext): AudioNode {
+    const soften = ctx.createBiquadFilter();
+    soften.type = 'highshelf';
+    soften.frequency.value = 4500;
+    soften.gain.value = -5;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -3;
+    comp.knee.value = 3;
+    comp.ratio.value = 20;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.1;
+    const clip = ctx.createWaveShaper();
+    const curve = new Float32Array(2049);
+    for (let i = 0; i < curve.length; i++) curve[i] = CEILING * Math.tanh(((i / 1024) - 1) / CEILING);
+    clip.curve = curve;
+    // The compressor adds make-up gain of its own, which this takes back so the level of everything else is as it was.
+    const trim = ctx.createGain();
+    trim.gain.value = COMPRESSOR_TRIM;
+    soften.connect(comp).connect(trim).connect(clip).connect(ctx.destination);
+    return soften;
+  }
+
+  // `engine` scales the engine and the wind on top of the effects volume, so it is never louder than effects allow.
+  setVolumes(fx: number, music: number, engine = this.engineVol): void {
     this.fxVol = fx;
     this.musicVol = music;
+    this.engineVol = engine;
     if (!this.ctx) return;
     this.fx.gain.value = fx * 0.9;
     this.music.gain.value = music * 0.5;
+    this.engineBus.gain.value = engine * 2;
   }
 
-  private buildEngine(ctx: AudioContext): void {
+  private buildEngine(ctx: BaseAudioContext): void {
     const gain = ctx.createGain();
     gain.gain.value = 0;
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
-    filt.frequency.value = 600;
+    filt.frequency.value = 400;
     const a = ctx.createOscillator();
     a.type = 'sawtooth';
     const b = ctx.createOscillator();
     b.type = 'square';
     const bg = ctx.createGain();
-    bg.gain.value = 0.4;
+    bg.gain.value = 0.25;
     a.connect(filt);
     b.connect(bg).connect(filt);
-    filt.connect(gain).connect(this.fx);
+    filt.connect(gain).connect(this.engineBus);
     a.start();
     b.start();
     this.engine = { a, b, filt, gain };
@@ -72,8 +115,8 @@ export class Sound {
     sg.gain.value = 0;
     const sf = ctx.createBiquadFilter();
     sf.type = 'bandpass';
-    sf.frequency.value = 2200;
-    sf.Q.value = 6;
+    sf.frequency.value = 1800;
+    sf.Q.value = 4;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
@@ -83,12 +126,13 @@ export class Sound {
     const wg = ctx.createGain();
     wg.gain.value = 0;
     const wf = ctx.createBiquadFilter();
-    wf.type = 'highpass';
+    wf.type = 'bandpass';
     wf.frequency.value = 900;
+    wf.Q.value = 0.6;
     const ws = ctx.createBufferSource();
     ws.buffer = this.noise;
     ws.loop = true;
-    ws.connect(wf).connect(wg).connect(this.fx);
+    ws.connect(wf).connect(wg).connect(this.engineBus);
     ws.start();
     this.wind = { gain: wg, filt: wf };
     for (let i = 0; i < 4; i++) {
@@ -99,8 +143,8 @@ export class Sound {
       const pan = ctx.createStereoPanner();
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
-      f.frequency.value = 500;
-      osc.connect(f).connect(g).connect(pan).connect(this.fx);
+      f.frequency.value = 380;
+      osc.connect(f).connect(g).connect(pan).connect(this.engineBus);
       osc.start();
       this.others.push({ osc, gain: g, pan });
     }
@@ -114,18 +158,21 @@ export class Sound {
     const f = 52 + speedFrac * 120 + (boost ? 26 : 0) + throttle * 8;
     this.engine.a.frequency.setTargetAtTime(f, t, 0.05);
     this.engine.b.frequency.setTargetAtTime(f * 0.5, t, 0.05);
-    this.engine.filt.frequency.setTargetAtTime(380 + speedFrac * 1100 + throttle * 300, t, 0.08);
+    this.engine.filt.frequency.setTargetAtTime(300 + speedFrac * 800 + throttle * 160, t, 0.08);
     if (this.wind) {
-      this.wind.gain.gain.setTargetAtTime(live ? speedFrac * speedFrac * 0.16 + (boost ? 0.05 : 0) : 0, t, 0.12);
-      this.wind.filt.frequency.setTargetAtTime(700 + speedFrac * 2600, t, 0.12);
+      this.wind.gain.gain.setTargetAtTime(live ? speedFrac * speedFrac * 0.025 + (boost ? 0.008 : 0) : 0, t, 0.12);
+      this.wind.filt.frequency.setTargetAtTime(500 + speedFrac * 1100, t, 0.12);
     }
-    this.engine.gain.gain.setTargetAtTime(live ? 0.1 + Math.max(0, throttle) * 0.06 + speedFrac * 0.05 : 0, t, 0.1);
+    this.engine.gain.gain.setTargetAtTime(live ? 0.015 + Math.max(0, throttle) * 0.01 + speedFrac * 0.008 : 0, t, 0.1);
   }
 
   othersUpdate(list: Array<{ dist: number; pan: number; speedFrac: number }>): void {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
+    const want = list.slice(0, this.others.length).map((o) => 0.02 / (1 + o.dist / 12));
+    const total = want.reduce((a, b) => a + b, 0);
+    const squash = total > OTHERS_TOTAL ? OTHERS_TOTAL / total : 1;
     this.others.forEach((v, i) => {
       const o = list[i];
       if (!o) {
@@ -134,15 +181,15 @@ export class Sound {
       }
       v.osc.frequency.setTargetAtTime(48 + o.speedFrac * 100 + i * 3, t, 0.08);
       v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, o.pan)), t, 0.05);
-      v.gain.gain.setTargetAtTime(0.07 / (1 + o.dist / 14), t, 0.1);
+      v.gain.gain.setTargetAtTime(want[i] * squash, t, 0.1);
     });
   }
 
   driftUpdate(on: boolean, level: number): void {
     const c = this.ctx;
     if (!c || !this.squeal) return;
-    this.squeal.gain.gain.setTargetAtTime(on ? 0.05 + level * 0.012 : 0, c.currentTime, 0.04);
-    this.squeal.filt.frequency.setTargetAtTime(1900 + level * 500, c.currentTime, 0.05);
+    this.squeal.gain.gain.setTargetAtTime(on ? 0.03 + level * 0.008 : 0, c.currentTime, 0.04);
+    this.squeal.filt.frequency.setTargetAtTime(1600 + level * 300, c.currentTime, 0.05);
   }
 
   private tone(freq: number, len: number, type: OscillatorType, vol: number, when = 0, slide = 0, dest?: AudioNode): void {

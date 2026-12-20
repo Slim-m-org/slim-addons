@@ -11,9 +11,11 @@ interface Pad {
   hidden: boolean;
   // When the page first said it was hidden, so a heartbeat cannot reset how long it has been away.
   hiddenSince: number;
+  // The newest arena set this page said it can draw: -1 until it has been heard, 0 for a page from before the field.
+  gen: number;
 }
 
-const fresh = (): Pad => ({ x: 0, y: 0, dash: false, use: false, hop: false, seenD: 0, seenU: 0, seenH: 0, seeded: false, last: 0, hidden: false, hiddenSince: -1 });
+const fresh = (): Pad => ({ x: 0, y: 0, dash: false, use: false, hop: false, seenD: 0, seenU: 0, seenH: 0, seeded: false, last: 0, hidden: false, hiddenSince: -1, gen: -1 });
 
 // What each seat's page last told the host: where it steers, what it pressed, and when it was last heard.
 export class Pads {
@@ -23,8 +25,24 @@ export class Pads {
     this.pads[slot] = { ...fresh(), last: clock };
   }
 
-  take(slot: number, msg: InputMsg, clock: number): void {
+  setGen(slot: number, gen: number): void {
+    this.pads[slot].gen = gen;
+  }
+
+  // The arena set the oldest page among these seats can draw; a page not heard from yet counts as the oldest unless `heardOnly`.
+  oldestGen(slots: number[]): number {
+    return slots.reduce((lo, s) => Math.min(lo, Math.max(0, this.pads[s].gen)), Infinity);
+  }
+
+  heardAll(slots: number[]): boolean {
+    return slots.every((s) => this.pads[s].gen >= 0);
+  }
+
+  // True when this message changed what the host knows the page can draw, up or down.
+  take(slot: number, msg: InputMsg, clock: number): boolean {
     const p = this.pads[slot];
+    const changed = (msg.ca ?? 0) !== p.gen;
+    p.gen = msg.ca ?? 0;
     p.last = clock;
     p.hidden = msg.v === 0;
     if (!p.hidden) p.hiddenSince = -1;
@@ -36,11 +54,12 @@ export class Pads {
       p.seenD = msg.d;
       p.seenU = msg.u;
       p.seenH = msg.h;
-      return;
+      return changed;
     }
     if (msg.d !== p.seenD) { p.dash = true; p.seenD = msg.d; }
     if (msg.u !== p.seenU) { p.use = true; p.seenU = msg.u; }
     if (msg.h !== p.seenH) { p.hop = true; p.seenH = msg.h; }
+    return changed;
   }
 
   inputs(members: Member[]): Array<Input | null> {

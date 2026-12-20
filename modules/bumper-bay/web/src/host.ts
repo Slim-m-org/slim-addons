@@ -3,7 +3,7 @@ import { claimAway, shortKey } from './members.ts';
 import { Pads, waitingFor } from './pads.ts';
 import { newMind, thinkBot } from './bots.ts';
 import type { BotMind } from './bots.ts';
-import { arenaById } from './arena.ts';
+import { ARENAS, ARENA_GEN, arenaById, newestId, playableId } from './arena.ts';
 import { TEAM_BASE, assignTeams, callers, clearTeams, isTeamWin, slotsOnTeam, verdict } from './modes.ts';
 import { ARENA_RANDOM, MODE_HILL, MODE_TEAMS, MOD_DRAW, MOD_RANDOM, graceFor } from './rules.ts';
 import { EV_BUMP, EV_SINK, Sim } from './sim.ts';
@@ -76,18 +76,23 @@ export class Host {
   byId(id: string): Member | undefined { return this.members.find((m) => m.id === id); }
   bySlot(slot: number): Member | undefined { return this.members.find((m) => m.slot === slot); }
 
-  addHuman(id: string, name: string, member?: string): boolean {
+  addHuman(id: string, name: string, member?: string, gen = -1): boolean {
     const clean = cleanName(name);
     const key = shortKey(member);
     const known = this.byId(id);
     if (known) {
       if (known.name !== clean) { known.name = clean; this.dirty = true; }
+      if (gen >= 0 && !known.bot) {
+        this.pads.setGen(known.slot, gen);
+        this.mapCheck();
+      }
       return true;
     }
     const stale = key ? this.members.find((m) => !m.bot && m.key === key) : undefined;
     if (stale) {
       Object.assign(stale, { id, name: clean });
-      this.dirty = true;
+      this.pads.setGen(stale.slot, gen);
+      this.settled();
       return true;
     }
     const back = claimAway(this.away, this.members, clean, key);
@@ -95,6 +100,7 @@ export class Host {
       this.away = this.away.filter((m) => m !== back);
       this.members.push({ ...back, id, name: clean, key, late: ACTIVE.includes(this.ph) });
       this.pads.reset(back.slot, this.clock);
+      this.pads.setGen(back.slot, gen);
       this.settled();
       return true;
     }
@@ -109,6 +115,7 @@ export class Host {
     }
     this.members.push({ id, slot, name: clean, bot: false, wins: 0, ko: 0, falls: 0, late: ACTIVE.includes(this.ph), team: -1, key });
     this.pads.reset(slot, this.clock);
+    this.pads.setGen(slot, gen);
     this.settled();
     return true;
   }
@@ -151,6 +158,7 @@ export class Host {
       this.fillBots();
       if (this.ph === PH_LOBBY) this.syncLobby();
     }
+    this.mapCheck();
     this.dirty = true;
   }
 
@@ -191,7 +199,28 @@ export class Host {
   input(id: string, msg: InputMsg): void {
     const m = this.byId(id);
     if (!m || m.bot) return;
-    this.pads.take(m.slot, msg, this.clock);
+    if (this.pads.take(m.slot, msg, this.clock)) this.mapCheck();
+  }
+
+  private otherSlots(): number[] {
+    return this.humans().filter((m) => m.id !== this.selfId).map((m) => m.slot);
+  }
+
+  // The newest arena set every page here can draw; a page that has not said yet counts as the oldest.
+  private roomGen(): number {
+    const others = this.otherSlots();
+    return others.length ? Math.min(ARENA_GEN, this.pads.oldestGen(others)) : ARENA_GEN;
+  }
+
+  // Run whenever a page comes, goes, takes a seat or says what it can draw: the lobby shows a map every page can draw. A round that is on stays as it is, since starting it again would cost everyone else more than one wrong shoreline costs a newcomer.
+  private mapCheck(): void {
+    if (this.ph === PH_LOBBY && this.pads.heardAll(this.otherSlots())) this.showRules();
+  }
+
+  // The map a setting means for this room right now, falling back to the one a map replaced while any page is too old to draw it.
+  private arenaFor(setting: number, draw: () => number): number {
+    const id = setting === ARENA_RANDOM ? ARENAS[Math.floor(draw() * ARENAS.length)].id : setting;
+    return playableId(id, this.roomGen());
   }
 
   handle(from: string, d: unknown): void {
@@ -271,7 +300,7 @@ export class Host {
 
   // The lobby pond is the arena the match will use, so people can drive around it while they wait.
   private showRules(): void {
-    const id = this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena;
+    const id = this.arenaFor(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena, () => 0);
     this.cur = { arena: id, mod: 0 };
     this.sim.mode = this.settings.mode;
     this.sim.mod = 0;
@@ -294,7 +323,7 @@ export class Host {
     clearTeams(this.members);
     this.sim.lobby = true;
     this.sim.hold = false;
-    this.sim.arena = arenaById(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena);
+    this.sim.arena = arenaById(this.arenaFor(this.settings.arena === ARENA_RANDOM ? 0 : this.settings.arena, () => 0));
     this.sim.mode = this.settings.mode;
     this.sim.mod = 0;
     this.cur = { arena: this.sim.arena.id, mod: 0 };
@@ -349,7 +378,7 @@ export class Host {
 
   private pickRules(): void {
     const { arena, mod, mode } = this.settings;
-    const id = arena === ARENA_RANDOM ? Math.floor(this.sim.rand() * 5) : arena;
+    const id = this.arenaFor(arena, () => this.sim.rand());
     const m = mod === MOD_RANDOM ? MOD_DRAW[Math.floor(this.sim.rand() * MOD_DRAW.length)] : mod;
     this.cur = { arena: id, mod: m };
     this.sim.arena = arenaById(id);
@@ -511,7 +540,7 @@ export class Host {
   restore(st: StateMsg, snap: Snap | null, peers: ReadonlySet<string>, joiners: Array<{ id: string; name: string; member?: string }> = []): void {
     this.members = st.members.filter((m) => m.bot || peers.has(m.id)).map((m) => ({ ...m }));
     this.away = [...st.away, ...st.members.filter((m) => !m.bot && !peers.has(m.id))].map((m) => ({ ...m, late: false })).slice(0, C.MAX_PLAYERS);
-    this.settings = { ...st.settings };
+    this.settings = { ...st.settings, arena: st.settings.arena === ARENA_RANDOM ? ARENA_RANDOM : newestId(st.settings.arena) };
     this.ph = st.ph;
     this.rd = st.rd;
     this.rw = st.rw;

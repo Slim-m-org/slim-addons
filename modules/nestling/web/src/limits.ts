@@ -16,14 +16,15 @@ export class Limits {
   }
 
   // True when the page was answered less than a second ago; otherwise this counts as the answer.
-  replyTooSoon(from: string, now: number): boolean {
-    const soon = now - (this.replied.get(from) ?? -1e9) < SYNC_GAP_MS;
-    this.replied.set(from, now);
+  replyTooSoon(from: string, now: number, kind = 'sync'): boolean {
+    const key = `${from}|${kind}`;
+    const soon = now - (this.replied.get(key) ?? -1e9) < SYNC_GAP_MS;
+    this.replied.set(key, now);
     return soon;
   }
 
   forget(id: string): void {
     this.budget.delete(id);
-    this.replied.delete(id);
+    for (const k of [...this.replied.keys()]) if (k.startsWith(`${id}|`)) this.replied.delete(k);
   }
 }
