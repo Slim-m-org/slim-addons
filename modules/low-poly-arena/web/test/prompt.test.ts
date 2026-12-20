@@ -7,6 +7,7 @@ import { MODES } from '../src/modes.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { svOf } from '../src/survival/game.ts';
 import { CRATE_COST, DOORS, STATIONS } from '../src/survival/layout.ts';
+import { useStation } from '../src/survival/gameuse.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';
 import { promptFor } from '../src/survival/prompt.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
@@ -59,4 +60,33 @@ test('away from everything the calm offers to start the wave and counts who is r
   const p = ask(-6, 13, 0)!;
   assert.equal(p.action, 'Start the wave now');
   assert.equal(p.why, '0 of 1 ready');
+});
+
+test('the generator says what it does, what needs it says so, and the crate and whetstone never need it', () => {
+  const { ask, sv } = setup();
+  const front = (kind: string): [number, number] => {
+    const s = STATIONS.find((o) => o.kind === kind)!;
+    return [s.x - Math.sin(s.yaw) * 0.9, s.z - Math.cos(s.yaw) * 0.9];
+  };
+  for (const power of [0, 1]) {
+    sv.grid = power;
+    for (const kind of ['crate', 'forge']) {
+      sv.doors = 127;
+      const p = ask(...front(kind), 9000)!;
+      assert.ok(p.ok, `${kind} with power ${power}: ${p.text}`);
+      const s = STATIONS.find((o) => o.kind === kind)!;
+      const me = [...sv.players.values()][0];
+      const was = [me.points, me.owned, JSON.stringify(me.wl)];
+      useStation(sv, me, sv.host.byPeer('p0')!, { kind: 'station', id: s.id });
+      assert.ok(me.points < (was[0] as number), `${kind} takes the points it asked for`);
+      assert.notDeepEqual([me.owned, JSON.stringify(me.wl)], was.slice(1), `${kind} gives something`);
+    }
+    const trap = ask(...front('trap'), 9000)!;
+    assert.equal(trap.ok, power === 1, trap.text);
+    if (power === 0) assert.equal(trap.why, 'start the generator first');
+  }
+  sv.grid = 0;
+  assert.match(ask(...front('power'), 9000)!.text, /start the generator/);
+  sv.grid = 1;
+  assert.equal(ask(...front('power'), 9000)!.ok, false);
 });

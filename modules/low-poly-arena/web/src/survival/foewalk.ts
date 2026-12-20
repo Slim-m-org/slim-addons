@@ -1,7 +1,7 @@
 import { STEP_H } from '../consts.ts';
 import { overlapping, stepBody } from '../physics.ts';
 import { TAU, wrapAngle } from '../util.ts';
-import type { World } from '../world.ts';
+import { groundAt, type World } from '../world.ts';
 import type { Field } from './flow.ts';
 import { stepDown } from './flow.ts';
 import type { GateView, StationNav } from './nav.ts';
@@ -10,13 +10,21 @@ import type { Foe, FoeCtx } from './foeai.ts';
 import { ST_DYING } from './foes.ts';
 
 const TURN = 9;
-const LOOK = 6;
+const LOOK = 12;
+// With open floor to the goal within this distance a foe leaves the grid and runs straight at it.
+const OPEN_RUN = 14;
+const STRAIGHT = -2;
+// How much wider than its body a line has to be open, so a foe rounds a corner and does not scrape along it.
+const ROOM = 0.15;
+// Seconds over which a change of heading is spread, so being jostled does not show as a twitch.
+const SMOOTH = 0.12;
 const ARRIVE = 0.4;
 const STUCK_WINDOW = 0.5;
 const STUCK_MOVE = 0.1;
 // Seconds of being stuck after which a foe is lifted on to the next node of its route.
 const LIFT_AFTER = 3;
 const SEPARATE = 1.0;
+const ASIDE = 0.35;
 // A step up bigger than this, close by, is jumped rather than walked at.
 const HOP_RISE = 0.3;
 const HOP_NEAR = 1.8;
@@ -26,7 +34,7 @@ const FLOOR_DEPTH = 0.5;
 export const dist2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
 
 // Whether a body could walk the straight line between two spots on the same floor or up a ramp: a body's width is tested, not a thin ray, and so is the floor under it.
-export function clear(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+export function clear(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, room = 0): boolean {
   const d = Math.hypot(x1 - x0, z1 - z0);
   const steps = Math.max(1, Math.ceil(d / 0.4));
   for (let i = 1; i <= steps; i++) {
@@ -34,7 +42,8 @@ export function clear(w: World, x0: number, y0: number, z0: number, x1: number, 
     const x = x0 + (x1 - x0) * k;
     const y = y0 + (y1 - y0) * k;
     const z = z0 + (z1 - z0) * k;
-    if (overlapping(w, x, y + STEP_H, z, 1.1) || !overlapping(w, x, y - FLOOR_DEPTH, z, FLOOR_DEPTH)) return false;
+    if (overlapping(w, x, y + STEP_H, z, 1.1, -room)) return false;
+    if (y - groundAt(w, x, z) > FLOOR_DEPTH && !overlapping(w, x, y - FLOOR_DEPTH, z, FLOOR_DEPTH)) return false;
   }
   return true;
 }
@@ -53,14 +62,12 @@ function pickAim(f: Foe, c: FoeCtx, field: Field, gates: GateView | null, tx: nu
     chain.push(next);
     at = next;
   }
-  const left = dist2(b.x, b.z, tx, tz);
-  if (Math.abs(ty - b.y) < 1.2 && left < 3 && clear(c.world, b.x, b.y, b.z, tx, ty, tz)) {
-    return { x: tx, y: ty, z: tz, cost: 0 };
-  }
-  for (let i = chain.length - 1; i >= 0; i--) {
-    const n = nav.nodes[chain[i]];
-    if (Math.abs(n.y - b.y) <= 0.9 && clear(c.world, b.x, b.y, b.z, n.x, n.y, n.z)) {
-      return { x: n.x, y: n.y, z: n.z, cost: field.cost[chain[i]] };
+  for (const room of [ROOM, 0]) {
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const n = nav.nodes[chain[i]];
+      if (Math.abs(n.y - b.y) <= 0.9 && clear(c.world, b.x, b.y, b.z, n.x, n.y, n.z, room)) {
+        return { x: n.x, y: n.y, z: n.z, cost: field.cost[chain[i]] };
+      }
     }
   }
   const first = chain.length ? nav.nodes[chain[0]] : null;
@@ -72,6 +79,12 @@ const SWITCH_GAIN = 1.5;
 const AIM_PATIENCE = 2;
 
 function choose(f: Foe, c: FoeCtx, field: Field, tx: number, tz: number, ty: number, reached: boolean): void {
+  const b = f.body;
+  if (Math.abs(ty - b.y) < 1.2 && dist2(b.x, b.z, tx, tz) < OPEN_RUN && clear(c.world, b.x, b.y, b.z, tx, ty, tz, ROOM)) {
+    f.aimGoal = STRAIGHT;
+    f.aimCost = 0;
+    return;
+  }
   const cand = pickAim(f, c, field, field.shut ? null : c.gates, tx, tz, ty);
   const keep = !reached && f.aimGoal === field.goal && f.aimAge < AIM_PATIENCE && cand.cost > f.aimCost - SWITCH_GAIN && f.aimCost > 0;
   if (keep) return;
@@ -95,6 +108,11 @@ export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, sh
     f.replan = 0.2 + c.rnd() * 0.1;
     choose(f, c, field, tx, tz, ty, atAim);
   }
+  if (f.aimGoal === STRAIGHT) {
+    f.aimX = tx;
+    f.aimY = ty;
+    f.aimZ = tz;
+  }
   let hx = f.aimX - b.x;
   let hz = f.aimZ - b.z;
   const hl = Math.hypot(hx, hz) || 1;
@@ -102,15 +120,27 @@ export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, sh
   hz /= hl;
   let pace = share;
   if (f.squeeze <= 0) {
+    let px = 0;
+    let pz = 0;
     for (const o of c.foes) {
       if (o === f || o.state === ST_DYING) continue;
       const d = dist2(b.x, b.z, o.body.x, o.body.z);
       if (d >= SEPARATE || d < 0.001) continue;
       const w = ((SEPARATE - d) / SEPARATE) * 1.4;
-      hx += ((b.x - o.body.x) / d) * w;
-      hz += ((b.z - o.body.z) / d) * w;
+      px += ((b.x - o.body.x) / d) * w;
+      pz += ((b.z - o.body.z) / d) * w;
       const ahead = (o.body.x - b.x) * hx + (o.body.z - b.z) * hz > 0;
       if (ahead && dist2(o.body.x, o.body.z, tx, tz) < left && d < 0.8) pace *= 0.55;
+    }
+    // Mostly pushed aside: a push back against the way it is going would have it turn round and back again.
+    const against = Math.min(0, px * hx + pz * hz) * 0.8;
+    const sx = px - hx * against;
+    const sz = pz - hz * against;
+    // In a doorway there is no aside: shoved into the jamb, two of them would stand there.
+    const sl = Math.hypot(sx, sz);
+    if (sl > 0.05 && !overlapping(c.world, b.x + (sx / sl) * ASIDE, b.y + STEP_H, b.z + (sz / sl) * ASIDE, 1.1)) {
+      hx += sx;
+      hz += sz;
     }
   } else f.squeeze -= dt;
   if (f.nudge > 0) {
@@ -119,7 +149,11 @@ export function walkTo(f: Foe, c: FoeCtx, tx: number, tz: number, dt: number, sh
     hx += -hz * k * 0.9;
     hz += hx * k * 0.9;
   }
-  steer(f, c.world, Math.atan2(-hx, -hz), pace, dt, f.aimY - f.body.y > HOP_RISE && hl < HOP_NEAR);
+  const size = Math.hypot(hx, hz) || 1;
+  const k = f.headX === 0 && f.headZ === 0 ? 1 : 1 - Math.exp(-dt / SMOOTH);
+  f.headX += (hx / size - f.headX) * k;
+  f.headZ += (hz / size - f.headZ) * k;
+  steer(f, c.world, Math.atan2(-f.headX, -f.headZ), pace, dt, f.aimY - f.body.y > HOP_RISE && hl < HOP_NEAR);
   watchStuck(f, c, dt, share, left);
   return left;
 }

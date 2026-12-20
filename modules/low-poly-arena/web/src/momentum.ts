@@ -1,5 +1,5 @@
 import {
-  AIR_ACROSS, AIR_AGAINST, AIR_ALONG, CHAIN_GAIN, CHAIN_WINDOW, GROUND_ACCEL, GROUND_BRAKE, MAX_SPEED, OVERSPEED_DECAY, SLIDE_DRAG, SLIDE_SLOPE, SLIDE_SPEED, SPRINT, SPRINT_BUILD, SPRINT_FALL, WALK,
+  AIR_ACROSS, AIR_AGAINST, AIR_ALONG, CHAIN_GAIN, CHAIN_WINDOW, GROUND_ACCEL, GROUND_BRAKE, MAX_SPEED, OVERSPEED_DECAY, SLIDE_DRAG, SLIDE_FRESH, SLIDE_SLOPE, SLIDE_SPEED, SPRINT, SPRINT_BUILD, SPRINT_FALL, WALK,
 } from './consts.ts';
 
 export interface Momentum {
@@ -7,6 +7,8 @@ export interface Momentum {
   // 0 to 1: how far sprint has built, and the seconds since the feet last met the ground.
   sprintT: number;
   landT: number;
+  // Seconds since the last slide ended.
+  slideRest: number;
   // Left the ground fast, so landing into a slide chains.
   hopFast: boolean;
   chain: number;
@@ -115,8 +117,8 @@ function slopePull(slope: number): number {
 export function slideLaunch(b: Momentum, speedNow: number): number {
   const chained = b.hopFast && b.landT < CHAIN_WINDOW;
   b.chain = chained ? Math.min(b.chain + 1, 6) : 0;
+  if (!chained) return Math.min(MAX_SPEED, Math.max(speedNow, SPRINT + (SLIDE_SPEED - SPRINT) * ease(Math.min(1, b.slideRest / SLIDE_FRESH))));
   const base = Math.max(speedNow, SLIDE_SPEED);
-  if (!chained) return Math.min(MAX_SPEED, base);
   const timing = 1 - 0.5 * (b.landT / CHAIN_WINDOW);
   const room = Math.max(0, 1 - (base - SLIDE_SPEED) / (MAX_SPEED - SLIDE_SPEED));
   return Math.min(MAX_SPEED, base + CHAIN_GAIN * timing * room);

@@ -1,4 +1,4 @@
-import type { Box, Ramp } from '../world.ts';
+import { capOf, paneBox, type Box, type Ramp } from '../world.ts';
 import { BLUFF_Y, LOFT_Y, TOWER, WALL_H } from './layout.ts';
 
 // Colours double as the kind of thing a box is, so the mesh builder knows what to draw.
@@ -59,7 +59,14 @@ function lighthouse(b: Box[]): void {
   box(b, [-0.75, 0.75, h - t, h], 2.4, 3.6, KIND.tower);
   box(b, [-h, h, -h, h], 3.6, 4.0, KIND.band);
   box(b, [-1.8, 1.8, -1.8, 1.8], 4.0, 15, KIND.tower, { hidden: true });
+  b.push(paneBox(-h, h, -h, h, 3.1));
 }
+
+// A prop nobody is meant to stand on: solid, with a pane over its top.
+const prop = (b: Box[], r: Rect, y1: number, color: number, extra: Partial<Box> = {}, y0 = 0): void => {
+  box(b, r, y0, y1, color, extra);
+  b.push(capOf(b[b.length - 1]));
+};
 
 const END_GAP = 0.45;
 
@@ -81,20 +88,23 @@ export function buildTown(b: Box[]): void {
   lighthouse(b);
   box(b, BLUFF, 0, BLUFF_Y, KIND.bluff);
   box(b, PIER, 0, PIER_H, KIND.pier);
-  for (const c of CONTAINERS) box(b, c.r, 0, TALL, c.color);
-  for (const [x, z] of PILLARS) box(b, at(x, z, 1.5, 1.5), 0, TALL, KIND.pillar);
-  for (const r of CRYPTS) box(b, r, 0, TALL + 1.6, KIND.crypt);
+  for (const c of CONTAINERS) prop(b, c.r, TALL, c.color);
+  for (const [x, z] of PILLARS) prop(b, at(x, z, 1.5, 1.5), TALL, KIND.pillar);
+  for (const r of CRYPTS) prop(b, r, TALL + 1.6, KIND.crypt);
   for (const [x, z] of GRAVES) box(b, at(x, z, 0.7, 0.3), 0, 0.5, KIND.grave);
   for (const r of PEWS) box(b, r, 0, 0.5, KIND.pew);
-  box(b, [-2.25, 0.45, 16.8, 20.4], 0, TALL, KIND.hull);
-  box(b, [10.5, 12.45, 16.5, 21], 0, TALL, KIND.gen);
-  for (const [x, z] of [[4.5, 18], [8.25, 15]]) box(b, at(x, z, 1.5, 1.5), 0, TALL + 0.4, KIND.tank);
-  for (const [x, z] of [[2.25, -17.25]]) box(b, at(x, z, 1.5, 1.5), 0, TALL, KIND.stack);
-  for (const [x, z, s] of BOULDERS) box(b, at(x, z, s, s), -1, TALL, KIND.boulder, { hidden: true });
+  prop(b, [-2.25, 0.45, 16.8, 20.4], TALL, KIND.hull);
+  prop(b, [10.5, 12.45, 16.5, 21], TALL, KIND.gen);
+  for (const [x, z] of [[4.5, 18], [8.25, 15]]) prop(b, at(x, z, 1.5, 1.5), TALL + 0.4, KIND.tank);
+  for (const [x, z] of [[2.25, -17.25]]) prop(b, at(x, z, 1.5, 1.5), TALL, KIND.stack);
+  for (const [x, z, s] of BOULDERS) prop(b, at(x, z, s, s), TALL, KIND.boulder, { hidden: true }, -1);
 }
 
 export const ROOFS: Rect[] = [[-13.05, 0.9, 8.1, 24.9], [0.6, 13.05, 8.1, 24.9], [-13.05, -0.6, -24.9, -8.1], [-0.9, 13.05, -24.9, -8.1]];
 export const roofBoxes = (b: Box[]): void => {
-  for (const r of ROOFS) box(b, r, WALL_H, WALL_H + 0.3, KIND.roof);
+  for (const r of ROOFS) {
+    box(b, r, WALL_H, WALL_H + 0.3, KIND.roof);
+    b.push(capOf(b[b.length - 1], 1));
+  }
 };
 export { box, at };

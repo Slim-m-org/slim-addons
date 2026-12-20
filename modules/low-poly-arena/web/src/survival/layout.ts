@@ -114,7 +114,7 @@ export const areaOpen = (area: number, doors: number): boolean => area === 0 || 
 export const gateOfOpening = (i: number): number => DOORS.length + i;
 
 // Traps, the crate and the forge are dead until the generator runs.
-export const needsPower = (s: Station): boolean => s.kind === 'trap' || s.kind === 'crate' || s.kind === 'forge';
+export const needsPower = (s: Station): boolean => s.kind === 'trap';
 
 export const PAD_SECS = 2.5;
 export const LAMP_TURN = 9;

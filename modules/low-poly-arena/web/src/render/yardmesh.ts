@@ -3,7 +3,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { Box, World } from '../world.ts';
 import { Y } from '../yard.ts';
 import { GeoBuilder } from './geo.ts';
-import { wedge, type MapMeshes } from './mapmesh.ts';
+import { apart, wedge, type MapMeshes } from './mapmesh.ts';
 import { C, column, container, crate, railPanel, sheetWall, tone, type Parts, type Rnd } from './yardparts.ts';
 import { channelRamp, conveyor, deck, dock, hopper, pipe, salt, stairTrim, tank } from './yardworks.ts';
 import { kiln } from './yardkiln.ts';
@@ -64,5 +64,5 @@ export function buildYardMesh(world: World): MapMeshes {
   }
   pads(p, world);
   details(p);
-  return { dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() };
+  return apart({ dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() });
 }

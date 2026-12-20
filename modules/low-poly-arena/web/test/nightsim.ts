@@ -54,7 +54,7 @@ if (process.argv[1]?.endsWith('nightsim.ts')) {
   const runs = Number(process.argv[3] ?? 8);
   const maxSecs = Number(process.argv[4] ?? 30) * 60;
   const out: SimResult[] = [];
-  for (let s = 1; s <= runs; s++) out.push(playRun(players, s * 101, maxSecs));
+  for (let s = 1; s <= runs; s++) out.push(playRun(players, Number(process.env.SEED0 ?? 0) + s * 101, maxSecs));
   const avg = (f: (r: SimResult) => number): number => Math.round((out.reduce((a, r) => a + f(r), 0) / out.length) * 10) / 10;
   const total = FOES.map((_, k) => Math.round(out.reduce((a, r) => a + r.hurt[k], 0) / out.length));
   console.log(`damage per run by kind: ${total.map((n, k) => `${KIND_NAMES[k]} ${n}`).join(', ')}`);

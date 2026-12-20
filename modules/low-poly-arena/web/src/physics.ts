@@ -11,6 +11,7 @@ export interface Body {
   crouch: boolean;
   sliding: boolean;
   slideWait: number;
+  slideRest: number;
   // Seconds left in which a jump still counts: since leaving the ground, and since pressing the key.
   coyote: number;
   buffer: number;
@@ -43,7 +44,7 @@ export interface MoveInput {
 const EPS = 0.001;
 
 export function newBody(x: number, y: number, z: number): Body {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouch: false, sliding: false, slideWait: 0, coyote: 0, buffer: 0, jumpHeld: false, slideBuffer: 0, crouchHeld: false, climb: null, sprintT: 0, landT: 9, hopFast: false, chain: 0, wallX: 0, wallZ: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouch: false, sliding: false, slideWait: 0, slideRest: 9, coyote: 0, buffer: 0, jumpHeld: false, slideBuffer: 0, crouchHeld: false, climb: null, sprintT: 0, landT: 9, hopFast: false, chain: 0, wallX: 0, wallZ: 0 };
 }
 
 export function bodyHeight(b: { crouch: boolean }): number {
@@ -248,6 +249,7 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
   b.landT += dt;
 
   b.slideWait = Math.max(0, b.slideWait - dt);
+  b.slideRest = b.sliding ? 0 : b.slideRest + dt;
   b.coyote = b.onGround ? COYOTE : Math.max(0, b.coyote - dt);
   b.buffer = inp.jump && !b.jumpHeld ? JUMP_BUFFER : Math.max(0, b.buffer - dt);
   b.jumpHeld = inp.jump;
@@ -280,7 +282,8 @@ function stepInner(w: World, b: Body, inp: MoveInput, dt: number): StepNews {
   else if (b.crouch && !overlapping(w, b.x, b.y, b.z, STAND_H)) b.crouch = false;
   const h = bodyHeight(b);
 
-  const sprinting = inp.sprint && inp.fwd > 0.1 && !b.crouch && b.onGround;
+  // A slide keeps the sprint it began with, so standing up out of one is already at a run.
+  const sprinting = inp.sprint && inp.fwd > 0.1 && b.onGround && (!b.crouch || b.sliding);
   const top = buildSprint(b, sprinting, dt);
   if (b.sliding) slideMove(b, wx, wz, slopeAhead(w, b), dt);
   else if (b.onGround) groundMove(b, wx, wz, (b.crouch ? CROUCH_SPEED : top) * (inp.boost ?? 1), dt);

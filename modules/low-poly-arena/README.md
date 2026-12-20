@@ -22,6 +22,7 @@ The host's page can run bots, so there is something to play alone.
   Pick either map in the map choice when Long Night is the mode; Tramway Square is the default.
 - Long Night on either map: eight kinds of foe, a boss every fifth wave, three traps, reward cards every second wave, and a forge and weapons on the walls.
   Clear wave 10 and the exit opens: get everyone standing onto its pad to win, or stay on for an endless night.
+  The leaderboard keeps the fastest escape and the furthest wave for each map and team size; the clock runs from the first wave.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
