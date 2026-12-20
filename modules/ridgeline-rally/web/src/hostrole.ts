@@ -2,6 +2,7 @@ import { PHASE_LOBBY } from './consts.ts';
 import { StateGather, type OwnCopy } from './stategather.ts';
 import { adopt } from './adopt.ts';
 import { Race } from './race.ts';
+import { RULES_VERSION } from './kart.ts';
 import type { MetaMsg, StateMsg } from './wire.ts';
 
 export interface Roster {
@@ -13,6 +14,13 @@ export interface Roster {
 
 // The race a page runs when it becomes host: the one it last heard, or a fresh lobby with the room's settings.
 export function buildRace(meta: MetaMsg | null, state: StateMsg | null, who: Roster, nowMs: number): Race {
+  const race = freshRace(meta, state, who, nowMs);
+  race.selfId = who.selfId;
+  race.setVersion(who.selfId, RULES_VERSION);
+  return race;
+}
+
+function freshRace(meta: MetaMsg | null, state: StateMsg | null, who: Roster, nowMs: number): Race {
   if (meta && meta.phase !== PHASE_LOBBY) return adopt(meta, state, new Set(who.peers.keys()), nowMs, who.peers, who.members);
   const race = new Race(Math.floor(nowMs) + 1);
   if (meta) {
@@ -21,6 +29,7 @@ export function buildRace(meta: MetaMsg | null, state: StateMsg | null, who: Ros
     race.setBots(meta.bots);
     race.setLevel(meta.level);
     race.seq = meta.seq + 1;
+    for (const p of meta.people) race.setVersion(p.id, p.ver);
   }
   seat(race, who);
   return race;

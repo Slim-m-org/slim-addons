@@ -202,7 +202,7 @@
     {
       "id": "ridgeline-rally",
       "name": "Ridgeline Rally",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "summary": "A low poly kart racing game for two to eight: three tracks, drifting with mini boosts, eight pickups, and bots that fill empty spots. The host chooses the settings and starts the race."
     },
     {

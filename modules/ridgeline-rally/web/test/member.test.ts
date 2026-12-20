@@ -81,6 +81,6 @@ test('names are cut by code point, so an emoji is never split and the frame stay
   assert.equal(/\\ud[89a-f]/i.test(JSON.stringify(name)), false);
   const lone = cleanName(`ab\ud83d`);
   assert.equal(lone, 'ab');
-  const meta = parseMeta(JSON.parse(encodeMeta({ phase: 0, track: 0, laps: 3, bots: 0, level: 1, clock: 0, seq: 1, racers: [], people: [{ id: 'x', name: `${'b'.repeat(24)}${face}`, color: 0, member: '' }], watchers: [] })));
+  const meta = parseMeta(JSON.parse(encodeMeta({ phase: 0, track: 0, laps: 3, bots: 0, level: 1, clock: 0, top: 46, seq: 1, racers: [], people: [{ id: 'x', name: `${'b'.repeat(24)}${face}`, color: 0, member: '', ver: 2 }], watchers: [] })));
   assert.equal(meta?.people[0].name, 'b'.repeat(24));
 });

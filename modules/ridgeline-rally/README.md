@@ -15,7 +15,7 @@ Three original tracks, Cliffside Run, Harbour Circuit and Sundown Dunes, with la
 | --- | --- | --- |
 | Steer | A D or arrow keys | Left stick |
 | Gas and brake | W S or up and down | Triggers |
-| Drift | Space or Shift | A or bumper |
+| Drift | Space, Shift or Z, or hold a mouse button on the game | A or bumper |
 | Use item | E, X or Ctrl | X |
 | Respawn | R | Y |
 | Standings | Tab | Select |
@@ -27,6 +27,24 @@ The results show how far behind the winner each driver finished.
 
 Hold drift in a turn and the meter under the kart fills: let go at the first tick for a blue boost, the second for an orange one, and hold longer for a longer orange boost.
 Steer into the bend to charge faster, and push the stick the other way for a moment to swap sides in a chicane.
+
+## Speed and mixed versions
+
+The top speed is 46 metres a second, up from 34, and everything that depends on it (acceleration, flares and seekers, the camera) scales with it.
+The host decides the speed for a race and sends it to everyone in the room, and a page with an older version never says which rules it knows.
+If any player in the room is on such a page, the host holds the whole race, bots included, to the old 34.
+A page that joins an older host drives at 34 as well.
+Lap times set at the new speed are kept in their own list, apart from the older ones.
+
+## Calm camera
+
+With Camera shake off, or when the system asks for less motion, the camera does not shake, the view widens much less with speed and the drift swing is halved.
+
+## Sound
+
+The settings have separate sliders for effects, engine and music.
+The engine slider sits under effects, so effects at zero is still silence.
+Everything passes a compressor and a soft clip before the speakers.
 
 ## Items
 

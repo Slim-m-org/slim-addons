@@ -1,8 +1,10 @@
+import '../../../../web-shared/src/hostvisible.js';
+import { prefersLessMotion } from './render/chaseyaw.ts';
 import { Sound } from './audio.ts';
 import { Stats, type CareerStore } from './career.ts';
 import { BYE_TEXT, COLORS, MAX_RACERS, PHASE_COUNTDOWN, PHASE_LOBBY, PHASE_RACING, PHASE_RESULTS } from './consts.ts';
 import { Input, type Action, type Nav } from './input.ts';
-import { DRIFT_T3, TOP_SPEED, type Controls } from './kart.ts';
+import { DRIFT_T3, LEGACY_TOP_SPEED, type Controls } from './kart.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { Prefs, DEFAULTS, type Settings } from './prefs.ts';
@@ -84,7 +86,7 @@ function setting<K extends keyof Settings>(key: K, value: Settings[K]): void {
 }
 
 function applySettings(): void {
-  sound.setVolumes(settings.fx, settings.music);
+  sound.setVolumes(settings.fx, settings.music, settings.engine);
   scene.setQuality(settings.quality);
   input.steerSpeed = settings.steer;
 }
@@ -130,7 +132,7 @@ const fx: Fx = {
       return;
     }
     session.notice(`Lap ${lap}   ${fmtTime(ms)}${best ? '   Best' : ''}`);
-    stats.lap(session.def.id, ms);
+    stats.lap(session.def.id, ms, session.top > LEGACY_TOP_SPEED);
   },
   finished(place, ms) {
     hud.finished(place, ms);
@@ -274,7 +276,7 @@ function particles(views: KartView[], dt: number): void {
 
 function audio(views: KartView[], inRace: boolean, speedAbs: number): void {
   const me = views.find((v) => v.me);
-  sound.engineUpdate(Math.min(1.3, speedAbs / TOP_SPEED), Math.max(0, controls.throttle), !!me?.boost, inRace && !!me);
+  sound.engineUpdate(Math.min(1.3, speedAbs / session.top), Math.max(0, controls.throttle), !!me?.boost, inRace && !!me);
   sound.driftUpdate(!!me && me.drift !== 0 && inRace, me?.driftLevel ?? 0);
   const cam = scene.camera;
   const rx = Math.cos(cam.rotation.y);
@@ -282,7 +284,7 @@ function audio(views: KartView[], inRace: boolean, speedAbs: number): void {
   const others = views.filter((v) => !v.me && !v.parked).map((v) => {
     const dx = v.x - cam.position.x;
     const dz = v.z - cam.position.z;
-    return { dist: Math.hypot(dx, dz), pan: (dx * rx + dz * rz) / (Math.hypot(dx, dz) + 1), speedFrac: Math.abs(v.speed) / TOP_SPEED };
+    return { dist: Math.hypot(dx, dz), pan: (dx * rx + dz * rz) / (Math.hypot(dx, dz) + 1), speedFrac: Math.abs(v.speed) / session.top };
   }).sort((a, b) => a.dist - b.dist).slice(0, 4);
   sound.othersUpdate(inRace ? others : []);
 }
@@ -323,6 +325,8 @@ function frame(): void {
   const showStart = phase === PHASE_LOBBY && screen === 'start';
   const views = showStart || !session.meta ? demoViews(now / 1000) : session.views(1);
   scene.signHidden = phase === PHASE_COUNTDOWN;
+  scene.top = session.top;
+  scene.podLayer.top = session.top;
   scene.tick(dt);
   scene.setKarts(views);
   scene.setSlicks(showStart || phase === PHASE_LOBBY ? [] : session.slicks);
@@ -346,7 +350,7 @@ function frame(): void {
         scene.snapChase(target);
         needSnap = false;
       }
-      scene.chase(target, dt, target.boost, settings.shake);
+      scene.chase(target, dt, target.boost, !settings.shake || prefersLessMotion());
     }
     if (inRace) updateHud(views, standings, target, racing);
   } else if (showStart) {
@@ -389,7 +393,7 @@ function updateHud(views: KartView[], standings: ReturnType<Session['standings']
   const endNote = end ? { text: endText(end, !done), seconds: end.seconds } : null;
   hud.update({
     speed: me ? Math.abs(me.speed) : 0,
-    speedFrac: me ? Math.abs(me.speed) / TOP_SPEED : 0,
+    speedFrac: me ? Math.abs(me.speed) / session.top : 0,
     mph: settings.mph,
     lap: mine ? Math.min(session.meta?.laps ?? 3, mine.lap) : 0,
     laps: session.meta?.laps ?? 3,

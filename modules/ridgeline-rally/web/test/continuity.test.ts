@@ -160,7 +160,7 @@ test('every number and table index read from a frame is checked', () => {
   const ev = parseEvents({ v: [['use', 1]] });
   assert.equal(ev[0].a.length, 6);
   assert.ok(ev[0].a.every((n) => Number.isFinite(n)));
-  const meta = parseMeta(JSON.parse(encodeMeta({ phase: 0, track: 99, laps: 3, bots: 0, level: 1, clock: 0, seq: 1, racers: [], people: [], watchers: [] })));
+  const meta = parseMeta(JSON.parse(encodeMeta({ phase: 0, track: 99, laps: 3, bots: 0, level: 1, clock: 0, top: 46, seq: 1, racers: [], people: [], watchers: [] })));
   assert.ok(meta && meta.track <= 2, `track ${meta?.track}`);
   const state = parseState({ k: [[40, 1e12, NaN, 0, 0, 0, 1 << 30, 5]], p: 9, c: -5, b: 1.5, d: [[1, 99, 0, 0, 0, 0, 99, 99]] });
   assert.ok(state);
