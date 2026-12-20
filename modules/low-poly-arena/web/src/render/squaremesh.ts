@@ -6,6 +6,7 @@ import { SQUARE_ID, AVENUE_X, BAND_Z, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from '..
 import { HOUSES, POLE_Z, RAMPS_SQ, SQ, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
 import { KIND } from '../survival/town.ts';
 import { GeoBuilder } from './geo.ts';
+import { props } from './squareprops.ts';
 import type { MapMeshes } from './mapmesh.ts';
 import { wedge } from './mapmesh.ts';
 import { chest, lever, straps } from './stationmesh2.ts';
@@ -196,6 +197,7 @@ export function buildSquareMeshes(world: World): MapMeshes {
   fires(p);
   inn(p);
   wires(p);
+  props(p, rnd);
   for (const [x, z, w, d] of [[12.5, 16.9, 5, 1.2], [-13, 16.9, 3, 1], [0, 18.3, 5, 0.8], [-30.3, 14, 1.4, 6], [30.3, -12, 1.4, 5], [-13.9, -12, 0.8, 5]]) rubble(p, x, z, w, d, rnd);
   crawls(p);
   steps(p);

@@ -2,11 +2,12 @@ import { Embers } from './embers.ts';
 import { AdditiveBlending, BoxGeometry, SpotLight, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { SQUARE_MAP, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
+import { SQUARE_MAP, STATIONS, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
-import { barricade } from './barricade.ts';
+import { wallGuns } from './wallguns.ts';
+import { barricade, plankGeometry } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
 import { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
@@ -69,7 +70,7 @@ export class SurvivalView {
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
   // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
-  private readonly torch = new SpotLight(0xffe2b8, 18, 14, 0.61, 0.6, 1.4);
+  private readonly torch = new SpotLight(0xffe2b8, 9, 14, 0.61, 1, 1.6);
   private flicker = 0;
   // The generator and the lamp: 0 nothing, 1 the generator runs, 2 the lamp is lit; and the way its beam points.
   private grid = 0;
@@ -102,7 +103,7 @@ export class SurvivalView {
     }
     for (const o of OPENINGS) {
       for (const p of planksOf(o)) {
-        const mesh = new Mesh(new BoxGeometry(p.w, p.h, PLANK_T), planks[p.slat % 2]);
+        const mesh = new Mesh(plankGeometry(p.w, p.h, PLANK_T, o.id * 8 + p.slat), timber);
         mesh.position.set(o.x + (o.dx === 0 ? p.u : p.out), p.v, o.z + (o.dx === 0 ? p.out : p.u));
         mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
         mesh.castShadow = mesh.receiveShadow = true;
@@ -123,6 +124,7 @@ export class SurvivalView {
       this.group.add(light);
       this.lights.push(light);
     }
+    this.group.add(wallGuns(STATIONS));
     this.beam = beamWedge();
     this.group.add(this.beam);
     if (layoutId() === SQUARE_MAP) {

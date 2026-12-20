@@ -17,6 +17,15 @@ try {
   await page.eval("(() => { const st = document.createElement('style'); st.textContent = '.sv .banner, .sv .wave, .sv .goal, .sv .count { display: none !important }'; document.head.append(st); })()");
   const put = (list, state = 3) => sv(`sv.foes = []; for (const [k, x, z, yaw] of ${JSON.stringify(list)}) { const f = sv.spawnFoe(k, 0, [x, z], true); if (!f) continue; f.body.x = x; f.body.z = z; f.yaw = yaw; f.hp = f.max = 1e9; f.speed = 0; f.state = ${state}; } return 0;`);
   const SET = process.env.SET ?? 'lineup';
+  if (process.env.WINDOW) {
+    await put([[0, -6, 25.7, 0], [0, -1.5, 26.5, 0]], 1);
+    for (const [name, c] of Object.entries({ win: { x: -6, y: 1.6, z: 29, yaw: 0, pitch: -0.03 }, wide: { x: -2, y: 1.7, z: 31, yaw: 0.25, pitch: -0.03 } })) {
+      await page.eval(`__arena.camera(${JSON.stringify(c)})`);
+      await sleep(1500);
+      await page.shot(`${SHOTS}/${SET}-${name}.png`);
+    }
+    process.exit(0);
+  }
   const FACE = Math.PI;
   const row = [0, 1, 2, 3, 4, 5, 6, 7].map((k, i) => [k, -6.5 + i * 0.95, 4 - (i % 2) * 1.8, FACE]);
   await put(row);
