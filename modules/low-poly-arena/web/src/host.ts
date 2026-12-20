@@ -71,6 +71,7 @@ export interface HostEnt {
   rejects: number;
   seen: number[];
   reloading: boolean;
+  reloads: number;
   scoped: boolean;
   brain?: BotBrain;
   fireLeft: number;
@@ -199,7 +200,7 @@ export class Host {
     const ent: HostEnt = {
       slot, kind, peer, name, body: newBody(0, 0, 0), yaw: 0, pitch: 0, hp: MAX_HP, alive: true, weapon: this.world.loadout[0], kills: 0, deaths: 0,
       respawnAt: 0, protectUntil: 0, rc: 1, lastFire: WEAPONS.map(() => -1e9), fireTat: WEAPONS.map(() => 0), ground: MAX_SPEED, mag: WEAPONS.map((w) => w.mag), reloadUntil: WEAPONS.map(() => 0), reloadFrom: WEAPONS.map(() => 0),
-      hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
+      hist: [], stance: { ...UPRIGHT }, phase: 0, lastStateT: this.t, rejects: 0, seen: [], reloading: false, reloads: -1, scoped: false, fireLeft: 0, waiting: false, queued: false, seatOrder: 0,
       nades: GRENADES_PER_LIFE, lastThrow: -1e9, seenThrows: [], zip: false,
     };
     this.ents.set(slot, ent);
@@ -559,15 +560,18 @@ export class Host {
     if (this.loadoutOf(ent).includes(msg.w)) ent.weapon = msg.w;
     if (msg.rc !== ent.rc) return;
     const crouch = (msg.f & FLAG_CROUCH) !== 0;
-    const wasReloading = ent.reloading;
-    ent.reloading = (msg.f & FLAG_RELOAD) !== 0;
+    const reloading = (msg.f & FLAG_RELOAD) !== 0;
+    const begun = reloading && (msg.rl === undefined ? !ent.reloading : msg.rl !== ent.reloads);
+    ent.reloading = reloading;
+    ent.reloads = msg.rl ?? ent.reloads;
     ent.scoped = (msg.f & FLAG_SCOPE) !== 0;
-    if (ent.reloading && !wasReloading && !WEAPONS[ent.weapon].melee) {
+    if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
+    // The shots come first: the one that emptied the gun is in the same message as the reload it set off.
+    for (const shot of msg.sh) this.handleShot(ent, shot);
+    if (begun && !WEAPONS[ent.weapon].melee) {
       ent.reloadFrom[ent.weapon] = this.t;
       ent.reloadUntil[ent.weapon] = this.t + reloadSeconds(WEAPONS[ent.weapon], ent.mag[ent.weapon]) * 1000 * 0.8 * (this.rules.reloadScale?.(this, ent) ?? 1);
     }
-    if (ent.alive) this.applyPosition(ent, msg, crouch, dtMs);
-    for (const shot of msg.sh) this.handleShot(ent, shot);
     for (const th of msg.g ?? []) this.bombs.claim(ent, th);
   }
 

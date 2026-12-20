@@ -575,7 +575,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: 1,
+      sq: 1, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useHeld || this.pickPending ? { v: (this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
