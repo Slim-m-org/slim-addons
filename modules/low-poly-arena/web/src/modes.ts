@@ -86,6 +86,8 @@ export interface GameMode {
   keepWeapon?: boolean;
   // How many players bots fill the room up to, when not the usual.
   botFill?: number;
+  // Bots fill only the seats of people who are playing, not those still on the start screen or watching.
+  fillByPlayers?: boolean;
   roundFrame?(host: Host): unknown;
   roundSave?(host: Host): unknown;
   roundAdopted?(host: Host, saved: unknown, elapsedMs: number): void;

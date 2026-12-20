@@ -23,6 +23,7 @@ export const BOMB_5V5: GameMode = {
   noDuel: true,
   seats: TEAM_SIZE * 2,
   botFill: TEAM_SIZE * 2,
+  fillByPlayers: true,
   ownClock: true,
   noRespawn: true,
   keepWeapon: true,

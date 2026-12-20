@@ -213,7 +213,7 @@ export class BombClient {
     this.hud.update({
       frame: f, myTeam, clockMs: s.clockLeftMs(), alive, size, kit,
       carrying: f.car === s.mySlot && f.ph === PH_LIVE, buyLeft: secs, menuOpen: this.menu.open, action,
-      work: wk ? { label: wk[1] === 0 ? 'Planting the charge' : 'Defusing', pct: wk[2], who: workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) } : null,
+      work: wk && workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) !== 'foe' ? { label: wk[1] === 0 ? 'Planting the charge' : 'Defusing', pct: wk[2], who: workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) === 'mine' ? 'mine' : 'team' } : null,
       placed: me.placed && v.playing, boardUp: v.showBoard,
     });
     this.hud.drawMarks(this.marks(f, side, v));

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dropSpot } from '../src/bomb/dropspot.ts';
 import { INTERMISSION_MS } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { worldOf } from '../src/maps.ts';
@@ -51,6 +52,7 @@ test('somebody opening the page in a live round never costs a bot that is still 
   const standing = [...h.ents.values()].filter((e) => e.kind === 1 && e.alive).map((e) => e.slot);
   assert.equal(standing.length, 8);
   h.addHuman('late', 'late');
+  press(h, 'late');
   run(h, 300);
   for (const s of standing) assert.ok(h.ents.get(s)?.alive, `bot ${s} is still in the round`);
   assert.equal(m.phase, PH_LIVE);
@@ -63,6 +65,7 @@ test('a bot that is already down is the one let go, and the next round settles t
   h.blast(down, 900, [down.body.x, down.body.y, down.body.z]);
   assert.equal(down.alive, false);
   h.addHuman('late', 'late');
+  press(h, 'late');
   assert.equal(h.ents.has(down.slot), false, 'the fallen bot made the room');
   nextRound(h, m);
   const all = [...h.ents.values()];
@@ -201,7 +204,7 @@ test('a page from before the mode keeps the room out of it, and an up to date on
   assert.equal(h.mode, MODE_BOMB);
 });
 
-test('an old page that turns up in a 5v5 room takes it back to free for all at the next round', () => {
+test('an old page that turns up in a 5v5 room takes it back to free for all at the next match', () => {
   const { h } = bombHost(0, 'a', 'b');
   h.addHuman('old', 'old');
   press(h, 'old', null);
@@ -326,4 +329,52 @@ test('Need says what is missing, in dollars', async () => {
   const { refusal } = await import('../src/bomb/shop.ts');
   assert.equal(refusal(freshKit(1500), ITEMS[rifle], ATTACK), 'Need $1,200');
   assert.equal(refusal(freshKit(800), ITEMS[HELMET_ITEM], ATTACK), 'Need $200');
+});
+
+test('a takeover does not cost live bots when new pages join, and the round is still live', () => {
+  const { h } = bombHost(2, 'a', 'b');
+  live(h);
+  const next = takeOver(h, ['a', 'b', 'new1', 'new2'], 100);
+  assert.equal(matchOf(next).phase, PH_LIVE);
+  assert.equal([...next.ents.values()].filter((e) => e.kind === 1 && e.alive).length, 8);
+});
+
+test('a bot that replaces a host who left waits for the next round instead of spawning into this one', () => {
+  const { h } = bombHost(2, 'a', 'b', 'c');
+  live(h);
+  const before = [...h.ents.values()].filter((e) => e.kind === 1).length;
+  const next = takeOver(h, ['b', 'c'], 100);
+  const bots = [...next.ents.values()].filter((e) => e.kind === 1);
+  assert.equal(bots.length, before + 1);
+  assert.equal(bots.filter((e) => e.alive).length, before, 'only the new one is down');
+});
+
+test('a bomb vote is never offered while a page from before the mode is here', () => {
+  const h = new Host(worldOf(0), { rnd: () => 0.5, bots: 0 });
+  h.stress = false;
+  const old = h.addHuman('old', 'old')!;
+  press(h, 'old', null);
+  h.addHuman('new', 'new');
+  press(h, 'new');
+  h.ballots.suggest(old, { mode: MODE_BOMB, map: 5, bots: 1, level: 1 });
+  assert.equal(h.ballots.open, null);
+});
+
+test('a charge dropped from the air never lands inside a box', () => {
+  const w = worldOf(5);
+  const crate = w.boxes.find((b) => !b.ramp && b.y1 > 0.8 && b.y1 < 1.2 && b.x1 - b.x0 < 2.5 && b.y0 === 0)!;
+  const at = { x: (crate.x0 + crate.x1) / 2, y: 3, z: (crate.z0 + crate.z1) / 2 };
+  const got = dropSpot(w, at, false);
+  const inside = w.boxes.some((b) => !b.ramp && b.y1 > 0.3 && got.x > b.x0 && got.x < b.x1 && got.z > b.z0 && got.z < b.z1);
+  assert.equal(inside, false);
+  assert.equal(got.y, 0);
+  assert.deepEqual(dropSpot(w, { x: 1, y: 0, z: 2 }, true), { x: 1, y: 0, z: 2 });
+});
+
+test('a page that is only watching does not cost a bot', () => {
+  const { h } = bombHost(2, 'a');
+  h.addHuman('w', 'w');
+  run(h, 300);
+  assert.equal([...h.ents.values()].filter((e) => e.kind === 1).length, 9);
+  assert.deepEqual([0, 1].map((t) => onTeam(h, t).length), [5, 5]);
 });

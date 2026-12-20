@@ -1,7 +1,8 @@
 import type { Host, HostEnt } from '../host.ts';
 import { teamOfEnt } from '../teams.ts';
 import { WEAPONS } from '../combat.ts';
-import { groundAt, type Spawn } from '../world.ts';
+import type { Spawn } from '../world.ts';
+import { dropSpot } from './dropspot.ts';
 import { ATTACK_SPAWNS, DEFEND_SPAWNS, siteAt, SPAWN_CENTRES } from './map.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type BombSave, type KitRec } from './pack.ts';
 import { BotOrders } from './orders.ts';
@@ -177,8 +178,8 @@ export class BombMatch {
   fell(victim: HostEnt): void {
     if (victim.slot !== this.carrier) return;
     this.carrier = -1;
-    const { x, z } = victim.body;
-    this.dropped = { x, y: victim.body.onGround ? victim.body.y : groundAt(this.host.world, x, z), z };
+    const { x, y, z } = victim.body;
+    this.dropped = dropSpot(this.host.world, { x, y, z }, victim.body.onGround);
     this.host.dirtyRoster();
   }
 

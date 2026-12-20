@@ -186,7 +186,7 @@ export class Host {
   }
 
   // A page from before the 5v5 mode cannot read its rooms, so the mode is not started while one is here.
-  private bombWaits(): boolean {
+  bombWaits(): boolean {
     return this.humans().some((e) => e.stated === true && e.bz !== true);
   }
 
@@ -305,7 +305,8 @@ export class Host {
     const extra = this.stress && !this.world.duel ? STRESS_BOTS : 0;
     if (this.bots === BOTS_OFF || (this.bots === BOTS_ALONE && playing > 1)) return extra;
     if (this.world.duel) return Math.max(0, DUEL_SEATS - Math.max(1, playing));
-    return Math.max(0, (this.rules.botFill ?? BOT_FILL_TOTAL) - people.length) + extra;
+    const here = this.rules.fillByPlayers ? people.filter((e) => !e.waiting && !e.queued).length : people.length;
+    return Math.max(0, (this.rules.botFill ?? BOT_FILL_TOTAL) - here) + extra;
   }
 
   // Seats people in the order they pressed Play. A duel that gets a new pair of people starts over for them.
@@ -361,8 +362,9 @@ export class Host {
 
   // `onMap` is the map the change is for, when it is a mode's map other than its first.
   setMode(mode: number, onMap?: number): void {
+    if (mode === MODE_BOMB && this.bombWaits()) return;
     this.later = null;
-    if (this.mode === mode || (mode === MODE_BOMB && this.bombWaits())) return;
+    if (this.mode === mode) return;
     const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
     if (this.t < ready) {
       this.later = { at: ready, go: () => this.setMode(mode, onMap) };
@@ -1083,6 +1085,8 @@ export class Host {
       }
     }
     this.rules.adoptedRoster?.(this, roster);
+    // The round comes back before anybody is seated, so seating never sees a match that has not begun.
+    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs, elapsedMs);
     this.seats.restore((roster.aw ?? []).map(([mb, name, kills, deaths, level, team]) => ({ mb, name, kills, deaths, level, team })));
     this.streaks.restore(streaks);
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);
@@ -1092,7 +1096,6 @@ export class Host {
     if (roster.rt) this.ballots.restoreRetry(roster.rt);
     this.rosterDirty = true;
     this.rules.adopted?.(this, roster.sv, seen);
-    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs, elapsedMs);
   }
 
   private addBotAt(slot: number, name: string): HostEnt {
