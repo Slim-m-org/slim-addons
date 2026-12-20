@@ -8,7 +8,8 @@ try {
   const a = await r.open('sound', 'u1', 'Ada');
   await sleep(3000);
   await agree([a], { mode: 2, map: Number(process.env.MAP ?? 3), bots: 0 });
-  await sleep(2500);
+  const map = Number(process.env.MAP ?? 3);
+  for (let i = 0; i < 40 && await a.eval('__arena.session().world.id') !== map; i++) await sleep(500);
   await a.eval('__arena.start()');
   await a.eval(`(() => {
     const seen = { sheet: 0, synth: 0 };
@@ -24,6 +25,7 @@ try {
   await a.eval('__arena.audio().loaded.then(() => 1)');
   const mb = await a.eval('__arena.audio().decodedBytes / 1e6');
   check(mb > 5 && mb < 40, `decoded sheets take ${mb.toFixed(1)} MB`);
+  for (let i = 0; i < 30 && !await a.eval('!!__arena.session().host?.ext.survival'); i++) await sleep(500);
   await a.eval('(() => { const sv = __arena.session().host.ext.survival; sv.breakMs = 100; return 0; })()');
   await sleep(30000);
   const seen = await a.eval('JSON.stringify(window.__seen)');
