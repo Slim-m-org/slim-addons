@@ -42,7 +42,7 @@ def clip(idx, name, path, start, dur, **o):
     wav = f'{WORK}/{idx:03d}_{name}.wav'
     chain = ['aformat=channel_layouts=mono', f'aresample={RATE}']
     if o.get('hp'): chain.append(f"highpass=f={o['hp']}")
-    if o.get('lp'): chain.append(f"lowpass=f={o['lp']}")
+    if o.get('lp'): chain += [f"lowpass=f={o['lp']}"] * 2
     if o.get('tail'): chain.append('aecho=0.8:0.6:70|140|260:0.35|0.25|0.15')
     pre = f'{WORK}/pre.wav'
     ff(['-ss', str(start), '-t', str(dur), '-i', src(path), '-af', ','.join(chain), '-ar', str(RATE), '-ac', '1', pre])
