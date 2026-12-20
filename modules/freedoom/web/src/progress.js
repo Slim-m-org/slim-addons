@@ -13,6 +13,7 @@ export function createProgress({ saves, ready = Promise.resolve(), now = () => D
   let entry = null;
   let manual = null;
   let generation = 0;
+  let known = false;
   /** @type {Promise<any>} */
   let refreshing = Promise.resolve();
 
@@ -23,11 +24,16 @@ export function createProgress({ saves, ready = Promise.resolve(), now = () => D
     get manual() {
       return manual;
     },
+    /** Whether the stored progress has been read at least once, so `entry` can be trusted. */
+    get known() {
+      return known;
+    },
     /** Reads both again. An answer that arrives after a newer entry was written does not replace it, and a read that failed changes nothing. */
     refresh() {
       const mine = ++generation;
       refreshing = (async () => {
         const [start, save] = await Promise.all([saves.readStart(), saves.describeManual()]);
+        if (!start?.unknown) known = true;
         if (mine !== generation) return { start, save };
         if (!start?.unknown) entry = start && !start.incompatible ? start : null;
         if (!save?.unknown) manual = save && !save.incompatible ? save : null;

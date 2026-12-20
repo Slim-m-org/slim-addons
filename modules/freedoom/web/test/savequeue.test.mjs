@@ -219,3 +219,38 @@ test('two pages of one person saving at different speeds and on different clocks
   }
   assert.equal(runs, 48);
 });
+
+test('a game begun without knowing what is stored never replaces progress that is further', async (t) => {
+  const r = rig(t);
+  await createSaveStore(r.connect(), r.options).storeStart(entry(6));
+  const relay = r.connect();
+  const saves = createSaveStore(relay, r.options);
+  relay.ready = false;
+  saves.guardStored(true);
+  await saves.storeStart(entry(1));
+  relay.ready = true;
+  relay.storeLimits = r.store.limits();
+  const flushed = await saves.flushUnsent();
+  assert.equal(flushed.ok, false);
+  assert.match(flushed.reason, /E1M6/);
+  assert.equal(stored(r, START_KEY).label, 'E1M6');
+  assert.equal(saves.hasUnsent, false);
+  assert.equal((await saves.storeStart(entry(2))).ok, false, 'the next level of the same game does not either');
+  assert.equal(stored(r, START_KEY).label, 'E1M6');
+  assert.equal((await saves.storeStart(entry(7))).ok, true, 'a level past it is kept');
+  assert.equal(stored(r, START_KEY).label, 'E1M7');
+});
+
+test('a new game the player agreed to replaces further progress, also when it is sent after a reconnect', async (t) => {
+  const r = rig(t);
+  const relay = r.connect();
+  const saves = createSaveStore(relay, r.options);
+  await saves.storeStart(entry(6));
+  relay.ready = false;
+  saves.guardStored(false);
+  await saves.storeStart(entry(1));
+  relay.ready = true;
+  relay.epoch = (relay.epoch ?? 0) + 1;
+  assert.equal((await saves.flushUnsent()).ok, true);
+  assert.equal(stored(r, START_KEY).label, 'E1M1');
+});

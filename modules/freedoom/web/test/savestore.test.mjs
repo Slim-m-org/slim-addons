@@ -78,7 +78,7 @@ test('leftovers of another copy of the game are cleared once they are old, and s
   r.clearFaults();
   const young = await saves.storeManual(pieces(13), 'E1M3');
   assert.equal(young.ok, false, 'the young pieces of the other copy are left alone, so there is no room');
-  assert.match(young.reason, /no room/);
+  assert.match(young.reason, /Try again in a minute/);
   r.advance(61000);
   assert.deepEqual(await saves.storeManual(pieces(13), 'E1M3'), { ok: true });
 });

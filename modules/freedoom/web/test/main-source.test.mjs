@@ -47,3 +47,13 @@ test('a game that stops closes the pause sheet and any question over it', () => 
   const body = code.slice(at, code.indexOf('\n}\n', at));
   assert.ok(body.includes('pauseMenu.close()') && body.includes('ask.cancel()'));
 });
+
+test('a game that begins without knowing the stored progress is marked so, before the engine starts', () => {
+  const at = code.indexOf('async function begin(');
+  const body = code.slice(at, code.indexOf('session.start(', at));
+  assert.match(body, /saves\.guardStored\(!progress\.known && !resume\)/);
+});
+
+test('the three ways to start a game go through one gate, so two cannot run at once', () => {
+  for (const id of ['play', 'continue', 'loadsave']) assert.match(code, new RegExp(`\\$\\('${id}'\\)\\.addEventListener\\('click', \\(\\) => starting\\(`));
+});

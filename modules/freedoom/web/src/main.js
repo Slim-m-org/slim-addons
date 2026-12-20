@@ -140,6 +140,7 @@ async function refreshSaves() {
 async function restoreFromRelay() {
   const flushed = await saves.flushUnsent();
   if (flushed?.ok) progress.adopt(flushed.entry);
+  if (flushed?.kept) toast(`Your progress was not kept: ${flushed.reason}`);
   await sync.connected();
   selected.level = null;
   drawStart();
@@ -164,6 +165,7 @@ function backToStart(sentence) {
 /** `resume` is a level-start entry, `loadBytes` the bytes of a save of your own. Sound is already unlocked by the tap. */
 async function begin({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
   $('play').disabled = true;
+  saves.guardStored(!progress.known && !resume);
   say($('start-status'), 'Starting');
   try {
     const data = await prepare();
@@ -327,8 +329,19 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+/** Runs one way of starting a game at a time, so a second tap cannot start another over the first. */
+async function starting(run) {
+  const buttons = [$('play'), $('continue'), $('loadsave')];
+  for (const b of buttons) b.disabled = true;
+  try {
+    await run();
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
 // The tap that starts a game is the one that may turn sound on, so each handler does that before it waits for anything.
-$('play').addEventListener('click', async () => {
+$('play').addEventListener('click', () => starting(async () => {
   audio.start();
   const level = selected.level;
   say($('start-status'), 'Checking your saved progress');
@@ -336,8 +349,8 @@ $('play').addEventListener('click', async () => {
   say($('start-status'), '');
   if (!(await mayReplaceProgress(level.warp.length === 2 ? level.warp[0] : 1, level.warp.at(-1)))) return;
   await begin({ warp: level.warp });
-});
-$('continue').addEventListener('click', async () => {
+}));
+$('continue').addEventListener('click', () => starting(async () => {
   audio.start();
   say($('start-status'), 'Loading your progress');
   const entry = await saves.readStart();
@@ -346,8 +359,8 @@ $('continue').addEventListener('click', async () => {
     return;
   }
   await begin({ warp: [entry.episode, entry.map], skill: entry.skill, resume: entry });
-});
-$('loadsave').addEventListener('click', async () => {
+}));
+$('loadsave').addEventListener('click', () => starting(async () => {
   audio.start();
   say($('start-status'), 'Loading your save');
   const found = await saves.readManual();
@@ -357,7 +370,7 @@ $('loadsave').addEventListener('click', async () => {
   }
   const m = /^E(\d)M(\d)$/.exec(found.label);
   await begin({ warp: m ? [Number(m[1]), Number(m[2])] : [1, 1], loadBytes: found.bytes });
-});
+}));
 $('leave').addEventListener('click', leave);
 $('leave2').addEventListener('click', leave);
 $('pick').addEventListener('click', () => $('file').click());

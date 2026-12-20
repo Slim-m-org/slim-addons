@@ -20,6 +20,7 @@ const newToken = () => Array.from({ length: 9 }, () => 'abcdefghijklmnopqrstuvwx
 const sameGame = (meta) => meta?.eng === ENGINE_SAVE_VERSION && meta?.data === DATA_ID;
 const kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
 const transient = (error) => error === 'busy' || error === 'offline';
+const depth = (e) => e.episode * 100 + e.map;
 const metaToken = (d) => (d?.v === 2 && typeof d.token === 'string' ? d.token : null);
 
 export const MISMATCH = 'This save was made with a different version of the game, so it cannot be loaded.';
@@ -33,6 +34,8 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock
   let wanted = null;
   /** The connection (welcome) on which the stored entry was last read. */
   let readOn = null;
+  /** True while the running game began without knowing what is stored, so a stored entry that is further stays. */
+  let guarded = false;
   /** Tokens known to be leftovers: ones this page replaced or gave up on. */
   const garbage = new Set();
   /** When this page first saw each unnamed token, by its own clock. */
@@ -148,7 +151,9 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock
         done = await write(pieceKey(mine, i), packed.pieces[i]);
       }
       if (!done.ok) {
+        const leftovers = [...firstSeen.keys()].some((name) => name !== mine);
         await giveUp(mine, i + 1);
+        if (done.error === 'full' && leftovers) return { ok: false, reason: 'Parts of an interrupted save still take up the room. Nothing was changed. Try again in a minute.' };
         return { ok: false, reason: done.error === 'full' ? 'The server has no room for this save next to your earlier one. Nothing was changed.' : 'The server did not take the save. Your earlier save is unchanged.' };
       }
     }
@@ -190,7 +195,15 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock
   async function startJob(entry) {
     if (wanted !== entry) return { ok: false, superseded: true };
     if (!api.available) return { ok: false, reason: api.unavailable };
-    if (readOn !== connection() && (await api.readStart())?.unknown) return { ok: false, reason: LATER };
+    if (guarded || readOn !== connection()) {
+      const held = await api.readStart();
+      if (held?.unknown) return { ok: false, reason: LATER };
+      if (guarded && held && !held.incompatible && depth(held) > depth(entry)) {
+        if (wanted === entry) wanted = null;
+        return { ok: false, kept: held, reason: `Continue stays at ${held.label}, which is further.` };
+      }
+      guarded = false;
+    }
     for (let i = 0; i < RETRIES; i++) {
       if (wanted !== entry) return { ok: false, superseded: true };
       const done = await relay.storeWrite(START_KEY, { v: 2, eng: ENGINE_SAVE_VERSION, data: DATA_ID, ...entry, at: Date.now() });
@@ -217,6 +230,10 @@ export function createSaveStore(relay, { retryMs = RETRY_MS, pause = wait, clock
       return relay.ready ? NO_STORE : OFFLINE;
     },
 
+    /** Called when a game begins; `true` when what is stored could not be checked first, so that it is not replaced by less. */
+    guardStored(on) {
+      guarded = on;
+    },
     /** Records the start of a level: where it is, the skill and what the player carries. Small, so it always fits. */
     storeStart(entry) {
       if (!api.available) {
