@@ -7,7 +7,7 @@ export function followHost(win = globalThis) {
   const doc = win.document;
   const own = (name) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(doc), name)?.get ?? Object.getOwnPropertyDescriptor(win.Document?.prototype ?? {}, name)?.get;
   const really = own('hidden');
-  if (!really || win.parent === win) return () => undefined;
+  if (!really || win.top === win.self) return () => undefined;
   let away = false;
   const hidden = () => away || really.call(doc);
   Object.defineProperty(doc, 'hidden', { configurable: true, get: hidden });
