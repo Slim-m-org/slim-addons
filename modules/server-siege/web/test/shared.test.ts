@@ -120,7 +120,7 @@ test('a hidden tab stops holding the speed down and stops blocking the early sta
   assert.equal(a.session.host!.speed, 1);
 });
 
-test('a hidden tab is played by a bot after a while so the seat is not wasted', () => {
+test('a hidden tab keeps its money for the person who earned it', () => {
   const room = new FakeRoom();
   const a = room.join('Ada');
   const b = room.join('Bo');
@@ -130,7 +130,8 @@ test('a hidden tab is played by a bot after a while so the seat is not wasted', 
   a.session.host!.sim!.players[1].money = 5000;
   b.session.command({ c: 'vis', hidden: true });
   room.run(12);
-  assert.ok(a.session.host!.sim!.towers.some((t) => t.slot === 1), 'the bot built for the hidden player');
+  assert.ok(!a.session.host!.sim!.towers.some((t) => t.slot === 1), 'nobody built for the hidden player');
+  assert.ok(a.session.host!.sim!.players[1].money >= 5000);
 });
 
 test('everything that changes the game for all is refused unless the host sent it', () => {
