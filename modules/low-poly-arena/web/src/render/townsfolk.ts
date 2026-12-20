@@ -3,6 +3,8 @@ import { FOES, type FoePart } from '../survival/foes.ts';
 // What the night map draws in place of the ice-blue kit: the same boxes a shot is tested against, recoloured as ragged townsfolk, plus dressing that carries no hit.
 export interface Drawn { box: FoePart['box']; color: number; glow: boolean; joint?: FoePart['joint'] }
 
+// The eyes are the one weak spot drawn at this multiplier; the chest embers and sacs use 2.2.
+const EYE_MUL = 2.5;
 const SKIN = 0xb9b56a;
 const SICK = 0xa3ad55;
 const EYE = 0xffe14a;
@@ -32,7 +34,7 @@ export function townsfolk(kind: number): Drawn[] {
   const out: Drawn[] = [];
   FOES[kind].parts.forEach((p, i) => {
     const color = PAINT[kind][i] ?? p.color;
-    if (p.glow && p.weak && p.joint === 'head') out.push(...eyes(p, color));
+    if (p.glow && p.weak && p.mul === EYE_MUL) out.push(...eyes(p, color));
     else out.push({ box: p.box, color, glow: p.glow === true, joint: p.joint });
   });
   return out;

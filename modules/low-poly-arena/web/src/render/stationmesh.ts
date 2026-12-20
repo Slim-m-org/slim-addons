@@ -183,8 +183,8 @@ function cabinet(p: Parts, s: Station): void {
 function rack(p: Parts, s: Station): void {
   const out = [-Math.sin(s.yaw), -Math.cos(s.yaw)];
   const side = [out[1], -out[0]];
-  const a = [s.x + side[0] * -0.8, s.z + side[1] * -0.8];
-  const b = [s.x + side[0] * 0.8 + out[0] * 0.1, s.z + side[1] * 0.8 + out[1] * 0.1];
+  const a = [s.x + side[0] * -0.8 - out[0] * 0.05, s.z + side[1] * -0.8 - out[1] * 0.05];
+  const b = [s.x + side[0] * 0.8 + out[0] * 0.05, s.z + side[1] * 0.8 + out[1] * 0.05];
   p.dull.block(Math.min(a[0], b[0]), 1.0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), 1.9, Math.max(a[1], b[1]), 0x4a3b2c, 0.01);
 }
 

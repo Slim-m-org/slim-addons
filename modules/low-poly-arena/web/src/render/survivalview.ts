@@ -9,7 +9,7 @@ import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
 import { wallGuns } from './wallguns.ts';
 import { barricade, plankGeometry } from './barricade.ts';
 import { FoeRenderer } from './foemesh.ts';
-import { RiggedFoes } from './foerig.ts';
+import type { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
 import { LAMPS } from '../survival/layout.ts';
@@ -65,7 +65,8 @@ export class SurvivalView {
   private readonly gates: Gate[] = [];
   private readonly chips: Chip[] = [];
   private readonly foes = new FoeRenderer();
-  private readonly rigs = new RiggedFoes(layoutId() === SQUARE_MAP);
+  // The skinned foes are loaded after the page is up, and a host without the model files keeps the boxes.
+  private rigs: RiggedFoes | null = null;
   private readonly snow = snowfall();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
@@ -133,7 +134,12 @@ export class SurvivalView {
     }
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
-    this.group.add(this.foes.group, this.rigs.group, this.snow, stars(), this.night.group, this.embers.group);
+    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.embers.group);
+    const night = layoutId() === SQUARE_MAP;
+    import('./foerig.ts').then((m) => {
+      this.rigs = new m.RiggedFoes(night);
+      this.group.add(this.rigs.group);
+    }, () => undefined);
   }
 
   private open(gate: number): boolean {
@@ -211,7 +217,7 @@ export class SurvivalView {
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.embers.update(dt);
-    if (this.rigs.ready) {
+    if (this.rigs?.ready) {
       this.foes.hide();
       this.rigs.update(views, dt);
     } else this.foes.update(views, dt);

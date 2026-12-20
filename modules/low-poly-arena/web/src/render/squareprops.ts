@@ -6,7 +6,7 @@ const WAX = 0xe6dcc0;
 const FLAME = 0xffc060;
 const STAVE = 0x4e3a28;
 const HOOP = 0x2a2d31;
-const SHEET = 0xb9b4a6;
+const SHEET = 0x8a867a;
 const SILL = 0.6;
 
 function candle(p: Parts, x: number, y: number, z: number, h: number): void {
