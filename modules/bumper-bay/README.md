@@ -39,7 +39,14 @@ The host's page can run bots, so there is always someone to bump.
   - Bounce pad (item): dropped where you are, flings any rival who rolls over it (never you or your team).
   - Shockwave (item): pushes every nearby boat away, including from under a hop.
   - Anchor (item): holds you still and heavy for a moment, so nothing moves you and a rammer is thrown back.
-- Five arenas, each with its own shape and hazard: Pond, Whirlpool (a drain and a current), Crossroads (four arms and rocks), Rapids (a current that swings and rocks) and Twin isles (two islands and a plank that gives way).
+- Five arenas, each with its own shape and hazard: Pond, Whirlpool (a drain and a current), Crossroads (four wide arms round an open middle that shorten and round off with the tide), Rapids (a river whose banks run opposite ways and swing, a still middle and four rocks) and Twin isles (two big pools joined by a wide neck that closes, then slide together into one pool as the tide drops).
+- Pages of different versions can share a room.
+  Crossroads and Rapids were reworked under new ids (6, 7 and 8); the old shapes stay in the code as ids 2, 3 and 4 for rooms an older page leads.
+  Every page sends the arena set it can draw (`ca`) with its seat message and its input, and the host plays a reworked map only when every page in the room has said it knows it, otherwise the map it replaced, so an older page is never shown a shape the host is not playing.
+  The state message keeps ids an older page can draw in `ar` and `cfg`, and the real map and setting in `nw`, which newer pages prefer; a host or page that takes over restores the real pair.
+  A round on a map that a page which has just joined cannot draw is played again on the one it replaced, and the lobby picks again whenever a page comes, goes or changes what it says it can draw.
+  A page that is handed an id it does not know shows "Newer map" and the pond outline instead of another shape.
+  A new map must get a new id, a `gen` and an `older` id, and `ARENA_GEN` goes up with it.
 - Three modes: Last boat, Teams (Gold and Navy, the last team afloat wins) and King of the raft (hold the moving raft alone; the seconds needed fall from 20 with two boats to 6 with eight, so a round takes about half a minute to a minute; boats come back after a short wait).
 - Every round has a hard limit (90 seconds, 75 for the raft). Twin isles' islands shrink to nothing as the water collapses, and at the limit the boat or team further from the edge wins.
 - Teams colour the hulls (Gold, Navy) and keep your personal colour on the pilot; the countdown says "You are Gold" and the results show each team.

@@ -2,7 +2,7 @@ import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_STAGGER, ST_STUN } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
@@ -134,10 +134,15 @@ export function runFlinch(f: Foe, dmg: number): void {
   f.guard = 1.6;
 }
 
+// A call brings foes of this wave in early, so the count never climbs; only a boss with nobody left to come brings new ones.
 export function runSummon(game: SurvivalGame, by: Foe, kind: number, n: number): void {
   for (let i = 0; i < n; i++) {
+    if (game.foes.length >= 32) return;
+    const due = game.queue.findIndex((k) => k === KIND_COMMON || k === KIND_SKITTER);
+    if (due < 0 && by.kind !== KIND_BOSS) return;
+    const next = due < 0 ? kind : game.queue.splice(due, 1)[0];
     const a = (i / n) * Math.PI * 2 + by.yaw;
-    game.spawnFoe(kind, by.op, [by.body.x + Math.sin(a) * 2.6, by.body.z + Math.cos(a) * 2.6], true);
+    game.spawnFoe(next, by.op, [by.body.x + Math.sin(a) * 2.6, by.body.z + Math.cos(a) * 2.6], true);
   }
 }
 

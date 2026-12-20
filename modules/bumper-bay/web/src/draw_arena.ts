@@ -1,4 +1,4 @@
-import { TWIN_C, WHIRL_HOLE, plusHalf, rapidsHalf, twinBridge, twinR, whirlR } from './arena.ts';
+import { TWIN_C, WHIRL_HOLE, plusHalf, poolC, poolR, rapidsHalf, twinBridge, twinR, whirlR } from './arena.ts';
 import type { Arena } from './arena.ts';
 import * as C from './consts.ts';
 import { MOD_GALE } from './rules.ts';
@@ -15,6 +15,9 @@ const LOOKS: Look[] = [
   { water: ['#7fd6cf', '#3aa0b0', '#1f6f92'], deep: '#0c2a3a', foam: '240,252,255' },
   { water: ['#6fe6e0', '#2ab4d2', '#1b8fc0'], deep: '#0b2c44', foam: '240,255,255' },
 ];
+// A reworked map keeps the colours of the one it replaced, so a room looks the same to people who know it.
+const LOOK_OF: Record<number, number> = { 6: 2, 7: 3, 8: 4 };
+const lookOf = (a: Arena): Look => LOOKS[LOOK_OF[a.id] ?? a.id] ?? LOOKS[0];
 
 function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   g.moveTo(x + r, y);
@@ -35,6 +38,81 @@ function roundedPoly(g: CanvasRenderingContext2D, pts: Array<[number, number]>, 
   g.closePath();
 }
 
+const STEPS = 240;
+type Outline = Float64Array[];
+
+function circlePoly(cx: number, r: number): Float64Array {
+  const out = new Float64Array(STEPS * 2);
+  for (let i = 0; i < STEPS; i++) {
+    const an = (i / STEPS) * Math.PI * 2;
+    out[i * 2] = cx + Math.cos(an) * r;
+    out[i * 2 + 1] = Math.sin(an) * r;
+  }
+  return out;
+}
+
+// Walks out along rays from one point to where the distance function crosses zero; `march` first steps to the edge, for shapes a ray can leave and re-enter.
+function rays(a: Arena, ring: number, t: number, ox: number, oy: number, far: number, march: boolean): Float64Array {
+  const out = new Float64Array(STEPS * 2);
+  for (let i = 0; i < STEPS; i++) {
+    const an = (i / STEPS) * Math.PI * 2;
+    const ux = Math.cos(an);
+    const uy = Math.sin(an);
+    let lo = 0;
+    let hi = far;
+    if (march) {
+      while (lo + 0.8 < far && a.sdf(ox + ux * (lo + 0.8), oy + uy * (lo + 0.8), t, ring) > 0) lo += 0.8;
+      hi = Math.min(far, lo + 0.8);
+    }
+    for (let k = 0; k < (march ? 10 : 14); k++) {
+      const mid = (lo + hi) / 2;
+      if (a.sdf(ox + ux * mid, oy + uy * mid, t, ring) > 0) lo = mid;
+      else hi = mid;
+    }
+    out[i * 2] = ox + ux * lo;
+    out[i * 2 + 1] = oy + uy * lo;
+  }
+  return out;
+}
+
+// The edge of the water in world units: one loop, or two pools that have not met.
+function edgeOf(a: Arena, rg: number, t: number): Outline {
+  const ring = Math.max(0.1, rg);
+  const far = Math.max(a.half[0], a.half[1]) * 1.2;
+  if (a.id === 8 && a.sdf(0, 0, t, ring) <= 0) return [circlePoly(-poolC(ring), poolR(ring)), circlePoly(poolC(ring), poolR(ring))];
+  return [rays(a, ring, t, 0, 0, far, a.id === 8)];
+}
+
+// None of the star-shaped arenas depends on the clock, only on the tide. The full-size shape never changes, and the current one is asked for several times a frame, so neither is walked twice.
+const fullEdges = new Map<number, Outline>();
+const recent: Array<{ key: string; edge: Outline }> = [];
+function outline(a: Arena, rg: number, t: number): Outline {
+  if (rg >= C.R0 && t === 0) {
+    const full = fullEdges.get(a.id) ?? edgeOf(a, C.R0, 0);
+    fullEdges.set(a.id, full);
+    return full;
+  }
+  const key = `${a.id}|${rg.toFixed(3)}`;
+  const hit = recent.find((r) => r.key === key);
+  if (hit) return hit.edge;
+  const edge = edgeOf(a, rg, t);
+  recent.unshift({ key, edge });
+  recent.length = Math.min(recent.length, 3);
+  return edge;
+}
+
+function starPath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, rg: number, t: number): void {
+  for (const loop of outline(a, rg, t)) {
+    for (let i = 0; i < STEPS; i++) {
+      const px = cam.cx + loop[i * 2] * cam.s;
+      const py = cam.cy + loop[i * 2 + 1] * cam.s;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+  }
+}
+
 // The outline of the water, in canvas pixels; every arena traces the same way so one routine can fill, clip and stroke it.
 export function tracePath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, rg: number, t: number): void {
   const { cx, cy, s } = cam;
@@ -50,7 +128,8 @@ export function tracePath(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, 
   } else if (a.id === 3) {
     const [hw, hh] = rapidsHalf(Math.max(0.1, rg));
     g.roundRect(cx - hw * s, cy - hh * s, hw * 2 * s, hh * 2 * s, Math.min(3.2, hh) * s);
-  } else twin(g, cam, rg, t);
+  } else if (a.id === 6 || a.id === 7 || a.id === 8) starPath(g, cam, a, rg, t);
+  else twin(g, cam, rg, t);
 }
 
 function twin(g: CanvasRenderingContext2D, cam: ArenaCam, rg: number, t: number): void {
@@ -165,6 +244,38 @@ function drift(g: CanvasRenderingContext2D, cam: ArenaCam, dx: number, dy: numbe
   g.restore();
 }
 
+// One row of arrows per stretch of river, each riding the way that row's water runs, so the still middle and the opposite banks can be read.
+function lanes(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, simT: number, t: number): void {
+  g.save();
+  g.translate(cam.cx, cam.cy);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.lineWidth = Math.max(1.5, cam.s * 0.12);
+  const span = 6.5;
+  for (let row = -3; row <= 3; row++) {
+    const y = row * 3.3;
+    const f = a.flow(0, y, simT)[0];
+    const len = Math.abs(f);
+    if (len < 0.6) continue;
+    const dir = Math.sign(f);
+    g.strokeStyle = `rgba(255,255,255,${Math.min(0.3, 0.06 + len * 0.05)})`;
+    const slide = (((t * Math.min(4, len) * 0.9) % span) + span) % span * dir;
+    for (let col = -4; col <= 4; col++) {
+      const px = (col * span + slide + (row % 2) * 3.2) * cam.s;
+      g.save();
+      g.translate(px, y * cam.s);
+      g.scale(dir, 1);
+      g.beginPath();
+      g.moveTo(-0.5 * cam.s, -0.45 * cam.s);
+      g.lineTo(0.35 * cam.s, 0);
+      g.lineTo(-0.5 * cam.s, 0.45 * cam.s);
+      g.stroke();
+      g.restore();
+    }
+  }
+  g.restore();
+}
+
 function swirl(g: CanvasRenderingContext2D, cam: ArenaCam, t: number): void {
   g.save();
   g.translate(cam.cx, cam.cy);
@@ -228,13 +339,14 @@ function rocks(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena): void {
   }
 }
 
-function dashedAhead(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, ahead: number, t: number): void {
+// The line is the edge as it will be in a few seconds of the round, so its shape takes round time and only the dashes take page time.
+export function dashedAhead(g: CanvasRenderingContext2D, cam: ArenaCam, a: Arena, ahead: number, simT: number, t: number): void {
   g.save();
   g.setLineDash([cam.s * 0.5, cam.s * 0.6]);
   g.lineDashOffset = -t * cam.s * 0.6;
   g.strokeStyle = 'rgba(255,255,255,0.32)';
   g.lineWidth = Math.max(1.5, cam.s * 0.08);
-  tracePath(g, cam, a, ahead, t);
+  tracePath(g, cam, a, ahead, simT);
   g.stroke();
   g.restore();
 }
@@ -243,7 +355,7 @@ export interface PondScene { arena: Arena; ring: number; ahead: number; simT: nu
 
 export function drawArena(g: CanvasRenderingContext2D, cam: ArenaCam, sc: PondScene): void {
   const a = sc.arena;
-  const look = LOOKS[a.id] ?? LOOKS[0];
+  const look = lookOf(a);
   bank(g, cam, a);
   drain(g, cam, a, look, sc.t);
   g.save();
@@ -259,12 +371,13 @@ export function drawArena(g: CanvasRenderingContext2D, cam: ArenaCam, sc: PondSc
   caustics(g, cam, a, sc.t);
   if (a.id === 1) swirl(g, cam, sc.t);
   if (a.id === 3) drift(g, cam, a.flow(0, 0, sc.simT)[0], 0, 3.2, sc.t);
+  if (a.id === 7) lanes(g, cam, a, sc.simT, sc.t);
   if (sc.mod === MOD_GALE) {
     const [wx, wy] = windAt(sc.simT);
     drift(g, cam, wx, wy, 5, sc.t * 1.4);
   }
   g.restore();
   edgeFoam(g, cam, a, sc.ring, sc.simT, look, sc.shrinking);
-  if (sc.ahead > 0.5 && sc.ahead < sc.ring - 0.2) dashedAhead(g, cam, a, sc.ahead, sc.t);
+  if (sc.ahead > 0.5 && sc.ahead < sc.ring - 0.2) dashedAhead(g, cam, a, sc.ahead, sc.simT + 5, sc.t);
   rocks(g, cam, a);
 }

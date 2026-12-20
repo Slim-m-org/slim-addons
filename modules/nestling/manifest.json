@@ -2,10 +2,26 @@
   "schema": 1,
   "id": "nestling",
   "name": "Nestling",
-  "version": "0.1.3",
+  "version": "0.1.5",
   "summary": "An engine building board game for 1 to 5 players about welcoming birds to a valley, with bots, goals and a Short or Full game.",
   "description": "Launch it from the apps menu and a Play button opens a turn based board game inside the app. Each player tends a valley of four habitats: canopy, reeds, heath and crag. On your turn you forage for food, welcome a bird from your hand, lay eggs, or study for more cards. Birds react to what happens, so a good valley chains its birds into long turns. The game has 105 birds, four rounds (Short, 18 turns each) or six (Full, 30 turns each), chosen by the host, with a known weather each round, round goals scored by rank and a private goal each player chooses at the start. Bots fill empty seats, and a bot can play for anyone who is away. Undo works until something hidden, like a card from the deck, is revealed. There is a short interactive lesson and a rules page, and it works with a mouse, a keyboard, a pen or touch on a phone. Tables are saved in this space as they go, so a game can be picked up later or after the host leaves. The game is one self-contained page that runs on each member's device and talks only to this server's realtime relay. The page sees the display names of the people playing, can pass messages between them, keeps each player's own settings on the server, and saves the table's move list and its random seed in the space's shared data, which anyone in the space can read, so a reader can work out every hand and the deck. The host player's page is trusted with the match: it holds the deck and every hand, so a modified page can cheat. A player who drops gets their seat back when they rejoin, matched by the member id the server gives each person in this module. Where the server gives none, the display name is used, and only when exactly one away seat has it. A tab hidden for a while is played by a bot until it comes back. The table keeps at most five seats. It is meant for games among friends.",
   "changelog": [
+    {
+      "version": "0.1.5",
+      "changes": [
+        "Holding the mouse over a bird shows the whole card and keeps it there, also while other people play.",
+        "A Deck button shows how many cards are left, what has been discarded and every bird in the game, with a search.",
+        "Your turn is hard to miss: the bar lights up, there is a sound, and a notice when the game is out of sight.",
+        "Nudge reaches the person everybody is waiting for, with a sound and a line on their screen.",
+        "Selling a card can no longer be undone, since everybody has seen it by then."
+      ]
+    },
+    {
+      "version": "0.1.4",
+      "changes": [
+        "A bot plays for somebody who left only when a person at the table says so, and they get their seat back when they return."
+      ]
+    },
     {
       "version": "0.1.3",
       "changes": [
@@ -51,7 +67,7 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/nestling/0.1.3/module.wasm",
+    "path": "modules/nestling/0.1.5/module.wasm",
     "sha256": "16822dff52ab9e7e0e7ccdacd242d5ab20c200b297b43909ab1f46bca6928e10"
   },
   "web_app": {
@@ -60,8 +76,8 @@
     "max_players": 5,
     "shared_data": true,
     "artifact": {
-      "path": "modules/nestling/0.1.3/app.html",
-      "sha256": "c52a54ef0782fcd452dff44e0bd6fbc4c053eb464a42e4b783a47b37f3e40798"
+      "path": "modules/nestling/0.1.4/app.html",
+      "sha256": "7a9630d486f49c1d74a935bf96cec89bf43f6f85ad23151896078246edd5e1c2"
     }
   },
   "permissions": [

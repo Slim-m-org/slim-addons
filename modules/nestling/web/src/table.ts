@@ -205,6 +205,13 @@ export class Table {
     return true;
   }
 
+  // Someone seated lets a bot play for a person who is away and holds everybody up.
+  cover(pid: string, i: number): boolean {
+    if (!this.g || this.seatOf(pid) < 0 || !this.away()[i]) return false;
+    this.covered.add(i);
+    return true;
+  }
+
   addBot(): void {
     if (this.g || this.seats.length >= MAX_SEATS) return;
     const used = new Set(this.seats.map((s) => s.name));

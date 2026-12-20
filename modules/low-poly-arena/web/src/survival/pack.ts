@@ -69,6 +69,9 @@ export interface SvFrame {
   breakMs: number;
   kills: number;
   earned: number;
+  // Tenths of a second since the first wave began, 0 from a host that does not count them, and the most players the run has had at once.
+  time: number;
+  crew: number;
   boards: number[];
   doors: number;
   // 0 dark, 1 the generator runs, 2 the lamp is lit; and where its beam points in hundredths of a radian.
@@ -93,6 +96,8 @@ export interface SvSave extends Omit<SvFrame, 'foes' | 'left'> {
 }
 
 const YAW_STEPS = 128;
+// A day of play, in tenths of a second.
+const MAX_TIME = 864000;
 const CM = 48;
 
 const clampInt = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v)));
@@ -159,7 +164,7 @@ const packPlayer = (p: SvPlayer): number[] => [
 
 export function frameToWire(f: SvFrame): unknown {
   return {
-    sp: f.special, bf: f.buffs.map(packBuff), dp: f.drops.map(packDrop), w: f.wave, ph: f.phase, n: f.left, tm: Math.round(f.breakMs), k: f.kills, ea: f.earned, bd: packBoards(f.boards), dr: f.doors,
+    sp: f.special, bf: f.buffs.map(packBuff), dp: f.drops.map(packDrop), w: f.wave, ph: f.phase, n: f.left, tm: Math.round(f.breakMs), k: f.kills, ea: f.earned, rt: clampInt(f.time, 0, MAX_TIME), cr: f.crew, bd: packBoards(f.boards), dr: f.doors,
     f: f.foes.map((r) => packFoe(r)), p: f.players.map(packPlayer),
     ex: f.exit | (f.won ? 2 : 0) | (f.iron ? 4 : 0) | (f.power << 3), bm: f.beam, sc: f.steam, sk: f.strike, pd: f.pad, tr: f.traps,
   };
@@ -228,14 +233,14 @@ export function parseFrame(d: unknown): SvFrame {
   const ex = int(d.ex, 0, 31);
   return {
     special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
-    wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
+    wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), left: int(d.n, 0, 9999), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999), time: int(d.rt ?? 0, 0, MAX_TIME), crew: int(d.cr ?? 0, 0, 12),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), foes, players: list(d.p, 12).map(parsePlayer),
   };
 }
 
 export function saveToWire(s: SvSave): unknown {
   return {
-    sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: clampInt(s.wave, 0, 9999), ph: s.phase, tm: clampInt(s.breakMs, 0, 600000), k: clampInt(s.kills, 0, 999999), ea: clampInt(s.earned, 0, 99999999), bd: packBoards(s.boards), dr: s.doors, q: s.queue,
+    sp: s.special, bf: s.buffs.map(packBuff), dp: s.drops.map(packDrop), w: clampInt(s.wave, 0, 9999), ph: s.phase, tm: clampInt(s.breakMs, 0, 600000), k: clampInt(s.kills, 0, 999999), ea: clampInt(s.earned, 0, 99999999), rt: clampInt(s.time, 0, MAX_TIME), cr: s.crew, bd: packBoards(s.boards), dr: s.doors, q: s.queue,
     p: s.players.map((p) => [...packPlayer(p), clampInt(p.earned, 0, 99999999)]),
     ...(s.keys && s.keys.length > 0 ? { pk: s.keys.map(cutKey) } : {}), ex: s.exit | (s.won ? 2 : 0) | (s.iron ? 4 : 0) | (s.power << 3), pd: s.pad, tr: s.traps, sk: s.strike, sc: s.steam,
     ...(s.stash && s.stash.length > 0 ? { sh: s.stash.map((e) => [cutKey(e.key), ...packPlayer(e.p), clampInt(e.p.earned, 0, 99999999)]) } : {}),
@@ -248,7 +253,7 @@ export function parseSave(d: unknown): SvSave {
   const ex = int(d.ex, 0, 31);
   return {
     special: int(d.sp, 0, 3), buffs: parseBuffs(d.bf), drops: parseDrops(d.dp), exit: ex & 1, won: (ex & 2) !== 0, iron: (ex & 4) !== 0, power: Math.min(2, ex >> 3), beam: int(d.bm ?? 0, 0, 629), steam: int(d.sc ?? 0, 0, 3599), strike: int(d.sk ?? STRIKE_NONE, -200, STRIKE_NONE), pad: int(d.pd, 0, 100), traps: parseTraps(d.tr),
-    wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999),
+    wave: int(d.w, 0, 9999), phase: int(d.ph, 0, 2), breakMs: int(d.tm, 0, 600000), kills: int(d.k, 0, 999999), earned: int(d.ea, 0, 99999999), time: int(d.rt ?? 0, 0, MAX_TIME), crew: int(d.cr ?? 0, 0, 12),
     boards: parseBoards(d.bd), doors: int(d.dr, 0, MAX_DOOR_MASK), queue: q.map((n) => int(n, 0, 999)),
     players: list(d.p, 12).map((v) => {
       const a = list(v, 15);

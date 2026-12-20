@@ -4,6 +4,7 @@ import { rayEntity } from './hitbox.ts';
 import { BLADE, HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, type WeaponDef, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { Career } from './career.ts';
+import { NightWatch } from './survival/nights.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
 import { HitFeel } from './hitfeel.ts';
 import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
@@ -143,7 +144,8 @@ function chooseKit(kit: Kit): void {
   prefs.changed();
 }
 
-const career = new Career(() => net, (rows) => ui.board.show(rows));
+const nightWatch = new NightWatch();
+const career = new Career(() => net, (rows, nights) => ui.board.show(rows, nights));
 const camos = new CamoControl(ui, career, () => session, () => renderer, (text) => ui.showNotice(text), Math.random);
 const streakHud = new StreakHud(ui.extras, ui.leftCol);
 const numbers = new DamageNumbers(ui.extras);
@@ -476,6 +478,12 @@ function startNet(): void {
 function boot(): void {
   session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
   survival = new SurvivalClient(session, audio);
+  session.sv.heard = (z) => {
+    const night = nightWatch.step(session.world.id, z, session.mySlot);
+    if (!night) return;
+    career.nights.add(night);
+    career.save(performance.now(), true);
+  };
   if (!hasWebGl()) {
     ui.fatal('WebGL is not available', 'This game draws in 3D with WebGL, and this browser or device has it turned off or does not support it. Try another browser, or enable hardware acceleration.');
     return;

@@ -11,7 +11,7 @@ try {
   const page = await r.open('square', 'u1', 'Ada', { width: w, height: h });
   await sleep(2500);
   await page.eval("__arena.session().setOption('mode', 2)");
-  await sleep(3500);
+  for (let i = 0; i < 120 && !(await page.eval('!!__arena.session().host?.ext?.survival && __arena.session().world.id === 4')); i++) await sleep(250);
   await page.eval('__arena.start()');
   await page.eval(`__arena.setQuality(${process.env.QUALITY ?? 3})`);
   const sv = (code) => page.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);

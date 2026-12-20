@@ -13,11 +13,12 @@ export interface BotMind {
   dash: boolean;
   use: boolean;
   hop: boolean;
+  still: number;
   rng: () => number;
 }
 
 export function newMind(seed: number, skill: number): BotMind {
-  return { skill: clamp(skill, 0, 1), clock: 0, mx: 0, my: 0, dash: false, use: false, hop: false, rng: mulberry32(seed) };
+  return { skill: clamp(skill, 0, 1), clock: 0, mx: 0, my: 0, dash: false, use: false, hop: false, still: 0, rng: mulberry32(seed) };
 }
 
 const norm = (x: number, y: number): [number, number] => {
@@ -122,8 +123,46 @@ function pogoHop(me: Boat, mind: BotMind, foe: Boat | null, foeDist: number): vo
   if (foeDist < C.LAND_R + 0.4 && foeDist > 1.2 && mind.rng() < 0.4 + mind.skill * 0.5) mind.hop = true;
 }
 
+// Bends the heading round any rock close ahead, so a bot slides past it instead of pushing into it.
+function avoidRocks(sim: Sim, me: Boat, mind: BotMind): void {
+  const len = Math.hypot(mind.mx, mind.my);
+  if (len < 0.1) return;
+  for (const r of sim.arena.rocks) {
+    const dx = r.x - me.x;
+    const dy = r.y - me.y;
+    const d = Math.hypot(dx, dy);
+    const reach = r.r + C.BOAT_R + 2.6;
+    if (d > reach || d < 1e-3) continue;
+    const ahead = (dx * mind.mx + dy * mind.my) / (d * len);
+    if (ahead < 0.25) continue;
+    const side = dx * mind.my - dy * mind.mx > 0 ? -1 : 1;
+    const bend = (1 - d / reach) * 1.6 * ahead;
+    mind.mx += (-dy / d) * side * -bend;
+    mind.my += (dx / d) * side * -bend;
+  }
+  const [nx, ny] = norm(mind.mx, mind.my);
+  mind.mx = nx;
+  mind.my = ny;
+}
+
+// A bot held against something for a second turns aside, so it is never parked.
+function unstick(me: Boat, mind: BotMind, dt: number): void {
+  const slow = Math.hypot(me.vx, me.vy) < 1 && Math.hypot(mind.mx, mind.my) > 0.3;
+  mind.still = slow ? mind.still + dt : 0;
+  if (mind.still < 0.9) return;
+  mind.still = 0;
+  const side = mind.rng() < 0.5 ? -1 : 1;
+  [mind.mx, mind.my] = norm(-mind.my * side, mind.mx * side);
+}
+
 // Decides a heading a few times a second; the output holds between decisions so a bot moves like a person, not a jitter.
-function decide(sim: Sim, me: Boat, mind: BotMind): void {
+function decide(sim: Sim, me: Boat, mind: BotMind, dt: number): void {
+  aim(sim, me, mind);
+  avoidRocks(sim, me, mind);
+  unstick(me, mind, dt);
+}
+
+function aim(sim: Sim, me: Boat, mind: BotMind): void {
   mind.dash = false;
   mind.use = false;
   mind.hop = false;
@@ -182,9 +221,10 @@ export function thinkBot(sim: Sim, me: Boat, mind: BotMind, dt: number): Input {
   let use = false;
   let hop = false;
   if (mind.clock <= 0) {
-    mind.clock = (sim.mode === MODE_HILL ? 0.26 : 0.3) - mind.skill * 0.22 + mind.rng() * 0.05;
+    const gap = (sim.mode === MODE_HILL ? 0.26 : 0.3) - mind.skill * 0.22 + mind.rng() * 0.05;
+    mind.clock = gap;
     if (sim.t < sim.calm) idleAbout(sim, me, mind);
-    else decide(sim, me, mind);
+    else decide(sim, me, mind, gap);
     dash = mind.dash;
     use = mind.use;
     hop = mind.hop;
