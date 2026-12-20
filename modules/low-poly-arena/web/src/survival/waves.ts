@@ -50,6 +50,9 @@ export const crowdScale = (p: number): number => (p >= 4 ? 0.75 + 0.25 * p : [0,
 // Fewer people means fewer hands to cover each other, so foes hit a small team a little softer.
 export const smallTeamGuard = (p: number): number => (p >= 3 ? 1 : p === 2 ? 0.8 : 0.65);
 
+// The heavy ones take the most health from a big team, so their number grows slower than the team does.
+const heavyCrowd = (p: number): number => (p < 2 ? 1 : 1 + 0.25 * p);
+
 export function planWave(wave: number, players: number, lit = false): WavePlan {
   const p = Math.max(1, players);
   const sp = specialOf(wave);
@@ -59,7 +62,7 @@ export function planWave(wave: number, players: number, lit = false): WavePlan {
   const total = Math.round(base * crowdScale(p) * (boss ? 0.5 : sp === SPECIAL_BLACKOUT ? 0.75 : 1) * (lit ? LAMP_CROWD : 1));
   const c = FOES.map(() => 0);
   const calm = sp !== SPECIAL_WHITEOUT && sp !== SPECIAL_RUSH;
-  if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * crowd * 0.8 * (boss ? 0.5 : 1)));
+  if (wave >= INTRO[KIND_BRUTE] && calm) c[KIND_BRUTE] = Math.max(1, Math.round(((wave - 2) / 2.6) * heavyCrowd(p) * 0.8 * (boss ? 0.5 : 1)));
   if (wave >= INTRO[KIND_BLISTER] && calm) c[KIND_BLISTER] = Math.max(1, Math.round(((wave - 4) / 2.4) * crowd * 0.7));
   if (wave >= INTRO[KIND_WAILER] && sp !== SPECIAL_RUSH && !boss) c[KIND_WAILER] = (sp === SPECIAL_BLACKOUT && p > 1 ? 2 : 1) + Math.floor(Math.max(0, wave - 10) / 5);
   if (wave >= INTRO[KIND_CASTER] && sp !== SPECIAL_BLACKOUT && !boss) c[KIND_CASTER] = Math.max(1, Math.round(((wave - 6) / 4) * crowd * 0.8));
