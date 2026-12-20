@@ -81,18 +81,18 @@ export function rubble(p: Parts, x: number, z: number, w: number, d: number, rnd
 }
 
 // Windows of every kind along a wall face: lit, shuttered, boarded, dark and broken, never the same twice running.
-// A lit pane: a dim warm slab with a dirty bar across it and uneven brightness, never past what a lamp behind glass would give.
+// A lit pane (the level is a shade: below zero darkens): a dim warm slab with a dirty bar across it and uneven brightness, never past what a lamp behind glass would give.
 function pane(glow: GeoBuilder, dull: GeoBuilder, u0: number, u1: number, v0: number, v1: number, o: number, side: number, alongX: boolean, hex: number, level: number): void {
   const half = (v0 + v1) / 2;
   const lower = new Color(hex).multiplyScalar(0.55).getHex();
   if (alongX) {
     glow.box(u0, v0, o - 0.01, u1, half, o + 0.01, lower, level);
-    glow.box(u0, half, o - 0.01, u1, v1, o + 0.01, hex, level * 0.8);
+    glow.box(u0, half, o - 0.01, u1, v1, o + 0.01, hex, level * 0.7);
     blk(dull, u0, half - 0.025, o + side * 0.01, u1, half + 0.025, o + side * 0.03, 0x1a1612);
     blk(dull, (u0 + u1) / 2 - 0.025, v0, o + side * 0.01, (u0 + u1) / 2 + 0.025, v1, o + side * 0.03, 0x1a1612);
   } else {
     glow.box(o - 0.01, v0, u0, o + 0.01, half, u1, lower, level);
-    glow.box(o - 0.01, half, u0, o + 0.01, v1, u1, hex, level * 0.8);
+    glow.box(o - 0.01, half, u0, o + 0.01, v1, u1, hex, level * 0.7);
     blk(dull, o + side * 0.01, half - 0.025, u0, o + side * 0.03, half + 0.025, u1, 0x1a1612);
     blk(dull, o + side * 0.01, v0, (u0 + u1) / 2 - 0.025, o + side * 0.03, v1, (u0 + u1) / 2 + 0.025, 0x1a1612);
   }
@@ -111,7 +111,7 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number): vo
       const o = mid + side * 0.17;
       const w = 0.45 + rnd() * 0.1;
       const on = litLeft > 0 && rnd() < 0.18;
-      const glass = 0.35 + rnd() * 0.4;
+      const glass = -0.6 + rnd() * 0.35;
       if (on) litLeft--;
       // Shutters and boards stand proud of the pane by a hand, so that they never share a plane with it.
       const slab = (u0: number, u1: number, v0: number, v1: number, hex: number, lit = false, proud = 0): void => {

@@ -119,7 +119,7 @@ function stall(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }, 
     if (alongStall) p.dull.block(u, 0, b.z0 - 0.55, u + 0.45, 0.4 + (i % 2) * 0.2, b.z0 - 0.1, c, 0.02);
     else p.dull.block(b.x0 - 0.55, 0, u, b.x0 - 0.1, 0.4 + (i % 2) * 0.2, u + 0.45, c, 0.02);
   }
-  p.glow.box((b.x0 + b.x1) / 2 - 0.08, STALL_H - 1.0, b.z0 - 0.3, (b.x0 + b.x1) / 2 + 0.08, STALL_H - 0.7, b.z0 - 0.14, 0xffc477, 2.2);
+  p.glow.box((b.x0 + b.x1) / 2 - 0.08, STALL_H - 1.0, b.z0 - 0.3, (b.x0 + b.x1) / 2 + 0.08, STALL_H - 0.7, b.z0 - 0.14, 0xffc477, 0.5);
 }
 
 // The relief tram has its lamps on; Tram 9 in the depot yard has none and no arm to the wire.
@@ -130,7 +130,7 @@ function tram(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }, h
   p.metal.block(b.x0 - 0.03, 0.2, b.z0 - 0.03, b.x1 + 0.03, 0.45, b.z1 + 0.03, IRON, 0.03);
   p.metal.block(b.x0 + 0.05, TRAM_H - 0.45, b.z0 + 0.05, b.x1 - 0.05, TRAM_H - 0.3, b.z1 - 0.05, 0x3a4047, 0.04);
   for (let z = b.z0 + 0.5; z < b.z1 - 0.6; z += 1.5) for (const x of [b.x0 - 0.03, b.x1 + 0.01]) {
-    if (runs) p.glow.box(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0xffcf80, 1.7);
+    if (runs) p.glow.box(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0xffcf80, -0.45);
     else p.metal.block(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0x0c0f12, 0.005);
   }
   if (!runs) return;
@@ -161,7 +161,7 @@ function clock(p: Parts): void {
       if (ax) g.box(d0, y + v0, fz + u0, d1, y + v1, fz + u1, hex, mul);
       else g.box(fx + u0, y + v0, d0, fx + u1, y + v1, d1, hex, mul);
     };
-    face(-1.05, -1.05, 1.05, 1.05, 0xb4c0cc, 0.5);
+    face(-1.05, -1.05, 1.05, 1.05, 0xb4c0cc, -0.5);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const r = i % 3 === 0 ? 0.82 : 0.9;
@@ -174,7 +174,7 @@ function clock(p: Parts): void {
     p.metal.block(fx - (ax ? 0.03 : 0.55) + q * 1.4, y - 0.05, fz - (ax ? 0.55 : 0.03) + o * 1.4, fx + (ax ? 0.03 : 0.05) + q * 1.4, y + 0.05, fz + (ax ? 0.05 : 0.03) + o * 1.4, IRON, 0.01);
   }
   p.metal.block(-h - 0.3, top - 3.2, -h - 0.3, h + 0.3, top - 3.05, h + 0.3, IRON, 0.03);
-  p.glow.box(-0.9, top - 3.05, -0.9, 0.9, top - 1.4, 0.9, 0xd8a060, 0.7);
+  p.glow.box(-0.9, top - 3.05, -0.9, 0.9, top - 1.4, 0.9, 0xd8a060, -0.3);
   p.dull.bar([0, top - 1.4, 0], [0, top + 3.0, 0], 2.2, 0.05, 4, 0x7a3a2e);
 }
 

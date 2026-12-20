@@ -26,8 +26,8 @@ export function sign(p: Parts, text: string, cx: number, y: number, cz: number, 
     const far = base + dir * d1;
     const [n0, n1] = near < far ? [near, far] : [far, near];
     if (lit) {
-      if (face === 'z') p.glow.box(lo, y0, n0, hi, y1, n1, color, 0.85);
-      else p.glow.box(n0, y0, lo, n1, y1, hi, color, 0.85);
+      if (face === 'z') p.glow.box(lo, y0, n0, hi, y1, n1, color, -0.2);
+      else p.glow.box(n0, y0, lo, n1, y1, hi, color, -0.2);
     } else if (face === 'z') blk(p.dull, lo, y0, n0, hi, y1, n1, color, 0.01);
     else blk(p.dull, n0, y0, lo, n1, y1, hi, color, 0.01);
   };

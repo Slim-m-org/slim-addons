@@ -132,7 +132,7 @@ export class RiggedFoes {
         const before = lit.onBeforeCompile.bind(lit);
         lit.onBeforeCompile = (shader, renderer): void => {
           before(shader, renderer);
-          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.4 + diffuseColor.rgb * 0.1;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.4 + diffuseColor.rgb * 0.14 + vec3(0.03, 0.04, 0.065);');
         };
         lit.customProgramCacheKey = (): string => 'rig-rim';
       }
@@ -152,6 +152,14 @@ export class RiggedFoes {
     const key = `${color}.${glow}`;
     let m = this.mats.get(key);
     if (!m) this.mats.set(key, (m = glow ? new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.6) }) : new MeshLambertMaterial({ color })));
+    return m;
+  }
+
+  // Eyes are not dimmed by fog, so a foe is a pair of lights in the dark well beyond the range its body can be told at.
+  private eyeGlow(color: number): Material {
+    const key = `eye.${color}`;
+    let m = this.mats.get(key);
+    if (!m) this.mats.set(key, (m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2), fog: false })));
     return m;
   }
 
@@ -175,7 +183,7 @@ export class RiggedFoes {
     };
     for (const h of cfg.hung) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, h.glow === true));
     for (const h of CLOTHES[body]) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, false));
-    for (const side of [-1, 1]) put(rig.bones.head, [0.016, 0.012, 0.012], [side * 0.042, 0.13, 0.15], this.flat(cfg.eyes, true));
+    for (const side of [-1, 1]) put(rig.bones.head, [0.04, 0.026, 0.02], [side * 0.045, 0.13, 0.15], this.eyeGlow(cfg.eyes));
     return rig;
   }
 

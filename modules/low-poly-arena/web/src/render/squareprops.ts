@@ -69,7 +69,7 @@ function lanterns(p: Parts): void {
     p.metal.bar([bx, y + 0.45, bz], [bx, y + 0.3, bz], 0.012, 0.012, 4, 0x23272c);
     p.metal.block(bx - 0.1, y + 0.27, bz - 0.1, bx + 0.1, y + 0.31, bz + 0.1, 0x23272c, 0.01);
     p.metal.block(bx - 0.1, y - 0.04, bz - 0.1, bx + 0.1, y, bz + 0.1, 0x23272c, 0.01);
-    p.glow.box(bx - 0.075, y, bz - 0.075, bx + 0.075, y + 0.27, bz + 0.075, 0xff2a18, 1.0);
+    p.glow.box(bx - 0.075, y, bz - 0.075, bx + 0.075, y + 0.27, bz + 0.075, 0xe01808, 0);
   }
 }
 
