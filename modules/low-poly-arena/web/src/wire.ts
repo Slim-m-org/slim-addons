@@ -31,8 +31,8 @@ export interface StateMsg {
 // Raised when pages of two versions could no longer follow each other.
 export const PROTO = 9;
 
-// A Square run says 10, which an old page reads as another version and says so; new pages take either.
-export const PROTO_SQUARE = 10;
+// A Square run says 11, raised when its streets were laid out anew, which an old page reads as another version and says so; new pages take either.
+export const PROTO_SQUARE = 11;
 
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;

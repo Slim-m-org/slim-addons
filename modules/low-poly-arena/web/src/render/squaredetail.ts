@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import { LAMPS } from '../survival/layout.ts';
-import { HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, SHELF, SHELF_H, BALCONY_SILLS, BALCONY_SILL_H, BAR, BAR_H, type House } from '../survival/squaremap.ts';
+import { HOUSES, LOFTS, LOFT_UNDER, LOFT_Y, BALCONY_SILLS, BALCONY_SILL_H, BAR, BAR_H, type House } from '../survival/squaremap.ts';
 import { SQ_WALL_H } from '../survival/square.ts';
 import type { GeoBuilder } from './geo.ts';
 import { sign, signWidth } from './squaresigns.ts';
@@ -175,17 +175,6 @@ export function inn(p: Parts): void {
   blk(p.dull, BAR[0], 0, BAR[2], BAR[1], BAR_H, BAR[3], 0x5a3c24);
 }
 
-export function landslip(p: Parts, rnd: () => number): void {
-  blk(p.dull, SHELF[0], 0, SHELF[2], SHELF[1], SHELF_H, SHELF[3], 0x7a6a52);
-  blk(p.dull, SHELF[0] - 0.05, SHELF_H - 0.1, SHELF[2], SHELF[1], SHELF_H + 0.08, SHELF[3], 0x5d5444);
-  rubble(p, 27.8, 17.25, 2, 3, rnd);
-  for (let i = 0; i < 7; i++) {
-    const x = 28 + rnd() * 2.5;
-    const z = 16.2 + rnd() * 2;
-    blk(p.dull, x, SHELF_H, z, x + 0.3 + rnd() * 0.5, SHELF_H + 0.2 + rnd() * 0.4, z + 0.4 + rnd() * 0.4, 0x8a7d68);
-  }
-}
-
 // An iron bowl on legs with a fire in it; the light and the sparks are the lamp's own.
 export function brazier(p: Parts, x: number, z: number, y = 0.9): void {
   p.metal.bar([x, 0, z], [x, y - 0.25, z], 0.07, 0.07, 5, IRON);
@@ -198,22 +187,6 @@ export function fires(p: Parts): void {
   for (const l of LAMPS) if (l.fire && l.y < 1.2) brazier(p, l.x, l.z, l.y);
 }
 
-// A burning stall: charred posts, a collapsed awning and flames licking out of it.
-export function burningStall(p: Parts, b: Slab): void {
-  blk(p.dull, b.x0, 0, b.z0, b.x1, 2.7, b.z1, 0x2a2220);
-  blk(p.dull, b.x0 - 0.2, 2.5, b.z0 - 0.2, b.x1 + 0.2, 2.8, b.z0 + 0.5, 0x4a2418);
-  p.glow.box(b.x0 + 0.2, 2.7, b.z0 + 0.3, b.x1 - 0.2, 3.5, b.z1 - 0.3, 0xff7a2a, 2.6);
-  p.glow.box(b.x0 + 0.5, 3.5, b.z0 + 0.7, b.x1 - 0.7, 4.3, b.z1 - 0.7, 0xffc060, 2.8);
-  p.glow.box(b.x0 - 0.01, 0.6, b.z1 - 0.02, b.x0 + 0.9, 1.5, b.z1 + 0.02, 0xff8a3a, 2);
-}
-
-// An overturned market cart in the north lane, and barrels beside it: scenery, kept to the wall's foot where nobody walks.
-export function cart(p: Parts, x: number, z: number): void {
-  blk(p.dull, x - 0.9, 0.5, z - 0.4, x + 0.9, 0.62, z + 0.4, 0x6f4b2c);
-  blk(p.dull, x - 0.9, 0.62, z - 0.4, x - 0.8, 1.2, z + 0.4, 0x6f4b2c);
-  p.metal.bar([x + 1.0, 0.5, z - 0.5], [x + 1.0, 0.5, z + 0.5], 0.45, 0.45, 10, 0x3a2c1e, true);
-  for (const dz of [-0.3, 0.4]) p.dull.bar([x + 1.7, 0, z + dz], [x + 1.7, 0.85, z + dz], 0.3, 0.3, 8, 0x6a4a2a);
-}
 
 // Wires slung across the street between the buildings.
 export function wires(p: Parts): void {

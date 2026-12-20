@@ -1,10 +1,10 @@
 // The map Long Night is on is chosen at run time: each map is a LayoutDef, and the live bindings below follow `activateLayout`, so importers always read the map in play.
 import { FROSTLINE, LOFT_Y, BLUFF_Y, ROOF_Y as FROST_ROOF } from './frostline.ts';
 import { SQUARE } from './square.ts';
-import { GAP_W, WALL_T, type Door, type LayoutDef, type Opening, type Station, type Steam, type Trap, type Vent, type Lamp } from './layoutdef.ts';
+import { GAP_W, WALL_T, type Door, type LayoutDef, type Opening, type Station, type Trap, type Vent, type Lamp } from './layoutdef.ts';
 
 export { BOARDS, CRATE_COST, GAP_H, GAP_W, LAMP_COST, POWER_COST, SLAT_H, UPGRADES, WALL_T } from './layoutdef.ts';
-export type { Door, Lamp, LayoutDef, Opening, Station, StationKind, Steam, Trap, Vent } from './layoutdef.ts';
+export type { Door, Lamp, LayoutDef, Opening, Station, StationKind, Trap, Vent } from './layoutdef.ts';
 export { LOFT_Y, BLUFF_Y };
 
 export const FROSTLINE_MAP = FROSTLINE.id;
@@ -30,13 +30,17 @@ export let GATES = DOORS.length + OPENINGS.length;
 export let TRAPS: Trap[] = FROSTLINE.traps;
 export let STATIONS: Station[] = FROSTLINE.stations;
 export let VENTS: Vent[] = FROSTLINE.vents;
-export let STEAM: Steam[] = FROSTLINE.steam;
 export let EXIT_PAD = FROSTLINE.exitPad;
 export let TOWER = FROSTLINE.tower;
 export let LAMPS: Lamp[] = FROSTLINE.lamps;
 export let TOWER_LAMP = FROSTLINE.towerLamp;
 export let HALL_SPAWNS = FROSTLINE.hallSpawns;
 export let SPAWN_FOCUS = FROSTLINE.spawnFocus;
+export let PAD_SECS = FROSTLINE.padSecs;
+export let NEAR_ENTRY = FROSTLINE.nearEntry;
+export let BOSS_AT = FROSTLINE.bossAt;
+export let SPECIALS = FROSTLINE.specials;
+export let breakBefore = FROSTLINE.breakMs;
 export let DIM_START = FROSTLINE.dimStart;
 export let SNOWING = FROSTLINE.snow;
 let areaAtNow = FROSTLINE.areaAt;
@@ -65,45 +69,42 @@ export function activateLayout(id: number): void {
   TRAPS = d.traps;
   STATIONS = d.stations;
   VENTS = d.vents;
-  STEAM = d.steam;
   EXIT_PAD = d.exitPad;
   TOWER = d.tower;
   LAMPS = d.lamps;
   TOWER_LAMP = d.towerLamp;
   HALL_SPAWNS = d.hallSpawns;
   SPAWN_FOCUS = d.spawnFocus;
+  PAD_SECS = d.padSecs;
+  NEAR_ENTRY = d.nearEntry;
+  BOSS_AT = d.bossAt;
+  SPECIALS = d.specials;
+  breakBefore = d.breakMs;
   DIM_START = d.dimStart;
   SNOWING = d.snow;
   areaAtNow = d.areaAt;
 }
 
-// Where a steam vent is in its cycle at host time `ms`: venting, about to vent, or quiet.
-export function steamAt(s: Steam, ms: number): 'on' | 'warn' | 'off' {
-  const phase = (ms / 1000 + s.offset) % s.every;
-  return phase < s.on ? 'on' : phase >= s.every - 1 ? 'warn' : 'off';
-}
-
-// The bell: on waves that are a multiple of three the clock strikes some seconds in, and every vent erupts together in a wider circle.
+// The bell: on waves that are a multiple of three it tolls some seconds in. Every foe stops to listen for `warn`, then runs for `on`.
 export const STRIKE_EVERY = 3;
 export const STRIKE_DELAY_MS = 22000;
 export const STRIKE_WARN_MS = 3000;
-export const STRIKE_ON_MS = 4000;
-export const STRIKE_WIDEN = 1.6;
+export const STRIKE_ON_MS = 8000;
 export const STRIKE_NONE = 1000;
 // No strike is due; a plain -1 would be a time a restarted clock can reach.
 export const NO_STRIKE = Number.NEGATIVE_INFINITY;
-// `until` is how long before the strike it is, in milliseconds; it is negative once the strike has begun.
+// `until` is how long before the dead start to run it is, in milliseconds; it is negative once they do.
 export function strikeState(until: number): 'on' | 'warn' | 'off' {
   if (until <= 0 && until > -STRIKE_ON_MS) return 'on';
   return until > 0 && until <= STRIKE_WARN_MS ? 'warn' : 'off';
 }
 
 // What carries the survivors off at the end of the night on this map.
-export const exitName = (): string => (current === SQUARE_MAP ? 'handcart' : 'sled');
+export const exitName = (): string => (current === SQUARE_MAP ? 'tram' : 'sled');
 
 // Words that name the place being played, so no line talks about a station or a garage on the Square.
-export const exitGateName = (): string => (current === SQUARE_MAP ? 'tram depot gate' : 'garage gate');
-export const exitPlaceName = (): string => (current === SQUARE_MAP ? 'tram depot' : 'garage');
+export const exitGateName = (): string => (current === SQUARE_MAP ? 'tram stop' : 'garage gate');
+export const exitPlaceName = (): string => (current === SQUARE_MAP ? 'tram stop' : 'garage');
 export const placeName = (): string => (current === SQUARE_MAP ? 'square' : 'station');
 export const bossName = (): string => (current === SQUARE_MAP ? 'The Bellringer' : 'Old Winter');
 export const windLine = (): string => (current === SQUARE_MAP ? 'The wind drives them over the rooftops. Storm pay: 1.5x' : 'The storm drives them over the roof. Storm pay: 1.5x');
@@ -116,7 +117,6 @@ export const gateOfOpening = (i: number): number => DOORS.length + i;
 // Traps, the crate and the forge are dead until the generator runs.
 export const needsPower = (s: Station): boolean => s.kind === 'trap' || s.kind === 'crate' || s.kind === 'forge';
 
-export const PAD_SECS = 2.5;
 export const LAMP_TURN = 9;
 export const LAMP_REACH = 17;
 export const LAMP_ARC = 0.38;

@@ -8,6 +8,7 @@ import type { SurvivalGame } from './game.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
 import { newPlayer, type Pl } from './shop.ts';
+import { ROPE_SECS } from './quest.ts';
 import { planOf, queueOf } from './waves.ts';
 
 export function recOfPlayer(p: Pl, showOffer: boolean): SvPlayer {
@@ -32,7 +33,8 @@ export function frameOf(g: SurvivalGame): SvFrame {
   g.history.record(t, g.foes);
   const players = [...g.players.values()].map((p) => recOfPlayer(p, g.phase === PHASE_PREP));
   return {
-    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(), steam: Math.floor(g.ventClock() / 100) % 3600, strike: g.strikeAt === NO_STRIKE ? STRIKE_NONE : Math.max(-200, Math.min(STRIKE_NONE - 1, Math.round((g.strikeAt - g.ventClock()) / 100))),
+    special: g.special, buffs: g.gifts.buffs(), drops: g.gifts.frame(), exit: g.exitOpen ? 1 : 0, pad: Math.round((100 * Math.min(g.padT, PAD_SECS)) / PAD_SECS), won: g.won, traps: g.traps.frame(), iron: g.iron, power: g.grid, beam: g.beamAngle(), strike: g.strikeAt === NO_STRIKE ? STRIKE_NONE : Math.max(-200, Math.min(STRIKE_NONE - 1, Math.round((g.strikeAt - g.host.t) / 100))),
+    lanterns: g.quest.lanterns, bell: g.quest.bell, rope: Math.min(100, Math.round((100 * g.quest.rope) / ROPE_SECS)),
     wave: g.wave, phase: g.host.phase === 1 ? PHASE_OVER : g.phase, left: g.queue.length + g.foes.filter((f) => f.state !== ST_DYING).length, breakMs: g.phase === PHASE_PREP ? Math.max(0, g.breakMs) : 0,
     kills: g.kills, earned: g.earned, boards: g.boards, doors: g.doors, foes: g.foes.map((f) => recOf(f)), players,
   };
@@ -68,14 +70,14 @@ export function restoreGame(g: SurvivalGame, saved: SvSave | undefined, seen: Fo
   g.special = saved.special;
   g.gifts.restore(saved.buffs, saved.drops);
   g.traps.restore(saved.traps);
+  g.quest.restore(saved.lanterns, saved.bell);
   g.iron = saved.iron;
   g.grid = saved.power;
   g.exitOpen = saved.exit === 1;
   g.padT = (saved.pad / 100) * PAD_SECS;
   g.phase = saved.phase === PHASE_OVER ? PHASE_PREP : saved.phase;
   g.breakMs = saved.phase === PHASE_PREP || saved.phase === PHASE_OVER ? Math.max(4000, saved.breakMs) : 0;
-  g.ventShift = saved.steam * 100 - g.host.t;
-  g.strikeAt = saved.strike >= STRIKE_NONE ? NO_STRIKE : g.ventClock() + saved.strike * 100;
+  g.strikeAt = saved.strike >= STRIKE_NONE ? NO_STRIKE : g.host.t + saved.strike * 100;
   g.boards = saved.boards.slice();
   g.doors = saved.doors;
   g.kills = saved.kills;

@@ -1,11 +1,12 @@
-import { windLine } from './layout.ts';
+import { SPECIALS, windLine } from './layout.ts';
 import { FOES, KIND_BLISTER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_CRAWLER, KIND_SKITTER, KIND_WAILER } from './foes.ts';
 
 // How a night is shaped. Pure numbers, so the pacing can be read and tested without a host.
 
 export const MAX_ALIVE = 24;
 export const FIRST_PREP_MS = 30000;
-export const BREAK_MS = 20000;
+// Once the way out is there, the next wave does not wait.
+export const ESCAPE_BREAK_MS = 8000;
 // Once everybody is ready the break runs down to this.
 export const READY_SKIP_MS = 2500;
 export const START_POINTS = 800;
@@ -31,11 +32,10 @@ export interface WavePlan { counts: number[] }
 
 export const isBossWave = (wave: number): boolean => wave > 0 && wave % BOSS_EVERY === 0;
 
-const FIRST_TEN = new Map<number, number>([[3, SPECIAL_WHITEOUT], [7, SPECIAL_BLACKOUT], [8, SPECIAL_RUSH]]);
-const REPEAT = new Map<number, number>([[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACKOUT], [4, SPECIAL_RUSH]]);
 
-// The first ten waves are fixed; after that the same three rule changes come round again, and every fifth wave is a boss.
-export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? FIRST_TEN : REPEAT).get(wave <= WIN_WAVE ? wave : wave % BOSS_EVERY) ?? SPECIAL_NONE;
+// The first ten waves are fixed by the map; after that its rule changes come round again every five waves, off the boss's own.
+export const specialOf = (wave: number): number => (wave <= WIN_WAVE ? SPECIALS[wave] : REPEAT.find(([turn, special]) => wave % BOSS_EVERY === turn && Object.values(SPECIALS).includes(special))?.[1]) ?? SPECIAL_NONE;
+const REPEAT = [[3, SPECIAL_WHITEOUT], [2, SPECIAL_BLACKOUT], [4, SPECIAL_RUSH]];
 
 export const planOf = (c: number[]): WavePlan => ({ counts: FOES.map((_, k) => c[k] ?? 0) });
 export const totalOf = (q: WavePlan): number => q.counts.reduce((a, n) => a + n, 0);
@@ -76,6 +76,9 @@ export function planWave(wave: number, players: number, lit = false): WavePlan {
 export function maxAlive(wave: number, players: number): number {
   return Math.min(MAX_ALIVE, 3 + 2 * Math.max(1, players) + 2 * wave);
 }
+
+// The eighth wave holds its breath before it starts.
+export const firstSpawnIn = (wave: number): number => (wave === 8 ? 8 : 0.4);
 
 export const spawnGap = (wave: number, players: number): number => (Math.max(0.45, 2 - 0.12 * wave) / (0.8 + 0.2 * Math.max(1, players))) * (specialOf(wave) === SPECIAL_RUSH ? 0.6 : 1);
 

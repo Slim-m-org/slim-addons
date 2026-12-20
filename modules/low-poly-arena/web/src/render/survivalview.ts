@@ -1,5 +1,4 @@
 import { Embers } from './embers.ts';
-import { SteamFx } from './steamfx.ts';
 import { AdditiveBlending, BoxGeometry, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
@@ -65,7 +64,6 @@ export class SurvivalView {
   private readonly chips: Chip[] = [];
   private readonly foes = new FoeRenderer();
   private readonly snow = snowfall();
-  readonly steam = new SteamFx();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
   private flicker = 0;
@@ -125,7 +123,7 @@ export class SurvivalView {
     this.group.add(this.beam);
     this.night = new NightFx(world);
     this.snow.visible = SNOWING;
-    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.steam.group, this.embers.group);
+    this.group.add(this.foes.group, this.snow, stars(), this.night.group, this.embers.group);
   }
 
   private open(gate: number): boolean {
@@ -194,7 +192,6 @@ export class SurvivalView {
     this.beam.visible = this.lit > 0.05;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
-    this.steam.update(dt);
     this.embers.update(dt);
     this.foes.update(views, dt);
     return this.dark;

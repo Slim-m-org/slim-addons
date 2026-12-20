@@ -1,16 +1,16 @@
 import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { FIELD_HALF, STATIONS, STEAM, VENTS, layoutId } from '../survival/layout.ts';
+import { FIELD_HALF, STATIONS, VENTS, layoutId } from '../survival/layout.ts';
 import { SQUARE_ID, AVENUE_X, BAND_Z, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from '../survival/square.ts';
-import { HOUSES, POLE_Z, RAMPS_SQ, SQ, STALLS, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
+import { HOUSES, POLE_Z, RAMPS_SQ, SQ, STALL_H, TRAM, TRAM_H } from '../survival/squaremap.ts';
 import { KIND } from '../survival/town.ts';
 import { GeoBuilder } from './geo.ts';
 import type { MapMeshes } from './mapmesh.ts';
 import { wedge } from './mapmesh.ts';
 import { chest, lever, straps } from './stationmesh2.ts';
 import { courses, frames, lampsMesh, stations, type Parts } from './stationmesh.ts';
-import { burningStall, cart, cellColor, fires, frontageTop, houseAt, inn, landslip, LOOK, openings, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
+import { cellColor, fires, frontageTop, houseAt, inn, LOOK, openings, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
 
 export const isSquare = (): boolean => layoutId() === SQUARE_ID;
 
@@ -92,9 +92,9 @@ function walls(p: Parts, world: World, rnd: () => number): void {
     }
     else if (b.color === KIND.tower || b.color === KIND.band) courses(p, b, b.color === KIND.band ? 0xb23a32 : SQ.clock, rnd, 0.4, 0.015);
     else if (b.color === SQ.stall) {
-      if (STALLS[2][0] === b.x0) burningStall(p, b);
-      else stall(p, b, rnd);
-    } else if (b.color === SQ.tram) tram(p, b);
+      stall(p, b, rnd);
+    } else if (b.color === SQ.tram) tram(p, b, SQ.tram, true);
+    else if (b.color === SQ.wreck) tram(p, b, SQ.wreck, false);
     else if (b.color === SQ.terrace) terrace(p, b);
   }
 }
@@ -121,13 +121,18 @@ function stall(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }, 
   p.glow.box((b.x0 + b.x1) / 2 - 0.08, STALL_H - 1.0, b.z0 - 0.3, (b.x0 + b.x1) / 2 + 0.08, STALL_H - 0.7, b.z0 - 0.14, 0xffc477, 2.2);
 }
 
-function tram(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }): void {
+// The relief tram has its lamps on; Tram 9 in the depot yard has none and no arm to the wire.
+function tram(p: Parts, b: { x0: number; x1: number; z0: number; z1: number }, hex: number, runs: boolean): void {
   const cx = (b.x0 + b.x1) / 2;
-  p.metal.block(b.x0, 0.35, b.z0, b.x1, TRAM_H - 0.45, b.z1, SQ.tram, 0.12);
+  p.metal.block(b.x0, 0.35, b.z0, b.x1, TRAM_H - 0.45, b.z1, hex, 0.12);
   p.metal.block(b.x0 - 0.02, 1.2, b.z0 - 0.02, b.x1 + 0.02, 1.35, b.z1 + 0.02, CREAM, 0.02);
   p.metal.block(b.x0 - 0.03, 0.2, b.z0 - 0.03, b.x1 + 0.03, 0.45, b.z1 + 0.03, IRON, 0.03);
   p.metal.block(b.x0 + 0.05, TRAM_H - 0.45, b.z0 + 0.05, b.x1 - 0.05, TRAM_H - 0.3, b.z1 - 0.05, 0x3a4047, 0.04);
-  for (let z = b.z0 + 0.5; z < b.z1 - 0.6; z += 1.5) for (const x of [b.x0 - 0.03, b.x1 + 0.01]) p.glow.box(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0xffcf80, 1.7);
+  for (let z = b.z0 + 0.5; z < b.z1 - 0.6; z += 1.5) for (const x of [b.x0 - 0.03, b.x1 + 0.01]) {
+    if (runs) p.glow.box(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0xffcf80, 1.7);
+    else p.metal.block(x, 1.7, z, x + 0.03, 2.7, z + 1.0, 0x0c0f12, 0.005);
+  }
+  if (!runs) return;
   p.metal.bar([cx, TRAM_H - 0.3, (b.z0 + b.z1) / 2], [cx, 6.2, (b.z0 + b.z1) / 2], 0.05, 0.04, 6, IRON);
   p.metal.block(cx - 0.6, 6.15, b.z0 + 1, cx + 0.6, 6.25, b.z1 - 1, IRON, 0.02);
 }
@@ -166,15 +171,6 @@ function tramLine(p: Parts): void {
   for (const z of [-17, 15.5]) p.metal.block(x - 0.5, 6.5, z - 0.05, x + 0.5, 6.62, z + 0.05, IRON, 0.02);
 }
 
-// A grate over each steam vent, and a ring of staining round it.
-function vents(p: Parts): void {
-  for (const s of STEAM) {
-    p.dull.bar([s.x, 0.015, s.z], [s.x, 0.04, s.z], s.r, s.r, 20, 0x4a4338, true);
-    p.metal.bar([s.x, 0.04, s.z], [s.x, 0.09, s.z], s.r * 0.55, s.r * 0.55, 14, 0x2a2f35, true);
-    for (let i = -2; i <= 2; i++) p.metal.block(s.x - s.r * 0.5, 0.09, s.z + i * 0.3 - 0.05, s.x + s.r * 0.5, 0.12, s.z + i * 0.3 + 0.05, IRON, 0.01);
-  }
-}
-
 // The edge of each foe vent where it climbs: a hook and a dark patch on the wall's foot.
 function crawls(p: Parts): void {
   for (const v of VENTS) p.dull.block(v.edge[0] - 0.9, SQ_WALL_H - 0.05, v.edge[1] - 0.35, v.edge[0] + 0.9, SQ_WALL_H + 0.12, v.edge[1] + 0.35, 0x6f6658, 0.04);
@@ -198,11 +194,8 @@ export function buildSquareMeshes(world: World): MapMeshes {
   signs(p);
   fires(p);
   inn(p);
-  landslip(p, rnd);
   wires(p);
-  cart(p, -3.5, -17.6);
-  for (const [x, z, w, d] of [[-22.5, 0.4, 4, 0.8], [22.5, 0.4, 4, 0.8], [12.5, 16.9, 5, 1.2], [-13, 16.9, 3, 1], [0, 18.3, 5, 0.8], [-30.3, 14, 1.4, 6], [30.3, -12, 1.4, 5], [-13.9, -12, 0.8, 5]]) rubble(p, x, z, w, d, rnd);
-  vents(p);
+  for (const [x, z, w, d] of [[12.5, 16.9, 5, 1.2], [-13, 16.9, 3, 1], [0, 18.3, 5, 0.8], [-30.3, 14, 1.4, 6], [30.3, -12, 1.4, 5], [-13.9, -12, 0.8, 5]]) rubble(p, x, z, w, d, rnd);
   crawls(p);
   steps(p);
   for (const s of STATIONS) {

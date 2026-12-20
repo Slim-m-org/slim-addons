@@ -1,4 +1,4 @@
-import { areaAt, areaOpen, BOARDS, DOORS, OPENINGS, STATIONS, USE_RANGE, OPENING_REACH, doorGap } from './layout.ts';
+import { areaAt, BOARDS, DOORS, OPENINGS, STATIONS, USE_RANGE, OPENING_REACH, doorGap } from './layout.ts';
 
 // What the use key would do for somebody standing at a spot. The host decides with it and every page shows the same prompt from it.
 export interface UseState { boards: number[]; doors: number; downed: Array<{ slot: number; x: number; z: number }> }
@@ -27,8 +27,8 @@ export function pickUse(x: number, z: number, y: number, st: UseState): UseTarge
     const g = doorGap(d);
     consider({ kind: 'door', id: owner.id }, Math.hypot(x - Math.max(g.x0, Math.min(x, g.x1)), z - Math.max(g.z0, Math.min(z, g.z1))), USE_RANGE + 0.3, -0.3);
   }
-  // A wall is thinner than the use range, so a station behind a shut gate must not be bought through it.
-  for (const s of STATIONS) if (Math.abs(s.y - y) < 1.4 && areaOpen(areaAt(s.x, s.z), st.doors)) consider({ kind: 'station', id: s.id }, Math.hypot(s.x - x, s.z - z), USE_RANGE, -0.3);
+  // A wall is thinner than the use range, so nothing is bought through it from the next quarter.
+  for (const s of STATIONS) if (Math.abs(s.y - y) < 1.4 && areaAt(s.x, s.z) === areaAt(x, z)) consider({ kind: 'station', id: s.id }, Math.hypot(s.x - x, s.z - z), USE_RANGE, -0.3);
   for (const o of OPENINGS) if (st.boards[o.id] < BOARDS) consider({ kind: 'board', id: o.id }, Math.hypot(o.x - x, o.z - z), OPENING_REACH, 0);
   return best;
 }

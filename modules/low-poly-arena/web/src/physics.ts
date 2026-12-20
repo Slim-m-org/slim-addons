@@ -60,7 +60,7 @@ export function overlapping(w: World, x: number, y: number, z: number, h: number
 }
 
 // Highest top at or below y, within `drop`, that the body could stand on.
-function supportBelow(w: World, x: number, y: number, z: number, drop: number): number {
+export function supportBelow(w: World, x: number, y: number, z: number, drop: number): number {
   const g = groundAt(w, x, z);
   let best = y - drop <= g ? g : -Infinity;
   for (const b of w.query(x - PLAYER_R, z - PLAYER_R, x + PLAYER_R, z + PLAYER_R)) {

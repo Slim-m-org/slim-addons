@@ -17,10 +17,14 @@ export interface Opening {
   dz: number;
 }
 
-// `auto` doors are never bought: the ferry gate opens by itself when the ferry comes.
-export interface Door { id: number; x: number; z: number; alongX: boolean; cost: number; label: string; auto?: boolean; with?: number[]; span?: number }
+// `auto` doors are never bought: the ferry gate opens by itself when the ferry comes, and a door `between` two areas once both are open.
+export interface Door { id: number; x: number; z: number; alongX: boolean; cost: number; label: string; auto?: boolean; with?: number[]; span?: number; between?: [number, number] }
 
-export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge' | 'crate' | 'trap' | 'plate' | 'power' | 'lamp';
+export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge' | 'crate' | 'trap' | 'plate' | 'power' | 'lamp' | 'quest';
+// The quest station that is the bell rope; the others are numbered for their red lantern.
+export const QUEST_ROPE = 0;
+// For a map whose way out has no gate across it.
+export const NO_GATE = -1;
 // `y` is the floor the thing stands on, so a bench on the loft cannot be reached from under it.
 export interface Station { id: number; kind: StationKind; x: number; z: number; y: number; yaw: number; cost: number; item: number; label: string }
 
@@ -34,7 +38,7 @@ export const UPGRADES = [
 ] as const;
 
 // A floor trap: somebody pulls the lever, it works the zone for a few seconds, and it needs time to reset. It only has power once the generator runs.
-export interface Trap { id: number; name: string; text: string; cost: number; cooldown: number; secs: number; x0: number; z0: number; x1: number; z1: number; dps: number; slow: number }
+export interface Trap { id: number; name: string; text: string; cost: number; cooldown: number; secs: number; x0: number; z0: number; x1: number; z1: number; dps: number; slow: number; shock?: boolean }
 
 export const CRATE_COST = 450;
 export const POWER_COST = 1000;
@@ -43,9 +47,6 @@ export const LAMP_COST = 1800;
 
 export interface Vent { id: number; area: number; base: [number, number]; edge: [number, number]; hatch: [number, number] }
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; reach: number; warm: boolean; pole?: boolean; fire?: boolean }
-
-// A jet of steam from a cracked main: it vents for `on` seconds out of every `every`, and scalds whoever stands in the circle.
-export interface Steam { x: number; z: number; r: number; every: number; on: number; offset: number; dps: number }
 
 export interface LayoutDef {
   id: number;
@@ -63,7 +64,6 @@ export interface LayoutDef {
   traps: Trap[];
   stations: Station[];
   vents: Vent[];
-  steam: Steam[];
   exitPad: { x: number; z: number; r: number };
   tower: { x: number; z: number; half: number };
   lamps: Lamp[];
@@ -73,4 +73,13 @@ export interface LayoutDef {
   // The rooms stay dim until the generator runs, and snow falls.
   dimStart: boolean;
   snow: boolean;
+  // How long everybody has to hold the pad at the end.
+  padSecs: number;
+  // The special each wave of the first ten has, by its number, and how long the calm before a wave is.
+  specials: Record<number, number>;
+  breakMs(wave: number): number;
+  // Foes only come in near the players, so a wave does not trickle in from across the map.
+  nearEntry: boolean;
+  // Where the boss walks on, where it does not come through a window.
+  bossAt?: [number, number];
 }

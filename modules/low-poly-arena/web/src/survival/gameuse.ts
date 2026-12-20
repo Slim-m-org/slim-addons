@@ -2,27 +2,34 @@ import { WEAPONS } from '../combat.ts';
 import type { HostEnt } from '../host.ts';
 import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
-import { CRATE_COST, DOORS, LAMP_COST, POWER_COST, STATIONS, needsPower } from './layout.ts';
+import { CRATE_COST, DOORS, LAMP_COST, STATIONS, needsPower } from './layout.ts';
+import { QUEST_ROPE } from './layoutdef.ts';
 import { buyDoor, buyStation, refill, repairGap, type Pl } from './shop.ts';
 import type { UseTarget } from './use.ts';
 import { REPAIR_POINTS } from './waves.ts';
+
+// The bell rope is held, not pressed.
+export const isRope = (t: UseTarget): boolean => t.kind === 'station' && STATIONS[t.id].kind === 'quest' && STATIONS[t.id].item === QUEST_ROPE;
 
 // What pressing the use key at a door, a stand or a trap does for a player.
 export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseTarget): void {
   if (target.kind === 'door') {
     const door = DOORS[target.id];
     if (!buyDoor(p, door.cost)) return;
-    for (const id of [door.id, ...(door.with ?? [])]) game.doors |= 1 << id;
-    game.applyWorld();
+    game.openDoors([door.id, ...(door.with ?? [])]);
     return;
   }
   if (target.kind !== 'station') return;
   const s = STATIONS[target.id];
   if (needsPower(s) && game.grid < 1) return;
   if (s.kind === 'power') {
-    if (game.grid >= 1 || p.points < POWER_COST) return;
-    p.points -= POWER_COST;
+    if (game.grid >= 1 || p.points < s.cost) return;
+    p.points -= s.cost;
     game.grid = 1;
+    return;
+  }
+  if (s.kind === 'quest') {
+    game.quest.use(game, s);
     return;
   }
   if (s.kind === 'lamp') {

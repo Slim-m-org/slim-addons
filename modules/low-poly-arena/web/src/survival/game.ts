@@ -3,25 +3,27 @@ import { MAX_HP } from '../consts.ts';
 import { GRENADES_PER_LIFE } from '../grenades.ts';
 import type { Host, HostEnt } from '../host.ts';
 import type { StateMsg } from '../wire.ts';
-import { damageTaken, dealOffer, hasCard, killMul, MAX_LIVES, OFFER_EVERY } from './cards.ts';
+import { damageTaken, hasCard, killMul, MAX_LIVES } from './cards.ts';
 import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts';
 import { BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { FOES, growth, KIND_BOSS, KIND_CRAWLER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
-import { BOARDS, DOORS, GARAGE, LAMP_TURN, NO_STRIKE, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, areaOpen, layoutId, spawnSpots } from './layout.ts';
+import { BOARDS, BOSS_AT, DOORS, GARAGE, LAMP_TURN, NO_STRIKE, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, breakBefore, layoutId, spawnSpots } from './layout.ts';
+import { liveEntries, openBetween, openEntries, quietEntry, spreadQueues, ventEntry } from './entries.ts';
 import { FieldCache } from './flow.ts';
 import { nodeAt, stationNav, type GateView } from './nav.ts';
 import { FoeHistory } from './history.ts';
 import { PHASE_ON, PHASE_PREP, type FoeRec, type SvFrame, type SvSave } from './pack.ts';
 import { newPlayer, reviveSeconds, startLives, type Pl } from './shop.ts';
+import { BELL_TOLLS, Quest, SILENT_BOSS, listen, listens, tollPace } from './quest.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './gamefire.ts';
 import { Stash } from './stash.ts';
-import { useBoards, useStation } from './gameuse.ts';
-import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runSteam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
+import { isRope, useBoards, useStation } from './gameuse.ts';
+import { LOST_SECONDS, putFoeBack, watchProgress, runBeam, runStalemate, runExit, runSummon, runTraps } from './gamesteps.ts';
 import { frameOf, restoreGame, saveOf, settleDown } from './gamesave.ts';
 import { pickUse, type UseState } from './use.ts';
-import { BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
+import { ESCAPE_BREAK_MS, FIRST_PREP_MS, READY_SKIP_MS, REVIVE_POINTS, SPECIAL_NONE, WIN_WAVE, maxAlive, firstSpawnIn, planWave, queueOf, smallTeamGuard, spawnGap, specialOf, startPoints } from './waves.ts';
 
 const DEAD_MS = 1500;
 const REGEN_DELAY = 4;
@@ -34,12 +36,11 @@ export class SurvivalGame {
   special = SPECIAL_NONE;
   readonly gifts = new Gifts();
   readonly traps = new Traps();
+  readonly quest = new Quest();
   phase = PHASE_PREP;
   breakMs = FIRST_PREP_MS;
-  // Vent-clock time the bell strikes at, or NO_STRIKE; the square's bell on every third wave.
+  // Host time the dead start to run at, or NO_STRIKE; the square's bell on every third wave.
   strikeAt = NO_STRIKE;
-  // What a handover adds to this host's own clock, so the vents and the bell carry on where the last host left them.
-  ventShift = 0;
   queue: number[] = [];
   foes: Foe[] = [];
   boards: number[] = OPENINGS.map(() => BOARDS);
@@ -75,10 +76,10 @@ export class SurvivalGame {
     this.special = SPECIAL_NONE;
     this.gifts.reset();
     this.traps.reset();
+    this.quest.reset();
     this.phase = PHASE_PREP;
     this.breakMs = FIRST_PREP_MS;
     this.strikeAt = NO_STRIKE;
-    this.ventShift = 0;
     this.queue = [];
     this.foes = [];
     this.boards = OPENINGS.map(() => BOARDS);
@@ -159,10 +160,6 @@ export class SurvivalGame {
     if (id === 7) p.lives = Math.min(MAX_LIVES, p.lives + 1);
   }
 
-  ventClock(): number {
-    return this.host.t + this.ventShift;
-  }
-
   useState(): UseState {
     const downed = [...this.players.values()].filter((p) => p.st === 1).map((p) => {
       const e = this.host.ents.get(p.slot);
@@ -183,11 +180,10 @@ export class SurvivalGame {
     if (this.players.size === 0) return;
     this.stepGifts(dt);
     this.stepPlayers(dt);
-    this.stepWaves(dt);
+    if (!this.quest.step(this, dt)) this.stepWaves(dt);
     this.stepFoes(dt);
     runTraps(this, dt);
     runBeam(this, dt);
-    runSteam(this, dt);
     runExit(this, dt);
     if (!this.over && [...this.players.values()].every((p) => p.st !== 0)) this.finish();
   }
@@ -253,10 +249,9 @@ export class SurvivalGame {
         helped.add(other.slot);
         other.prog += dt / reviveSeconds(p);
         if (other.prog >= 1) this.revive(other, p);
-      } else if (target.kind === 'door') {
-        if (edge) useStation(this, p, ent, target);
-      } else if (target.kind === 'station') {
-        if (edge) useStation(this, p, ent, target);
+      } else if (target.kind === 'door' || target.kind === 'station') {
+        if (isRope(target)) this.quest.hold(this, dt);
+        else if (edge) useStation(this, p, ent, target);
       } else if (target.kind === 'board') useBoards(this, p, target.id, dt);
     }
     for (const p of this.players.values()) if (p.st === 1 && !helped.has(p.slot)) p.prog = Math.max(0, p.prog - dt * 0.5);
@@ -335,27 +330,26 @@ export class SurvivalGame {
     }
   }
 
-  // The calm after a wave: the sled shows up at the last wave of the night, and every second wave brings a choice of rewards.
+  // The calm after a wave: the way out shows up at the last wave of the night.
   private clearWave(): void {
     this.phase = PHASE_PREP;
-    this.breakMs = BREAK_MS;
+    this.breakMs = breakBefore(this.wave + 1);
     for (const p of this.players.values()) p.ready = false;
     if (this.wave >= WIN_WAVE && !this.exitOpen) {
       this.exitOpen = true;
-      this.doors |= 1 << GARAGE;
+      this.breakMs = Math.min(this.breakMs, ESCAPE_BREAK_MS);
+      if (GARAGE >= 0) this.doors |= 1 << GARAGE;
       this.applyWorld();
     }
-    if (this.wave % OFFER_EVERY !== 0) return;
-    for (const p of this.players.values()) p.offer = dealOffer(p.cards, this.rnd);
   }
 
   private startWave(): void {
     this.wave++;
     this.phase = PHASE_ON;
     this.special = specialOf(this.wave);
-    this.strikeAt = layoutId() === SQUARE_MAP && this.wave % STRIKE_EVERY === 0 ? this.ventClock() + STRIKE_DELAY_MS : NO_STRIKE;
+    this.strikeAt = layoutId() === SQUARE_MAP && this.quest.bell === BELL_TOLLS && this.wave % STRIKE_EVERY === 0 ? this.host.t + STRIKE_DELAY_MS : NO_STRIKE;
     this.queue = queueOf(planWave(this.wave, this.players.size, this.grid === 2), this.rnd);
-    this.spawnIn = 0.4;
+    this.spawnIn = firstSpawnIn(this.wave);
     for (const p of this.players.values()) {
       p.ready = false;
       const e = this.host.ents.get(p.slot);
@@ -371,23 +365,19 @@ export class SurvivalGame {
     return -1;
   }
 
+  // Every window that could be used, for a foe that has to start again well away from anybody.
+  allEntries(): number[] {
+    return openEntries(this.doors);
+  }
+
   activeOpenings(): number[] {
-    const open = OPENINGS.filter((o) => areaOpen(o.area, this.doors)).map((o) => o.id);
-    return open.length ? open : [0];
+    return liveEntries(this.doors, this.targets());
   }
 
-  // The opening with the fewest foes already waiting at it, out of two chosen at random, so that a wave is spread round the station.
-  private quietOpening(): number {
-    const ops = this.activeOpenings();
-    const load = (op: number): number => this.foes.filter((f) => f.kind !== KIND_CRAWLER && f.op === op && (f.state === ST_WALK || f.state === ST_TEAR)).length;
-    const a = ops[Math.floor(this.rnd() * ops.length)];
-    const b = ops[Math.floor(this.rnd() * ops.length)];
-    return load(a) <= load(b) ? a : b;
-  }
-
-  private openVent(): number {
-    const open = VENTS.filter((v) => areaOpen(v.area, this.doors));
-    return open[Math.floor(this.rnd() * open.length)].id;
+  openDoors(ids: number[]): void {
+    for (const id of ids) this.doors |= 1 << id;
+    this.doors = openBetween(this.doors);
+    this.applyWorld();
   }
 
   // `at` puts it somewhere already, and inside means it is in the station and goes straight for somebody.
@@ -395,15 +385,17 @@ export class SurvivalGame {
     const id = this.freeId();
     if (id < 0) return null;
     const crawler = kind === KIND_CRAWLER;
-    const mine = op ?? this.quietOpening();
-    const vent = crawler ? this.openVent() : -1;
+    const mine = op ?? quietEntry(this.activeOpenings(), this.foes, this.rnd);
+    const walksOn = kind === KIND_BOSS && BOSS_AT !== undefined && at === undefined;
+    const vent = crawler ? ventEntry(this.doors, this.targets(), this.rnd) : -1;
     const spots = crawler ? [[VENTS[vent].base[0] + (this.rnd() - 0.5) * 6, VENTS[vent].base[1] + Math.sign(VENTS[vent].base[1] - VENTS[vent].hatch[1] || 1) * 3]] : spawnSpots(OPENINGS[mine]);
-    const [x, z] = at ?? (spots[Math.floor(this.rnd() * spots.length)] as [number, number]);
+    const [x, z] = at ?? (walksOn ? BOSS_AT : undefined) ?? (spots[Math.floor(this.rnd() * spots.length)] as [number, number]);
     const g = growth(kind, Math.max(1, this.wave), Math.max(1, this.players.size));
     const f = makeFoe(id, kind, x, z, g.hp, g.speed, mine, this.seq++);
     f.vent = vent;
     f.yaw = Math.atan2(-OPENINGS[mine].dx, -OPENINGS[mine].dz);
-    if (inside) {
+    if (kind === KIND_BOSS && this.quest.bell !== BELL_TOLLS) f.hp = f.max = f.max * SILENT_BOSS;
+    if (inside || walksOn) {
       f.state = ST_CHASE;
       f.cd = 1;
     }
@@ -440,11 +432,13 @@ export class SurvivalGame {
         const node = nodeAt(nav, x, z, y);
         return f.state === ST_WALK || f.state === ST_TEAR ? cache.forSpot(node) : cache.forTarget(node, this.gates, gateKey);
       }, boards: this.boards, targets: this.targets(), foes: this.foes, rnd: this.rnd,
-      slow: this.gifts.active(BUFF_THAW) ? THAW_SLOW : 1, cry: wailing ? 1.25 : 1, tearMul: this.iron ? IRON_TEAR : 1, wave: this.wave,
+      slow: this.gifts.active(BUFF_THAW) ? THAW_SLOW : 1, cry: (wailing ? 1.25 : 1) * tollPace(this), tearMul: this.iron ? IRON_TEAR : 1, wave: this.wave,
       stage: (f) => this.stage(f),
       strike: (f, t, mul = 1) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
       hurtAt: (f, t, mul) => this.hurt(t.slot, FOES[f.kind].damage * mul * (1 + 0.03 * (this.wave - 1)), f),
-      summon: (f, kind, n) => runSummon(this, f, kind, n),
+      summon: (f, kind, n) => {
+        if (f.kind !== KIND_BOSS || this.quest.bell === BELL_TOLLS) runSummon(this, f, kind, n);
+      },
       burst: (f) => this.fire.burst(f, -1),
       room: () => Math.min(maxAlive(this.wave, this.players.size), 31) - this.foes.filter((o) => o.state !== ST_DYING).length,
       boardOff: (op) => {
@@ -461,27 +455,17 @@ export class SurvivalGame {
     for (const op of OPENINGS) {
       waiting.filter((f) => f.op === op.id).sort((a, b) => a.seq - b.seq).forEach((f, i) => (f.rank = i));
     }
-    this.spreadQueues(waiting);
+    spreadQueues(waiting, this.activeOpenings());
     for (const f of this.foes) {
+      if (listens(this, f)) {
+        listen(f, dt);
+        continue;
+      }
       stepFoe(f, dt, ctx);
       watchProgress(this, f, dt);
       if (f.lost >= LOST_SECONDS) putFoeBack(this, f);
     }
     this.foes = this.foes.filter((f) => f.state !== ST_DYING || f.t < DEAD_MS / 1000);
-  }
-
-  // A foe that would be third in line at an opening goes to a quieter one instead, so nobody stands in a queue.
-  private spreadQueues(waiting: Foe[]): void {
-    const ops = this.activeOpenings();
-    for (const f of waiting) {
-      if (f.rank < 2 || f.state !== ST_WALK) continue;
-      const load = (op: number): number => waiting.filter((o) => o.op === op).length;
-      const best = ops.reduce((a, b) => (load(b) < load(a) ? b : a), ops[0]);
-      if (load(best) + 1 < load(f.op)) {
-        f.op = best;
-        f.rank = load(best);
-      }
-    }
   }
 
   frame(): SvFrame {
