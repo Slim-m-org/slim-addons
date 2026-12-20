@@ -4,10 +4,9 @@ import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotN
 import { aliasOf, FALLBACK } from './sound/aliases.ts';
 import { Loops } from './sound/loops.ts';
 import { reloadPlan } from './sound/reload.ts';
-import { behindOpen } from './sound/place.ts';
+import { behindOpen, hallOf } from './sound/place.ts';
 import { Samples } from './sound/samples.ts';
 import { bindCues } from './sound/cues.ts';
-import { room } from './sound/synth.ts';
 import type { Surface } from './surfaces.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
@@ -110,6 +109,11 @@ export class Audio3 {
       this.hall.connect(this.master);
       this.voiceBus = c.createGain();
       this.voiceBus.connect(this.master);
+      // The voices share one send to the room, so closing the bus cuts what feeds it too.
+      const voiceSend = c.createGain();
+      voiceSend.gain.value = 0.4;
+      this.voiceBus.connect(voiceSend);
+      voiceSend.connect(this.echoes);
       this.samples.load(c);
       this.warm([...SOUNDS]);
     } catch {
@@ -222,7 +226,7 @@ export class Audio3 {
       end = p;
     }
     end.connect(bus === 'ambience' ? this.ducker! : bus === 'voices' ? this.voiceBus! : this.master);
-    if (echo > 0 && bus !== 'ambience') {
+    if (echo > 0 && !bus) {
       const send = c.createGain();
       // Far things are heard mostly by what comes back off the walls.
       send.gain.value = echo * (1 + Math.min(2, d / 40));
@@ -334,7 +338,7 @@ export class Audio3 {
       this.hallOf = map;
       const forest = map === 1;
       const yard = map === 2;
-      const ir = yard ? room(c.sampleRate, 1.7, [[0.017, 0.6], [0.043, 0.42], [0.071, 0.3], [0.13, 0.18]], 0.16, mulberry32(7)) : forest ? room(c.sampleRate, 2.6, [[0.11, 0.35], [0.24, 0.22], [0.41, 0.14]], 0.08, mulberry32(5)) : room(c.sampleRate, 1.3, [[0.021, 0.7], [0.038, 0.5], [0.061, 0.4], [0.094, 0.25]], 0.22, mulberry32(6));
+      const ir = hallOf(c.sampleRate, map);
       const b = c.createBuffer(2, ir[0].length, c.sampleRate);
       ir.forEach((d, i) => b.copyToChannel(d, i));
       this.hall!.buffer = b;
