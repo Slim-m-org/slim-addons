@@ -1,5 +1,5 @@
 import { BIRDS } from '../data/index.ts';
-import { note, draw1, refillPantry, type Game, type Job } from './state.ts';
+import { note, draw1, refillPantry, reveal, type Game, type Job } from './state.ts';
 import { FOODS, HABS, SLOTS, type Cond, type EvName, type Food, type Fx, type Hab, type Size } from './types.ts';
 
 export interface Ev { n: EvName; s: number; hab?: Hab; size?: Size; food?: Food[]; b?: [number, number] }
@@ -246,6 +246,7 @@ function sellAnswer(g: Game, job: Job, idx: number): void {
   if (idx < 0 || job.fx.k !== 'sell') return;
   const [c] = g.seats[job.o].hand.splice(idx, 1);
   g.discard.push(c);
+  reveal(g);
   note(g, 'x', job.o, 1);
   spawn(g, job, job.fx.get);
 }

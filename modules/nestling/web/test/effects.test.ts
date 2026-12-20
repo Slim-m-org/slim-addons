@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { choose, emit, fire, pend, put, table } from './support.ts';
 import { dr, eg, fd, iff, pt, row, sl, sw, tk } from '../src/data/dsl.ts';
 import { run } from '../src/rules/effects.ts';
+import { canUndo } from '../src/rules/game.ts';
 import type { Fx } from '../src/rules/types.ts';
 
 test('a fixed food goes straight to the owner', () => {
@@ -142,6 +143,21 @@ test('selling a card discards it and gives the reward, and declining keeps it', 
   assert.deepEqual(g.seats[0].hand, [4]);
   assert.equal(g.seats[0].food.berry, 2);
   assert.deepEqual(g.discard, [3]);
+});
+
+test('a sold card is shown to the table, so the move can no longer be taken back', () => {
+  const g = table();
+  g.seats[0].hand = [3, 4];
+  g.reveal = -1;
+  g.v = 5;
+  g.turnAt = 0;
+  g.lastBy = 0;
+  g.phase = 'turn';
+  fire(g, 0, sl(fd('berry', 2)), null);
+  choose(g, 0);
+  run(g);
+  assert.equal(g.reveal, g.v);
+  assert.equal(canUndo(g, 0), false);
 });
 
 test('an effect for everyone reaches every seat, the owner first', () => {
