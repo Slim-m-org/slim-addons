@@ -14,6 +14,7 @@ export const MODE_INFO: ModeInfo[] = [
   { id: 3, title: 'Team deathmatch', line: 'Two teams', color: '#4c86d9' },
   { id: 1, title: 'Arms race', line: 'One kill, one weapon', color: '#a05bd0' },
   { id: 2, title: 'Long Night', line: 'Co-op zombies', color: '#5fb4d6' },
+  { id: 4, title: 'Bomb 5v5', line: 'Plant or defuse', color: '#c9a227' },
 ];
 
 export const MAP_INFO: MapInfo[] = [
@@ -22,6 +23,7 @@ export const MAP_INFO: MapInfo[] = [
   { id: 2, title: 'Brine Works', line: 'Three levels', color: '#2f8c8c' },
   { id: 4, title: 'Tramway Square', line: 'Hillside market', color: '#b5503a' },
   { id: 3, title: 'Frostline Station', line: 'Frozen harbour', color: '#9bbcd6' },
+  { id: 5, title: 'Quarry Gate', line: 'Two sites, 5v5', color: '#a8794a' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.

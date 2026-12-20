@@ -4,12 +4,13 @@ import { buildYard } from './yard.ts';
 import { buildStation } from './survival/map.ts';
 import { activateLayout, FROSTLINE_MAP, SQUARE_MAP, isSurvivalMap } from './survival/layout.ts';
 import { buildWorld, type World } from './world.ts';
+import { buildGate } from './bomb/map.ts';
 
-const BUILDERS = [buildWorld, buildForest, buildYard, () => buildStation({ id: FROSTLINE_MAP }), () => buildStation({ id: SQUARE_MAP })];
+const BUILDERS = [buildWorld, buildForest, buildYard, () => buildStation({ id: FROSTLINE_MAP }), () => buildStation({ id: SQUARE_MAP }), buildGate];
 const worlds: Array<World | undefined> = [];
 const navs: Array<NavNode[] | undefined> = [];
 
-export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)', 'Tramway Square (co-op waves)'];
+export const MAP_LABELS = ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)', 'Tramway Square (co-op waves)', 'Quarry Gate (5v5)'];
 export const MAP_COUNT = BUILDERS.length;
 // Maps that seat two at a time, so a vote never has to build one to know.
 export const DUEL_MAP_IDS = [1];

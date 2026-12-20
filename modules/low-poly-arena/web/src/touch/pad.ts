@@ -50,7 +50,7 @@ export function targetOf(el: Element | null): Target | null {
   const at = (sel: string): Element | null => el?.closest(sel) ?? null;
   const chip = at('#streaks .chip');
   if (chip?.parentElement) return { zone: 'streak', n: Array.prototype.indexOf.call(chip.parentElement.children, chip) };
-  if (at('.svt-prompt') ?? at('.svt-ready')) return { zone: 'button', button: 'use' };
+  if (at('.svt-prompt') ?? at('.svt-ready') ?? at('.bz-prompt')) return { zone: 'button', button: 'use' };
   if (at('#zipHint')) return { zone: 'button', button: 'zip' };
   return null;
 }

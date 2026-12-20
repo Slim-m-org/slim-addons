@@ -24,6 +24,13 @@ The host's page can run bots, so there is something to play alone.
   The leaderboard keeps the fastest escape and the furthest wave for each map and team size; the clock runs from the first wave.
   Somebody who is out watches a team mate until the next wave.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
+- Bomb 5v5 on Quarry Gate: two teams of five, bots in the empty seats, one side carries a charge to site A or B and the other stops it or defuses it.
+  Each round has a 10 second buy phase, 1:55 on the clock, a 3 second plant, a 40 second charge and a 10 second defuse (5 with a defuse kit).
+  A round ends on a wipe, the blast, a defuse, or the clock; with no charge down, time is on the defenders' side.
+  First to 13 of 24 rounds, sides swap after 12, and a 12-12 tie goes to overtime: first to four of six, with sides swapped after three, again until somebody wins.
+  Money comes from kills, round wins and losses (more for each loss in a row), and planting or defusing; survivors keep their gear into the next round, and it all starts over at each swap.
+  Nobody comes back inside a round; the fallen watch their team mates.
+- Quarry Gate: the map for Bomb 5v5, a walled quarry yard with two marked sites, a long middle street, a long lane to each site and a covered hall on the B side.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
 - Killstreak rewards at 3, 5 and 8 kills in free for all and team deathmatch: radar, supply drop, guard sentry.
@@ -63,11 +70,13 @@ The host's page can run bots, so there is something to play alone.
 | Wheel | Change weapon, or scope zoom |
 | R | Reload; a shotgun loads one shell at a time and a shot stops the reload |
 | 1, 2 or Q | First weapon, second weapon, or the other one |
-| V, F, B or middle button | Quick melee with any weapon (not V in Long Night) |
+| V, F, B or middle button | Quick melee with any weapon (not V in Long Night or Bomb 5v5, and not B while you can buy) |
 | G (hold) | Cook a grenade, let go to throw |
 | X | Grab or let go of a zipline |
 | 3, 4, 5 | Call in a killstreak reward |
 | V | Long Night: repair, revive, buy, pull a lever, start the next wave |
+| V (hold) | Bomb 5v5: plant the charge on a site, or defuse it |
+| B | Bomb 5v5: open or close the buy menu; its keys are 1 to 9, 0, - and = |
 | I | Look at the weapon in your hands |
 | Y, N | Answer a vote |
 | Tab (hold) | Scoreboard |

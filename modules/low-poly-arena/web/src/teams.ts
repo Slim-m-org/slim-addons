@@ -58,6 +58,13 @@ export const setTeamOfEnt = (ent: HostEnt, team: number): void => {
 
 export const teamOfEnt = (ent: HostEnt): number => teams.get(ent) ?? -1;
 
+// A team the host chose, which a later placement may still change.
+export const assignTeam = (ent: HostEnt, team: number): void => {
+  teams.set(ent, team);
+};
+
+export const returnedToTeam = (ent: HostEnt): boolean => returned.has(ent);
+
 export const TEAM_DEATHMATCH: GameMode = {
   label: 'Team deathmatch',
   streaks: true,

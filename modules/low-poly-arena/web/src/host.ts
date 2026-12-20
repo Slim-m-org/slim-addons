@@ -135,7 +135,7 @@ export class Host {
   private readonly bombs = new Bombs({
     now: () => this.t,
     world: () => this.world,
-    open: () => this.phase === 0 && !this.rules.fixedLoadout,
+    open: () => this.phase === 0 && !this.rules.fixedLoadout && this.rules.frozen?.(this) !== true,
     ents: () => this.ents.values(),
     blast: (by, at) => {
       this.rules.blast?.(this, by, at);
@@ -290,7 +290,7 @@ export class Host {
     const extra = this.stress && !this.world.duel ? STRESS_BOTS : 0;
     if (this.bots === BOTS_OFF || (this.bots === BOTS_ALONE && playing > 1)) return extra;
     if (this.world.duel) return Math.max(0, DUEL_SEATS - Math.max(1, playing));
-    return Math.max(0, BOT_FILL_TOTAL - people.length) + extra;
+    return Math.max(0, (this.rules.botFill ?? BOT_FILL_TOTAL) - people.length) + extra;
   }
 
   // Seats people in the order they pressed Play. A duel that gets a new pair of people starts over for them.
@@ -423,7 +423,7 @@ export class Host {
     const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
     const ent = this.makeEnt(1, '', nm, slot);
     ent.brain = this.newBrain();
-    this.spawn(ent);
+    this.enter(ent);
     return ent;
   }
 
@@ -481,6 +481,10 @@ export class Host {
       if (ent) chooseKit(this, ent, cmd.p, cmd.s, cmd.h);
     }
     else if (cmd.c === 'level') this.setLevel(cmd.v);
+    else if (cmd.c === 'buy') {
+      const ent = this.byPeer(peer);
+      if (ent) this.rules.buy?.(this, ent, cmd.v);
+    }
     else if (cmd.c === 'streak') {
       const ent = this.byPeer(peer);
       if (ent) this.streaks.use(ent, cmd.v);
@@ -500,15 +504,24 @@ export class Host {
     return scored[Math.floor(this.rnd() * Math.min(3, scored.length))].i;
   }
 
+  // Somebody new to the match: on their feet at once, or out until the next round in a mode of rounds.
+  private enter(ent: HostEnt): void {
+    if (this.rules.lateSpawn?.(this) === false) {
+      ent.alive = false;
+      return;
+    }
+    this.spawn(ent);
+  }
+
   spawn(ent: HostEnt): void {
-    const s = this.world.spawns[this.pickSpawn(ent)];
+    const s = this.rules.spawnAt?.(this, ent) ?? this.world.spawns[this.pickSpawn(ent)];
     ent.body = newBody(s.x, s.y, s.z);
     ent.yaw = s.yaw;
     ent.pitch = 0;
     ent.hp = MAX_HP;
     ent.weapon = this.rules.weaponFor?.(this, ent) ?? ent.weapon;
     ent.alive = true;
-    ent.protectUntil = this.t + PROTECT_MS;
+    ent.protectUntil = this.rules.noRespawn ? 0 : this.t + PROTECT_MS;
     ent.rc = (ent.rc + 1) & 255;
     ent.mag = WEAPONS.map((w) => w.mag);
     ent.spent = false;
@@ -521,6 +534,7 @@ export class Host {
     ent.stance = { ...UPRIGHT };
     ent.rejects = 0;
     ent.brain?.respawn(s.yaw);
+    this.rules.spawned?.(this, ent);
   }
 
   // One sender's commands and states are limited; the excess is dropped, never queued.
@@ -555,7 +569,7 @@ export class Host {
       ent.waiting = false;
       ent.seatOrder = ++this.seatSeq;
       if (this.world.duel) ent.queued = true;
-      else this.spawn(ent);
+      else this.enter(ent);
       this.reseat();
       this.rosterDirty = true;
       return;
@@ -616,7 +630,7 @@ export class Host {
   }
 
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
+    if (!ent.alive || this.phase !== 0 || this.rules.frozen?.(this) === true || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
@@ -716,7 +730,7 @@ export class Host {
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
     if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil || this.allied(attacker, victim)) return;
-    const dmg = Math.max(1, Math.round(this.streaks.absorb(victim, amount)));
+    const dmg = Math.max(1, Math.round(this.rules.absorb?.(this, victim, amount, head) ?? this.streaks.absorb(victim, amount)));
     victim.hp = Math.max(0, victim.hp - dmg);
     if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg: Math.min(MAX_DMG, dmg), head });
     this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg: Math.min(MAX_DMG, dmg), ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
@@ -733,6 +747,11 @@ export class Host {
     this.rules.onKill?.(this, attacker, victim, wi);
     this.streaks.onKill(attacker, victim, wi);
     if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound(attacker);
+  }
+
+  // The charge of a mode of rounds going off: the victim's own blast, so nobody is paid for it.
+  blast(victim: HostEnt, amount: number, at: [number, number, number]): void {
+    this.damage(victim, amount, victim, GRENADE_KILL, false, at);
   }
 
   private rank(e: HostEnt): number {
@@ -808,7 +827,7 @@ export class Host {
     this.ballots.step();
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
-    if (this.clockMs <= 0) {
+    if (this.clockMs <= 0 && !(this.phase === 0 && this.rules.ownClock)) {
       if (this.phase === 0) this.endRound();
       else this.newRound();
     }
@@ -816,7 +835,7 @@ export class Host {
     const others: Other[] = list.filter((e) => e.alive).map((e) => ({ slot: e.slot, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }));
     const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
     for (const e of list) {
-      if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
+      if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0 && !this.rules.noRespawn) this.spawn(e);
       if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot && !this.alliedSlots(e.slot, o.slot)), health);
     }
     this.stepPickups(list);
@@ -829,7 +848,9 @@ export class Host {
 
   private stepBot(e: HostEnt, dt: number, others: Other[], health: Array<{ x: number; y: number; z: number }>): void {
     const brain = e.brain!;
-    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true }, others, health);
+    if (this.rules.frozen?.(this) === true) return;
+    brain.order = this.rules.botOrder?.(this, e) ?? null;
+    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true || this.rules.keepWeapon === true }, others, health);
     if (out.lob) this.botThrow(e, out.lob);
     brain.move(e.body, out, dt);
     e.zip = brain.riding;
@@ -927,7 +948,8 @@ export class Host {
     const sk = streakJson(this.streaks.snapshot());
     const z = this.rules.frame?.(this);
     const ts = this.rules.teamScores?.(this);
-    const zText = (z === undefined ? '' : `,"z":${encode(z)}`) + (ts ? `,"ts":${encode(ts)}` : '');
+    const rf = this.rules.roundFrame?.(this);
+    const zText = (z === undefined ? '' : `,"z":${encode(z)}`) + (ts ? `,"ts":${encode(ts)}` : '') + (rf === undefined ? '' : `,"rf":${encode(rf)}`);
     const extra = encode(ev).length + encode(sh).length + encode(gr).length + sk.length + zText.length + 7;
     const chunks: string[][] = [[]];
     let size = extra + 140;
@@ -955,12 +977,13 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
+    const rs = this.rules.roundSave?.(this);
     const bl = this.ballots.save();
     const rt = this.ballots.saveRetry();
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : this.rules.proto ?? PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -1028,6 +1051,7 @@ export class Host {
     if (roster.rt) this.ballots.restoreRetry(roster.rt);
     this.rosterDirty = true;
     this.rules.adopted?.(this, roster.sv, seen);
+    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs);
   }
 
   private addBotAt(slot: number, name: string): HostEnt {

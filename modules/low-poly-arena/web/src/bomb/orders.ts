@@ -1,0 +1,50 @@
+import type { BotOrder } from '../bot.ts';
+import type { HostEnt } from '../host.ts';
+import { teamOfEnt } from '../teams.ts';
+import { planFor, PUSH_BY_MS, STAGE_REACH, STAGES, THREAT_REACH } from './botplan.ts';
+import { siteAt, SITES } from './map.ts';
+import type { BombMatch } from './match.ts';
+
+// Reads the round for the bots: who carries or fetches the charge, whether the attack has gathered, and which site is being hit.
+export class BotOrders {
+  private pushed = false;
+
+  constructor(private readonly m: BombMatch) {}
+
+  reset(): void {
+    this.pushed = false;
+  }
+
+  orderFor(ent: HostEnt): BotOrder | null {
+    const m = this.m;
+    const side = m.sideOfEnt(ent);
+    if (side < 0) return null;
+    const mates = m.alive(teamOfEnt(ent)).filter((e) => e.kind === 1);
+    const d = m.dropped;
+    const far = (e: HostEnt): number => (d ? Math.hypot(e.body.x - d.x, e.body.z - d.z) : 0);
+    const fetcher = d ? m.alive(m.attackers).filter((e) => e.kind === 1).sort((a, b) => far(a) - far(b))[0] : undefined;
+    return planFor({
+      side, index: Math.max(0, mates.indexOf(ent)), carrier: ent.slot === m.carrier, site: m.site,
+      planted: m.planted, dropped: d, fetch: fetcher === ent, threat: this.threat(), push: this.pushing(),
+    });
+  }
+
+  // The attack goes in once most of it has gathered, when it has waited long enough, or when a person on it already has.
+  private pushing(): boolean {
+    if (this.pushed) return true;
+    const m = this.m;
+    const att = m.alive(m.attackers);
+    const st = STAGES[m.site];
+    const there = att.filter((e) => Math.hypot(e.body.x - st.x, e.body.z - st.z) < STAGE_REACH * 1.5).length;
+    this.pushed = m.liveMs > PUSH_BY_MS || there >= Math.ceil(att.length * 0.6) || att.some((e) => e.kind === 0 && siteAt(e.body.x, e.body.z) >= 0);
+    return this.pushed;
+  }
+
+  // The site with the most attackers near it, as if the defenders called it out to each other.
+  private threat(): number {
+    const m = this.m;
+    const near = SITES.map((s) => m.alive(m.attackers).filter((e) => Math.hypot(e.body.x - s.at.x, e.body.z - s.at.z) < THREAT_REACH).length);
+    if (near[0] === 0 && near[1] === 0) return -1;
+    return near[0] >= near[1] ? 0 : 1;
+  }
+}

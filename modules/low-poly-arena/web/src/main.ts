@@ -51,6 +51,8 @@ import { MAP_LABELS } from './maps.ts';
 import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
 import { SurvivalClient } from './survival/client.ts';
+import { BombClient } from './bomb/client.ts';
+import { BOMB_MAP } from './bomb/map.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -100,6 +102,7 @@ let touchPad: TouchPad | null = null;
 let touchStart = false;
 let session: Session;
 let survival: SurvivalClient;
+let bomb: BombClient;
 let net: Net | null = null;
 let views: ViewEnt[] = [];
 let showScore = false;
@@ -196,7 +199,7 @@ const fx: SessionFx = {
     head.flinch(Math.sin(bearing) >= 0 ? 1 : -1);
   },
   killFeed: (f) => {
-    ui.addFeed(f);
+    if (!bomb?.hidesFeed(f)) ui.addFeed(f);
     if (f.victimSlot === session.mySlot) {
       deathBy = f.killerSlot === f.victimSlot ? '' : f.killer;
       deathAt = session.time;
@@ -479,6 +482,11 @@ function startNet(): void {
 function boot(): void {
   session = new Session({ transport: makeTransport(), fx, bots: BOTS_ALONE });
   survival = new SurvivalClient(session, audio, { top: ui.topCol, team: ui.leftCol, corner: ui.cornerL });
+  bomb = new BombClient(session, audio, { top: ui.topCol, corner: ui.cornerL, root: ui.root });
+  bomb.freeLock = () => document.exitPointerLock?.();
+  bomb.relock = () => input.requestLock();
+  bomb.pause = () => refreshOverlay();
+  bomb.boom = (at) => blastAt(at, -1);
   session.sv.heard = (z) => {
     const night = nightWatch.step(session.world.id, z, session.mySlot);
     if (!night) return;
@@ -522,7 +530,7 @@ function boot(): void {
     onTogglePerf: () => (showPerf = !showPerf),
     onToggleStress: toggleStress,
     onInspect: () => renderer?.vm.inspect(),
-    meleeOnV: () => !survival.active,
+    meleeOnV: () => !survival.active && !bomb.active,
     // Rewards are no longer offered, and one from an older host must not take the weapon keys.
     picking: () => false,
     lookScale: () => ((DEG_PER_COUNT * Math.PI) / 180) * settings.sens * zoomLookScale(lookFov || baseFov(), baseFov(), settings.zoomSens),
@@ -594,7 +602,7 @@ function settlePlayState(): void {
 
 function onLockChange(locked: boolean): void {
   if (locked) ui.hideOverlay();
-  else if (started && !input.lockFailed) refreshOverlay();
+  else if (started && !input.lockFailed && !bomb.heldLock) refreshOverlay();
 }
 
 function toggleStress(): void {
@@ -640,7 +648,7 @@ function playerInput(dt: number): PlayerInput {
   }
   if (p.weapon >= 0) p.weapon = me.loadout[p.weapon] ?? -1;
   if (polled.switchToggle) p.weapon = me.loadout[(me.loadout.indexOf(me.weapon) + 1) % me.loadout.length] ?? -1;
-  return p;
+  return bomb.filter(p);
 }
 
 function cameraState(alpha: number): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
@@ -687,17 +695,18 @@ function tickClock(): void {
   const left = Math.ceil(session.clockLeftMs() / 1000);
   if (left === lastTick) return;
   lastTick = left;
-  if (started && session.match.phase === 0 && left > 0 && left <= 10 && session.me.placed) audio.own('tick', left <= 3 ? 0.4 : 0.22);
+  if (started && session.match.phase === 0 && left > 0 && left <= 10 && session.me.placed && !bomb.active) audio.own('tick', left <= 3 ? 0.4 : 0.22);
 }
 
 // Before the first spawn: a slow flight around the map.
 function overviewCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
   const w = session.world;
   const a = session.time / 24000 + 0.7;
-  const r = w.terrain ? 62 : w.id === 2 ? 16 : 25;
+  const r = w.terrain ? 62 : w.id === 2 ? 16 : w.id === BOMB_MAP ? 30 : 25;
   const x = Math.sin(a) * r;
   const z = Math.cos(a) * r;
-  return { x, y: w.terrain ? groundAt(w, x, z) + 21 : w.id === 2 ? 15 : 13, z, yaw: a, pitch: w.terrain ? -0.28 : -0.45, roll: 0 };
+  const y = w.terrain ? groundAt(w, x, z) + 21 : w.id === 2 ? 15 : w.id === BOMB_MAP ? 24 : 13;
+  return { x, y, z, yaw: a, pitch: w.terrain ? -0.28 : w.id === BOMB_MAP ? -0.62 : -0.45, roll: 0 };
 }
 
 const spectator = new Spectator();
@@ -709,11 +718,11 @@ function spectating(): boolean {
   if (!started) return false;
   const me = session.me;
   if (!me.placed) return session.queued || session.watching;
-  return survival.active && !me.alive && session.sv.players.get(session.mySlot)?.st === 2;
+  return (survival.active && !me.alive && session.sv.players.get(session.mySlot)?.st === 2) || bomb.waitingNextRound();
 }
 
 function spectateCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
-  const t = spectator.target(views, session.mySlot);
+  const t = spectator.target(bomb.watchPool(views), session.mySlot);
   if (t) return spectator.follow(t, session.world);
   const me = session.me;
   return me.placed ? spectator.lastLook({ x: me.body.x, y: me.body.y, z: me.body.z }, session.time) : overviewCamera();
@@ -722,8 +731,8 @@ function spectateCamera(): { x: number; y: number; z: number; yaw: number; pitch
 // The line for somebody watching, naming the player on screen.
 function watchText(): string | null {
   if (!spectating()) return null;
-  const t = spectator.target(views, session.mySlot);
-  return watchLine(t ? t.name : null, session.me.placed);
+  const t = spectator.target(bomb.watchPool(views), session.mySlot);
+  return watchLine(t ? t.name : null, session.me.placed, bomb.active ? 'round' : 'wave');
 }
 
 function frame(nowMs: number): void {
@@ -755,9 +764,10 @@ function frame(nowMs: number): void {
   sprinting = pin.sprint && pin.fwd > 0 && !pin.aim;
   session.me.lungeAt = nearestEnemy();
   session.update(dt, pin);
+  bomb.syncMe(session.me);
   views = session.views();
   if (spectating()) {
-    if (lastWatch !== 0 && spectator.swallow(nowMs)) spectator.step(views, session.mySlot, lastWatch);
+    if (lastWatch !== 0 && spectator.swallow(nowMs)) spectator.step(bomb.watchPool(views), session.mySlot, lastWatch);
     if (lastWatchView) spectator.toggleView();
   }
   const me = session.me;
@@ -817,6 +827,7 @@ function frame(nowMs: number): void {
   );
   ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.steadiness()), fovNow);
   updateHud(w.name);
+  bomb.frameUpdate({ views, eye: { x: cam.x, z: cam.z, yaw: cam.yaw }, project: (x, y, z) => r.project(x, y, z), playing: started && !ui.overlayVisible(), showBoard: showScore && session.match.phase === 0 });
   updateStreakHud(cam.yaw, nowMs);
   if (nowMs - perfAt > 250) {
     perfAt = nowMs;
@@ -895,7 +906,7 @@ function updateHud(weaponName: string): void {
   feedback.health(me.alive ? session.hp : 0, me.alive);
   feedback.ammo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], WEAPONS[me.weapon].mag, me.reserve[me.weapon], me.reloading);
   ui.setAmmo(WEAPONS[me.weapon].melee ? -1 : me.mag[me.weapon], me.reserve[me.weapon], weaponName, me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0);
-  ui.showMatch(!survival.active);
+  ui.showMatch(!survival.active && !bomb.active);
   if (survival.active) {
     ladderHud.hide();
     ui.setScoreboard(rows, false);
@@ -910,9 +921,9 @@ function updateHud(weaponName: string): void {
     ui.setMatch(session.clockLeftMs(), lead, rows.filter((r) => !r.watching && !r.queued).length < 2, modeOf(session.mode).ladder ? 'reach the last weapon' : `first to ${teams.on ? TEAM_LIMIT : session.world.scoreLimit}`);
     showLadder(rows);
     const ended = session.match.phase === 1;
-    ui.setScoreboard(rows, showScore && !ended, teams.scores);
+    ui.setScoreboard(rows, showScore && !ended && !bomb.active, teams.scores);
     ui.setEnd(ended, teams.on ? teams.headline() : session.roundWinner || (rows[0]?.name ?? ''), rows, Math.ceil(session.clockLeftMs() / 1000), teams.scores, teams.on ? teams.leader() < 0 : session.roundDraw);
-    if (!me.alive && me.placed && !ended) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
+    if (!me.alive && me.placed && !ended && !bomb.active) ui.setDeath(deathBy ?? '', Math.max(0, Math.ceil(3 - (session.time - deathAt) / 1000)));
     else ui.setDeath(null, 0);
   }
   const cands: TagCandidate[] = [];
