@@ -39,8 +39,8 @@ function sheeted(p: Parts, x: number, z: number, along: 'x' | 'z'): void {
 function fogCard(p: Parts, o: (typeof OPENINGS)[number]): void {
   const x = o.x - o.dx * 4;
   const z = o.z - o.dz * 4;
-  if (o.dz !== 0) p.glow.box(x - 1.7, 0.1, z - 0.02, x + 1.7, 3.0, z + 0.02, 0x4a5568, 0.5);
-  else p.glow.box(x - 0.02, 0.1, z - 1.7, x + 0.02, 3.0, z + 1.7, 0x4a5568, 0.5);
+  if (o.dz !== 0) p.glow.box(x - 1.3, 0.1, z - 0.02, x + 1.3, 2.7, z + 0.02, 0x4a5568, -0.15);
+  else p.glow.box(x - 0.02, 0.1, z - 1.3, x + 0.02, 2.7, z + 1.3, 0x4a5568, -0.15);
 }
 
 // The bell rope hangs in the tower from an iron hook, with a wooden pull at its end.
