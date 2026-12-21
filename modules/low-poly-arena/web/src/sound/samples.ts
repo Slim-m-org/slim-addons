@@ -4,6 +4,7 @@ import fx from '../../assets/sounds/fx.mp3';
 import guns from '../../assets/sounds/guns.mp3';
 import voice from '../../assets/sounds/voice.mp3';
 import { CLIPS, SHEET_FILES } from './clips.ts';
+import { onsetOf, shotOnsetOf } from './onset.ts';
 
 export interface Clip { buffer: AudioBuffer; start: number; dur: number; rate: number; gain: number; key: string }
 
@@ -13,6 +14,9 @@ const ORDER = ['guns.mp3', 'voice.mp3', 'fx.mp3', 'amb.mp3', 'beds.mp3'];
 // Decoded audio kept in memory may not pass this, counted as 32-bit samples at 48 kHz.
 export const DECODED_LIMIT_BYTES = 40e6;
 
+const SHOT = /^shot\d/;
+const TRIMMED = /^(shot\d|magOut|magIn|rack|pump|bolt|dry)/;
+
 export const hasClips = (name: string): boolean => name in CLIPS;
 
 // The recorded sheets: decoded once, in the background, after the first gesture. Until a sheet is ready every lookup misses and the caller plays its synth.
@@ -20,6 +24,7 @@ export class Samples {
   private readonly sheets: Array<AudioBuffer | null> = SHEET_FILES.map(() => null);
   private readonly last = new Map<string, number>();
   private readonly busy = new Map<string, number>();
+  private readonly leads = new Map<string, number>();
 
   done: Promise<void> = Promise.resolve();
 
@@ -52,12 +57,25 @@ export class Samples {
     const pool = ok.length ? ok : list.map((_, i) => i);
     const i = pool[Math.floor(Math.random() * pool.length)];
     this.last.set(name, i);
-    const [sheet, start, dur, rate, gain] = list[i];
+    const [sheet, start0, dur0, rate, gain] = list[i];
     const buffer = this.sheets[sheet];
     if (!buffer) return null;
     const key = `${name}#${i}`;
+    const lead = TRIMMED.test(name) ? this.lead(key, buffer, start0, dur0) : 0;
+    const start = start0 + lead;
+    const dur = dur0 - lead;
     this.busy.set(key, now + dur * 1000);
     return { buffer, start, dur, rate, gain, key };
+  }
+
+  // The recorded gun clips begin with silence, so each is started where its sound is: it must be heard when the trigger is pulled.
+  private lead(key: string, buffer: AudioBuffer, start: number, dur: number): number {
+    let v = this.leads.get(key);
+    if (v === undefined) {
+      v = (SHOT.test(key) ? shotOnsetOf : onsetOf)(buffer.getChannelData(0), buffer.sampleRate, start, dur);
+      this.leads.set(key, v);
+    }
+    return v;
   }
 
   release(key: string): void {

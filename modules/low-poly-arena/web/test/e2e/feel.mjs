@@ -8,7 +8,7 @@ let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 const shots = [];
 const SIDEARMS = [1, 12, 13];
-const NEW = [[11, 'Triad'], [12, 'Anvil'], [13, 'Hush Crossbow'], [14, 'Spindle'], [1, 'Scatter']];
+const NEW = [[11, '5.56 Burst Carbine'], [12, '.50 Hand Cannon'], [13, 'Crossbow'], [14, 'Rotary Chaingun'], [1, '12-Gauge Pump']];
 const accepted = (p) => p.eval('__arena.session().host?.stats.shotsAccepted ?? 0');
 const setup = (p) => p.eval(`[...document.querySelectorAll('#overlay button')].find((x) => x.textContent.trim() === 'Match setup' && x.offsetParent)?.click()`);
 const tap = async (p, x, y) => {
@@ -73,12 +73,12 @@ try {
     await t.eval(`(() => { const s = document.querySelector('[aria-label="Secondary weapon"]').closest('.pick'); if (s.classList.contains('shut')) s.querySelector('h3').click(); })()`);
     await waitFor(t, `document.querySelector('[aria-label="Secondary weapon"] [role=radio]').getBoundingClientRect().width > 0`, 5000, 50);
     await t.shot(`${SHOTS}/start-${tag}.png`);
-    const rect = await t.eval(`(() => { const b = [...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Anvil')); b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2, q.width, q.height]; })()`);
+    const rect = await t.eval(`(() => { const b = [...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('.50 Hand Cannon')); b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2, q.width, q.height]; })()`);
     await frames(t, 8);
-    const again = await t.eval(`(() => { const b = [...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Anvil')); const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()`);
+    const again = await t.eval(`(() => { const b = [...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('.50 Hand Cannon')); const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()`);
     await tap(t, again[0], again[1]);
-    await waitFor(t, `[...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Anvil')).getAttribute('aria-checked') === 'true'`, 5000, 50);
-    check(await t.eval(`[...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Anvil')).getAttribute('aria-checked') === 'true'`), `${tag}: a real touch on Anvil picks it (${Math.round(rect[2])}x${Math.round(rect[3])} px)`);
+    await waitFor(t, `[...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('.50 Hand Cannon')).getAttribute('aria-checked') === 'true'`, 5000, 50);
+    check(await t.eval(`[...document.querySelector('[aria-label="Secondary weapon"]').querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('.50 Hand Cannon')).getAttribute('aria-checked') === 'true'`), `${tag}: a real touch on Anvil picks it (${Math.round(rect[2])}x${Math.round(rect[3])} px)`);
     await t.shot(`${SHOTS}/start-${tag}-picked.png`);
     check(errorsOf(t).length === 0, `${tag} console is clean`);
   }

@@ -1,4 +1,5 @@
 import { hiddenByThicket } from './concealment.ts';
+import { SPECS, BOT_CLOSE } from './weapons/specs.ts';
 import { BLADE, eyeHeight, lineOfSight, SNIPER, WEAPONS } from './combat.ts';
 import type { NavNode } from './nav.ts';
 import { stepBody, type Body, type MoveInput } from './physics.ts';
@@ -32,7 +33,9 @@ const BOT_RATE = 1.8;
 interface Track { x: number; z: number; speed: number }
 
 // Where the mode wants a bot. An urgent order is kept while fighting: the bot shoots on the way and never chases or hides.
-export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean }
+export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean;
+  // An enemy the mode wants dealt with first, by slot, wherever the nearest one is.
+  prey?: number }
 
 // A bot is only a brain: the owner applies its inputs with the same movement and shot code as a person.
 export class BotBrain {
@@ -161,10 +164,10 @@ export class BotBrain {
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch + this.recoil * DEG;
       const [main, close] = this.world.loadout;
       const sniping = main === SNIPER && dist >= 14;
-      if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
+      if (!me.fixed) weapon = dist < (SPECS[main].bot?.closeBelow ?? BOT_CLOSE) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
       const aligned = err < (sniping ? 0.3 : 2.5 + (1 - this.rank) * 3) * DEG;
-      fire = this.burst(dt, this.reactLeft <= 0 && aligned && (weapon !== 1 || dist < 11) && (weapon !== BLADE || dist < 2), weapon);
+      fire = this.burst(dt, this.reactLeft <= 0 && aligned && dist < (SPECS[weapon].bot?.fireWithin ?? Infinity), weapon);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;
@@ -366,8 +369,9 @@ export class BotBrain {
   private pickTarget(me: SelfView, others: Other[]): void {
     let best = -1;
     let bd = Infinity;
+    const prey = this.order?.prey;
     for (const o of others) {
-      const d = Math.hypot(o.x - me.x, o.z - me.z);
+      const d = Math.hypot(o.x - me.x, o.z - me.z) - (o.slot === prey ? 1000 : 0);
       if (d < bd && this.sees(me, o)) {
         bd = d;
         best = o.slot;

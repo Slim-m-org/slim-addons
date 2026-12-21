@@ -3,12 +3,13 @@ import { teamOfEnt } from '../teams.ts';
 import { WEAPONS } from '../combat.ts';
 import type { Spawn } from '../world.ts';
 import { dropSpot } from './dropspot.ts';
-import { ATTACK_SPAWNS, DEFEND_SPAWNS, siteAt, SPAWN_CENTRES } from './map.ts';
+import { siteIn, type BombLayout } from './layout.ts';
+import { bombLayoutOf } from './layouts.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type BombSave, type KitRec } from './pack.ts';
 import { BotOrders } from './orders.ts';
 import {
-  addMoney, ATTACK, attackersIn, blastAt, BUY_AFTER_MS, BUY_RADIUS, CHARGE_MS, DEFEND, DEFUSE_PAY, DEFUSE_REACH, defuseMs, END_DEFUSE, FREEZE_MS, killPay, lossPay, matchWinner, PICKUP_REACH, PLANT_MS,
-  PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
+  addMoney, ATTACK, attackersIn, blastAt, BUY_AFTER_MS, BUY_RADIUS, CHARGE_MS, DEFEND, DEFUSE_PAY, DEFUSE_REACH, defuseMs, END_DEFUSE, FREEZE_MS, killPay, LOSS_STEPS, lossPay, matchWinner, PICKUP_REACH, PLANT_MS,
+  PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, START_STREAK, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
 } from './rules.ts';
 import { absorb, afterDeath, botShopping, buy, freshKit, loadoutOf, type Kit5 } from './shop.ts';
 import { contenders, evenOutTeams, membersOf } from './sides.ts';
@@ -30,7 +31,7 @@ export class BombMatch {
   round = 1;
   score: [number, number] = [0, 0];
   // Losses in a row for each team, for the loss pay.
-  streak: [number, number] = [0, 0];
+  streak: [number, number] = [START_STREAK, START_STREAK];
   history: number[] = [];
   liveMs = 0;
   carrier = -1;
@@ -50,6 +51,11 @@ export class BombMatch {
   private cashAtStart: [number, number] | null = null;
 
   constructor(private readonly host: Host) {}
+
+  // The map's sites and spawns, read each time since the room can move between the mode's maps.
+  get layout(): BombLayout {
+    return bombLayoutOf(this.host.world.id);
+  }
 
   kitOf(ent: HostEnt): Kit5 {
     let k = this.kits.get(ent);
@@ -73,7 +79,7 @@ export class BombMatch {
     this.phase = PH_WAIT;
     this.round = 1;
     this.score = [0, 0];
-    this.streak = [0, 0];
+    this.streak = [START_STREAK, START_STREAK];
     this.history = [];
     this.kits = new WeakMap();
     this.held = new WeakMap();
@@ -106,7 +112,7 @@ export class BombMatch {
 
   spawnFor(ent: HostEnt): Spawn {
     const side = this.sideOfEnt(ent);
-    const list = side === DEFEND ? DEFEND_SPAWNS : ATTACK_SPAWNS;
+    const list = side === DEFEND ? this.layout.defend : this.layout.attack;
     const mates = membersOf(this.host, teamOfEnt(ent));
     const i = Math.max(0, mates.indexOf(ent));
     // Somebody who joins in the buy phase finds the spots already taken, so they get the next free one.
@@ -140,7 +146,7 @@ export class BombMatch {
     const side = this.sideOfEnt(ent);
     if (!ent.alive || side < 0) return false;
     if (this.phase === PH_BUY) return true;
-    const c = SPAWN_CENTRES[side];
+    const c = this.layout.centres[side];
     return this.phase === PH_LIVE && this.liveMs < BUY_AFTER_MS && Math.hypot(ent.body.x - c.x, ent.body.z - c.z) < BUY_RADIUS;
   }
 
@@ -189,7 +195,7 @@ export class BombMatch {
     this.started = true;
     if (sidesChange(this.round)) {
       for (const e of host.ents.values()) this.kits.set(e, freshKit(startMoney(this.round)));
-      this.streak = [0, 0];
+      this.streak = [START_STREAK, START_STREAK];
     }
     host.rebalanceBots();
     evenOutTeams(host);
@@ -286,7 +292,7 @@ export class BombMatch {
     const holds = (e: HostEnt): boolean => (e.kind === 1 ? true : this.using.has(e.slot));
     if (this.phase === PH_LIVE) {
       const c = host.ents.get(this.carrier);
-      return c && c.alive && this.grounded(c) && siteAt(c.body.x, c.body.z) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
+      return c && c.alive && this.grounded(c) && siteIn(this.layout, c.body.x, c.body.z, c.body.y) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
     }
     const p = this.planted;
     if (!p) return null;
@@ -328,7 +334,7 @@ export class BombMatch {
   }
 
   private plant(e: HostEnt): void {
-    this.planted = { x: e.body.x, y: e.body.y, z: e.body.z, site: siteAt(e.body.x, e.body.z) };
+    this.planted = { x: e.body.x, y: e.body.y, z: e.body.z, site: siteIn(this.layout, e.body.x, e.body.z, e.body.y) };
     this.plantedBy = e.slot;
     this.carrier = -1;
     this.phase = PH_PLANTED;
@@ -382,7 +388,7 @@ export class BombMatch {
       const k = this.kitOf(defuser);
       k.money = addMoney(k.money, DEFUSE_PAY);
     }
-    this.streak[lost] = Math.min(9, this.streak[lost] + 1);
+    this.streak[lost] = Math.min(LOSS_STEPS, this.streak[lost] + 1);
     this.streak[team] = Math.max(0, this.streak[team] - 1);
     this.work = null;
     this.carrier = -1;

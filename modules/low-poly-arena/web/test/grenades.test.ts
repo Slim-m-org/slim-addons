@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host, type HostEnt } from '../src/host.ts';
 import { MAX_HP, SIM_DT } from '../src/consts.ts';
-import { BLAST_R, blastAt, blastDamage, exposure, fly, flightAt, GRENADE_KILL, lobTo, type GrenadeThrow } from '../src/grenades.ts';
+import { BLAST_R, blastAt, blastDamage, exposure, fly, flightAt, lobTo, type GrenadeThrow } from '../src/grenades.ts';
 import { GrenadeHand } from '../src/grenadehand.ts';
 import { parseState, parseWorld, type StateMsg } from '../src/wire.ts';
 import { worldOf } from '../src/maps.ts';
@@ -112,7 +112,7 @@ test('a close blast kills and the kill is the thrower\'s, with the grenade as th
   assert.equal(b.alive, false);
   assert.equal(a.kills, 1);
   const kills = h.buildSnapshot().flatMap((f) => JSON.parse(f).ev).filter((e: number[]) => e[0] === 1);
-  assert.deepEqual(kills.map((e: number[]) => [e[1], e[2], e[3]]), [[a.slot, b.slot, GRENADE_KILL]]);
+  assert.deepEqual(kills.map((e: number[]) => [e[1], e[2], e[3], e[4]]), [[a.slot, b.slot, 15, 2]], 'weapon 15 with the grenade flag');
 });
 
 test('blowing yourself up is a death with no kill for anyone', () => {

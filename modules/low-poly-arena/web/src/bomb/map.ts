@@ -1,7 +1,8 @@
-import { PISTOL } from '../combat.ts';
+import { PISTOL, RIFLE } from '../combat.ts';
 import { PALETTE, type Spawn, type World } from '../world.ts';
 import { barrier, container, crate, merge, perimeter, pillar, solidBlocksOf, solidFromOpen, isOpenIn, stack, type Part, type Rect } from '../mapkit/parts.ts';
 import { compile } from '../mapkit/spec.ts';
+import { inZone, type BombLayout, type Hold, type Site, type Spot2 } from './layout.ts';
 
 // Quarry Gate, a walled depot for the 5v5 mode: attackers start south, defenders north, site A is north-west and B north-east.
 export const BOMB_MAP = 5;
@@ -9,15 +10,14 @@ export const GATE_HALF = 40;
 const WALL_H = 7;
 const BLOCK_H = 5.5;
 
-export type { Rect };
-export interface Site { name: string; zone: Rect; at: { x: number; z: number }; color: number }
+export type { Rect, Site };
 
 export const SITES: readonly Site[] = [
   { name: 'A', zone: { x0: -34, x1: -22, z0: -32, z1: -20 }, at: { x: -28, z: -26 }, color: 0xe0a62a },
   { name: 'B', zone: { x0: 22, x1: 34, z0: -32, z1: -20 }, at: { x: 27, z: -27 }, color: 0x35c0d6 },
 ];
 
-export const inZone = (r: Rect, x: number, z: number): boolean => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+export { inZone };
 export const siteAt = (x: number, z: number): number => SITES.findIndex((s) => inZone(s.zone, x, z));
 
 // Where each side's players appear, five abreast in two rows, each turned towards the mouth of the middle street.
@@ -25,6 +25,21 @@ const row = (z: number, toward: number): Spawn[] => [-8, -4, 0, 4, 8].map((x) =>
 export const ATTACK_SPAWNS: readonly Spawn[] = [...row(31, 22), ...row(35, 22)];
 export const DEFEND_SPAWNS: readonly Spawn[] = [...row(-31, -22), ...row(-35, -22)];
 export const SPAWN_CENTRES = [{ x: 0, z: 33 }, { x: 0, z: -33 }];
+
+// Where the defenders wait for an attack, and where they look: two on each site and one in the middle street.
+export const HOLDS: readonly Hold[] = [
+  { at: { x: -24, z: -22 }, look: { x: -33, z: -12 } },
+  { at: { x: 22, z: -24 }, look: { x: 33, z: -12 } },
+  { at: { x: 0, z: -22 }, look: { x: 0, z: 10 } },
+  { at: { x: -20, z: -30 }, look: { x: -17, z: -14 } },
+  { at: { x: 21, z: -30 }, look: { x: 17, z: -14 } },
+];
+
+// Which holds leave their spot when a site is hit: the middle and one from the other site, so that one still watches it.
+const ROTATES: readonly (readonly number[])[] = [[2, 4], [2, 3]];
+
+// Where the attack gathers before it goes onto each site: at the near end of the lane that leads there.
+export const STAGES: readonly Spot2[] = [{ x: -33.5, z: 9 }, { x: 34, z: 20 }];
 
 const H = GATE_HALF;
 
@@ -77,10 +92,12 @@ function cover(): Part {
 // The covered east hall: a roof between the blocks on either side.
 export const HALL: Rect = { x0: 29, x1: 35, z0: -2, z1: 6 };
 
+export const QUARRY_LAYOUT: BombLayout = { map: BOMB_MAP, sites: SITES, attack: ATTACK_SPAWNS, defend: DEFEND_SPAWNS, centres: SPAWN_CENTRES, holds: HOLDS, rotates: ROTATES, stages: STAGES };
+
 export function buildGate(): World {
   const hall: Part = { boxes: [{ ...HALL, y0: 3.6, y1: 4.0, color: PALETTE.gantry, tag: 'roof' }], ramps: [] };
   return compile({
-    rules: { id: BOMB_MAP, name: 'Quarry Gate', loadout: [0, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2 },
+    rules: { id: BOMB_MAP, name: 'Quarry Gate', loadout: [RIFLE, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2 },
     half: H,
     parts: [perimeter(H, WALL_H, 1.5, PALETTE.wall), solidFromOpen(OPEN, H, BLOCK_H, PALETTE.bunker), hall, cover()],
     spawns: [...ATTACK_SPAWNS, ...DEFEND_SPAWNS],

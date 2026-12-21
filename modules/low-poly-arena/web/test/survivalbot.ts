@@ -6,7 +6,7 @@ import { FOES, rayFoe, ST_DYING } from '../src/survival/foes.ts';
 import { areaAt, areaOpen, BOARDS, DOORS, EDGE_X, EDGE_Z, EXIT_PAD, insideOf, needsPower, OPENINGS, STATIONS } from '../src/survival/layout.ts';
 import { svOf } from '../src/survival/game.ts';
 import { GUNS_CARRIED, forgeCost, forgeLevel, gunsOf } from '../src/survival/shop.ts';
-import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg, SQUARE_REV } from '../src/wire.ts';
+import { FLAG_GROUND, FLAG_PLAYING, FLAG_RELOAD, type StateMsg, PINE_REV, SQUARE_REV } from '../src/wire.ts';
 
 export const advance = (h: Host, seconds: number, each?: (t: number) => void): void => {
   for (let i = 0; i < seconds / SIM_DT; i++) {
@@ -50,7 +50,7 @@ export class Hand {
     const e = this.ent;
     const msg: StateMsg = {
       n: ++this.n, p: [Math.round(e.body.x * 100), Math.round(e.body.y * 100), Math.round(e.body.z * 100), Math.round(this.yaw * 1000), Math.round(this.pitch * 1000)],
-      f: flags, w: this.weapon, rc: e.rc, sh: shots, sq: SQUARE_REV, ...(this.use || this.cardKey ? { v: (this.use ? 1 : 0) | (this.cardKey << 1) } : {}),
+      f: flags, w: this.weapon, rc: e.rc, sh: shots, sq: SQUARE_REV, pr: PINE_REV, ...(this.use || this.cardKey ? { v: (this.use ? 1 : 0) | (this.cardKey << 1) } : {}),
     };
     this.h.handleState(this.peer, msg);
   }

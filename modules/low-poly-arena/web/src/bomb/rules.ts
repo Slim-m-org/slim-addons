@@ -1,9 +1,10 @@
-import { BLADE, MELEE, SMG, SNIPER, STAB } from '../combat.ts';
+import { WEAPONS } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
+import { SPECS } from '../weapons/specs.ts';
 
 // The numbers of the 5v5 charge mode. Nothing here touches a host, so the rules can be tested on their own.
 export const TEAM_SIZE = 5;
-export const FREEZE_MS = 10000;
+export const FREEZE_MS = 15000;
 // Buying stays open this long after the round goes live, near your own spawn.
 export const BUY_AFTER_MS = 15000;
 export const BUY_RADIUS = 16;
@@ -27,15 +28,17 @@ export const START_MONEY = 800;
 export const OT_MONEY = 10000;
 export const MAX_MONEY = 16000;
 
-export const WIN_PAY = 3000;
-export const OBJECTIVE_PAY = 3300;
+export const WIN_PAY = 3250;
+export const OBJECTIVE_PAY = 3500;
 export const LOSS_PAY = 1400;
 export const LOSS_STEP = 500;
 export const LOSS_STEPS = 4;
+// Both teams begin each half and overtime one loss in, so the loser of the pistol round is paid the second level.
+export const START_STREAK = 1;
 export const PLANT_PAY = 300;
 export const DEFUSE_PAY = 300;
 // Every attacker gets this on top of the loss pay when the charge was down but the round was lost.
-export const PLANTED_LOSS_PAY = 600;
+export const PLANTED_LOSS_PAY = 800;
 
 // Why a round ended: everybody on one side down, the charge went off, it was defused, or the clock ran out with no charge down.
 export const END_WIPE = 0;
@@ -97,14 +100,16 @@ export function roundOutcome(v: RoundView): { side: number; why: number } | null
   return null;
 }
 
-// What a kill pays, by the weapon that made it: close and awkward weapons pay more.
+// What a kill pays, by the class of the weapon that made it: close and awkward weapons pay more.
+export const KILL_PAY: Readonly<Record<string, number>> = { knife: 1500, shotgun: 900, smg: 600, sniper: 100 };
+export const KILL_PAY_DEFAULT = 300;
 export function killPay(weapon: number): number {
-  if (weapon === MELEE || weapon === BLADE || weapon === STAB) return 1000;
-  if (weapon === 1) return 600;
-  if (weapon === SMG) return 500;
-  if (weapon === SNIPER) return 150;
-  if (weapon === GRENADE_KILL) return 300;
-  return 300;
+  if (weapon === GRENADE_KILL) return KILL_PAY_DEFAULT;
+  const spec = SPECS[weapon];
+  const cls = spec?.cls;
+  if (spec?.killPay !== undefined) return spec.killPay;
+  if (WEAPONS[weapon]?.melee || cls === 'knife') return KILL_PAY.knife;
+  return (cls ? KILL_PAY[cls] : undefined) ?? KILL_PAY_DEFAULT;
 }
 
 // The pay for losing a round, growing with each loss in a row before it.
@@ -115,6 +120,9 @@ export const winPay = (why: number): number => (why === END_BLAST || why === END
 export const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 
 export const addMoney = (money: number, pay: number): number => Math.max(0, Math.min(MAX_MONEY, money + pay));
+
+// The gap between beeps of a planted charge: it shortens smoothly as the fuse runs down.
+export const beepGap = (leftMs: number): number => Math.round(150 + 750 * Math.max(0, Math.min(1, leftMs / CHARGE_MS)) ** 1.5);
 
 export const defuseMs = (kit: boolean): number => (kit ? KIT_DEFUSE_MS : DEFUSE_MS);
 

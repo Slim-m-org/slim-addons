@@ -10,7 +10,7 @@ import { BOX_NONE, BOX_ROLLING, LAST_STAND, forgeLevel, reloadShare, ownedList }
 import { CRAWL_GUN, CRAWL_PACE } from './crawl.ts';
 import { promptFor, type Prompt } from './prompt.ts';
 import type { UseState } from './use.ts';
-import { WEAPONS } from '../combat.ts';
+import { RIFLE, WEAPONS } from '../combat.ts';
 
 // How long a fallen foe is left lying where it fell.
 export const DEAD_SHOWN = 1.45;
@@ -308,7 +308,7 @@ export class SvMirror {
   }
 
   // The line shown near something the use key works on, and whether this player can afford it.
-  prompt(x: number, z: number, y: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string, held = 0, stocked = false): Prompt | null {
+  prompt(x: number, z: number, y: number, slot: number, posOf: (slot: number) => { x: number; z: number } | null, name: (slot: number) => string, held = RIFLE, stocked = false): Prompt | null {
     const me = this.players.get(slot);
     if (!me || me.st !== 0 || !this.frame) return null;
     return promptFor({ x, z, y }, me, this.frame, this.useState(posOf), name, WEAPONS[held]?.name ?? '', held, stocked);

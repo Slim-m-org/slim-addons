@@ -1,6 +1,7 @@
 // Where a shot lands on this page's screen, from what the page knows: the world, the drawn players and the night's foes.
 import { raycastWorld, type WeaponDef } from './combat.ts';
 import { rayEntity, type Stance } from './hitbox.ts';
+import { dirFrom } from './util.ts';
 import { swingTarget } from './meleehit.ts';
 import type { World } from './world.ts';
 import type { ViewEnt } from './interp.ts';
@@ -51,3 +52,19 @@ export function swingTrace(sc: TraceScene, o: number[], yaw: number, w: WeaponDe
   return { d: [(at[0] - o[0]) / len, (at[1] - o[1]) / len, (at[2] - o[2]) / len], best: len, hitEnt: true, victim: hit.who.slot, shielded: hit.who.protect, wall: null };
 }
 
+
+// Where your own gun's muzzle is: ahead of it, off to the side at the hip and below it.
+export function muzzleStart(o: number[], yaw: number, pitch: number, aim: number): number[] {
+  const f = dirFrom(yaw, pitch);
+  const side = 0.07 * (1 - aim);
+  return [o[0] + f[0] * 0.8 + Math.cos(yaw) * side, o[1] + f[1] * 0.8 - 0.07, o[2] + f[2] * 0.8 - Math.sin(yaw) * side];
+}
+
+// Where your own tracer leaves: the muzzle at the hip, and the line of sight once the sights are up.
+export function tracerStart(o: number[], yaw: number, pitch: number, aim: number): number[] {
+  const f = dirFrom(yaw, pitch);
+  const hip = 1 - aim;
+  const m = muzzleStart(o, yaw, pitch, 0);
+  const on = [o[0] + f[0] * 0.8, o[1] + f[1] * 0.8, o[2] + f[2] * 0.8];
+  return m.map((v, i) => on[i] + (v - on[i]) * hip);
+}

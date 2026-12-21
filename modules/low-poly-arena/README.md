@@ -7,7 +7,7 @@ The host's page can run bots, so there is something to play alone.
 ## What is in the box
 
 - Arena: four climbable corner towers, crawl tunnels, hollow containers and a room under the central deck, five minute matches to 25 kills.
-- Pine Ridge: a 200 by 200 metre forest with hills, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
+- Pine Ridge: a 200 by 200 metre forest with hills, a river down the valley with fords and an island, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
 - Brine Works: a three level salt works in the desert, with three ziplines, a crawl pipe, a sump house and a ledge along the east wall.
 - Tramway Square: the main Long Night map, a snowed-in mountain town at night under open sky, for up to four.
@@ -25,23 +25,23 @@ The host's page can run bots, so there is something to play alone.
   Somebody who is out watches a team mate until the next wave.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Bomb 5v5 on Quarry Gate: two teams of five, bots in the empty seats, one side carries a charge to site A or B and the other stops it or defuses it.
-  Each round has a 10 second buy phase, 1:55 on the clock, a 3 second plant, a 40 second charge and a 10 second defuse (5 with a defuse kit).
+  Each round has a 15 second buy phase, 1:55 on the clock, a 3 second plant, a 40 second charge and a 10 second defuse (5 with a defuse kit).
   A round ends on a wipe, the blast, a defuse, or the clock; with no charge down, time is on the defenders' side.
-  First to 13 of 24 rounds, sides swap after 12, and a 12-12 tie goes to overtime: first to four of six, with sides swapped after three, again until somebody wins.
-  Money comes from kills, round wins and losses (more for each loss in a row), and planting or defusing; survivors keep their gear into the next round, and it all starts over at each swap.
+  First to 13 rounds wins, sides swap after 12 rounds, and a 12-12 tie goes to overtime: first to four of six, with sides swapped after three, again until somebody wins.
+  Money comes from kills, round wins and losses (more for each loss in a row, and one step less after a win), and planting or defusing; survivors keep their gear into the next round, and it all starts over at each swap.
   Nobody comes back inside a round; the fallen watch their team mates.
 - Quarry Gate: the map for Bomb 5v5, a walled quarry yard with two marked sites, a long middle street, a long lane to each site and a covered hall on the B side.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.
   A quick melee with a gun in hand counts as a kill there but gives no level.
 - Killstreak rewards at 3, 5 and 8 kills in free for all and team deathmatch: radar, supply drop, guard sentry.
 - Two grenades per life, and lifetime stats with a leaderboard for the space.
-- A choice of main gun (rifle, SMG, Triad burst rifle, marksman rifle, Spindle, LMG) and sidearm (Scatter shotgun, pistol, Anvil revolver, Hush crossbow, blade) in free for all and team deathmatch.
-  Scatter kills with one blast inside about 6 m and loses badly past 12 m.
-  Triad fires three shot bursts, Anvil kills in two hits and kicks hard, Hush is silent and a head shot kills, Spindle starts slow and spins up the longer you hold it.
+- A choice of main gun (7.62 assault rifle, 9mm SMG, 5.56 burst carbine, 7.62 marksman rifle, rotary chaingun, belt-fed LMG) and sidearm (12-gauge pump, 9mm pistol, .50 hand cannon, crossbow, combat knife) in free for all and team deathmatch.
+  The pump kills with one blast inside about 6 m and loses badly past 12 m.
+  The burst carbine fires three shot bursts, the hand cannon kills in two hits and kicks hard, the crossbow is silent and a head shot kills, the chaingun starts slow and spins up the longer you hold it.
 - A quick melee with any weapon.
 - Shared choices: with more than one person in the game, a new map, mode or bot setting is put to a vote.
 - Bots in three skill levels, which use ramps and ziplines.
-- A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
+- A .338 bolt sniper in the forest, with a 4x and 8x scope; a head shot kills.
 - Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
 - Weapon camos: twelve unlocked by lifetime kills (four bot kills count as one), and eight from one free crate a day, with the odds shown in the menu.
   The camo you pick shows on your gun and on what other players see in your hands. Nothing is bought.

@@ -25,7 +25,10 @@ export type StationKind = 'wall' | 'ammo' | 'bench' | 'forge' | 'crate' | 'trap'
 export const QUEST_ROPE = 0;
 // For a map whose way out has no gate across it.
 export const NO_GATE = -1;
-// `y` is the floor the thing stands on, so a bench on the loft cannot be reached from under it.
+/**
+ * `y` is the floor the thing stands on, so a bench on the loft cannot be reached from under it.
+ * For a wall gun `label` is a retired name kept because the layout hash pins it; what is shown is the weapon's own name.
+ */
 export interface Station { id: number; kind: StationKind; x: number; z: number; y: number; yaw: number; cost: number; item: number; label: string }
 
 
@@ -80,6 +83,4 @@ export interface LayoutDef {
   breakMs(wave: number): number;
   // Foes only come in near the players, so a wave does not trickle in from across the map.
   nearEntry: boolean;
-  // Where the boss walks on, where it does not come through a window.
-  bossAt?: [number, number];
 }

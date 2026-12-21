@@ -1,4 +1,5 @@
-import { PISTOL, WEAPONS } from '../combat.ts';
+import { WEAPONS } from '../combat.ts';
+import { SPECS } from '../weapons/specs.ts';
 import type { HostEnt } from '../host.ts';
 import { trapCooldownMul } from './cards.ts';
 import type { SurvivalGame } from './game.ts';
@@ -54,13 +55,10 @@ export function useStation(game: SurvivalGame, p: Pl, ent: HostEnt, target: UseT
   else buyStation(p, ent, s.id);
 }
 
-// The rifle everybody starts with, the pistol, and the sentry, strike and thrust that are never held.
-const NOT_IN_CRATE = new Set([0, PISTOL, 8, 9, 10]);
-
 // What the crate can give this player: nothing a wall of this map sells, and nothing they carry.
 export function cratePool(owned: number): number[] {
   const sold = new Set(STATIONS.filter((s) => s.kind === 'wall').map((s) => s.item));
-  return WEAPONS.map((_, i) => i).filter((i) => !NOT_IN_CRATE.has(i) && !sold.has(i) && (owned & (1 << i)) === 0);
+  return WEAPONS.map((_, i) => i).filter((i) => !SPECS[i].noCrate && !sold.has(i) && (owned & (1 << i)) === 0);
 }
 
 // The first press pays and starts it picking; once it holds something out, the next press takes it. Walking off leaves it.

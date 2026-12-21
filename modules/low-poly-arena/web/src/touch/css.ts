@@ -47,7 +47,7 @@ html.touch #topcol{top:calc(100px + env(safe-area-inset-top));max-width:calc(100
 html.touch #leftcol{top:calc(160px + env(safe-area-inset-top))}
 html.touch #cornerR{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;bottom:calc(284px + env(safe-area-inset-bottom));align-items:flex-end}
 html.touch #feed{top:calc(400px + env(safe-area-inset-top));width:200px}
-html.touch #streaks{top:calc(110px + env(safe-area-inset-top))}
+html.touch #streaks{top:calc(110px + env(safe-area-inset-top));flex-direction:column;align-items:flex-start}
 html.touch #notice{bottom:calc(380px + env(safe-area-inset-bottom))}
 html.touch .svt-story{left:var(--tl);transform:none;bottom:calc(290px + env(safe-area-inset-bottom));max-width:calc(100vw - 160px);text-align:left}
 }

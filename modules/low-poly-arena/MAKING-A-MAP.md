@@ -111,7 +111,7 @@ A new map starts with none, and the fixture map has no finding at all.
 It leaves out colour and tags, so a recolour never fails it.
 The collision of a shipped map must never change.
 Rooms mix versions: a host on one version and a page on another each run `stepBody` on the same boxes, and a box that moved makes one of them rubber-band or fall through a floor.
-If a change to collision is really wanted, make it a new map id.
+If a change to collision is really wanted, make it a new map id, or keep the id and give the map a revision of its own the way Pine Ridge did (below).
 
 ## A new map id needs a protocol bump
 
@@ -119,7 +119,18 @@ An old page does not know a new id: `defOf` gives it the first map, so a room th
 The protocol constants are in `src/wire.ts` (`PROTO`, `PROTO_SQUARE`, `PROTO_BOMB` and `sameVersion`), and a page that does not match is told the room is another version.
 `src/host.ts` has the fallback for an old page in the room: `oldPageHere()`, `playable()` and `newRound()` send the Tramway Square run to Frostline Station until nobody old is left.
 A new map copies that: raise the version it announces, keep a map the old pages can play, and let `newRound()` fall back to it while an old page is in the room.
+Since Kestrel Junction a page also says how many maps it knows, as `mk` in its state message; a page that leaves it out knows `MAPS_BEFORE_MK`.
+`allKnow(id)` in `src/host.ts` asks whether every page in the room has a map, `playable()` sends map 6 to Quarry Gate when one has not, and the roster announces `PROTO_JUNCTION` on map 6 and sets `oj` so new pages can say why the 5v5 mode stayed on Quarry Gate.
+The next new map raises the version again and adds its own fallback beside these.
 Adding an id is not part of authoring a map, and the fixture map has none.
+
+### A shipped map whose ground changes
+
+Pine Ridge kept its id when its creek became a river, because the terrain under it changed and the valley was not a new map.
+A page now sends `pr` (`PINE_REV`) in its state message, and a page that leaves it out walks the old valley.
+A room on Pine Ridge announces `PROTO_PINE`, which an old page reads as another version, and `sameVersion()` refuses a Pine Ridge roster that does not say it, so a new page never follows an old host's valley either.
+`oldPineHere()` in `src/host.ts` refuses a vote for Pine Ridge while an old page is in the room, `newRound()` moves a duel already there to Arena when it starts over, and the roster sets `op` so new pages can say why.
+Only that map's pins in `test/worldhash.test.ts` and `test/mapceilings.ts` change with it; every other map's stay exactly as they were.
 
 ## The render side
 
@@ -153,6 +164,62 @@ Budgets, in `test/budgets.test.ts`:
 - There is no per-map point light: lamps are emissive meshes in `glow`, so its triangle ceiling is the light budget.
 
 `test/looklint.test.ts` judges the exposure of a look, and `test/mapaudit.test.ts` compares what is drawn with what is solid.
+
+## Kestrel Junction, the second 5v5 map
+
+Map 6 is a rail town (`src/bomb/junction.ts`, drawn by `src/render/junctionmesh.ts` and the `junction*.ts` files beside it).
+The attackers start in the town to the south and the defenders in the goods depot to the north.
+A railway runs east to west across the middle on an embankment three metres high, with a stone bridge over A long and a tiled subway under it towards B.
+Site A is the engine yard in the north-west, overlooked by the upper floor and balcony of the signal box.
+Site B is inside the goods shed in the north-east, with a loading dock, an office and a gallery over the floor.
+The middle is the station: a ticket hall at street level and a waiting room at platform level, joined by a stair, with doors out onto the platform.
+A long, the sniper lane, runs about 80 m from the town to the yard under the bridge.
+The defenders rotate along the back road behind both sites or over the square and the embankment.
+
+The site layout every bomb module reads (sites, spawns, holds, rotations, staging spots, flanks and call-outs) is a `BombLayout` from `src/bomb/layout.ts`, one per map in `src/bomb/layouts.ts`.
+Its `calls` are spots on the way to each site where attackers seen make the defence rotate before they reach the site, and `threatReach` widens how near a site counts as an attack on it.
+
+Timings at a sprint (8.2 m/s) along the walkable graph, from each spawn's centre, which `test/bomb-junction.test.ts` keeps within these bands:
+
+| From | To | Seconds |
+| --- | --- | --- |
+| Attack spawn | Site A | 19.5 |
+| Attack spawn | Site B | 21.3 |
+| Defence spawn | Site A | 7.5 |
+| Defence spawn | Site B | 8.2 |
+| Site A | Site B | 15.5 |
+
+The defenders get to each site about 12 s before the attackers; with spawns this far apart they set up their holds and still have time to rotate.
+
+Bot-only play, ten bots, 16 seeds of 15 minutes each (241 rounds): 125 charges went down on A and 116 on B, the attackers won 64% of rounds, and no bot was stuck.
+Quarry Gate measured the same way gives 68%, so the lean to the attack comes from how the bots retake a site one at a time, not from this map.
+Without the call-outs the attackers won 83% on Kestrel Junction, because the defence only rotated once the attack was already on the site.
+
+## Terrain and Pine Ridge's river
+
+A terrain map gives `World.terrain` a `Terrain` (`src/terrain.ts`): a height grid with a 2 m cell whose two triangles per cell are exactly the ones drawn, so feet, bullets and the picture meet the same ground.
+Every slope is walkable, so the ground itself never makes a stuck spot; only boxes on it can.
+
+Pine Ridge's ground is `shaped()` in `src/forest.ts`: rolling hills, the ridge, the edge hills, pads levelled under each structure, then the river.
+The river is defined in `src/creek.ts`, and everything reads it from there: the line it follows (`creekZ`), its bed (`riverBed`), its water level (`riverSurface`), its width (`riverHalf`) and the ground it cuts (`riverGround`).
+The water only ever falls toward +x, and the bed is laid under it as `riverSurface(x) - riverDepth(x)` with `riverDepth` the same at x and -x.
+So what a player meets is mirrored: the depth, the banks above the waterline and the shore are the same on both sides of the duel, and a crouched player in a pool has the same cover on either side; only the absolute height of the bed differs, by under half a metre end to end.
+Near the river (`riverGround`) every grid point a shoreline cell reads comes from the cut, never from the old hollows under it, which is what keeps the shore symmetric.
+The banks follow the water up to 1.4 m above it and blend to mirrored heights by 1.8 m; `SHORE_TOP` adds a ground cell's rise to that, and thickets and the symmetry test both start there.
+By the island the dish under the arms is shallower, so the waterline crosses the bank's steady slope instead of the kink where the floor meets it.
+The pools are about 0.75 m deep and the bars and island arms about 0.25 to 0.3 m.
+It steps down over two rock bars a side and runs fast through the gorges beside the stand and the bastion.
+In the middle an island carries the centre pickup and splits the river into two shallow arms, the easy way across; the downstream bars are shallow fords too.
+The island's sides fall over about 5 m, more than two ground cells, so its waterline crosses a gentle slope instead of stepping along the grid.
+No water a player can stand in is deeper than `EYE_CROUCH - 0.2`, so there is no swimming and nothing is blocked: a player can wade across anywhere.
+Past the walls the valley climbs toward where the river comes from and bends away where it goes, so neither end is ever seen to stop.
+Upstream the banks lie back as the valley climbs, and at both ends the ground paint keeps the slopes green, since a player looks straight at them from inside the walls.
+Downstream the banks and the ridge beside them stay steep on purpose: a player looking out east faces the low sun, and they hide it.
+
+`src/creekwater.ts` lays the water on that ground as rows across the river: each row's level is `riverSurface`, and it reaches as far to each side as water stands over the ground without a dry gap from the channel.
+The ground paint, the footsteps (`FOREST_MATERIAL` in `src/mapsurface.ts`), the splashes and the creek sound all read the same field.
+Trees, rocks, logs, bushes and thickets drawn in the water are carried up the nearer bank in `buildForest()`; their claims stay where they were drawn, so nothing else in the forest moves.
+`test/river.test.ts` checks the water is one connected surface that never climbs, the symmetry, the depth, the fords and the dry props, and `test/escape.pineridge.test.ts` searches the whole river band to the end (`exploreWithin` in `test/escape.ts`) for stuck spots, bodies under the ground and bodies out of bounds.
 
 ## The test loop
 

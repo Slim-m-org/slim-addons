@@ -13,8 +13,9 @@ import { chest, lever, straps } from './stationmesh2.ts';
 import { lampsMesh, stations } from './night/furniture.ts';
 import { IRON, lit, shell, styleOf, type Parts, type Style } from './night/kit.ts';
 import { courses, groundTiles, paving } from './night/surface.ts';
-import { windowOn } from './night/windows.ts';
-import { cellColor, fires, frontageTop, houseAt, inn, LOOK, openings, resetLit, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
+import { windowOn, type WindowKind } from './night/windows.ts';
+import { cellColor, fires, houseAt, inn, LOOK, openings, resetLit, rubble, signs, timber, wallDressing, wires } from './squaredetail.ts';
+import { battlements, ghostFace, hasScar, rampartFace } from './squareghost.ts';
 import { frames } from './stationmesh.ts';
 
 export const isSquare = (): boolean => layoutId() === SQUARE_ID;
@@ -50,6 +51,25 @@ function floors(p: Parts, rnd: () => number): void {
   for (let z = -SQ_EDGE_Z + 0.5; z < SQ_EDGE_Z - 0.5; z += 0.9) p.dull.block(7.3, 0.02, z, 9.2, 0.06, z + 0.16, 0x4a3b2c, 0.01);
 }
 
+const BLIND: WindowKind[] = ['boarded', 'shutters', 'broken', 'boarded'];
+
+// The outside of the town wall is the side away from the middle of the square.
+const onOuterSide = (b: { x0: number; x1: number; z0: number; z1: number }, side: number): boolean => {
+  const alongX = b.x1 - b.x0 > b.z1 - b.z0;
+  const o = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
+  return Math.sign(o) === side && Math.abs(o) > 18;
+};
+
+// A window is up to 0.55 wide and its trim a little more, so it keeps out of a bay it would reach into.
+const WINDOW_REACH = 0.8;
+
+// Windows keep out of the bays that carry the marks of a house.
+const scarred = (b: { x0: number; x1: number; z0: number; z1: number }) => (t: number, side: -1 | 1): boolean => {
+  const alongX = b.x1 - b.x0 > b.z1 - b.z0;
+  const fixed = Math.round((alongX ? b.z0 + b.z1 : b.x0 + b.x1) * 5);
+  return [t - WINDOW_REACH, t, t + WINDOW_REACH].some((u) => hasScar(alongX, fixed, Math.floor(u / 6), side));
+};
+
 function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
   const upstairs = mulberry32(77);
   const trimAt = (b: { x0: number; x1: number; z0: number; z1: number }, g: number, y0: number, y1: number, hex: number): void => shell(p.dull, [b.x0 - g, y0, b.z0 - g, b.x1 + g, y1, b.z1 + g], hex, y0 < 0.01 ? ['y0'] : []);
@@ -60,10 +80,8 @@ function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
       trimAt(b, 0.08, b.y1 - 0.12, b.y1 + 0.08, 0x6f655a);
       trimAt(b, 0.05, 0, 0.5, 0x5a5248);
       if (b.y1 - b.y0 > 4) {
-        frontageTop(p, b, rnd, style);
-        openings(p, b, rnd, FRAME);
-        openings(p, b, upstairs, FRAME, 1);
-        wallDressing(p, b, rnd);
+        battlements(p, b);
+        for (const side of [-1, 1] as const) if (!onOuterSide(b, side)) rampartFace(p, b, side);
       }
     } else if (b.color === KIND.wall) {
       const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.5);
@@ -74,10 +92,15 @@ function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
       trimAt(b, 0.06, 0, 1.1, look ? 0x4a4038 : 0x5a5044);
       trimAt(b, 0.08, 1.1, 1.2, 0x3a322c);
       if (b.y1 - b.y0 > 3 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3.5) {
-        timber(p, b, trim);
-        openings(p, b, rnd, trim);
-        if (b.y0 < 0.1 && b.y1 > 6) openings(p, b, upstairs, trim, 1);
-        wallDressing(p, b, rnd);
+        const tall = b.y0 < 0.1 && b.y1 > 6;
+        const pane = home || !tall ? {} : { pool: BLIND, blind: scarred(b) };
+        openings(p, b, rnd, trim, 0, pane);
+        if (tall) openings(p, b, upstairs, trim, 1, pane);
+        if (tall && !home) for (const side of [-1, 1] as const) ghostFace(p, b, side);
+        else {
+          timber(p, b, trim);
+          wallDressing(p, b, rnd);
+        }
       }
     } else if (b.color === KIND.lintel) {
       const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.6);

@@ -1,4 +1,5 @@
 // Tramway Square: a hillside market village at dusk, open to the sky. Walls stand on odd multiples of 0.75, and every gap is centred on the 1.5 m grid the nav graph uses.
+import { LMG, MARKSMAN, SHOTGUN, SMG, TRIAD } from '../combat.ts';
 import { CRATE_COST, NO_GATE, QUEST_ROPE, UPGRADES, type Door, type LayoutDef, type Lamp, type Opening, type Station, type StationKind, type Trap, type Vent } from './layoutdef.ts';
 
 export const SQUARE_ID = 4;
@@ -60,18 +61,18 @@ const TERRACE_Y = 1.8;
 
 // yaw 0 faces north (-z), PI faces south, PI/2 faces west and -PI/2 faces east: it is the way the stand faces, away from its wall.
 const STATIONS: Station[] = [
-  st(0, 'wall', 0, 18.45, 0, 800, 4, 'Wasp SMG'),
-  st(1, 'wall', -6, -9.35, Math.PI, 500, 1, 'Scatter'),
+  st(0, 'wall', 0, 18.45, 0, 800, SMG, 'Wasp SMG'),
+  st(1, 'wall', -6, -9.35, Math.PI, 500, SHOTGUN, 'Scatter'),
   st(2, 'ammo', -13.85, 1.5, -W, 250, 0, 'Ammo'),
   st(3, 'trap', 13.85, 1.5, W, TRAPS[0].cost, 0, TRAPS[0].name),
   st(4, 'power', 0, -18.45, Math.PI, 0, 0, 'Generator', TERRACE_Y),
   st(5, 'bench', 11.25, -10.2, 0, UPGRADES[0].cost, 0, UPGRADES[0].name),
   st(6, 'ammo', 5.25, -10.2, 0, 250, 0, 'Ammo'),
-  st(7, 'wall', -10.5, -10.15, 0, 1000, 5, 'Heron Marksman'),
+  st(7, 'wall', -10.5, -10.15, 0, 1000, MARKSMAN, 'Heron Marksman'),
   st(8, 'crate', -29.9, 0, -W, CRATE_COST, 0, 'Mystery crate'),
-  st(9, 'wall', -22.5, 18.45, 0, 1000, 11, 'Triad'),
+  st(9, 'wall', -22.5, 18.45, 0, 1000, TRIAD, 'Triad'),
   st(10, 'bench', -20.25, -15.45, Math.PI, UPGRADES[1].cost, 1, UPGRADES[1].name),
-  st(11, 'wall', 30.35, 8.25, W, 1800, 6, 'Bulwark LMG'),
+  st(11, 'wall', 30.35, 8.25, W, 1800, LMG, 'Bulwark LMG'),
   st(12, 'bench', 22.5, -15.45, Math.PI, UPGRADES[2].cost, 2, UPGRADES[2].name),
   st(13, 'forge', 21.75, 15.3, 0, 0, 0, 'Whetstone'),
   // Stopping the bell: the rope in the tower, and a red lantern in each of the outer quarters. They carry no price.
@@ -107,7 +108,7 @@ export const SQUARE: LayoutDef = {
   openings: OPENINGS, doors: DOORS, garage: GARAGE, traps: TRAPS, stations: STATIONS, vents: VENTS,
   exitPad: { x: 8.25, z: 12, r: 2.4 }, tower: { x: 0, z: 0, half: 3 }, lamps: LAMPS, towerLamp: 4,
   hallSpawns: [[-4.5, 15], [-1.5, 15.75], [1.5, 15], [4.5, 15.75], [-3, 12.75], [3, 12.75]], spawnFocus: [0, 3],
-  dimStart: true, snow: false, padSecs: 20, nearEntry: true, bossAt: [0, -5.25],
+  dimStart: true, snow: false, padSecs: 20, nearEntry: true,
   // The lamps fail on the seventh night and the ninth has no pause in it.
   specials: { 7: 2, 9: 3 }, breakMs: (next) => (next === 5 || next === 7 || next === 10 ? 30000 : 25000),
 };

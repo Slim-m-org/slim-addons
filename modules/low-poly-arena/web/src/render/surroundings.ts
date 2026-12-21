@@ -23,6 +23,8 @@ export function buildSurroundings(world: World, look: Look): Group {
     const y = hills.height(x, z);
     const clump = Math.sin(x * 0.045 + 1) * Math.cos(z * 0.05) + 0.25;
     if (y - look.hillsLevel > 95 || rnd() > 0.35 + clump) continue;
+    // A map wider than the ring would otherwise grow trees through its own roofs.
+    if (Math.abs(x) < world.half && Math.abs(z) < world.half) continue;
     spots.push([x, y, z]);
   }
   const { wood, leaf } = pine(2);

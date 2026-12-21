@@ -1,7 +1,7 @@
 import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { isWhatsNewOpen, startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
@@ -11,6 +11,7 @@ import { HitFeel } from './hitfeel.ts';
 import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
 import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
+import { BombCharge } from './render/bombcharge.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
@@ -33,7 +34,7 @@ import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type ScoreRow, type SessionFx } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
-import { swingTrace, traceRay, type Trace, type TraceScene } from './shottrace.ts';
+import { swingTrace, traceRay, muzzleStart, tracerStart, type Trace, type TraceScene } from './shottrace.ts';
 import { Feedback } from './ui/feedback.ts';
 import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
 import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
@@ -95,6 +96,7 @@ const settings: Settings = { sens: 3, zoomSens: 1, touchSens: 1, fov: 105, volum
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
 let props: Props | null = null;
+let bombCharge: BombCharge | null = null;
 let readyBefore = 0;
 let input: Input;
 let started = false;
@@ -133,6 +135,7 @@ let lastDyaw = 0;
 let lastDpitch = 0;
 let sprinting = false;
 let zoomStep = 0;
+let heldWeapon = -1;
 let fovNow = 0;
 let lookFov = 0;
 let autoQuality = true;
@@ -255,7 +258,12 @@ const fx: SessionFx = {
   },
   fired: () => onFired(),
   meleed: () => onSwung(),
-  reloadStarted: () => audio.reload(session.me.weapon, reloadSeconds(WEAPONS[session.me.weapon], session.me.mag[session.me.weapon]), WEAPONS[session.me.weapon].mag - session.me.mag[session.me.weapon]),
+  reloadStarted: () => {
+    const me = session.me;
+    const w = WEAPONS[me.weapon];
+    const room = w.mag - me.mag[me.weapon];
+    audio.reload(me.weapon, reloadSeconds(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale);
+  },
   reloadCut: () => audio.cancelReload(),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -355,11 +363,8 @@ function onShot(rec: ShotRec, mine: boolean): void {
   let from = o;
   if (mine) {
     const f = dirFrom(yaw, pitch);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
-    const side = 0.07 * (1 - session.me.aim);
-    from = [o[0] + f[0] * 0.8 + rx * side, o[1] + f[1] * 0.8 - 0.07, o[2] + f[2] * 0.8 + rz * side];
-    if (!w.melee) r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
+    from = tracerStart(o, yaw, pitch, session.me.aim);
+    if (!w.melee) r.fx.puff(muzzleStart(o, yaw, pitch, session.me.aim), [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
   } else if (rec.w !== SENTRY_GUN) {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
@@ -367,7 +372,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
   const scene: TraceScene = { world, views, allied: (a, b) => session.teams.allied(a, b), stance: (n) => r.chars.stance(n), foe: (o2, d, lim) => survival.hit(o2, d, lim) };
-  const traces = dirs.slice(0, rec.w === 1 ? 9 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(scene, o, d, w.range, rec.slot, w.melee) }));
+  const traces = dirs.slice(0, rec.w === SHOTGUN ? 9 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(scene, o, d, w.range, rec.slot, w.melee) }));
   // A swing counts once, along whichever of its rays met somebody first.
   const struck: (Trace & { d: number[] }) | null = w.melee ? swingTrace(scene, o, yaw, w, rec.slot) : null;
   const shown = w.melee ? [struck ?? traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
@@ -380,7 +385,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
-      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
+      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === SHOTGUN ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
       if (w.melee && hitEnt) {
         audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });
@@ -509,6 +514,7 @@ function boot(): void {
   renderer.teamLookup = (slot) => session.teams.teamOf(slot);
   renderer.camoLookup = (slot) => session.camoOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
+  bombCharge = new BombCharge(renderer.scene);
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   hitFeel = new HitFeel({
     marker: (shape, guess, power) => ui.hitMarker(shape, guess, power),
@@ -669,10 +675,10 @@ function cameraState(alpha: number): { x: number; y: number; z: number; yaw: num
     eye = head.eye * (1 - 0.8 * fall);
     roll = 1.05 * fall;
   }
-  const yaw = me.viewYaw();
+  const yaw = me.viewYaw(alpha);
   const at = { x: x + Math.cos(yaw) * ride.side, y: y + eye, z: z - Math.sin(yaw) * ride.side };
   me.sight = me.alive ? { ...at, pitch: ride.pitch } : null;
-  return { ...at, yaw, pitch: clamp(me.viewPitch() + ride.pitch, -1.56, 1.56), roll };
+  return { ...at, yaw, pitch: clamp(me.viewPitch(alpha) + ride.pitch, -1.56, 1.56), roll };
 }
 
 function bodyNews(): BodyNews {
@@ -789,6 +795,11 @@ function frame(nowMs: number): void {
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
 
+  if (me.weapon !== heldWeapon) {
+    if (heldWeapon >= 0 && me.alive && me.placed) audio.drawn(me.weapon);
+    heldWeapon = me.weapon;
+  }
+  if (!me.alive) audio.silenceGun();
   const gun = WEAPONS[me.weapon];
   const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
   const scoped = sniping && me.aim > 0.85;
@@ -819,14 +830,15 @@ function frame(nowMs: number): void {
   const w = WEAPONS[me.weapon];
   r.showNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);
+  bombCharge?.update(bomb.active ? session.rounds : null, views, session.mySlot, session.time, bomb.beepAt);
   props?.update(session.streaks.sy, session.streaks.cr, session.time - session.streaksAt, session.time);
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: w.mag - me.mag[me.weapon], dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, have: me.mag[me.weapon], shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.steadiness()), fovNow);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
   updateHud(w.name);
   bomb.frameUpdate({ views, eye: { x: cam.x, z: cam.z, yaw: cam.yaw }, project: (x, y, z) => r.project(x, y, z), playing: started && !ui.overlayVisible(), showBoard: showScore && session.match.phase === 0 });
   updateStreakHud(cam.yaw, nowMs);

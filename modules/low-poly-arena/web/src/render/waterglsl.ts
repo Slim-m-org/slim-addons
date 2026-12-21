@@ -2,11 +2,14 @@ import { RAY_GLSL } from './rtglsl.ts';
 
 export const WATER_VERTEX = /* glsl */`
 attribute float aDepth;
+attribute vec4 aFlow;
 varying vec3 vWorldP;
 varying float vDepth;
+varying vec4 vFlow;
 void main() {
   vWorldP = position;
   vDepth = aDepth;
+  vFlow = aFlow;
   gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 );
 }`;
 
@@ -15,6 +18,7 @@ void main() {
 export const WATER_FRAGMENT = /* glsl */`
 varying vec3 vWorldP;
 varying float vDepth;
+varying vec4 vFlow;
 uniform vec3 uHaze;
 uniform float uTime;
 uniform sampler2D uNoise;
@@ -56,13 +60,25 @@ vec3 throughAir( vec3 color, vec3 p ) {
 
 float linearZ( float raw ) { return uPlanes.x * uPlanes.y / ( uPlanes.y - raw * ( uPlanes.y - uPlanes.x ) ); }
 
-float swell( vec2 p ) {
+// Two copies of the pattern slide downstream half a cycle apart and fade into each other, so the current never stretches or jumps.
+float swellAt( vec2 p, vec2 slide ) {
   float t = uTime;
-  float big = texture2D( uNoise, p * 0.11 + vec2( - t * 0.03, t * 0.006 ) ).r;
+  float big = texture2D( uNoise, ( p - slide ) * 0.11 + vec2( - t * 0.03, t * 0.006 ) ).r;
   #if LEVEL >= 1
-    big += 0.55 * texture2D( uNoise, p * 0.43 + vec2( - t * 0.09, - t * 0.04 ) ).r + 0.25 * texture2D( uNoise, p * 1.3 + vec2( t * 0.07, - t * 0.11 ) ).g;
+    big += 0.55 * texture2D( uNoise, ( p - slide * 1.3 ) * 0.43 + vec2( - t * 0.09, - t * 0.04 ) ).r + 0.25 * texture2D( uNoise, ( p - slide * 1.7 ) * 1.3 + vec2( t * 0.07, - t * 0.11 ) ).g;
   #endif
   return big;
+}
+
+float swell( vec2 p ) {
+  #if LEVEL < 1
+    return swellAt( p, vec2( 0.0 ) );
+  #endif
+  float ta = fract( uTime * 0.4 );
+  float tb = fract( uTime * 0.4 + 0.5 );
+  float wa = 1.0 - abs( 2.0 * ta - 1.0 );
+  vec2 f = vFlow.xy * 2.5;
+  return swellAt( p, f * ta ) * wa + swellAt( p, f * tb ) * ( 1.0 - wa );
 }
 
 // Rings that spread from where a shot or a foot landed, as height slope and a little foam.
@@ -106,6 +122,7 @@ void main() {
   float glintLobe = pow( max( dot( R, uSunDir ), 0.0 ), 900.0 );
   float spread = pow( max( dot( R, uSunDir ), 0.0 ), 60.0 );
 
+  if ( vDepth < 0.0 ) discard;
   float thick = vDepth;
   vec3 under = vec3( 0.0 );
   float foam = 0.0;
@@ -138,7 +155,14 @@ void main() {
     float second = exp( - pow( ( thick - 0.085 ) / 0.02, 2.0 ) ) * 0.3;
     // Rocks out in the stream sit just under the surface, so away from the bank they get a hint of foam and no more.
     float bank = 1.0 - smoothstep( 0.06, 0.16, vDepth );
-    foam = ( line * ( 0.45 + 0.55 * breakup ) * mix( 0.12, 1.0, bank ) + second * breakup * bank ) * 0.8 + r.z * 0.6;
+    foam = ( line * ( 0.45 + 0.55 * breakup ) * mix( 0.12, 1.0, bank ) + second * breakup * bank ) * 0.45 + r.z * 0.6;
+    // Small falls and fast reaches throw white water; it streaks along the current.
+    float pa = fract( uTime * 0.4 );
+    float pb = fract( uTime * 0.4 + 0.5 );
+    float wa = 1.0 - abs( 2.0 * pa - 1.0 );
+    float streak = texture2D( uNoise, ( vWorldP.xz - vFlow.xy * 2.5 * pa ) * vec2( 1.7, 0.8 ) ).g * wa + texture2D( uNoise, ( vWorldP.xz - vFlow.xy * 2.5 * pb ) * vec2( 1.7, 0.8 ) ).g * ( 1.0 - wa );
+    float chop = smoothstep( 0.55, 0.85, streak );
+    foam += smoothstep( 0.35, 0.8, vFlow.w ) * ( 0.08 + 0.7 * chop );
   #endif
 
   vec3 sky = rtSky( R );
@@ -177,7 +201,9 @@ void main() {
   #if LEVEL >= 2
     body = under * absorb + deep * ( 1.0 - absorb ) * 1.2;
   #else
-    body = mix( vec3( 0.09, 0.08, 0.05 ), vec3( 0.025, 0.04, 0.035 ), clamp( thick * 3.0, 0.0, 1.0 ) );
+    body = mix( vec3( 0.17, 0.24, 0.22 ), vec3( 0.03, 0.13, 0.15 ), smoothstep( 0.0, 0.8, thick ) );
+    // Without the scene underneath, a shallow reach seen from above would read as wet gravel; a little sky keeps it water.
+    fres = max( fres, 0.2 );
   #endif
   vec3 c = mix( body, sky, fres );
   c += uSunColor * ( glintLobe * 3.5 + spread * 0.012 ) * ( 0.4 + 0.6 * clear );
@@ -187,9 +213,9 @@ void main() {
   #if LEVEL >= 2
     gl_FragColor = vec4( c, 1.0 );
   #else
-    float alpha = mix( 0.28, 0.9, smoothstep( 0.0, 0.5, thick ) );
-    alpha = max( alpha, fres ) * smoothstep( 0.0, 0.07, thick );
-    alpha = max( alpha, clamp( foam, 0.0, 1.0 ) * 0.8 * smoothstep( 0.0, 0.05, thick ) );
+    float alpha = mix( 0.5, 0.93, smoothstep( 0.0, 0.6, thick ) );
+    alpha = max( alpha, fres ) * smoothstep( 0.0, 0.07, thick ) * vFlow.z;
+    alpha = max( alpha, clamp( foam, 0.0, 1.0 ) * 0.8 * smoothstep( 0.0, 0.05, thick ) * vFlow.z );
     gl_FragColor = vec4( c, alpha );
   #endif
 }`;
