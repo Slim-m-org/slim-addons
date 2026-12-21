@@ -392,11 +392,11 @@ export class SurvivalGame {
     return openEntries(this.doors);
   }
 
-  // The window a foe is to come by first, then the others the wave uses, then the rest: a spot is looked for in that order.
-  entryOrder(): number[] {
+  // The windows a foe is to come by, the wave's own first and the quietest of them leading, then the rest: a spot is looked for tier by tier.
+  entryTiers(): number[][] {
     const live = this.activeOpenings();
     const first = quietEntry(live, this.foes, this.rnd);
-    return [first, ...live.filter((o) => o !== first), ...this.allEntries().filter((o) => !live.includes(o))];
+    return [[first, ...live.filter((o) => o !== first)], this.allEntries().filter((o) => !live.includes(o))];
   }
 
   activeOpenings(): number[] {

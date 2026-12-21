@@ -8,7 +8,7 @@ import type { SurvivalGame } from './game.ts';
 import { pickSpot, riseFoe, startRise } from './groundspawn.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { OPENINGS, VENTS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
+import { OPENINGS, VENTS, areaOpen, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -108,8 +108,9 @@ export function runSummon(game: SurvivalGame, by: Foe, kind: number, n: number):
     const due = game.queue.findIndex((k) => k === KIND_COMMON || k === KIND_SKITTER);
     if (due < 0 && by.kind !== KIND_BOSS) return;
     const next = due < 0 ? kind : game.queue.splice(due, 1)[0];
-    const near = game.entryOrder().sort((a, b) => flatTo(OPENINGS[a], by) - flatTo(OPENINGS[b], by));
-    riseFoe(game, next, near);
+    const [live, rest] = game.entryTiers();
+    const nearest = (ops: number[]): number[] => [...ops].sort((a, b) => flatTo(OPENINGS[a], by) - flatTo(OPENINGS[b], by));
+    riseFoe(game, next, [nearest(live), nearest(rest)]);
   }
 }
 
@@ -164,7 +165,9 @@ export const PUT_BACK_CLEAR = 22;
 // A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
 export function putFoeBack(game: SurvivalGame, f: Foe): void {
   if (f.kind === KIND_CRAWLER) {
-    const vent = ventEntry(game.doors, game.targets(), game.rnd);
+    const watching = game.targets();
+    const away = VENTS.filter((o) => areaOpen(o.area, game.doors) && watching.every((t) => Math.hypot(t.x - o.base[0], t.z - o.base[1]) >= PUT_BACK_CLEAR));
+    const vent = away.length ? away[Math.floor(game.rnd() * away.length)].id : ventEntry(game.doors, watching, game.rnd);
     const v = VENTS[vent];
     Object.assign(f.body, newBody(v.base[0] + (game.rnd() - 0.5) * 6, 0, v.base[1] + Math.sign(v.base[1] - v.hatch[1] || 1) * 3));
     f.vent = vent;

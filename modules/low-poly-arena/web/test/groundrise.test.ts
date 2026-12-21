@@ -10,6 +10,7 @@ import { FROM_FOE, MIN_FROM_PLAYER, pickSpot, riseFoe, riseSpot, type Spot, type
 import { hitFoe } from '../src/survival/foehit.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';
 import { findRoute, nodeAt, stationNav } from '../src/survival/nav.ts';
+import { liveEntries, openEntries } from '../src/survival/entries.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { FakeRoom } from './room.ts';
@@ -68,13 +69,13 @@ for (const map of MAPS) {
     const { world } = stationOn(map);
     const at = (op: number): Foe[] => spawnSpots(OPENINGS[op]).map(([x, z], i) => makeFoe(i, KIND_COMMON, x, z, 10, 1, op, i));
     const ctx = (foes: Foe[]): SpotCtx => ({ world, targets: [], foes, rnd: () => 0.5 });
-    const one = riseSpot(ctx(at(0).slice(0, 2)), [0, 1])!;
+    const one = riseSpot(ctx(at(0).slice(0, 2)), [[0, 1]])!;
     assert.equal(one[2], 0);
     for (const f of at(0).slice(0, 2)) assert.ok(Math.hypot(one[0] - f.body.x, one[1] - f.body.z) >= FROM_FOE);
-    const full = riseSpot(ctx(at(0)), [0, 1])!;
+    const full = riseSpot(ctx(at(0)), [[0], [1]])!;
     assert.equal(full[2], 1, 'the second opening was not tried');
     const all = OPENINGS.flatMap((o) => at(o.id));
-    const last = riseSpot(ctx(all), OPENINGS.map((o) => o.id))!;
+    const last = riseSpot(ctx(all), [OPENINGS.map((o) => o.id)])!;
     assert.ok(last !== null);
   });
 }
@@ -214,7 +215,7 @@ for (const map of MAPS) {
     g.foes = [];
     const boss = riseFoe(g, KIND_BOSS)!;
     assert.ok(boss.state === ST_RISE && outside(boss), 'the boss did not rise outside');
-    const skitter = riseFoe(g, KIND_SKITTER, [0])!;
+    const skitter = riseFoe(g, KIND_SKITTER, [[0]])!;
     assert.ok(skitter.state === ST_RISE && skitter.op === 0 && outside(skitter));
     g.foes = [];
     const caster = g.spawnFoe(KIND_COMMON)!;
@@ -271,3 +272,48 @@ for (const map of MAPS) {
     assert.ok(called.state === ST_RISE && called.op === 0, `called foe in state ${called.state} at opening ${called.op}`);
   });
 }
+
+test('on the square a rise stays at the windows of the players\' own quarters, even when the spots there are all in view and others are not', () => {
+  const { nav, world } = stationOn(SQUARE_MAP);
+  const doors = (1 << 30) - 1;
+  const all = openEntries(doors);
+  let checked = 0;
+  let inView = 0;
+  for (const n of nav.nodes) {
+    if (n.low || n.y > 0.6) continue;
+    const t = [{ slot: 0, x: n.x, y: n.y, z: n.z }];
+    const live = liveEntries(doors, t);
+    if (live.length === all.length) continue;
+    const liveSpots = live.flatMap((o) => spawnSpots(OPENINGS[o]));
+    if (liveSpots.some(([x, z]) => lineOfSight(world, n.x, n.y + eyeHeight(false), n.z, x, 0.9, z))) inView++;
+    for (let k = 0; k < 5; k++) {
+      const s = riseSpot({ world, targets: t, foes: [], rnd: () => k / 5 }, [live, all.filter((o) => !live.includes(o))])!;
+      checked++;
+      assert.ok(live.includes(s[2]), `a rise at opening ${s[2]}, far from a player at ${n.x},${n.z}`);
+    }
+  }
+  assert.ok(checked > 100 && inView > 0, `${checked} picks, ${inView} viewers with a live spot in view`);
+});
+
+test('a summon on the square comes in at the caster\'s own quarter, though a player sees the caster\'s near spots', async () => {
+  const { game, room } = night(SQUARE_MAP);
+  const g = game();
+  const { runSummon } = await import('../src/survival/gamesteps.ts');
+  g.doors = (1 << 30) - 1;
+  const op = OPENINGS[0];
+  const [px, pz] = spawnSpots(op)[0];
+  const ent = [...g.host.ents.values()].find((e) => e.alive)!;
+  Object.assign(ent.body, { x: px - op.dx * 8, y: 0, z: pz - op.dz * 8 });
+  g.foes = [];
+  const by = g.spawnFoe(KIND_COMMON, 0, [px, pz])!;
+  by.state = ST_CHASE;
+  for (let k = 0; k < 6; k++) {
+    g.queue = [KIND_COMMON];
+    runSummon(g, by, KIND_COMMON, 1);
+  }
+  const live = g.activeOpenings();
+  const called = g.foes.filter((f) => f !== by);
+  assert.ok(called.length >= 4);
+  for (const f of called) assert.ok(live.includes(f.op), `called foe at opening ${f.op}, live ${live}`);
+  void room;
+});

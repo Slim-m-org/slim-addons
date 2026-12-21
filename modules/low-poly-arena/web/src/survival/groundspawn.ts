@@ -35,9 +35,15 @@ export function pickSpot(c: SpotCtx, options: Spot[], ordered = false): Spot | n
 
 const spotsOf = (op: number): Spot[] => spawnSpots(OPENINGS[op]).map(([x, z]): Spot => [x, z, op]);
 
-// Out of the entries given in the order to try them, an unseen spot with room anywhere beats a seen one, and an earlier opening beats a later one.
-export function riseSpot(c: SpotCtx, ops: number[]): Spot | null {
-  return pickSpot(c, ops.flatMap(spotsOf), true);
+// Entries come in tiers, the ones a wave uses first: a later tier is looked at only when the one before has no spot with room that is out of the players' reach.
+export function riseSpot(c: SpotCtx, tiers: number[][]): Spot | null {
+  const live = c.foes.filter((f) => f.state !== ST_DYING);
+  const usable = (s: Spot): boolean => c.targets.every((t) => flat(s[0], s[1], t) >= MIN_FROM_PLAYER) && live.every((f) => flat(s[0], s[1], f.body) >= FROM_FOE);
+  for (const tier of tiers) {
+    const spots = tier.flatMap(spotsOf);
+    if (spots.some(usable)) return pickSpot(c, spots, true);
+  }
+  return pickSpot(c, tiers.flat().flatMap(spotsOf), true);
 }
 
 // Starts a foe climbing out of the ground where it stands, to go on as it was told to.
@@ -47,9 +53,9 @@ export function startRise(f: Foe, then = ST_WALK): void {
 }
 
 // A foe of the wave claws up out of the ground outside a window or door, out of sight if a spot allows, then walks to it and breaks in; the roof crawlers keep their vents.
-export function riseFoe(game: SurvivalGame, kind: number, ops?: number[]): Foe | null {
+export function riseFoe(game: SurvivalGame, kind: number, tiers?: number[][]): Foe | null {
   if (kind === KIND_CRAWLER) return game.spawnFoe(kind);
-  const spot = riseSpot({ world: game.host.world, targets: game.targets(), foes: game.foes, rnd: game.rnd }, ops ?? game.entryOrder());
+  const spot = riseSpot({ world: game.host.world, targets: game.targets(), foes: game.foes, rnd: game.rnd }, tiers ?? game.entryTiers());
   if (!spot) return null;
   const f = game.spawnFoe(kind, spot[2], [spot[0], spot[1]]);
   if (f) startRise(f);
