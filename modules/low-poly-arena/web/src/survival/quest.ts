@@ -2,6 +2,7 @@
 import { KIND_SKITTER, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE } from './foes.ts';
 import type { Foe } from './foeai.ts';
 import type { SurvivalGame } from './game.ts';
+import { riseFoe } from './groundspawn.ts';
 import { NO_STRIKE, OPENINGS, STRIKE_ON_MS, STRIKE_WARN_MS, TOWER, areaAt, strikeState } from './layout.ts';
 import { QUEST_ROPE, type Station } from './layoutdef.ts';
 import { WIN_WAVE } from './waves.ts';
@@ -46,7 +47,7 @@ export class Quest {
     if (s.item === QUEST_ROPE || game.grid < 1 || (this.lanterns & bit) !== 0) return;
     this.lanterns |= bit;
     const near = OPENINGS.filter((o) => o.area === areaAt(s.x, s.z));
-    for (let i = 0; i < LANTERN_FOES; i++) game.spawnFoe(KIND_SKITTER, near[i % near.length].id);
+    for (let i = 0; i < LANTERN_FOES; i++) riseFoe(game, KIND_SKITTER, [[near[i % near.length].id]]);
   }
 
   // Whether the rope can be pulled now: all the lanterns are out and the bell is in the middle of a toll.

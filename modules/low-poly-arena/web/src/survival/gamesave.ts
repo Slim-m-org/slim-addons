@@ -3,8 +3,9 @@ import type { HostEnt } from '../host.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
-import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE } from './foes.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE, ST_WALK, RISE_S } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
+import { startRise } from './groundspawn.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
 import { cutKey, PHASE_ON, PHASE_OVER, PHASE_PREP, type FoeRec, type SvFrame, type SvPlayer, type SvSave } from './pack.ts';
 import { newPlayer, type Pl } from './shop.ts';
@@ -122,7 +123,8 @@ export function bringBack(game: SurvivalGame, r: FoeRec): void {
       op = o.id;
     }
   }
-  const inside = r.kind !== KIND_CRAWLER && (r.state >= ST_CHASE || r.state === ST_CLIMB) && r.y < 1;
+  const rising = r.state === ST_RISE;
+  const inside = r.kind !== KIND_CRAWLER && !rising && (r.state >= ST_CHASE || r.state === ST_CLIMB) && r.y < 1;
   const f = game.spawnFoe(r.kind, op, [r.x, r.z]);
   if (!f) return;
   const g = growth(r.kind, Math.max(1, game.wave), Math.max(1, game.players.size));
@@ -136,5 +138,9 @@ export function bringBack(game: SurvivalGame, r: FoeRec): void {
   } else if (inside) {
     Object.assign(f.body, newBody(r.x, 0, r.z));
     f.state = ST_CHASE;
+  } else if (rising) {
+    const o = OPENINGS[op];
+    startRise(f, (r.x - o.x) * o.dx + (r.z - o.z) * o.dz > 0 ? ST_CHASE : ST_WALK);
+    f.t = (r.ph / 16) * RISE_S;
   }
 }

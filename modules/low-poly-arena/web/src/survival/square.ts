@@ -107,7 +107,7 @@ export const SQUARE: LayoutDef = {
   openings: OPENINGS, doors: DOORS, garage: GARAGE, traps: TRAPS, stations: STATIONS, vents: VENTS,
   exitPad: { x: 8.25, z: 12, r: 2.4 }, tower: { x: 0, z: 0, half: 3 }, lamps: LAMPS, towerLamp: 4,
   hallSpawns: [[-4.5, 15], [-1.5, 15.75], [1.5, 15], [4.5, 15.75], [-3, 12.75], [3, 12.75]], spawnFocus: [0, 3],
-  dimStart: true, snow: false, padSecs: 20, nearEntry: true, bossAt: [0, -5.25],
+  dimStart: true, snow: false, padSecs: 20, nearEntry: true,
   // The lamps fail on the seventh night and the ninth has no pause in it.
   specials: { 7: 2, 9: 3 }, breakMs: (next) => (next === 5 || next === 7 || next === 10 ? 30000 : 25000),
 };

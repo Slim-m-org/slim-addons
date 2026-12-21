@@ -47,38 +47,6 @@ export const cellColor = (x: number, z: number, size = 6): number => CELLS[cellH
 
 export const houseAt = (x: number, z: number, pad = 0.4): House | undefined => HOUSES.find((h) => x > h.x0 - pad && x < h.x1 + pad && z > h.z0 - pad && z < h.z1 + pad);
 
-// The top of an outer wall: each stretch is a different ruin, so no two neighbours share a skyline. Nothing here can be stood on.
-export function frontageTop(p: Parts, b: Slab, rnd: () => number, style: Style): void {
-  const alongX = b.x1 - b.x0 > b.z1 - b.z0;
-  const from = alongX ? b.x0 : b.z0;
-  const to = alongX ? b.x1 : b.z1;
-  for (let a = from; a < to - 1; a += 6) {
-    const end = Math.min(to, a + 6);
-    const styleId = cellHash(alongX ? a : b.x0, alongX ? b.z0 : a) % 5;
-    const col = cellColor(alongX ? a : b.x0, alongX ? b.z0 : a);
-    const put = (u0: number, u1: number, y0: number, y1: number, hex: number): void => {
-      const t = 0.14;
-      const shade = style.jitter(rnd);
-      if (alongX) p.dull.box(u0, y0, b.z0 - t, u1, y1, b.z1 + t, hex, shade);
-      else p.dull.box(b.x0 - t, y0, u0, b.x1 + t, y1, u1, hex, shade);
-    };
-    const y = SQ_WALL_H;
-    if (styleId === 0) {
-      for (let i = 0; i < 4; i++) put(a + 0.4 + i * 0.7, end - 0.4 - i * 0.7, y + i * 0.55, y + (i + 1) * 0.55, 0x5a3a30);
-    } else if (styleId === 1) {
-      for (let u = a; u < end - 0.3; u += 0.5 + rnd() * 0.5) put(u, Math.min(end, u + 0.6 + rnd() * 0.6), y, y + 0.15 + rnd() * 1.5, col);
-    } else if (styleId === 2) {
-      put(a, end, y, y + 1.9, col);
-      for (let u = a + 1; u < end - 1; u += 2.1) put(u, u + 0.9, y + 0.6, y + 1.6, 0x14110f);
-      put(a + 3.4, end, y + 1.9, y + 2.6, col);
-    } else if (styleId === 3) {
-      put(a, end, y, y + 0.35, 0x7a6e5c);
-      put(a + 1.2, a + 2.1, y + 0.35, y + 2.4, BRICK);
-      put(a + 1.1, a + 2.2, y + 2.4, y + 2.6, 0x3a302a);
-    } else put(a, a + 2.4, y, y + 1.1, col);
-  }
-}
-
 // Rubble banked against a wall foot: low chunks and boards, so a body walks through it and it never offers a place to stand.
 export function rubble(p: Parts, x: number, z: number, w: number, d: number, rnd: () => number): void {
   debris(p, x, z, w, d, rnd);
@@ -94,18 +62,21 @@ const behindSign = (b: Slab, t: number): boolean => HOUSES.some((h) => {
 const KINDS: WindowKind[] = ['plain', 'plain', 'lit', 'lit', 'half', 'shutters', 'boarded', 'broken'];
 
 // Windows along a wall face, one on each side: lit, shuttered, boarded, dark and broken, never the same twice running.
-export function openings(p: Parts, b: Slab, rnd: () => number, trim: number, floor: 0 | 1 = 0): void {
+export interface Pane { pool?: WindowKind[]; blind?: (t: number, side: -1 | 1) => boolean }
+
+export function openings(p: Parts, b: Slab, rnd: () => number, trim: number, floor: 0 | 1 = 0, pane: Pane = {}): void {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
   const from = (alongX ? b.x0 : b.z0) + 0.9;
   const to = (alongX ? b.x1 : b.z1) - 0.9;
   const mid = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
   const half = (alongX ? b.z1 - b.z0 : b.x1 - b.x0) / 2;
   for (let t = from; t < to; t += 2.4 + rnd() * 1.3) {
-    const base = KINDS[Math.floor(rnd() * KINDS.length)];
+    const base = (pane.pool ?? KINDS)[Math.floor(rnd() * (pane.pool ?? KINDS).length)];
     const v0 = 1.35 + floor * STOREY + rnd() * 0.35;
     const v1 = v0 + 1.15 + rnd() * 0.4;
     if ((floor === 1 || v1 > SIGN_FOOT) && behindSign(b, t)) continue;
     for (const side of [-1, 1] as const) {
+      if (pane.blind?.(t, side)) continue;
       const w = 0.45 + rnd() * 0.1;
       const glass = rnd();
       const wantsLight = base === 'lit' || base === 'half';
