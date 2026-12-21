@@ -1,6 +1,7 @@
 import { hiddenByThicket } from './concealment.ts';
 import { SPECS, BOT_CLOSE } from './weapons/specs.ts';
 import { BLADE, eyeHeight, lineOfSight, SNIPER, WEAPONS } from './combat.ts';
+import { recoverRate } from './weapons/recoil.ts';
 import type { NavNode } from './nav.ts';
 import { stepBody, type Body, type MoveInput } from './physics.ts';
 import { BotWalker, type Spot } from './botwalk.ts';
@@ -29,6 +30,10 @@ export interface BotOutput {
 const DEG = Math.PI / 180;
 // The host fires a bot's gun no faster than this many times the weapon's own interval.
 const BOT_RATE = 1.8;
+// Through a scope the aim error shrinks to this, but starts this many times wider when somebody comes into it and settles over these seconds.
+const SCOPED = 0.2;
+const UNSETTLED = 1.5;
+const SETTLE_S = 3;
 
 interface Track { x: number; z: number; speed: number }
 
@@ -56,6 +61,9 @@ export class BotBrain {
   private errPitch = 0;
   private errLeft = 0;
   private recoil = 0;
+  // Rounds in the bolt rifle at the last step, which tell when it was fired, and seconds since somebody came into the scope.
+  private boltMag = 0;
+  private onTarget = 0;
   private burstLeft = 0;
   private pauseLeft = 0;
   private tracks = new Map<number, Track>();
@@ -126,6 +134,7 @@ export class BotBrain {
       this.lastSeenAge = 0;
     }
     this.reactLeft = Math.max(0, this.reactLeft - dt);
+    this.onTarget += dt;
     this.nadeLeft -= dt;
     this.errLeft -= dt;
     const tspeed = tgt ? this.tracks.get(tgt.slot)?.speed ?? 0 : 0;
@@ -245,7 +254,7 @@ export class BotBrain {
     const rate = (p.turnBase + this.rank * p.turnSkill) * DEG * dt;
     this.yaw += clamp(wrapAngle(wantYaw - this.yaw), -rate, rate);
     this.pitch = clamp(this.pitch + clamp(wantPitch - this.pitch, -rate, rate), -1.5, 1.5);
-    this.recoil = clamp(this.recoil + (fire ? p.recoil * dt : -p.recover * dt), 0, 7);
+    this.recoil = me.weapon === SNIPER ? this.boltKick(me.mag, dt) : clamp(this.recoil + (fire ? p.recoil * dt : -p.recover * dt), 0, 7);
 
     const unstick = this.walker.watch(dt, me, moving);
     if (unstick.side !== 0) {
@@ -274,6 +283,13 @@ export class BotBrain {
     };
   }
 
+  // A bolt rifle kicks once a shot and settles as it does for a person, however long the bot keeps its finger on the trigger.
+  private boltKick(mag: number, dt: number): number {
+    const fired = mag < this.boltMag;
+    this.boltMag = mag;
+    return (fired ? WEAPONS[SNIPER].kick : this.recoil) * Math.exp(-recoverRate(WEAPONS[SNIPER]) * dt);
+  }
+
   private track(dt: number, me: SelfView, others: Other[]): void {
     this.mySpeed = Math.hypot(me.x - this.lastX, me.z - this.lastZ) / Math.max(dt, 1e-3);
     this.lastX = me.x;
@@ -293,7 +309,7 @@ export class BotBrain {
   private resampleError(me: SelfView, dist: number, tspeed: number): void {
     const p = this.profile;
     this.errLeft = 0.25 + this.rnd() * 0.25;
-    const scoped = me.weapon === SNIPER ? 0.2 : 1;
+    const scoped = me.weapon === SNIPER ? SCOPED * (1 + (p.scopeError * UNSETTLED) * Math.exp(-this.onTarget / SETTLE_S)) : 1;
     const base = p.sigma + p.perRange * (dist / 20) + p.perTargetSpeed * tspeed + p.perOwnSpeed * Math.min(this.mySpeed, 8);
     const sigma = base * (1.25 - 0.5 * this.rank) * scoped * DEG;
     const bell = (): number => (this.rnd() + this.rnd() + this.rnd() - 1.5) * 1.15;
@@ -381,7 +397,8 @@ export class BotBrain {
       const p = this.profile;
       this.target = best;
       this.mission = this.rnd() < 0.75;
-      this.reactLeft = p.reactMin + (1 - this.rank) * p.reactSpread * 0.7 + this.rnd() * p.reactSpread * 0.5 + (this.world.loadout[0] === SNIPER ? 0.9 : 0);
+      this.reactLeft = p.reactMin + (1 - this.rank) * p.reactSpread * 0.7 + this.rnd() * p.reactSpread * 0.5 + (this.world.loadout[0] === SNIPER || me.weapon === SNIPER ? p.scopeWait : 0);
+      this.onTarget = 0;
     }
   }
 }

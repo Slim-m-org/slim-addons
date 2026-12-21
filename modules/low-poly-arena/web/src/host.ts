@@ -956,6 +956,8 @@ export class Host {
     e.yaw = out.input.yaw;
     e.pitch = out.pitch;
     if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300 && this.loadoutOf(e).includes(out.weapon)) e.weapon = out.weapon;
+    // Its scope catches the light from the moment it has somebody in it, well before the shot.
+    e.scoped = e.weapon === SNIPER && out.target >= 0;
     const w = WEAPONS[e.weapon];
     if (e.reloadUntil[e.weapon] > 0 && this.t >= e.reloadUntil[e.weapon]) {
       e.mag[e.weapon] = w.mag;
@@ -970,7 +972,6 @@ export class Host {
     if (!unlimited) e.mag[e.weapon]--;
     const eye: [number, number, number] = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z];
     const seed = Math.floor(this.rnd() * 0xffffffff);
-    e.scoped = e.weapon === SNIPER;
     this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * SHOT_ANGLE), pitch: Math.round(e.pitch * SHOT_ANGLE), seed });
     this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, this.t);
   }
