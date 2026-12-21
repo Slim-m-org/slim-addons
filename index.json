@@ -208,7 +208,7 @@
     {
       "id": "inkwell",
       "name": "Inkwell",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "summary": "A drawing and guessing party game for 2 to 12 players: draw with a limited bar of ink, guess fast, buy a letter if you are stuck."
     },
     {
