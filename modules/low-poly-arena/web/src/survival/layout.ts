@@ -38,7 +38,6 @@ export let HALL_SPAWNS = FROSTLINE.hallSpawns;
 export let SPAWN_FOCUS = FROSTLINE.spawnFocus;
 export let PAD_SECS = FROSTLINE.padSecs;
 export let NEAR_ENTRY = FROSTLINE.nearEntry;
-export let BOSS_AT = FROSTLINE.bossAt;
 export let SPECIALS = FROSTLINE.specials;
 export let breakBefore = FROSTLINE.breakMs;
 export let DIM_START = FROSTLINE.dimStart;
@@ -77,7 +76,6 @@ export function activateLayout(id: number): void {
   SPAWN_FOCUS = d.spawnFocus;
   PAD_SECS = d.padSecs;
   NEAR_ENTRY = d.nearEntry;
-  BOSS_AT = d.bossAt;
   SPECIALS = d.specials;
   breakBefore = d.breakMs;
   DIM_START = d.dimStart;

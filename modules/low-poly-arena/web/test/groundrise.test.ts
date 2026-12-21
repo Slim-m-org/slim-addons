@@ -148,8 +148,8 @@ for (const map of MAPS) {
     const firsts: number[] = [];
     let late: ReturnType<FakeRoom['join']> | null = null;
     const shown = new Map<string, number>();
-    // A new foe can take a number and a sequence of one that is gone, so a clock that runs back starts its count again.
-    const gen = new Map<string, { t: number; n: number }>();
+    // A foe put back after a stalemate is moved more than a metre in one step and rises again, so its count starts over.
+    const lastAt = new Map<string, { x: number; z: number; n: number }>();
     let compared = 0;
     let joined = 0;
     for (let i = 0; i < 60 * 150 && (compared < 40 || seen.size < 8); i++) {
@@ -157,9 +157,9 @@ for (const map of MAPS) {
       room.step(1 / 60);
       for (const f of g.foes) {
         const gk = `${f.id}.${f.seq}`;
-        const was = gen.get(gk) ?? { t: 0, n: 0 };
-        gen.set(gk, { t: f.t, n: f.t < was.t ? was.n + 1 : was.n });
-        if (!met.has(f.seq) && f.kind !== KIND_CRAWLER && f.kind !== KIND_BOSS) {
+        const at = lastAt.get(gk) ?? { x: f.body.x, z: f.body.z, n: 0 };
+        lastAt.set(gk, { x: f.body.x, z: f.body.z, n: at.n + (Math.hypot(f.body.x - at.x, f.body.z - at.z) > 1 ? 1 : 0) });
+        if (!met.has(f.seq) && f.kind !== KIND_CRAWLER) {
           met.add(f.seq);
           firsts.push(f.state);
         }
@@ -183,7 +183,7 @@ for (const map of MAPS) {
             assert.equal(rec.state, ST_RISE, `${m.name} is told foe ${f.id} is in state ${rec.state}`);
             assert.ok(Math.abs(rec.ph - Math.min(15, Math.floor(riseOf(f.t) * 16))) <= 1, `${m.name} is told ${rec.ph} sixteenths and the host is at ${riseOf(f.t) * 16}`);
             const v = m.session.foes().find((q) => q.id === f.id);
-            const key = `${m.name}.${f.id}.${f.seq}.${gen.get(`${f.id}.${f.seq}`)?.n}`;
+            const key = `${m.name}.${f.id}.${f.seq}.${lastAt.get(`${f.id}.${f.seq}`)?.n}`;
             if (v) {
               assert.ok((v.rise ?? 1) >= (shown.get(key) ?? 0) - 1e-9, `${m.name} saw foe ${f.id} seq ${f.seq} kind ${f.kind} sink back from ${shown.get(key)} to ${v.rise} (host t ${f.t.toFixed(2)})`);
               shown.set(key, v.rise ?? 1);
@@ -214,7 +214,7 @@ for (const map of MAPS) {
     g.foes = [];
     const boss = riseFoe(g, KIND_BOSS)!;
     assert.ok(boss.state === ST_RISE && outside(boss), 'the boss did not rise outside');
-    const skitter = riseFoe(g, KIND_SKITTER, 0)!;
+    const skitter = riseFoe(g, KIND_SKITTER, [0])!;
     assert.ok(skitter.state === ST_RISE && skitter.op === 0 && outside(skitter));
     g.foes = [];
     const caster = g.spawnFoe(KIND_COMMON)!;
@@ -222,7 +222,7 @@ for (const map of MAPS) {
     runSummon(g, caster, KIND_COMMON, 2);
     const called = g.foes.filter((f) => f !== caster);
     assert.equal(called.length, 2);
-    for (const f of called) assert.ok(f.state === ST_RISE && f.was === ST_CHASE, 'a called foe did not rise');
+    for (const f of called) assert.ok(f.state === ST_RISE && f.was === ST_WALK && outside(f), 'a called foe did not rise outside');
     const lost = g.spawnFoe(KIND_COMMON, 0, [0, 0], true)!;
     putFoeBack(g, lost);
     assert.ok(lost.state === ST_RISE && outside(lost), 'a foe put back did not rise outside');
@@ -236,5 +236,38 @@ for (const map of MAPS) {
     assert.ok(back && back.state === ST_RISE && back.was === ST_WALK, `came back in state ${back?.state}`);
     assert.ok(Math.abs(back.t - RISE_S / 2) < RISE_S / 16 + 1e-6, `${back.t} s into the rise`);
     assert.ok(Math.hypot(back.body.x - rec.x, back.body.z - rec.z) < 0.01);
+  });
+}
+
+for (const map of MAPS) {
+  test(`map ${map}: a stalemate leaves a rising foe alone, an inside riser from an old save keeps chasing, a crawler put back goes to a vent, and a call rises at the caster's nearest opening`, async () => {
+    const { game } = night(map);
+    const g = game();
+    const { runStalemate, putFoeBack, runSummon } = await import('../src/survival/gamesteps.ts');
+    const { bringBack } = await import('../src/survival/gamesave.ts');
+    const { VENTS } = await import('../src/survival/layout.ts');
+    g.foes = [];
+    g.queue = [];
+    const rising = riseFoe(g, KIND_COMMON)!;
+    const walking = g.spawnFoe(KIND_COMMON, 0, [0, 0], true)!;
+    g.kills = g.lastKills;
+    g.stale = 49.99;
+    runStalemate(g, 0.02, 2);
+    assert.equal(rising.lost, 0, 'a rising foe was counted lost');
+    assert.ok(walking.lost > 0, 'a foe on its feet was not');
+    const crawler = g.spawnFoe(KIND_CRAWLER)!;
+    putFoeBack(g, crawler);
+    assert.ok(VENTS.some((v) => Math.hypot(v.base[0] - crawler.body.x, v.base[1] - crawler.body.z) < 4), 'a crawler was put at a window');
+    g.foes = [];
+    const op = OPENINGS[0];
+    const inside = { kind: KIND_COMMON, state: ST_RISE, x: op.x + op.dx * 2, y: 0, z: op.z + op.dz * 2, yaw: 0, hp: 15, ph: 4 };
+    bringBack(g, inside as never);
+    assert.equal(g.foes[0].was, ST_CHASE, 'an inside riser was sent walking outward');
+    g.foes = [];
+    g.queue = [KIND_COMMON];
+    const by = g.spawnFoe(KIND_COMMON, 0, [op.x - op.dx * 5, op.z - op.dz * 5])!;
+    runSummon(g, by, KIND_COMMON, 1);
+    const called = g.foes.find((f) => f !== by)!;
+    assert.ok(called.state === ST_RISE && called.op === 0, `called foe in state ${called.state} at opening ${called.op}`);
   });
 }

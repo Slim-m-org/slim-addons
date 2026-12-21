@@ -2,12 +2,13 @@ import { newBody } from '../physics.ts';
 import { BUFFS, DROP_CHANCE } from './buffs.ts';
 import { trapPayMul } from './cards.ts';
 import { stagger, type Foe } from './foeai.ts';
-import { KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_RISE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { KIND_CRAWLER, KIND_BOSS, KIND_BRUTE, KIND_CASTER, KIND_COMMON, KIND_SKITTER, ST_STRIKE, ST_WINDUP, ST_WALK, ST_CHASE, ST_CAST, ST_CHARGE, ST_CLIMB, ST_DROP, ST_DYING, ST_SCALE, ST_RISE, ST_STAGGER, ST_STUN } from './foes.ts';
+import { ventEntry } from './entries.ts';
 import type { SurvivalGame } from './game.ts';
-import { pickSpot, startRise } from './groundspawn.ts';
+import { pickSpot, riseFoe, startRise } from './groundspawn.ts';
 import { lineOfSight } from '../combat.ts';
 import { wrapAngle } from '../util.ts';
-import { BOSS_AT, OPENINGS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
+import { OPENINGS, VENTS, spawnSpots, EXIT_PAD, LAMP_ARC, LAMP_REACH, PAD_SECS, TOWER, TRAPS } from './layout.ts';
 
 // The running traps scald, shock or chill whatever stands in them, and pay whoever pulled the lever.
 export function runTraps(game: SurvivalGame, dt: number): void {
@@ -98,6 +99,8 @@ export function runFlinch(f: Foe, dmg: number): void {
   f.guard = 1.6;
 }
 
+const flatTo = (o: { x: number; z: number }, f: Foe): number => Math.hypot(o.x - f.body.x, o.z - f.body.z);
+
 // A call brings foes of this wave in early, so the count never climbs; only a boss with nobody left to come brings new ones.
 export function runSummon(game: SurvivalGame, by: Foe, kind: number, n: number): void {
   for (let i = 0; i < n; i++) {
@@ -105,9 +108,8 @@ export function runSummon(game: SurvivalGame, by: Foe, kind: number, n: number):
     const due = game.queue.findIndex((k) => k === KIND_COMMON || k === KIND_SKITTER);
     if (due < 0 && by.kind !== KIND_BOSS) return;
     const next = due < 0 ? kind : game.queue.splice(due, 1)[0];
-    const a = (i / n) * Math.PI * 2 + by.yaw;
-    const f = game.spawnFoe(next, by.op, [by.body.x + Math.sin(a) * 2.6, by.body.z + Math.cos(a) * 2.6], true);
-    if (f) startRise(f, ST_CHASE);
+    const near = game.entryOrder().sort((a, b) => flatTo(OPENINGS[a], by) - flatTo(OPENINGS[b], by));
+    riseFoe(game, next, near);
   }
 }
 
@@ -145,7 +147,7 @@ export function runStalemate(game: SurvivalGame, dt: number, alive: number): voi
   }
   game.stale += dt;
   if (Math.floor(game.stale / STALE_PUT_BACK) !== Math.floor((game.stale - dt) / STALE_PUT_BACK)) {
-    for (const f of game.foes) if (f.kind !== KIND_BOSS || bossIsLost(game, f)) f.lost = LOST_SECONDS;
+    for (const f of game.foes) if (f.state !== ST_RISE && (f.kind !== KIND_BOSS || bossIsLost(game, f))) f.lost = LOST_SECONDS;
     game.staleBoss = bossNow(game);
   }
   if (game.stale <= STALE_GIVE_UP) return;
@@ -161,6 +163,15 @@ export const PUT_BACK_CLEAR = 22;
 
 // A foe that has been stuck for a long while starts again at the entry farthest from every player, so a wave can always end unseen.
 export function putFoeBack(game: SurvivalGame, f: Foe): void {
+  if (f.kind === KIND_CRAWLER) {
+    const vent = ventEntry(game.doors, game.targets(), game.rnd);
+    const v = VENTS[vent];
+    Object.assign(f.body, newBody(v.base[0] + (game.rnd() - 0.5) * 6, 0, v.base[1] + Math.sign(v.base[1] - v.hatch[1] || 1) * 3));
+    f.vent = vent;
+    bestSeen.delete(f);
+    Object.assign(f, { state: ST_WALK, t: 0, lost: 0 });
+    return;
+  }
   const watchers = game.targets();
   const nearest = (x: number, z: number): number => watchers.reduce((m, t) => Math.min(m, Math.hypot(t.x - x, t.z - z)), Infinity);
   const options = game.allEntries().flatMap((op) => spawnSpots(OPENINGS[op]).map(([x, z]): [number, number, number] => [x, z, op]));

@@ -49,6 +49,7 @@ export function ghostFace(p: Parts, b: Slab, side: -1 | 1): void {
     onFace(p, f, side, flue - 0.15, flue + 0.7, 0.3, 1.1, 0.045, 0x2a2520);
     for (let i = 0; i < 5; i++) {
       const y0 = 5.4 + i * 0.4 - (h % 3) * 0.3;
+      if (y0 >= SQ_WALL_H - 0.1) continue;
       onFace(p, f, side, u0 + i * 0.5, u0 + i * 0.5 + 0.5, y0, Math.min(SQ_WALL_H - 0.1, y0 + 0.5), 0.04, BRICK);
     }
   }

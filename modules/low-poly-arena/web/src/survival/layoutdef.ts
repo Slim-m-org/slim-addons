@@ -80,6 +80,4 @@ export interface LayoutDef {
   breakMs(wave: number): number;
   // Foes only come in near the players, so a wave does not trickle in from across the map.
   nearEntry: boolean;
-  // Where the boss walks on, where it does not come through a window.
-  bossAt?: [number, number];
 }

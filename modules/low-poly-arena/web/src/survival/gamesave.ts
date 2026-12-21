@@ -3,7 +3,7 @@ import type { HostEnt } from '../host.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { newBody } from '../physics.ts';
 import type { Foe } from './foeai.ts';
-import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE, RISE_S } from './foes.ts';
+import { FOES, growth, KIND_BOSS, KIND_CRAWLER, ST_CAST, ST_CHASE, ST_CLIMB, ST_DYING, riseOf, ST_RISE, ST_WALK, RISE_S } from './foes.ts';
 import type { SurvivalGame } from './game.ts';
 import { startRise } from './groundspawn.ts';
 import { OPENINGS, PAD_SECS, NO_STRIKE, STRIKE_NONE, VENTS } from './layout.ts';
@@ -139,7 +139,8 @@ export function bringBack(game: SurvivalGame, r: FoeRec): void {
     Object.assign(f.body, newBody(r.x, 0, r.z));
     f.state = ST_CHASE;
   } else if (rising) {
-    startRise(f);
+    const o = OPENINGS[op];
+    startRise(f, (r.x - o.x) * o.dx + (r.z - o.z) * o.dz > 0 ? ST_CHASE : ST_WALK);
     f.t = (r.ph / 16) * RISE_S;
   }
 }

@@ -8,7 +8,7 @@ import { stepFoe, makeFoe, type Foe, type FoeCtx, type Target } from './foeai.ts
 import { BUFF_HEARTH, BUFF_LANTERN, BUFF_THAW, Gifts, HEARTH_MUL, THAW_SLOW } from './buffs.ts';
 import { CRAWL_GUN } from './crawl.ts';
 import { FOES, growth, KIND_BOSS, KIND_CRAWLER, KIND_WAILER, ST_CHASE, ST_CLIMB, ST_DYING, ST_TEAR, ST_WALK } from './foes.ts';
-import { BOARDS, BOSS_AT, DOORS, GARAGE, LAMP_TURN, NO_STRIKE, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, breakBefore, layoutId, spawnSpots } from './layout.ts';
+import { BOARDS, DOORS, GARAGE, LAMP_TURN, NO_STRIKE, OPENINGS, SQUARE_MAP, STRIKE_DELAY_MS, STRIKE_EVERY, VENTS, breakBefore, layoutId, spawnSpots } from './layout.ts';
 import { liveEntries, openBetween, openEntries, quietEntry, spreadQueues, ventEntry } from './entries.ts';
 import { FieldCache } from './flow.ts';
 import { nodeAt, stationNav, type GateView } from './nav.ts';
@@ -415,16 +415,15 @@ export class SurvivalGame {
     if (id < 0) return null;
     const crawler = kind === KIND_CRAWLER;
     const mine = op ?? quietEntry(this.activeOpenings(), this.foes, this.rnd);
-    const walksOn = kind === KIND_BOSS && BOSS_AT !== undefined && at === undefined;
     const vent = crawler ? ventEntry(this.doors, this.targets(), this.rnd) : -1;
     const spots = crawler ? [[VENTS[vent].base[0] + (this.rnd() - 0.5) * 6, VENTS[vent].base[1] + Math.sign(VENTS[vent].base[1] - VENTS[vent].hatch[1] || 1) * 3]] : spawnSpots(OPENINGS[mine]);
-    const [x, z] = at ?? (walksOn ? BOSS_AT : undefined) ?? (spots[Math.floor(this.rnd() * spots.length)] as [number, number]);
+    const [x, z] = at ?? (spots[Math.floor(this.rnd() * spots.length)] as [number, number]);
     const g = growth(kind, Math.max(1, this.wave), Math.max(1, this.players.size));
     const f = makeFoe(id, kind, x, z, g.hp, g.speed, mine, this.seq++);
     f.vent = vent;
     f.yaw = Math.atan2(-OPENINGS[mine].dx, -OPENINGS[mine].dz);
     if (kind === KIND_BOSS && this.quest.bell !== BELL_TOLLS) f.hp = f.max = f.max * SILENT_BOSS;
-    if (inside || walksOn) {
+    if (inside) {
       f.state = ST_CHASE;
       f.cd = 1;
     }

@@ -98,7 +98,6 @@ test('with the bell stopped the Bellringer is weaker, and his end on the tenth w
   const { h, sv } = night();
   sv.wave = 10;
   const loud = sv.spawnFoe(KIND_BOSS)!;
-  assert.ok(Math.hypot(loud.body.x, loud.body.z) < 8, 'he comes from behind the tower');
   sv.foes = [];
   sv.quest.bell = BELL_STOPPED;
   const quiet = sv.spawnFoe(KIND_BOSS)!;
