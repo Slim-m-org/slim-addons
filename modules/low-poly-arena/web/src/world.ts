@@ -1,4 +1,5 @@
 import { MATCH_MS, SCORE_LIMIT } from './consts.ts';
+import { RIFLE, SHOTGUN } from './combat.ts';
 import type { ForestProps } from './forest.ts';
 import type { Terrain } from './terrain.ts';
 import { arenaLayout } from './arenalayout.ts';
@@ -275,7 +276,7 @@ export function buildWorld(): World {
   addZipPosts(boxes, ziplines);
   openRails(boxes, PALETTE.rail);
   return {
-    id: 0, name: 'Arena', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: 30, tall: true,
+    id: 0, name: 'Arena', loadout: [RIFLE, SHOTGUN], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: 30, tall: true,
     boxes, ramps, spawns: spawns(), pickups: pickups(), ziplines, half: HALF, terrain: null, forest: null, ...indexBoxes(boxes, HALF),
   };
 }

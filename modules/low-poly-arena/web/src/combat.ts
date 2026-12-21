@@ -96,10 +96,10 @@ export const SPINDLE = 14;
 export const CINDER = 15;
 export const COMET = 16;
 export const SUNLANCE = 17;
-// Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 // The three that hit in an arc; a strike and a thrust are claimed under their own id but held as the blade.
 export const MELEE_KINDS: readonly number[] = [BLADE, MELEE, STAB];
 
+// Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
 export const SHOT_ANGLE = 100000;
 
 export function eyeHeight(crouch: boolean): number {

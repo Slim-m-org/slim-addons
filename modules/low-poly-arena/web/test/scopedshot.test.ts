@@ -5,7 +5,7 @@ import { dirFrom } from '../src/util.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
-import { tracerStart } from '../src/shottrace.ts';
+import { muzzleStart, tracerStart } from '../src/shottrace.ts';
 import { world } from './room.ts';
 
 const idle: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -87,4 +87,40 @@ test('the tracer of a scoped shot leaves from the line of sight, not below it', 
   const along = rel[0] * f[0] + rel[1] * f[1] + rel[2] * f[2];
   assert.ok(Math.hypot(rel[0] - f[0] * along, rel[1] - f[1] * along, rel[2] - f[2] * along) < 1e-9);
   assert.ok(tracerStart(o, yaw, pitch, 0)[1] < from[1] - 0.05, 'the hip tracer still leaves from the gun');
+});
+
+test('a quick tap off and on of the scope restarts the steadiness as it always did', () => {
+  const { p, now, rnd } = scoped(SNIPER, 4);
+  assert.ok(p.steadiness() > 0.5);
+  let t = now;
+  p.step(world, idle, t, SIM_DT, rnd, 0);
+  t += SIM_DT * 1000;
+  assert.equal(p.steadiness(), 0);
+  p.step(world, { ...idle, aim: true }, t, SIM_DT, rnd, 0);
+  assert.equal(p.steadiness(), 0);
+});
+
+test('the picture does not jump when the scope is let go and taken up again', () => {
+  const { p, now, rnd } = scoped(SNIPER, 4);
+  let t = now;
+  let [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+  let worst = 0;
+  for (let i = 0; i < 60; i++, t += SIM_DT * 1000) {
+    p.step(world, { ...idle, aim: i < 3 || i > 6 }, t, SIM_DT, rnd, 0);
+    worst = Math.max(worst, deg(Math.abs(p.viewYaw() - yaw)), deg(Math.abs(p.viewPitch() - pitch)));
+    [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+  }
+  assert.ok(worst < 0.2, `${worst} degrees in one tick`);
+});
+
+test('the tracer leaves the hip muzzle, the line of sight, and halfway between at half aim', () => {
+  const o = [3, 1.6, -2];
+  const [yaw, pitch] = [0.7, 0.1];
+  const f = dirFrom(yaw, pitch);
+  const sight = [o[0] + f[0] * 0.8, o[1] + f[1] * 0.8, o[2] + f[2] * 0.8];
+  const hip = muzzleStart(o, yaw, pitch, 0);
+  const half = tracerStart(o, yaw, pitch, 0.5);
+  half.forEach((v, i) => assert.ok(Math.abs(v - (hip[i] + sight[i]) / 2) < 1e-9));
+  tracerStart(o, yaw, pitch, 0).forEach((v, i) => assert.ok(Math.abs(v - hip[i]) < 1e-9));
+  tracerStart(o, yaw, pitch, 1).forEach((v, i) => assert.ok(Math.abs(v - sight[i]) < 1e-9));
 });

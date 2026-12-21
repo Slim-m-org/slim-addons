@@ -406,10 +406,10 @@ export class Audio3 {
   }
 
   // `shells` rounds go in one at a time for a gun that loads that way; the rest of the guns swap a magazine.
-  reload(weapon: number, secs: number, shells = 0): void {
+  reload(weapon: number, secs: number, shells = 0, scale = 1): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
+    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0, scale)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
   }
 
   // The weapon in hand changed: nothing of the old one's reload or action may still sound, and the new one is heard coming up.
@@ -419,13 +419,13 @@ export class Audio3 {
     this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.05 });
   }
 
-  // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
   // Everything scheduled for the gun in hand, called off.
   silenceGun(): void {
     this.reloading.stopAll();
     this.acting.stopAll();
   }
 
+  // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
   cancelReload(): void {
     this.reloading.stopAll();
   }

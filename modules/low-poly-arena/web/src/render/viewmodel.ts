@@ -7,7 +7,7 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, reloadSeconds, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
+import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
 import { CYCLE, MAG, SHELLS, shellFracs } from '../weapons/phases.ts';
 import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
@@ -103,7 +103,7 @@ export class ViewModel {
   private flashLeft = 0;
   private raise = 1;
   private pump = 1;
-  private weapon = 0;
+  private weapon = RIFLE;
   private clip: { name: Clip; age: number } | null = null;
   private struck = -1;
   // A blow that lands holds the swing still for a moment, which is what makes it feel solid.
@@ -347,7 +347,8 @@ export class ViewModel {
     const secs = reloadSeconds(w, w.mag - n);
     const fr = shellFracs(w.shell ?? 0.3, secs, n);
     const half = (0.5 * (w.shell ?? 0.3)) / secs;
-    return { load: Math.max(...fr.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, fr[n - 1] + half, fr[n - 1] + half + 0.05), peak: SHELLS.pullPeak };
+    const last = fr.rounds[n - 1];
+    return { load: Math.max(...fr.rounds.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, last + half, last + half + 0.05), peak: fr.pump };
   }
 
   private animateParts(gun: Gun, r: number, shells: number): void {
@@ -366,7 +367,7 @@ export class ViewModel {
     } else if (r > 0) {
       const { load, reach, peak } = this.handLoad(r, shells);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
-      pull = Math.max(pull, hump(r, peak - 0.08, peak, peak + 0.01, Math.min(1, peak + 0.05)));
+      pull = Math.max(pull, hump(r, peak - 0.08, peak, peak + 0.01, peak + 0.05));
     } else if (gun.mag) {
       gun.mag.position.set(0, 0, 0);
       gun.mag.visible = true;

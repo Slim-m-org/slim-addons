@@ -78,7 +78,9 @@ test('every reload sound falls inside the reload, in order, at the gun part that
       assert.ok(cues.length >= 2, w.name);
       let last = 0;
       for (const c of cues) {
-        assert.ok(c.at > last && c.at + 0.05 <= secs, `${w.name} ${c.sound} at ${c.at} of ${secs}`);
+        // A one-at-a-time reload that is capped has its last rounds credited as it ends.
+        const ok = w.shell ? c.at >= last && c.at <= secs + 0.05 : c.at > last && c.at + 0.05 <= secs;
+        assert.ok(ok, `${w.name} ${c.sound} at ${c.at} of ${secs}`);
         last = c.at;
       }
     }
@@ -223,11 +225,22 @@ test('each shell is heard once the sim has credited it, and the pump comes after
       const secs = reloadSeconds(w, have);
       const cues = reloadCues(SPECS[i].reload, secs, n, w.shell);
       assert.equal(cues.length, n + 1);
-      const late = Math.max(0, SHELL_LEAD + n * w.shell - secs * SHELLS.pullStart);
-      cues.slice(0, n).forEach((c, k) => assert.ok(loadedBy(w, have, c.at + 1e-6 + late) >= k + 1, `${w.name} round ${k + 1} of ${n} heard at ${c.at}`));
-      assert.ok(cues[n].at > cues[n - 1].at && cues[n].at < secs, `${w.name} pump at ${cues[n].at}`);
+      cues.slice(0, n).forEach((c, k) => {
+        const done = c.at >= secs - 1e-9;
+        assert.ok(done || loadedBy(w, have, c.at + 1e-6) >= k + 1, `${w.name} round ${k + 1} of ${n} heard at ${c.at}`);
+        assert.ok(c.at <= secs + 1e-9, `${w.name} round ${k + 1} no later than the end`);
+      });
+      assert.ok(cues[n].at > cues[n - 1].at && cues[n].at <= secs + 0.05, `${w.name} pump at ${cues[n].at}`);
     }
   }
+});
+
+test('a slowed reload stretches the cues with it, and fewer rounds in reserve mean fewer cues', () => {
+  const w = WEAPONS[1];
+  const base = reloadCues(SPECS[1].reload, reloadSeconds(w, 0), 6, w.shell);
+  const slow = reloadCues(SPECS[1].reload, reloadSeconds(w, 0) * 1.5, 6, w.shell, 1.5);
+  base.slice(0, 5).forEach((c, k) => assert.ok(Math.abs(slow[k].at - c.at * 1.5) < 1e-9));
+  assert.equal(reloadCues(SPECS[1].reload, 1, 2, w.shell).length, 3);
 });
 
 test('the crossbow is cocked and then loaded', () => {

@@ -1,4 +1,4 @@
-import { lineOfSight, raycastWorld } from './combat.ts';
+import { lineOfSight, raycastWorld, RIFLE, SHOTGUN } from './combat.ts';
 import { SCORE_LIMIT, MATCH_MS } from './consts.ts';
 import { sneaks } from './yardsneak.ts';
 import { addCentered, addRailBoxes, addRamp, indexBoxes, openRails, paneBox, type Box, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from './world.ts';
@@ -307,7 +307,7 @@ export function buildYard(): World {
   });
   openRails(boxes, Y.rail);
   const world: World = {
-    id: 2, name: 'Brine Works', loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 55, spawnFar: 26, navSpacing: 1.5, tall: true,
+    id: 2, name: 'Brine Works', loadout: [RIFLE, SHOTGUN], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 55, spawnFar: 26, navSpacing: 1.5, tall: true,
     boxes, ramps, spawns: [], pickups: PICKUPS, ziplines, half: YARD_HALF, terrain: null, forest: null, ...indexBoxes(boxes, YARD_HALF),
   };
   world.spawns = spawnsFor(world);

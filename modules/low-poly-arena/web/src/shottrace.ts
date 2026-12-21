@@ -64,7 +64,7 @@ export function muzzleStart(o: number[], yaw: number, pitch: number, aim: number
 export function tracerStart(o: number[], yaw: number, pitch: number, aim: number): number[] {
   const f = dirFrom(yaw, pitch);
   const hip = 1 - aim;
-  const m = muzzleStart(o, yaw, pitch, aim);
+  const m = muzzleStart(o, yaw, pitch, 0);
   const on = [o[0] + f[0] * 0.8, o[1] + f[1] * 0.8, o[2] + f[2] * 0.8];
   return m.map((v, i) => on[i] + (v - on[i]) * hip);
 }

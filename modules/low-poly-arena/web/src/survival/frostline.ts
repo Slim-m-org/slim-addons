@@ -1,4 +1,5 @@
 // Frostline Station: a frozen harbour town. Walls stand on odd multiples of 0.75 and every gap is centred on the 1.5 m grid the nav graph uses.
+import { ANVIL, BLADE, HUSH, LMG, MARKSMAN, SHOTGUN, SMG, SNIPER, SPINDLE, TRIAD } from '../combat.ts';
 import { CRATE_COST, LAMP_COST, POWER_COST, UPGRADES, type Door, type LayoutDef, type Lamp, type Opening, type Station, type StationKind, type Trap, type Vent } from './layoutdef.ts';
 
 export const SURVIVAL_MAP = 3;
@@ -62,32 +63,32 @@ const st = (id: number, kind: StationKind, x: number, z: number, yaw: number, co
 const W = Math.PI / 2;
 
 export const STATIONS: Station[] = [
-  st(0, 'wall', -2.4, 8.5, Math.PI, 800, 4, 'Wasp SMG'),
+  st(0, 'wall', -2.4, 8.5, Math.PI, 800, SMG, 'Wasp SMG'),
   st(1, 'ammo', -0.2, 22.2, 0, 250, 0, 'Ammo'),
-  st(2, 'wall', -3.75, 24.5, 0, 450, 7, 'Kestrel Blade'),
+  st(2, 'wall', -3.75, 24.5, 0, 450, BLADE, 'Kestrel Blade'),
   st(3, 'bench', -11.4, 16.5, W, UPGRADES[3].cost, 3, UPGRADES[3].name, LOFT_Y),
-  st(4, 'wall', -9, 8.0, 0, 500, 1, 'Scatter'),
+  st(4, 'wall', -9, 8.0, 0, 500, SHOTGUN, 'Scatter'),
   st(5, 'ammo', 9, 7.6, 0, 250, 0, 'Ammo'),
-  st(6, 'wall', -1, -19.5, W, 1000, 5, 'Heron Marksman'),
+  st(6, 'wall', -1, -19.5, W, 1000, MARKSMAN, 'Heron Marksman'),
   st(7, 'bench', -4.5, -12, 0, UPGRADES[1].cost, 1, UPGRADES[1].name),
   st(8, 'bench', -11.4, -16.5, W, UPGRADES[4].cost, 4, UPGRADES[4].name, LOFT_Y),
-  st(9, 'wall', -0.45, -21, -W, 1800, 6, 'Bulwark LMG'),
+  st(9, 'wall', -0.45, -21, -W, 1800, LMG, 'Bulwark LMG'),
   st(10, 'bench', 3, -12, 0, UPGRADES[2].cost, 2, UPGRADES[2].name),
   st(11, 'crate', 8.25, -18, 0, CRATE_COST, 0, 'Mystery crate'),
   st(12, 'forge', 3, 12, 0, 0, 0, 'Whetstone'),
   st(13, 'power', 9.3, 19.5, -W, POWER_COST, 0, 'Generator'),
   st(14, 'bench', 9, 12, 0, UPGRADES[0].cost, 0, UPGRADES[0].name),
-  st(15, 'wall', -13, -16.5, W, 1200, 2, 'Longbow Sniper'),
+  st(15, 'wall', -13, -16.5, W, 1200, SNIPER, 'Longbow Sniper'),
   st(16, 'lamp', 0, -1.5, Math.PI, LAMP_COST, 0, 'Lamp'),
   st(17, 'trap', -11.5, 5, 0, TRAPS[0].cost, 0, TRAPS[0].name),
   st(18, 'trap', -2, -10, 0, TRAPS[1].cost, 1, TRAPS[1].name),
   st(19, 'trap', 14, 5, 0, TRAPS[2].cost, 2, TRAPS[2].name),
   st(20, 'plate', -0.3, 11, 0, 1500, 0, 'Iron straps'),
   st(21, 'ammo', 14, -5, 0, 250, 0, 'Ammo'),
-  st(22, 'wall', 6, -24.5, Math.PI, 1000, 11, 'Triad'),
-  st(23, 'wall', 6.75, 24.5, 0, 1800, 12, 'Anvil'),
-  st(24, 'wall', -6.75, -24.5, Math.PI, 1200, 13, 'Hush Crossbow'),
-  st(25, 'wall', 3, 8.5, Math.PI, 1500, 14, 'Spindle'),
+  st(22, 'wall', 6, -24.5, Math.PI, 1000, TRIAD, 'Triad'),
+  st(23, 'wall', 6.75, 24.5, 0, 1800, ANVIL, 'Anvil'),
+  st(24, 'wall', -6.75, -24.5, Math.PI, 1200, HUSH, 'Hush Crossbow'),
+  st(25, 'wall', 3, 8.5, Math.PI, 1500, SPINDLE, 'Spindle'),
 ];
 
 export const VENTS: Vent[] = [

@@ -1,4 +1,5 @@
 import { addCover, BASTION, COVER_PADS, HOLLOWS, STAND, THICKET_H, THICKET_R, thicketBushes, thicketSpots, trenchDrop, type Thicket } from './forestcover.ts';
+import { SHOTGUN, SNIPER } from './combat.ts';
 import { Terrain } from './terrain.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { addCentered, addRamp, indexBoxes, type Box, type PickupDef, type Ramp, type Spawn, type World } from './world.ts';
@@ -208,7 +209,7 @@ export function buildForest(): World {
   pickups.push({ kind: 0, x: 0, y: ground(0, 0), z: 0 });
 
   return {
-    id: 1, name: 'Pine Ridge', loadout: [2, 1], scoreLimit: 7, matchMs: 600000, duel: true, sight: 150, spawnFar: 130, navSpacing: 4, tall: true,
+    id: 1, name: 'Pine Ridge', loadout: [SNIPER, SHOTGUN], scoreLimit: 7, matchMs: 600000, duel: true, sight: 150, spawnFar: 130, navSpacing: 4, tall: true,
     boxes, ramps, spawns, pickups, ziplines: [], half: HALF, terrain, forest: props, ...indexBoxes(boxes, HALF),
   };
 }

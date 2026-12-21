@@ -256,7 +256,12 @@ const fx: SessionFx = {
   },
   fired: () => onFired(),
   meleed: () => onSwung(),
-  reloadStarted: () => audio.reload(session.me.weapon, reloadSeconds(WEAPONS[session.me.weapon], session.me.mag[session.me.weapon]), WEAPONS[session.me.weapon].mag - session.me.mag[session.me.weapon]),
+  reloadStarted: () => {
+    const me = session.me;
+    const w = WEAPONS[me.weapon];
+    const room = w.mag - me.mag[me.weapon];
+    audio.reload(me.weapon, reloadSeconds(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale);
+  },
   reloadCut: () => audio.cancelReload(),
   landed: (force) => {
     audio.land(force, underfoot());
@@ -826,7 +831,7 @@ function frame(nowMs: number): void {
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: w.mag - me.mag[me.weapon], dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
   ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
