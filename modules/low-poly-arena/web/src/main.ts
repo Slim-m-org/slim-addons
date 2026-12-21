@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
-import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
+import { isWhatsNewOpen, startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
 import { NightWatch } from './survival/nights.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
@@ -586,7 +586,7 @@ function onMouse(): void {
 
 // The controller's menu button plays from the start screen, and pauses and resumes in a match.
 function onPadStart(): void {
-  if (ui.fatalVisible()) return;
+  if (ui.fatalVisible() || isWhatsNewOpen()) return;
   if (!started || ui.overlayVisible()) beginPlay();
   else {
     document.exitPointerLock?.();

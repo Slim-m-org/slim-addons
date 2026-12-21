@@ -16,6 +16,10 @@ async function until(page, expr, ms) {
 const nothingInert = 'document.querySelectorAll("body > [inert]").length === 0';
 
 const r = await rig({ port: Number(process.env.PORT ?? 8832) });
+async function marked(user) {
+  for (let t = 0; t < 3000; t += 100) { if (r.srv.store.peek(user, KEY) === version) return true; await sleep(100); }
+  return false;
+}
 try {
   const first = await r.open('wn-new', 'new', 'Ada');
   await sleep(3000);
@@ -29,12 +33,13 @@ try {
   check(await stale.eval('document.querySelector(".wn-title").textContent') === `What's new in ${version}`, 'titled with the version');
   check(await stale.eval('document.activeElement === document.querySelector(".wn-btn")'), 'the button has the focus');
   check(await stale.eval('document.querySelectorAll("body > [inert]").length > 0'), 'the page under the note is inert');
-  check(r.srv.store.peek('old', KEY) === version, 'the version is stored when the note appears');
+  check(r.srv.store.peek('old', KEY) === '0.0.1', 'showing it does not use up the note');
   await stale.shot(`${SHOTS}/whatsnew-nestling-desktop.png`);
   await stale.eval('window.__k = 0; window.addEventListener("keydown", () => { window.__k++; }); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }))');
   check(await stale.eval('window.__k') === 0, 'keys do not reach the game while it is open');
   await stale.key('Escape');
   check(await until(stale, `!${NOTE}`, 3000), 'Escape closes it');
+  check(await marked('old'), 'dismissing it stores the version');
   check(await stale.eval(nothingInert), 'and the page is live again');
   await stale.eval('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }))');
   check(await stale.eval('window.__k') === 1, 'keys reach the game once it is closed');
@@ -45,16 +50,29 @@ try {
   check(!(await again.eval(NOTE)), 'a reload does not show it again');
   await again.close();
 
+  r.srv.store.delayMs = 2500;
+  r.srv.store.seed('pre', KEY, '0.0.1');
+  const pre = await r.open('wn-pre', 'pre', 'Ed');
+  await sleep(800);
+  await pre.eval(`(() => { const el = [...document.body.children].find((e) => e.tagName !== 'SCRIPT'); el.setAttribute('inert', ''); el.dataset.pre = '1'; })()`);
+  r.srv.store.delayMs = 0;
+  check(await until(pre, NOTE, 15000), 'a stale player sees it with the game page already inert');
+  await pre.key('Escape');
+  check(await until(pre, `!${NOTE}`, 3000), 'and Escape closes it');
+  check(await pre.eval(`document.querySelector('[data-pre]').hasAttribute('inert')`), 'an element the game made inert itself stays inert');
+  await pre.close();
+
   r.srv.store.seed('play', KEY, '0.0.1');
   const play = await r.open('wn-play', 'play', 'Cy');
   check(await until(play, NOTE, 10000), 'a stale player sees it again on another page');
   await play.eval('window.__nestling.enter()');
-  check(await until(play, `!${NOTE}`, 3000), 'play beginning under the note closes it');
+  check(await until(play, `!${NOTE}`, 3000), 'the note closes by itself when the page leaves the start screen');
+  check(r.srv.store.peek('play', KEY) === '0.0.1', 'and a note that was barely seen is not used up');
   check(await play.eval(nothingInert), 'and leaves nothing inert');
   check(await play.eval("window.__nestling.screen()") !== 'start', 'while the game carries on');
   await sleep(1500);
   check(!(await play.eval(NOTE)), 'and it does not come back');
-  check([stale, again, play].every((p) => errorsOf(p).length === 0), `console is clean ${JSON.stringify([...errorsOf(stale), ...errorsOf(again), ...errorsOf(play)]).slice(0, 300)}`);
+  check([stale, again, play, pre].every((p) => errorsOf(p).length === 0), `console is clean ${JSON.stringify([...errorsOf(stale), ...errorsOf(again), ...errorsOf(play)]).slice(0, 300)}`);
 } finally { await r.close(); }
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
 process.exit(failed ? 1 : 0);

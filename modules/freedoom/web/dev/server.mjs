@@ -230,7 +230,7 @@ export function startServer(opts = {}) {
     }
     if (store && msg.t === 'store') {
       const answer = store.answer(p, msg);
-      if (answer) sendTo(p, answer);
+      if (answer) store.delayMs > 0 ? setTimeout(() => sendTo(p, answer), store.delayMs) : sendTo(p, answer);
       return;
     }
     if (msg.t !== 'send') return;

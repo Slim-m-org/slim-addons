@@ -1,3 +1,5 @@
+import { isWhatsNewOpen } from '../../../../../web-shared/src/whatsnew.ts';
+
 const DEAD = 0.5;
 const SLIDER_STEPS = 2;
 
@@ -30,7 +32,7 @@ export function padNav(root: HTMLElement, back: () => (() => void) | null): void
   let held = '';
   const tick = (): void => {
     window.requestAnimationFrame(tick);
-    if (!root.isConnected || root.closest('.hidden') !== null) return;
+    if (!root.isConnected || root.closest('.hidden') !== null || isWhatsNewOpen()) return;
     const pad = firstPad();
     if (!pad) return;
     const x = pad.axes[0] ?? 0;

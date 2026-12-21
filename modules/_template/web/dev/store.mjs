@@ -19,6 +19,8 @@ export class StoreStandIn {
     this.budgets = new Map();
     this.n = 0;
     this.version = Date.now();
+    // For tests: how long an answer is held back.
+    this.delayMs = 0;
   }
 
   limits() {

@@ -410,34 +410,39 @@ class AgainstBaseTest(unittest.TestCase):
     def notes(self, count, text):
         return [{"version": f"0.1.{n}", "changes": [text if n == count - 1 else "x"]} for n in reversed(range(count))]
 
+    def new_complaints(self, baseline):
+        """What the check says now beyond what it said before the edit: the fixture's web_app is not otherwise valid."""
+        return set(self.check_base().stderr.splitlines()) - set(baseline.splitlines())
+
+    def edit_and_compare(self, web_app, versions, change):
+        self.publish_with_notes(web_app, [{"version": v, "changes": ["x"]} for v in versions])
+        baseline = self.check_base().stderr
+        self.edit_notes([{"version": v, "changes": change(v)} for v in versions])
+        return self.new_complaints(baseline)
+
     def test_a_notes_edit_on_a_web_app_module_needs_a_version_bump(self):
-        self.publish_with_notes(True, self.notes(1, "first"))
-        self.edit_notes([{"version": "0.1.0", "changes": ["reworded"]}])
-        done = self.check_base()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("built into the page", done.stderr)
+        added = self.edit_and_compare(True, ("0.1.0",), lambda v: ["reworded"])
+        self.assertEqual(len(added), 1, added)
+        self.assertIn("built into the page", next(iter(added)))
 
     def test_the_same_notes_edit_on_a_module_without_a_web_app_passes(self):
-        self.publish_with_notes(False, self.notes(1, "first"))
-        self.edit_notes([{"version": "0.1.0", "changes": ["reworded"]}])
-        done = self.check_base()
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.edit_and_compare(False, ("0.1.0",), lambda v: ["reworded"]), set())
 
-    def test_editing_an_entry_older_than_the_baked_ones_is_not_refused_for_it(self):
+    def test_editing_an_entry_older_than_the_baked_ones_adds_no_complaint(self):
         versions = ("0.1.0", "0.0.9", "0.0.8", "0.0.7", "0.0.6")
-        self.publish_with_notes(True, [{"version": v, "changes": ["x"]} for v in versions])
-        self.edit_notes([{"version": v, "changes": ["reworded" if v == "0.0.6" else "x"]} for v in versions])
-        done = self.check_base()
-        self.assertNotIn("built into the page", done.stderr)
+        self.assertEqual(self.edit_and_compare(True, versions, lambda v: ["reworded" if v == "0.0.6" else "x"]), set())
 
     def test_editing_a_baked_entry_that_is_not_the_newest_is_refused(self):
         versions = ("0.1.0", "0.0.9", "0.0.8", "0.0.7")
-        self.publish_with_notes(True, [{"version": v, "changes": ["x"]} for v in versions])
-        self.edit_notes([{"version": v, "changes": ["reworded" if v == "0.0.8" else "x"]} for v in versions])
-        self.assertIn("built into the page", self.check_base().stderr)
+        added = self.edit_and_compare(True, versions, lambda v: ["reworded" if v == "0.0.8" else "x"])
+        self.assertEqual(len(added), 1, added)
+
+    def test_a_change_the_page_would_not_bake_in_is_not_an_edit(self):
+        added = self.edit_and_compare(True, ("0.1.0",), lambda v: [" x "])
+        self.assertEqual(added, set())
 
     def test_the_baked_count_matches_the_page_builder(self):
-        builder = (scripts.parent / "web-shared/build/whatsnew.mjs").read_text()
+        builder = (pathlib.Path(__file__).resolve().parent.parent / "web-shared/build/whatsnew.mjs").read_text()
         built = int(re.search(r"WHATS_NEW_VERSIONS = (\d+)", builder).group(1))
         source = (scripts / "check-catalogue.py").read_text()
         self.assertEqual(built, int(re.search(r"BAKED_CHANGELOG_ENTRIES = (\d+)", source).group(1)))

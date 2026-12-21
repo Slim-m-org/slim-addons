@@ -47,8 +47,23 @@ test('twelve peers over real sockets play turns inside the relay limits', async 
       peers.push(await seat(base, 'big', i));
       await new Promise((r) => setTimeout(r, 30));
     }
-    await new Promise((r) => setTimeout(r, 400));
+    const wait = async (done: () => boolean, ms: number): Promise<boolean> => {
+      for (let t = 0; t < ms; t += 50) {
+        if (done()) return true;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return done();
+    };
+    assert.ok(await wait(() => peers.some((p) => p.session.isHost), 10000), 'a host was chosen');
     const host = peers.find((p) => p.session.isHost)!;
+    // Seeded, so a run plays the same guesses each time.
+    let seed = 20240607;
+    const random = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
     host.session.setSettings({ rounds: 1, drawSec: 45 });
     host.session.start();
     const turns = new Set<number>();
@@ -65,12 +80,14 @@ test('twelve peers over real sockets play turns inside the relay limits', async 
           seen.set(p.name, n + 1);
           if (n < 25) p.session.draw({ id: 1 + (n % 30), kind: 0, color: n % 12, width: 0, at: 0, pts: [10 + n * 5, 10, 60 + n * 5, 90, 20 + n * 5, 150] });
         }
-        if (st.phase === 'draw' && !p.session.isDrawer && !p.session.me?.guessed && !p.session.me?.watching && Math.random() < 0.15) {
-          p.session.guess(Math.random() < 0.3 ? 'a wrong guess' : host.session.game?.word ?? '');
+        if (st.phase === 'draw' && !p.session.isDrawer && !p.session.me?.guessed && !p.session.me?.watching && random() < 0.15) {
+          p.session.guess(random() < 0.3 ? 'a wrong guess' : host.session.game?.word ?? '');
         }
       }
     }, 100);
-    await new Promise((r) => setTimeout(r, 15000));
+    // Long enough for the relay's meters to mean something, and until two turns have been seen or the limit runs out.
+    await new Promise((r) => setTimeout(r, 5000));
+    await wait(() => turns.size >= 2, 40000);
     clearInterval(timer);
     const stats = (await (await fetch(`${base}/admin/stats`)).json()) as Record<string, number>;
     console.log(JSON.stringify({ ...stats, rooms: undefined }), 'turns', turns.size);

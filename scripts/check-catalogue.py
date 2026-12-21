@@ -319,7 +319,16 @@ BAKED_CHANGELOG_ENTRIES = 3
 
 
 def baked_changelog(manifest):
-    return (manifest.get("changelog") or [])[:BAKED_CHANGELOG_ENTRIES]
+    """The entries the page bakes in, cleaned the way web-shared/build/whatsnew.mjs cleans them."""
+    log = manifest.get("changelog")
+    entries = []
+    for e in log if isinstance(log, list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("version"), str) or not isinstance(e.get("changes"), list):
+            continue
+        changes = [c.strip() for c in e["changes"] if isinstance(c, str) and c.strip()]
+        if changes:
+            entries.append({"version": e["version"], "changes": changes})
+    return entries[:BAKED_CHANGELOG_ENTRIES]
 
 
 index = json.loads((root / "index.json").read_text())

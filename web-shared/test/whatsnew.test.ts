@@ -75,40 +75,67 @@ const tick = () => new Promise((r) => setImmediate(r));
 function rig(stored: unknown, opts: { menu?: boolean; hasStore?: boolean; failGet?: boolean } = {}) {
   let value: unknown = stored;
   let step: (() => void) | null = null;
-  const state = { menu: opts.menu ?? true, hasStore: opts.hasStore ?? true, timers: 0, shown: [] as unknown[], closed: 0, writes: [] as unknown[], onClosed: () => {} };
+  const state = { menu: opts.menu ?? true, hasStore: opts.hasStore ?? true, timers: 0, clock: 0, shown: [] as unknown[], closed: 0, writes: [] as unknown[], hooks: null as null | { onDismiss(): void; onClosed(): void } };
   const store = {
     get: async () => { if (opts.failGet) throw new Error('unavailable'); return { value }; },
     update: async (_k: string, change: (old: unknown) => unknown) => { value = change(value); state.writes.push(value); return value; },
   };
   const env = {
     every: (fn: () => void) => { state.timers++; step = fn; return () => { state.timers--; step = null; }; },
-    present: (_d: WhatsNewData, entries: unknown, onClosed: () => void) => {
+    now: () => state.clock,
+    present: (_d: WhatsNewData, entries: unknown, hooks: { onDismiss(): void; onClosed(): void }) => {
       state.shown.push(entries);
-      state.onClosed = onClosed;
-      return { close: () => { state.closed++; onClosed(); } };
+      state.hooks = hooks;
+      return { close: () => { state.closed++; hooks.onClosed(); } };
     },
   };
   startWhatsNew({ store: () => (state.hasStore ? store : null), atMenu: () => state.menu }, data, env);
-  return { state, set: (v: unknown) => { value = v; }, run: async (n = 1) => { for (let i = 0; i < n; i++) { step?.(); await tick(); await tick(); await tick(); } }, value: () => value };
+  return { state, set: (v: unknown) => { value = v; }, run: async (n = 1) => { for (let i = 0; i < n; i++) { state.clock += 400; step?.(); await tick(); await tick(); await tick(); } }, value: () => value };
 }
 
-test('a stale player sees the card once at the menu and the marker is written then', async () => {
+test('a stale player sees the card and the marker waits for a dismissal', async () => {
   const r = rig('0.2.0');
   await r.run();
   assert.equal(r.state.shown.length, 1);
+  assert.deepEqual(r.state.writes, [], 'nothing is written just for showing it');
+  assert.equal(r.state.timers, 1);
+  r.state.hooks!.onDismiss();
+  await tick();
   assert.deepEqual(r.state.writes, ['0.3.0']);
-  assert.equal(r.state.timers, 1, 'the timer stays while the card is open');
-  r.state.onClosed();
-  assert.equal(r.state.timers, 0, 'and stops when the card closes');
+  r.state.hooks!.onClosed();
+  assert.equal(r.state.timers, 0, 'and the timer stops once it is closed');
 });
 
-test('the card closes and the timer stops when play begins under it', async () => {
+test('a card that play pushes away within four seconds stays unread and returns at the next menu', async () => {
   const r = rig('0.2.0');
   await r.run();
   r.state.menu = false;
   await r.run();
   assert.equal(r.state.closed, 1);
+  assert.deepEqual(r.state.writes, []);
+  assert.equal(r.state.timers, 1);
+  r.state.menu = true;
+  await r.run(2);
+  assert.equal(r.state.shown.length, 2);
+});
+
+test('a card open for four seconds counts as read even when play closes it', async () => {
+  const r = rig('0.2.0');
+  await r.run();
+  await r.run(10);
+  assert.deepEqual(r.state.writes, ['0.3.0']);
+  r.state.menu = false;
+  await r.run();
+  assert.equal(r.state.closed, 1);
   assert.equal(r.state.timers, 0);
+});
+
+test('the marker is written once however it is told', async () => {
+  const r = rig('0.2.0');
+  await r.run(12);
+  r.state.hooks!.onDismiss();
+  await tick();
+  assert.deepEqual(r.state.writes, ['0.3.0']);
 });
 
 test('a first visit records the version, shows nothing and stops the timer', async () => {

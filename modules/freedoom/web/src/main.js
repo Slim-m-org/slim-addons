@@ -32,6 +32,8 @@ document.documentElement.dataset.theme = params.get('theme') === 'light' ? 'ligh
 let custom = null;
 let prepared = null;
 let mode = 'start';
+// True from the tap on Play, Continue or Load until the game is running, however long the waits in between are.
+let launching = false;
 let touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 let hiddenPaused = false;
 
@@ -187,19 +189,8 @@ function backToStart(sentence) {
   say($('start-status'), sentence, true);
 }
 
-let launching = false;
-
 /** `resume` is a level-start entry, `loadBytes` the bytes of a save of your own. Sound is already unlocked by the tap. */
-async function begin(options) {
-  launching = true;
-  try {
-    await startGame(options);
-  } finally {
-    launching = false;
-  }
-}
-
-async function startGame({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
+async function begin({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
   $('play').disabled = true;
   saves.guardStored(!progress.known && !resume);
   say($('start-status'), 'Starting');
@@ -367,9 +358,11 @@ document.addEventListener('visibilitychange', () => {
 async function starting(run) {
   const buttons = [$('play'), $('continue'), $('loadsave')];
   for (const b of buttons) b.disabled = true;
+  launching = true;
   try {
     await run();
   } finally {
+    launching = false;
     for (const b of buttons) b.disabled = false;
   }
 }
