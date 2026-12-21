@@ -45,9 +45,9 @@ export function sim(wi: number, dist: number, moving: boolean, ads: boolean, tri
     const px = gauss(rnd) * sd, py = gauss(rnd) * sd;
     while (hp > 0 && n < 600) {
       if (mag === 0) { t += w.reload; mag = w.mag; burst = 0; climb = 0; }
-      const kick = Math.min(w.kick + w.climb * burst, w.kick * 2) * (1 - 0.3 * aim);
-      climb = climb * Math.exp(-1.2 * w.interval) + kick;
+      // The shot leaves before its own kick lifts the view.
       const resid = climb * 0.3;
+      climb = climb * Math.exp(-1.2 * w.interval) + Math.min(w.kick + w.climb * burst, w.kick * 2) * (1 - 0.3 * aim);
       const sway = w.sway * 0.3 * Math.sin(burst * 0.55 + 0.4);
       let dmg = 0;
       const base = (): [number, number] => {
@@ -85,9 +85,8 @@ export function chain(wi: number, dist: number, moving: boolean, kills = 4, tria
       burst = 0; climb = 0;
       while (hp > 0 && n < 2000) {
         if (mag === 0) { t += w.reload; mag = w.mag; burst = 0; climb = 0; }
-        const kick = Math.min(w.kick + w.climb * burst, w.kick * 2);
-        climb = climb * Math.exp(-1.2 * w.interval) + kick;
         const resid = climb * 0.3, sway = w.sway * 0.3 * Math.sin(burst * 0.55 + 0.4);
+        climb = climb * Math.exp(-1.2 * w.interval) + Math.min(w.kick + w.climb * burst, w.kick * 2);
         const a0 = rnd() * Math.PI * 2, r0 = Math.sqrt(rnd()) * loose;
         const bx = px + gauss(rnd) * sd * 0.5 + sway + Math.cos(a0) * r0, by = py + gauss(rnd) * sd * 0.5 + resid + Math.sin(a0) * r0;
         for (const [px2, py2] of pattern(w, rnd)) {
