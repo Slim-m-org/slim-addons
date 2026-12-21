@@ -187,6 +187,19 @@ function perchIslands(w: World, nodes: NavNode[], comp: Int32Array, main: number
   return out;
 }
 
+export type NodeClass = 'main' | 'trap' | 'perch' | 'sealed';
+
+// Each node as the walk sees it: in the main floor, enterable but not leavable, a ledge a jump reaches, or sealed off.
+export function nodeClasses(w: World, nodes: NavNode[]): NodeClass[] {
+  const comp = components(nodes);
+  const main = mainComponent(comp);
+  const at = new Map<string, number[]>();
+  nodes.forEach((n, i) => at.set(`${n.x},${n.z}`, [...(at.get(`${n.x},${n.z}`) ?? []), i]));
+  const perch = perchIslands(w, nodes, comp, main, at);
+  const reach = distancesFrom(nodes, nodes.map((_, i) => i).filter((i) => comp[i] === main));
+  return nodes.map((_, i) => (comp[i] === main ? 'main' : Number.isFinite(reach[i]) ? 'trap' : perch.has(comp[i]) ? 'perch' : 'sealed'));
+}
+
 // A point a little in from each end of a flight, at the height of the tread there.
 function rampEnds(r: Ramp): Array<{ x: number; y: number; z: number }> {
   const z = r.axis === 'z';
