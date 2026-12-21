@@ -1,6 +1,6 @@
 import { AdditiveBlending, Box3, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
 import { cratePool } from '../survival/gameuse.ts';
-import { STATIONS } from '../survival/layout.ts';
+import type { Station } from '../survival/layoutdef.ts';
 import { BOX_NONE, BOX_ROLLING } from '../survival/shop.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { dress } from './surface.ts';
@@ -22,8 +22,8 @@ export class BoxShow {
   private t = 0;
   private up = 0;
 
-  constructor() {
-    const s = STATIONS.find((o) => o.kind === 'crate');
+  constructor(stations: readonly Station[]) {
+    const s = stations.find((o) => o.kind === 'crate');
     this.pool = s ? cratePool(0) : [];
     this.group.position.set(s?.x ?? 0, s?.y ?? 0, s?.z ?? 0);
     this.group.rotation.y = s?.yaw ?? 0;

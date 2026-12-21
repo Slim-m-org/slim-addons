@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
-import { LAMPS } from '../survival/layout.ts';
+import type { Lamp } from '../survival/layoutdef.ts';
 
 const SPARKS = 14;
 const SMOKE = 5;
@@ -10,9 +10,9 @@ export class Embers {
   readonly group = new Group();
   private readonly uniforms = { uTime: { value: 0 }, tall: { value: 720 } };
 
-  constructor() {
+  constructor(lamps: readonly Lamp[]) {
     const rnd = mulberry32(12);
-    const fires = LAMPS.filter((l) => l.fire);
+    const fires = lamps.filter((l) => l.fire);
     const build = (n: number, smoke: boolean): Points => {
       const pos = new Float32Array(fires.length * n * 4);
       fires.forEach((f, i) => {

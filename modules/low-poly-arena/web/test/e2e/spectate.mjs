@@ -1,7 +1,7 @@
 // Three pages play Long Night: a player who is out watches a living teammate, switches with E and Q, and with nobody left looks at where they fell.
 // GPU=1 draws with the graphics card.
 import { mkdirSync } from 'node:fs';
-import { agree, SHOTS, rig, sleep } from './lib.mjs';
+import { agree, frames, SHOTS, rig, seated, waitFor } from './lib.mjs';
 
 const OUT = process.env.SHOTS ?? SHOTS;
 mkdirSync(OUT, { recursive: true });
@@ -13,17 +13,17 @@ const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if
 try {
   const pages = [];
   for (const [u, n] of [['u1', 'Ada'], ['u2', 'Bea'], ['u3', 'Cy']]) pages.push(await r.open('spec10', u, n));
-  await sleep(4000);
+  await Promise.all(pages.map((p) => seated(p)));
   const hostAt = (await Promise.all(pages.map((p) => p.eval('!!__arena.session().host')))).indexOf(true);
   const host = pages[hostAt];
   const guests = pages.filter((p) => p !== host);
   await agree(pages, { mode: 2, map: 4, bots: 0 });
-  for (let i = 0; i < 40 && await guests[1].eval('__arena.session().world.id') !== 4; i++) await sleep(500);
+  await waitFor(guests[1], '__arena.session().world.id === 4', 20000, 50);
   for (const p of pages) await p.eval('__arena.start()');
   const sv = (code) => host.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);
   const slots = await Promise.all(pages.map((p) => p.eval('__arena.session().mySlot')));
+  await waitFor(host, `[${slots.join(',')}].every((s) => __arena.session().host.ext.survival.players.has(s))`, 15000, 50);
   await sv('sv.breakMs = 600000; sv.queue = []; sv.foes = []; return 0;');
-  await sleep(1500);
   const watcher = guests[0];
   const mate = guests[1];
   const wSlot = slots[pages.indexOf(watcher)];
@@ -31,11 +31,15 @@ try {
   const mSlot = slots[pages.indexOf(mate)];
   // The teammates stand far from where the watcher will fall.
   await sv(`const put = (slot, x, z) => { const e = __arena.session().host.ents.get(slot); e.body.x = x; e.body.z = z; e.protectUntil = slot === ${wSlot} ? 0 : 1e12; }; put(${hSlot}, 14, 9); put(${mSlot}, -14, -9); put(${wSlot}, 0, 0); return 0;`);
-  await sleep(1500);
   const cam = (p) => p.eval('(() => { const c = __arena.renderer().camera.position; return { x: c.x, y: c.y, z: c.z }; })()');
   const bodyOf = (p, slot) => p.eval(`(() => { const s = __arena.session(); const v = s.views().find((q) => q.slot === ${slot}); return v ? { x: v.x, z: v.z } : null; })()`);
+  const bodyAt = (p, slot, x, z) => waitFor(p, `(() => { const v = __arena.session().views().find((q) => q.slot === ${slot}); return v && Math.hypot(v.x - ${x}, v.z - ${z}) < 1; })()`, 10000, 50);
+  await bodyAt(watcher, hSlot, 14, 9);
+  await bodyAt(watcher, mSlot, -14, -9);
   await sv(`const e = __arena.session().host.ents.get(${wSlot}); e.hp = 0; sv.players.get(${wSlot}).lives = 0; sv.hurt(${wSlot}, 5, { body: { x: 0, z: 0 } }); sv.players.get(${wSlot}).down = 0.01; return 0;`);
-  await sleep(3000);
+  await waitFor(host, `__arena.session().host.ext.survival.players.get(${wSlot}).st === 2`, 15000, 50);
+  await waitFor(watcher, `/^Watching/.test(document.body.innerText.match(/Watching[^\\n]*/)?.[0] ?? '')`, 10000, 50);
+  await frames(watcher, 20);
   const st = await sv(`return sv.players.get(${wSlot}).st;`);
   check(st === 2, `the watcher is out (state ${st})`);
   const c1 = await cam(watcher);
@@ -49,27 +53,34 @@ try {
   const line = await watcher.eval(`document.body.innerText.match(/Watching[^\\n]*/)?.[0] ?? ''`);
   check(/^Watching (Ada|Bea|Cy) - back next wave/.test(line), `the line says who is watched: "${line}"`);
   const first = dHost < dMate ? 'host' : 'mate';
+  const watched = async () => ((await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate');
+  // The camera glides to the next player, so poll until it has left the first one.
+  const switched = async (from) => {
+    for (let i = 0; i < 60 && (await watched()) === from; i++) await frames(watcher, 5);
+    await frames(watcher, 20);
+    return watched();
+  };
   await watcher.key('KeyE');
-  await sleep(200);
+  await frames(watcher, 3);
   await watcher.key('KeyE', 'keyUp');
-  await sleep(1500);
-  const after = (await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate';
+  const after = await switched(first);
   check(after !== first, `E switches the player watched (${first} to ${after})`);
   await watcher.shot(`${OUT}/${TAG}-spectate-2.png`);
   await watcher.key('KeyQ');
-  await sleep(200);
+  await frames(watcher, 3);
   await watcher.key('KeyQ', 'keyUp');
-  await sleep(1500);
-  const back = (await near(hSlot)) < (await near(mSlot)) ? 'host' : 'mate';
+  const back = await switched(after);
   check(back === first, `Q switches back (${back})`);
   // Leaving and coming back in the same wave is still out, and still watching.
   await watcher.close();
-  for (let i = 0; i < 40 && await sv(`return sv.players.has(${wSlot}) ? 1 : 0;`); i++) await sleep(500);
+  await waitFor(host, `(() => { const e = __arena.session().host.ents.get(${wSlot}); return !e || e.away === true; })()`, 20000, 50);
   const again = await r.open('spec10', ['u1', 'u2', 'u3'][pages.indexOf(watcher)], ['Ada', 'Bea', 'Cy'][pages.indexOf(watcher)]);
-  await sleep(4000);
+  await seated(again);
   await again.eval('__arena.start()');
-  await sleep(3000);
   const seat = await again.eval('__arena.session().mySlot');
+  await waitFor(host, `__arena.session().host.ext.survival.players.get(${seat})?.st === 2`, 15000, 50);
+  await bodyAt(again, hSlot, 14, 9);
+  await frames(again, 40);
   check(await sv(`return sv.players.get(${seat})?.st;`) === 2, 'a player who left while out comes back out');
   const c4 = await cam(again);
   const gap = async (slot) => { const b = await again.eval(`(() => { const v = __arena.session().views().find((q) => q.slot === ${slot}); return v ? { x: v.x, z: v.z } : null; })()`); return b ? Math.hypot(b.x - c4.x, b.z - c4.z) : 1e9; };
@@ -78,12 +89,13 @@ try {
   pages[pages.indexOf(watcher)] = again;
   // Everybody else goes out.
   await sv(`for (const slot of [${hSlot}, ${mSlot}]) { const p = sv.players.get(slot); const e = __arena.session().host.ents.get(slot); e.protectUntil = 0; p.lives = 0; e.hp = 0; sv.hurt(slot, 5, { body: { x: 0, z: 0 } }); p.down = 0.01; } return 0;`);
-  await sleep(500);
+  await waitFor(host, `[${hSlot}, ${mSlot}].every((s) => __arena.session().host.ext.survival.players.get(s).st === 2)`, 15000, 50);
   await sv(`sv.phase = 1; for (const p of sv.players.values()) if (p.st === 0) { p.st = 0; } return 0;`);
-  await sleep(2500);
+  await frames(again, 60);
   console.log('states', await sv(`return JSON.stringify([...sv.players.values()].map((p) => [p.slot, p.st, p.down]));`));
   const c2 = await cam(again);
-  await sleep(1500);
+  // How far the camera drifts over about a second and a half is the thing under test, so it needs real frames.
+  await frames(again, 90);
   const c3 = await cam(again);
   const drift = Math.hypot(c3.x - c2.x, c3.z - c2.z);
   console.log(`last look ${JSON.stringify(c2)} drift ${drift.toFixed(2)}`);

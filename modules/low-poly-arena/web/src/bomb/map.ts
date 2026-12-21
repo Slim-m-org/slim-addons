@@ -1,5 +1,7 @@
 import { PISTOL } from '../combat.ts';
-import { addCentered, indexBoxes, PALETTE, paneRing, type Box, type Spawn, type World } from '../world.ts';
+import { PALETTE, type Spawn, type World } from '../world.ts';
+import { barrier, container, crate, merge, perimeter, pillar, solidBlocksOf, solidFromOpen, isOpenIn, stack, type Part, type Rect } from '../mapkit/parts.ts';
+import { compile } from '../mapkit/spec.ts';
 
 // Quarry Gate, a walled depot for the 5v5 mode: attackers start south, defenders north, site A is north-west and B north-east.
 export const BOMB_MAP = 5;
@@ -7,7 +9,7 @@ export const GATE_HALF = 40;
 const WALL_H = 7;
 const BLOCK_H = 5.5;
 
-export interface Rect { x0: number; x1: number; z0: number; z1: number }
+export type { Rect };
 export interface Site { name: string; zone: Rect; at: { x: number; z: number }; color: number }
 
 export const SITES: readonly Site[] = [
@@ -46,105 +48,41 @@ export const OPEN: readonly Rect[] = [
   { x0: 5, x1: 27, z0: 14, z1: 18 },
 ];
 
-export const isOpen = (x: number, z: number): boolean => OPEN.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+export const isOpen = (x: number, z: number): boolean => isOpenIn(OPEN, x, z);
 
-// Solid blocks for everything that is not floor: runs along x for each band of z, and equal runs of neighbouring bands merged.
-export function solidBlocks(): Rect[] {
-  const xs = [...new Set([-H, H, ...OPEN.flatMap((r) => [r.x0, r.x1])])].filter((v) => v >= -H && v <= H).sort((a, b) => a - b);
-  const zs = [...new Set([-H, H, ...OPEN.flatMap((r) => [r.z0, r.z1])])].filter((v) => v >= -H && v <= H).sort((a, b) => a - b);
-  const out: Rect[] = [];
-  let prev: Rect[] = [];
-  for (let j = 0; j + 1 < zs.length; j++) {
-    const runs: Rect[] = [];
-    let start: number | null = null;
-    for (let i = 0; i + 1 < xs.length; i++) {
-      const solid = !isOpen((xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2);
-      if (solid && start === null) start = xs[i];
-      if ((!solid || i + 2 === xs.length) && start !== null) {
-        runs.push({ x0: start, x1: solid ? xs[i + 1] : xs[i], z0: zs[j], z1: zs[j + 1] });
-        start = null;
-      }
-    }
-    const next: Rect[] = [];
-    for (const r of runs) {
-      const above = prev.find((p) => p.x0 === r.x0 && p.x1 === r.x1 && p.z1 === r.z0);
-      if (above) {
-        above.z1 = r.z1;
-        next.push(above);
-      } else {
-        out.push(r);
-        next.push(r);
-      }
-    }
-    prev = next;
-  }
-  return out;
-}
-
-const PERIMETER_T = 1.5;
-
-function perimeter(boxes: Box[]): void {
-  const t = PERIMETER_T;
-  const c = PALETTE.wall;
-  boxes.push({ x0: -H - t, x1: H + t, z0: -H - t, z1: -H, y0: 0, y1: WALL_H, color: c });
-  boxes.push({ x0: -H - t, x1: H + t, z0: H, z1: H + t, y0: 0, y1: WALL_H, color: c });
-  boxes.push({ x0: -H - t, x1: -H, z0: -H, z1: H, y0: 0, y1: WALL_H, color: c });
-  boxes.push({ x0: H, x1: H + t, z0: -H, z1: H, y0: 0, y1: WALL_H, color: c });
-  paneRing(boxes, H + t / 2, H + t / 2, t / 2, WALL_H - 0.5);
-}
-
-// A block against the outer wall runs on into it, so the two never share a face and fight over it.
-const intoPerimeter = (r: Rect): Rect => {
-  const out = (v: number): number => (Math.abs(v) === H ? v + Math.sign(v) * PERIMETER_T : v);
-  return { x0: out(r.x0), x1: out(r.x1), z0: out(r.z0), z1: out(r.z1) };
-};
-
-const put = (b: Box[], x0: number, x1: number, z0: number, z1: number, y1: number, color: number, y0 = 0): void => {
-  b.push({ x0, x1, z0, z1, y0, y1, color });
-};
+// Solid blocks for everything that is not floor.
+export const solidBlocks = (): Rect[] => solidBlocksOf(OPEN, H);
 
 // Cover: on the sites, in the lanes and down the middle, so no straight line is longer than it needs to be.
-function cover(b: Box[]): void {
+function cover(): Part {
   const P = PALETTE;
-  put(b, -33.2, -30.8, -30, -23.5, 2.4, P.containerRed);
-  addCentered(b, -25, -24, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -25, -24, 1.2, 1.2, 1.0, P.crateTeal, 1.0);
-  addCentered(b, -37.5, -15.5, 1.8, 1.8, 1.0, P.crate);
-  put(b, -24, -20, -33.6, -33, 1.1, P.concrete);
-  put(b, -21, -19, -21, -19, 1.0, P.crateLite);
-  addCentered(b, 26, -22, 1.6, 1.6, 5, P.pillar);
-  addCentered(b, 31, -30, 1.6, 1.6, 5, P.pillar);
-  addCentered(b, 29.5, -25, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, 29.5, -25, 1.2, 1.2, 1.0, P.crateTeal, 1.0);
-  put(b, 19.5, 26, -37.4, -35, 2.4, P.container);
-  put(b, 36.4, 37, -28, -24, 1.1, P.concrete);
-  put(b, -5, -1.5, 6, 6.6, 1.1, P.concrete);
-  put(b, 1.5, 5, -2, -1.4, 1.1, P.concrete);
-  addCentered(b, 3, 19, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -3, -20, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -37.4, 20, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -29.6, -6, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -29.6, -6, 1.2, 1.2, 1.0, P.crateTeal, 1.0);
-  put(b, 31, 33.4, 10, 16, 2.4, P.container);
-  addCentered(b, 37.6, 22, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, 24, 30, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -10, -36.5, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, 10, -36.5, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, -22, 35, 1.8, 1.8, 1.0, P.crate);
-  addCentered(b, 22, 35, 1.8, 1.8, 1.0, P.crate);
+  return merge(
+    container({ x0: -33.2, x1: -30.8, z0: -30, z1: -23.5 }, 2.4, P.containerRed),
+    stack(-25, -24), crate(-37.5, -15.5),
+    barrier({ x0: -24, x1: -20, z0: -33.6, z1: -33 }),
+    crate(-20, -20, 2, P.crateLite),
+    pillar(26, -22), pillar(31, -30),
+    stack(29.5, -25),
+    container({ x0: 19.5, x1: 26, z0: -37.4, z1: -35 }, 2.4, P.container),
+    barrier({ x0: 36.4, x1: 37, z0: -28, z1: -24 }),
+    barrier({ x0: -5, x1: -1.5, z0: 6, z1: 6.6 }),
+    barrier({ x0: 1.5, x1: 5, z0: -2, z1: -1.4 }),
+    crate(3, 19), crate(-3, -20), crate(-37.4, 20),
+    stack(-29.6, -6),
+    container({ x0: 31, x1: 33.4, z0: 10, z1: 16 }, 2.4, P.container),
+    crate(37.6, 22), crate(24, 30), crate(-10, -36.5), crate(10, -36.5), crate(-22, 35), crate(22, 35),
+  );
 }
 
 // The covered east hall: a roof between the blocks on either side.
 export const HALL: Rect = { x0: 29, x1: 35, z0: -2, z1: 6 };
 
 export function buildGate(): World {
-  const boxes: Box[] = [];
-  perimeter(boxes);
-  for (const r of solidBlocks()) boxes.push({ ...intoPerimeter(r), y0: 0, y1: BLOCK_H, color: PALETTE.bunker });
-  put(boxes, HALL.x0, HALL.x1, HALL.z0, HALL.z1, 4.0, PALETTE.gantry, 3.6);
-  cover(boxes);
-  return {
-    id: BOMB_MAP, name: 'Quarry Gate', loadout: [0, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2,
-    boxes, ramps: [], spawns: [...ATTACK_SPAWNS, ...DEFEND_SPAWNS], pickups: [], ziplines: [], half: H, terrain: null, forest: null, ...indexBoxes(boxes, H),
-  };
+  const hall: Part = { boxes: [{ ...HALL, y0: 3.6, y1: 4.0, color: PALETTE.gantry, tag: 'roof' }], ramps: [] };
+  return compile({
+    rules: { id: BOMB_MAP, name: 'Quarry Gate', loadout: [0, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2 },
+    half: H,
+    parts: [perimeter(H, WALL_H, 1.5, PALETTE.wall), solidFromOpen(OPEN, H, BLOCK_H, PALETTE.bunker), hall, cover()],
+    spawns: [...ATTACK_SPAWNS, ...DEFEND_SPAWNS],
+  });
 }

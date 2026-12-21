@@ -48,11 +48,11 @@ import { clamp } from '../../../../web-shared/src/util.ts';
 import { groundAt } from './world.ts';
 import { DEG_PER_COUNT, horizontalToVertical, zoomedFov, zoomLookScale } from './view.ts';
 import { MAP_LABELS } from './maps.ts';
+import { defOf } from './mapkit/registry.ts';
 import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
 import { SurvivalClient } from './survival/client.ts';
 import { BombClient } from './bomb/client.ts';
-import { BOMB_MAP } from './bomb/map.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -702,11 +702,10 @@ function tickClock(): void {
 function overviewCamera(): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } {
   const w = session.world;
   const a = session.time / 24000 + 0.7;
-  const r = w.terrain ? 62 : w.id === 2 ? 16 : w.id === BOMB_MAP ? 30 : 25;
-  const x = Math.sin(a) * r;
-  const z = Math.cos(a) * r;
-  const y = w.terrain ? groundAt(w, x, z) + 21 : w.id === 2 ? 15 : w.id === BOMB_MAP ? 24 : 13;
-  return { x, y, z, yaw: a, pitch: w.terrain ? -0.28 : w.id === BOMB_MAP ? -0.62 : -0.45, roll: 0 };
+  const { radius, height, pitch, overTerrain } = defOf(w.id).render.overview;
+  const x = Math.sin(a) * radius;
+  const z = Math.cos(a) * radius;
+  return { x, y: (overTerrain ? groundAt(w, x, z) : 0) + height, z, yaw: a, pitch, roll: 0 };
 }
 
 const spectator = new Spectator();
@@ -1003,7 +1002,20 @@ function updatePerf(nowMs: number): void {
 }
 
 function exposeTestHooks(): void {
+  let frames = 0;
+  const count = (): void => {
+    frames++;
+    requestAnimationFrame(count);
+  };
+  requestAnimationFrame(count);
+  const stepSim = session.update.bind(session);
   (window as unknown as Record<string, unknown>).__arena = {
+    ready: () => !!renderer && renderer.renderer.info.programs!.length > 0 && frames > 4,
+    frameCount: () => frames,
+    pause: (on: boolean) => {
+      session.update = on ? (): void => undefined : stepSim;
+      renderer?.freezeClock(on);
+    },
     session: () => session,
     stations: () => STATIONS,
     net: () => net,

@@ -1,6 +1,8 @@
 import { GATE_HALF, isOpen, solidBlocks, type Rect } from '../bomb/map.ts';
 import type { GeoBuilder } from './geo.ts';
-import type { Parts } from './mapmesh.ts';
+import { wallLamp } from './kit/lamp.ts';
+import type { Parts } from './kit/parts.ts';
+import { faceBox, type Plane } from './kit/wall.ts';
 
 // Each part of Quarry Gate has its own paint and floor tone, so a player can say where they are by colour alone.
 export type Area = 'attack' | 'defend' | 'mid' | 'a' | 'b' | 'west' | 'east';
@@ -33,29 +35,24 @@ const PIPE = 0x59616b;
 const DARK = 0x2b3038;
 const LAMP = 0xffe2b0;
 
+// Nothing at head height or below stands more than 5 cm off a wall, so what is drawn is where a shot or a body meets it.
 // Draws on one open face of a block: `a0..a1` runs along the wall, and `out` is the way the face looks.
-interface Face { axis: 'x' | 'z'; at: number; out: 1 | -1; a0: number; a1: number }
+interface Face extends Plane { a0: number; a1: number }
 
-function box(g: GeoBuilder, f: Face, a0: number, a1: number, y0: number, y1: number, deep: number, hex: number, gap = 0.03): void {
-  const near = f.at + f.out * gap;
-  const far = f.at + f.out * (gap + deep);
-  const [d0, d1] = [Math.min(near, far), Math.max(near, far)];
-  if (f.axis === 'z') g.box(a0, y0, d0, a1, y1, d1, hex);
-  else g.box(d0, y0, a0, d1, y1, a1, hex);
-}
+const box = (g: GeoBuilder, f: Face, a0: number, a1: number, y0: number, y1: number, deep: number, hex: number): void => faceBox(g, f, a0, a1, y0, y1, deep, hex);
 
 // One run of open wall: a kick plate, a painted band in panels, a dark trim line, and a few things fixed to it.
 function dressRun(p: Parts, f: Face, paint: Paint, seed: number): void {
   const len = f.a1 - f.a0;
-  box(p.metal, f, f.a0, f.a1, 0, 0.42, 0.09, DARK);
-  box(p.dull, f, f.a0, f.a1, 2.6, 2.72, 0.1, paint.trim);
+  box(p.metal, f, f.a0, f.a1, 0, 0.42, 0.04, DARK);
+  box(p.dull, f, f.a0, f.a1, 2.6, 2.72, 0.08, paint.trim);
   const cells = Math.max(1, Math.round(len / CELL));
   for (let i = 0; i < cells; i++) {
     const c0 = f.a0 + (len * i) / cells;
     const c1 = f.a0 + (len * (i + 1)) / cells;
-    if ((i + seed) % 3 !== 2) box(p.dull, f, c0 + 0.25, c1 - 0.25, 1.0, 2.45, 0.07, paint.band);
+    if ((i + seed) % 3 !== 2) box(p.dull, f, c0 + 0.25, c1 - 0.25, 1.0, 2.45, 0.035, paint.band);
     else if (c1 - c0 > 2.4) hatch(p, f, (c0 + c1) / 2, paint);
-    if ((i + seed) % 4 === 1) lamp(p, f, (c0 + c1) / 2);
+    if ((i + seed) % 4 === 1) wallLamp(p, f, (c0 + c1) / 2, 3.5, 0.08, LAMP);
     if ((i + seed) % 5 === 3) vent(p, f, (c0 + c1) / 2);
   }
   if (len >= 8) pipe(p, f, f.a0 + 0.4, f.a1 - 0.4);
@@ -63,19 +60,14 @@ function dressRun(p: Parts, f: Face, paint: Paint, seed: number): void {
 
 // A dark door set into the wall with a lit frame.
 function hatch(p: Parts, f: Face, at: number, paint: Paint): void {
-  box(p.metal, f, at - 0.95, at + 0.95, 0, 2.5, 0.08, 0x3a4047);
-  box(p.dull, f, at - 0.8, at + 0.8, 0, 2.35, 0.14, 0x20242a);
-  box(p.glow, f, at - 0.85, at + 0.85, 2.38, 2.46, 0.16, paint.band);
-}
-
-function lamp(p: Parts, f: Face, at: number): void {
-  box(p.metal, f, at - 0.35, at + 0.35, 3.5, 3.7, 0.2, 0x474d54);
-  box(p.glow, f, at - 0.25, at + 0.25, 3.53, 3.67, 0.23, LAMP);
+  box(p.metal, f, at - 0.95, at + 0.95, 0, 2.5, 0.04, 0x3a4047);
+  box(p.dull, f, at - 0.8, at + 0.8, 0, 2.35, 0.035, 0x20242a);
+  box(p.glow, f, at - 0.85, at + 0.85, 2.38, 2.46, 0.09, paint.band);
 }
 
 function vent(p: Parts, f: Face, at: number): void {
-  box(p.metal, f, at - 0.8, at + 0.8, 3.0, 3.9, 0.1, 0x50575e);
-  for (let k = 0; k < 5; k++) box(p.metal, f, at - 0.68, at + 0.68, 3.1 + k * 0.16, 3.18 + k * 0.16, 0.13, DARK);
+  box(p.metal, f, at - 0.8, at + 0.8, 3.0, 3.9, 0.06, 0x50575e);
+  for (let k = 0; k < 5; k++) box(p.metal, f, at - 0.68, at + 0.68, 3.1 + k * 0.16, 3.18 + k * 0.16, 0.09, DARK);
 }
 
 // A pipe run high on the wall, out of everybody's way, held on small brackets.

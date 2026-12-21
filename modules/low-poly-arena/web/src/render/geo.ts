@@ -1,5 +1,12 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 
+// How much brighter than its face a bevelled edge is; a map's finish can change it before the map is built.
+export const DEFAULT_EDGE_LIFT = 1.14;
+let edgeLift = DEFAULT_EDGE_LIFT;
+export const setEdgeLift = (v: number): void => {
+  edgeLift = v;
+};
+
 const WORN = new Color();
 function weathered(c: Color): Color {
   const lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
@@ -75,7 +82,7 @@ export class GeoBuilder {
   block(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, cut = 0.02, shade = 0): void {
     const c = Math.min(cut, (x1 - x0) * 0.49, (y1 - y0) * 0.49, (z1 - z0) * 0.49);
     const base = new Color(hex).multiplyScalar(1 + shade);
-    const edge = base.clone().multiplyScalar(1.14);
+    const edge = base.clone().multiplyScalar(edgeLift);
     const keep = this.inside;
     this.inside = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     const lo = [x0, y0, z0];

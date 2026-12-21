@@ -31,6 +31,8 @@ export interface Dress {
   sway?: number;
   // Sunlight that passes through, for leaves and grass.
   through?: number;
+  // Triplanar variation across flat faces, a second and third octave of the noise; 0 for none.
+  detail?: number;
   // Strength of a mirror ray traced on shiny surfaces when ray traced light is on; 0 for none.
   mirror?: number;
 }
@@ -118,7 +120,7 @@ if (LIT === ShaderChunk.lights_fragment_begin || NO_SECOND_AMBIENT === ShaderChu
 
 // Gives a stock material the game's air: haze that glows towards the sun, cloud shadows, grain, wind.
 export function dress<T extends Material>(mat: T, opts: Dress = {}): T {
-  const { grain = 0, sway = 0, through = 0, mirror = 0 } = opts;
+  const { grain = 0, sway = 0, through = 0, mirror = 0, detail = 0 } = opts;
   mat.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, air);
     const traced = rtState.on;
@@ -174,9 +176,22 @@ export function dress<T extends Material>(mat: T, opts: Dress = {}): T {
           diffuseColor.rgb *= 1.0 + ${grain.toFixed(3)} * ( ( fine - 0.5 ) * 1.3 + ( broad - 0.5 ) * 1.6 );
         }`);
     }
+    if (detail > 0) {
+      f = f.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+        {
+          vec3 facet = normalize( cross( dFdx( vWorldP ), dFdy( vWorldP ) ) );
+          vec3 w = pow( abs( facet ), vec3( 6.0 ) );
+          w /= w.x + w.y + w.z;
+          vec3 p = vWorldP * 0.7;
+          float a = texture2D( uNoise, p.zy ).g * w.x + texture2D( uNoise, p.xz ).g * w.y + texture2D( uNoise, p.xy ).g * w.z;
+          vec3 q = vWorldP * 1.5;
+          float c = texture2D( uNoise, q.zy ).g * w.x + texture2D( uNoise, q.xz ).g * w.y + texture2D( uNoise, q.xy ).g * w.z;
+          diffuseColor.rgb *= 1.0 + ${detail.toFixed(3)} * ( ( a - 0.5 ) * 1.4 + ( c - 0.5 ) * 0.6 );
+        }`);
+    }
     shader.fragmentShader = f;
   };
-  const key = `${grain}|${sway}|${through}|${mirror}`;
+  const key = `${grain}|${sway}|${through}|${mirror}|${detail}`;
   mat.customProgramCacheKey = () => `${key}|${rtState.on}`;
   return mat;
 }

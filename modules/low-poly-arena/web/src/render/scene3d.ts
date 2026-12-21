@@ -1,6 +1,6 @@
 import { TEAM_DEFS } from '../teamdefs.ts';
 import {
-  Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
   type BufferGeometry, type InstancedMesh, type Object3D, type Texture,
 } from 'three';
 import type { ViewEnt } from '../interp.ts';
@@ -13,10 +13,11 @@ import { Adaptive } from '../perf.ts';
 import { NadeRenderer } from './nades.ts';
 import { buildZiplines } from './zipmesh.ts';
 import type { NadePose } from '../nadefield.ts';
-import { LOOKS, skyHarmonics } from './looks.ts';
-import { buildMap } from './mapmesh.ts';
-import { buildYardMesh } from './yardmesh.ts';
-import { buildDesert, buildDust } from './yardscape.ts';
+import { DEFAULT_EDGE_LIFT, setEdgeLift } from './geo.ts';
+import { LOOKS, finishOf, skyHarmonics } from './looks.ts';
+import { MapMaterials } from './materials.ts';
+import { contactDecal, paintGeometry } from './paint.ts';
+import { defOf } from '../mapkit/registry.ts';
 import { SurvivalView } from './survivalview.ts';
 import { isSurvivalMap } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
@@ -26,7 +27,6 @@ import { RayLight, SOLID_LAYER } from './rtpass.ts';
 import { rtState } from './rtshared.ts';
 import { Sky } from './sky.ts';
 import { air, dress, setAir } from './surface.ts';
-import { buildSurroundings } from './surroundings.ts';
 import { ViewModel, type VmState } from './viewmodel.ts';
 import type { WaterLevel } from './water.ts';
 
@@ -42,15 +42,17 @@ export interface QualityLevel {
   water: WaterLevel;
   // Sun shadows, occlusion and mirrors worked out by following rays through the map.
   traced?: boolean;
+  // Triplanar detail on the map's surfaces.
+  detail: boolean;
   label: string;
 }
 
 export const QUALITY: QualityLevel[] = [
-  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, label: 'Low' },
-  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, label: 'Medium' },
-  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, label: 'High' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, label: 'Ultra' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, label: 'Ray traced' },
+  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, detail: false, label: 'Low' },
+  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, detail: true, label: 'Medium' },
+  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, detail: true, label: 'High' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, detail: true, label: 'Ultra' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, detail: true, label: 'Ray traced' },
 ];
 
 export const TRACED_LEVEL = QUALITY.length - 1;
@@ -96,6 +98,8 @@ export class Renderer3D {
   private casters: Mesh[] = [];
   private traceGeo: BufferGeometry[] = [];
   private map = new Group();
+  private mats: MapMaterials | null = null;
+  private clockFrozen = false;
   private forest: ForestView | null = null;
   private survival: SurvivalView | null = null;
   private foeViews: FoeView[] = [];
@@ -164,14 +168,26 @@ export class Renderer3D {
     this.vm.setLight(harmonics, this.sunDir, look.sun, mirror);
 
     this.map = new Group();
-    const yard = world.id === 2;
-    const built = yard ? buildYardMesh(world) : buildMap(world);
-    const dull = new Mesh(built.dull, dress(new MeshLambertMaterial({ vertexColors: true }), { grain: world.terrain ? 0.4 : 0.5 }));
-    const metal = new Mesh(built.metal, dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.45 }), { grain: 0.35 }));
-    const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
+    const { render } = defOf(world.id);
+    const finish = finishOf(look);
+    setEdgeLift(finish.wear);
+    const raw = render.meshes(world);
+    // Only this map's meshes take the finish's edge lift; guns and props built later keep the default.
+    setEdgeLift(DEFAULT_EDGE_LIFT);
+    const built = { dull: paintGeometry(raw.dull, world, finish, world.id).geometry, metal: paintGeometry(raw.metal, world, finish, world.id + 50).geometry, glow: raw.glow };
+    for (const g of [raw.dull, raw.metal]) g.dispose();
+    this.mats = new MapMaterials({ terrain: !!world.terrain, finish, detail: QUALITY[this.quality].detail });
+    const dull = new Mesh(built.dull, this.mats.dull);
+    const metal = new Mesh(built.metal, this.mats.metal);
+    const glow = new Mesh(built.glow, this.mats.glow);
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
-    this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
-    if (yard) this.map.add(buildDust());
+    const decal = contactDecal(world, finish);
+    if (decal) {
+      const band = new Mesh(decal, this.mats.contact);
+      band.renderOrder = 1;
+      this.map.add(band);
+    }
+    this.map.add(dull, metal, glow, ...render.surround(world, look), buildZiplines(world));
     this.forest?.water.detach(this.scene, this.waterScene);
     this.chars.keepBodies = isSurvivalMap(world.id);
     this.survival = isSurvivalMap(world.id) ? new SurvivalView(world) : null;
@@ -245,6 +261,7 @@ export class Renderer3D {
       this.rays = null;
     }
     this.setTracedCasting();
+    this.mats?.setDetail(q.detail);
     this.post.traced = traced;
     if (this.forest) {
       this.forest.water.setLevel(q.water);
@@ -280,6 +297,12 @@ export class Renderer3D {
     this.sun.intensity = this.baseSun * (1 - 0.8 * dark);
     this.ambient.intensity = 1 - 0.8 * dark;
     this.scene.environmentIntensity = 0.75 * (1 - 0.85 * dark);
+  }
+
+  // Stops the shader clock at zero and everything that animates, so that a still picture does not depend on when it was taken.
+  freezeClock(on: boolean): void {
+    this.clockFrozen = on;
+    if (on) air.uTime.value = 0;
   }
 
   get qualityLevel(): number {
@@ -390,7 +413,8 @@ export class Renderer3D {
       this.camera.fov = cam.fov;
       this.camera.updateProjectionMatrix();
     }
-    air.uTime.value += dt;
+    if (!this.clockFrozen) air.uTime.value += dt;
+    const live = !this.clockFrozen;
     this.vm.resize(this.width / this.height, cam.baseFov);
     this.camera.position.set(cam.x, cam.y, cam.z);
     this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll);
@@ -401,12 +425,16 @@ export class Renderer3D {
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.team = this.teamLookup;
     this.chars.camo = this.camoLookup;
-    this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
-    this.nades.update(this.nadeList, dt, this.camera);
-    this.dim(this.survival?.update(this.foeViews, dt) ?? 0);
+    if (live) {
+      this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
+      this.nades.update(this.nadeList, dt, this.camera);
+    }
+    this.dim(this.survival?.update(this.foeViews, live ? dt : 0) ?? 0);
     this.fx.setView({ x: cam.x, y: cam.y, z: cam.z, fovDeg: this.camera.fov, tall: this.drawnHeight });
-    this.fx.update(dt, mask, timeMs);
-    this.vm.update(dt, vm, this.camera.quaternion);
+    if (live) {
+      this.fx.update(dt, mask, timeMs);
+      this.vm.update(dt, vm, this.camera.quaternion);
+    }
     this.renderer.info.reset();
     this.gpu.begin();
     const water = this.forest?.water;

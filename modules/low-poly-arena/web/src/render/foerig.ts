@@ -1,4 +1,4 @@
-import { AnimationMixer, BoxGeometry, Color, Euler, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, type AnimationAction, type Bone, type BufferGeometry, type Material, type Object3D, type SkinnedMesh } from 'three';
+import { AnimationMixer, BufferAttribute, BufferGeometry, Euler, Group, Quaternion, type AnimationAction, type Bone, type Material, type Mesh, type Object3D, type SkinnedMesh } from 'three';
 import { AnimationClip, Vector3 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -9,11 +9,12 @@ import peopleC from '../../assets/models/people-c.glb';
 import { FOES, ST_CHARGE, ST_DYING, ST_RISE, ST_STAGGER, ST_STRIKE, ST_WALK, ST_WINDUP, sinkOf, tiltOf } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import { crawls, plan, lifted, CLIP_LENGTH, FIT, SCALE_BASE, ZOMBIE_HIPS, type Clip } from './foeplan.ts';
-import { CLOTHES, KINDS, type RigKind } from './foekinds.ts';
+import { colourise, sortColours, type Coloured } from './foecolour.ts';
+import { KINDS, type RigKind } from './foekinds.ts';
+import { dressModel, piecesOf, shapeModel, type Role } from './foekit.ts';
 import { cycleOf, LegSolver } from './foelegs.ts';
-import { dress } from './surface.ts';
+import { FoeMaterials } from './materials.ts';
 
-const HIT = new Color(2.6, 2.6, 2.6);
 // Where the head box and the body box of the host sit relative to where the model's feet are: the model stands 1.2 units, scaled up.
 const SINK_AT = 1.0;
 const SINK = 0.45;
@@ -24,6 +25,9 @@ const PACE_RATE = 5;
 const GAIT_RATE = 6;
 // How much one leg is dragged along, by the foe's number.
 const DRAG = [0, 0.8, 0.3, 1, 0.5];
+// Frostline is lit and snow-lit, so its foes need only a weak rim.
+const FROST_RIM = 0.35;
+const NIGHT_RIM = 0.75;
 const NEAR = 16;
 const MID = 34;
 
@@ -57,7 +61,9 @@ class Rig {
   headTilt = 0;
   size = 1;
   dist = 0;
-  readonly unit: number;
+  // What is built on the bones that a hit flashes along with the body.
+  readonly trims: Mesh[] = [];
+  hot = false;
   constructor(readonly model: Object3D, readonly mesh: SkinnedMesh, readonly kind: number, readonly cfg: RigKind, readonly clips: Map<Clip, import('three').AnimationClip>, readonly body: number) {
     const spec = FOES[kind];
     this.lean.position.y = spec.pivot;
@@ -67,7 +73,6 @@ class Rig {
     this.root.add(this.lean);
     this.mixer = new AnimationMixer(model);
     const b = (n: string): Bone => model.getObjectByName(n) as Bone;
-    this.unit = 1 / b('Head').getWorldScale(new Vector3()).x;
     this.bones = { body: b('Body'), torso: b('Torso'), head: b('Head'), armL: b('UpperArmL'), armR: b('UpperArmR') };
     this.legs = new LegSolver(model);
     this.root.matrixAutoUpdate = true;
@@ -101,17 +106,16 @@ const nudge = (rig: Rig, bone: Bone, x: number, y: number, z: number): void => {
 export class RiggedFoes {
   readonly group = new Group();
   ready = false;
-  private readonly bodies: Array<{ base: Object3D; clips: Map<Clip, AnimationClip>; k: number }> = [];
+  private readonly bodies: Array<{ base: Object3D; clips: Map<Clip, AnimationClip>; k: number; colours: Coloured; geo: BufferGeometry }> = [];
   private readonly free: Rig[][] = KINDS.flatMap(() => BODIES.map(() => []));
   private readonly live = new Map<number, Rig>();
-  private readonly mats = new Map<string, Material>();
-  private readonly geos = new Map<string, BufferGeometry>();
-  private readonly hot: MeshBasicMaterial;
+  private readonly coloured = new Map<string, BufferGeometry>();
+  private readonly mats: FoeMaterials;
   private frame = 0;
   private clock = 0;
 
-  constructor(private readonly night: boolean) {
-    this.hot = new MeshBasicMaterial({ color: HIT, vertexColors: true });
+  constructor(night: boolean) {
+    this.mats = new FoeMaterials(night ? NIGHT_RIM : FROST_RIM);
     this.group.visible = false;
     const parse = (b: Uint8Array): Promise<GLTF> => new Promise((ok, bad) => new GLTFLoader().parse(b.slice().buffer, '', ok, bad));
     void Promise.all([parse(clipBytes), ...BODIES.map(parse)]).then(([clips, ...people]) => this.accept(clips.animations, people));
@@ -123,59 +127,42 @@ export class RiggedFoes {
       const k = g.scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y / ZOMBIE_HIPS;
       const clips = new Map<Clip, AnimationClip>();
       for (const a of animations) clips.set(a.name as Clip, lifted(a, k));
+      let colours!: Coloured;
+      let geo!: BufferGeometry;
       g.scene.traverse((o) => {
         const m = o as SkinnedMesh;
         if (!m.isSkinnedMesh) return;
         m.geometry.computeBoundingSphere();
         m.geometry.boundingSphere!.radius = 2.4;
-        m.geometry.computeVertexNormals();
+        colours = sortColours(m);
+        geo = m.geometry;
       });
-      this.bodies.push({ base: g.scene, clips, k });
+      this.bodies.push({ base: g.scene, clips, k, colours, geo });
     }
+    for (const [kind, cfg] of KINDS.entries()) for (let b = 0; b < this.bodies.length; b++) for (let v = 0; v < cfg.variants; v++) this.colouring(kind, b, v, this.bodies[b].geo);
     this.ready = true;
     this.group.visible = true;
   }
 
-  private material(kind: number, variant: number): Material {
-    const key = `${kind}.${variant}`;
-    let m = this.mats.get(key);
-    if (!m) {
-      const cfg = KINDS[kind];
-      const lit = new MeshLambertMaterial({ vertexColors: true, color: new Color(cfg.tints[variant % cfg.tints.length]) });
-      m = dress(lit, { grain: 0.15 });
-      if (this.night) {
-        const before = lit.onBeforeCompile.bind(lit);
-        lit.onBeforeCompile = (shader, renderer): void => {
-          before(shader, renderer);
-          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.34, 0.42) * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4) * 0.26 + diffuseColor.rgb * 0.24 + vec3(0.018, 0.022, 0.032);');
-        };
-        lit.customProgramCacheKey = (): string => 'rig-rim';
-      }
-      this.mats.set(key, m);
+  // A body's geometry in one kind's colours: the vertices are shared and only the colours are its own.
+  private colouring(kind: number, body: number, variant: number, from: BufferGeometry): BufferGeometry {
+    const cfg = KINDS[kind];
+    const v = variant % cfg.variants;
+    const key = `${kind}.${body}.${v}`;
+    let geo = this.coloured.get(key);
+    if (!geo) {
+      geo = new BufferGeometry();
+      for (const [name, attr] of Object.entries(from.attributes)) if (name !== 'color') geo.setAttribute(name, attr);
+      geo.setIndex(from.index);
+      geo.setAttribute('color', new BufferAttribute(colourise(this.bodies[body].colours, cfg.palette, v, kind * 17 + body), 4, true));
+      geo.boundingSphere = from.boundingSphere;
+      this.coloured.set(key, geo);
     }
-    return m;
+    return geo;
   }
 
-  private box(size: [number, number, number]): BufferGeometry {
-    const key = size.join();
-    let g = this.geos.get(key);
-    if (!g) this.geos.set(key, (g = new BoxGeometry(...size)));
-    return g;
-  }
-
-  private flat(color: number, glow: boolean): Material {
-    const key = `${color}.${glow}`;
-    let m = this.mats.get(key);
-    if (!m) this.mats.set(key, (m = glow ? new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.6) }) : new MeshLambertMaterial({ color })));
-    return m;
-  }
-
-  // Eyes are not dimmed by fog, so a foe is a pair of lights in the dark well beyond the range its body can be told at.
-  private eyeGlow(color: number): Material {
-    const key = `eye.${color}`;
-    let m = this.mats.get(key);
-    if (!m) this.mats.set(key, (m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2), fog: false })));
-    return m;
+  private role(role: Role): Material {
+    return role === 'glow' ? this.mats.glow : role === 'eye' ? this.mats.eye : this.mats.skin;
   }
 
   private build(kind: number, body: number): Rig {
@@ -187,18 +174,15 @@ export class RiggedFoes {
       if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
     });
     mesh.frustumCulled = true;
+    mesh.userData.plain = mesh.geometry;
+    const before = new Set<Object3D>();
+    model.traverse((o) => before.add(o));
+    dressModel(model, piecesOf(kind, body), (r) => this.role(r));
+    shapeModel(model, cfg.shape);
     const rig = new Rig(model, mesh, kind, cfg, def.clips, body);
-    rig.bones.head.scale.setScalar(cfg.head);
-    const u = rig.unit;
-    const put = (bone: Bone, size: [number, number, number], at: [number, number, number], mat: Material): void => {
-      const part = new Mesh(this.box(size), mat);
-      part.scale.setScalar(u);
-      part.position.set(at[0] * u, at[1] * u, at[2] * u);
-      bone.add(part);
-    };
-    for (const h of cfg.hung) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, h.glow === true));
-    for (const h of CLOTHES[body]) put(model.getObjectByName(h.bone) as Bone, h.size, h.at, this.flat(h.color, false));
-    for (const side of [-1, 1]) put(rig.bones.head, [0.04, 0.026, 0.02], [side * 0.045, 0.13, 0.15], this.eyeGlow(cfg.eyes));
+    model.traverse((o) => {
+      if (!before.has(o) && (o as Mesh).isMesh && (o as Mesh).material === this.mats.skin) rig.trims.push(o as Mesh);
+    });
     return rig;
   }
 
@@ -212,7 +196,10 @@ export class RiggedFoes {
     rig.list = ((((v.id * 7919) >>> 0) % 100) / 100 - 0.4) * 0.22;
     rig.headTilt = ((((v.id * 104729) >>> 0) % 100) / 100 - 0.5) * 0.5;
     rig.size = 0.94 + ((((v.id * 31337) >>> 0) % 100) / 100) * 0.12;
-    rig.mesh.material = this.material(v.kind, rig.variant);
+    rig.mesh.geometry = this.colouring(v.kind, rig.body, rig.variant, rig.mesh.userData.plain as BufferGeometry);
+    rig.mesh.material = this.mats.skin;
+    rig.hot = false;
+    for (const t of rig.trims) t.material = this.role('trim');
     rig.cur = null;
     rig.pace = v.speed;
     rig.running = false;
@@ -309,7 +296,12 @@ export class RiggedFoes {
     rig.hp = v.hp;
     rig.flash = Math.max(0, rig.flash - dt);
     rig.flinch = Math.max(0, rig.flinch - dt * 3);
-    rig.mesh.material = rig.flash > 0 && v.state !== ST_DYING ? this.hot : this.material(rig.kind, rig.variant);
+    const hot = rig.flash > 0 && v.state !== ST_DYING;
+    if (hot === rig.hot) return;
+    rig.hot = hot;
+    const lit = hot ? this.mats.hot : this.mats.skin;
+    rig.mesh.material = lit;
+    for (const t of rig.trims) t.material = lit;
   }
 
   // A body that is down sinks away; the crawling kinds roll onto their backs first.
@@ -354,7 +346,7 @@ export class RiggedFoes {
     const walking = clip === 'Walk' || clip === 'Run';
     const amount = walking ? rig.cfg.limp : 0;
     nudge(rig, b.body, 0, 0, rig.limp * amount * 0.09 * (0.6 + 0.4 * Math.sin((rig.action(clip).time / CLIP_LENGTH[clip]) * Math.PI * 2)));
-    nudge(rig, b.torso, rig.list * 0.7 + (v.state === ST_STAGGER ? 0.2 : 0), 0, rig.list * 0.4);
+    nudge(rig, b.torso, rig.cfg.shape.hunch + rig.list * 0.7 + (v.state === ST_STAGGER ? 0.2 : 0), 0, rig.list * 0.4);
     nudge(rig, b.head, 0.28 + rig.cfg.limp * 0.06, 0, rig.headTilt);
     if (clip === 'Idle') nudge(rig, b.torso, 0, s * 0.04, 0);
     // One arm hangs dead for most of them, which is the lopsided look of a body that has stopped caring.

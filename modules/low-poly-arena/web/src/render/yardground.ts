@@ -1,7 +1,8 @@
 import { Color } from 'three';
 import type { Box, World } from '../world.ts';
 import { RIM_FACE, SLAB } from '../yard.ts';
-import { lamp, C, flat, mix, tone, type Parts, type Rnd } from './yardparts.ts';
+import { armLamp as lamp } from './kit/lamp.ts';
+import { C, flat, mix, tone, type Parts, type Rnd } from './yardparts.ts';
 
 // Salt floor: crust plates with cracks between them, and the sides of the slab where a channel cuts it.
 export function slabTop(p: Parts, b: Box, r: Rnd): void {
@@ -57,7 +58,7 @@ export function decals(p: Parts, world: World, r: Rnd): void {
     flat(p.dull, t, -22.9, t + 0.7, -22.78, y, 0xd8cfb8);
     flat(p.dull, -23.1, t, -22.98, t + 0.7, y, 0xd8cfb8);
   }
-  for (const [ax, az] of [[0, 17], [0, 19]]) {
+  for (const [ax, az] of [[0, 18.2], [0, 20]]) {
     p.dull.quad([ax - 0.55, y, az + 0.4], [ax + 0.55, y, az + 0.4], [ax, y, az - 0.5], [ax, y, az - 0.5], new Color(C.hazard));
     flat(p.dull, ax - 0.16, az + 0.4, ax + 0.16, az + 1.0, y, C.hazard);
   }

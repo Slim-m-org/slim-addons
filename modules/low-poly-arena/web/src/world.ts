@@ -20,6 +20,8 @@ export interface Box {
   // A door or a board that a mode can open: it blocks only while its gate is shut, and `slat` counts boards from the bottom.
   gate?: number;
   slat?: number;
+  // What a mapkit part made this for, so a renderer or footstep can dispatch on it; local only, never on the wire and not in the world hash.
+  tag?: string;
 }
 
 // What a map with doors and boards keeps up to date from the host's frames.

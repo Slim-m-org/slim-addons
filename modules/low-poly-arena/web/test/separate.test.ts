@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAP_LABELS, worldOf } from '../src/maps.ts';
 import { GeoBuilder } from '../src/render/geo.ts';
-import { buildMap, type MapMeshes } from '../src/render/mapmesh.ts';
+import { mapMeshesOf } from '../src/mapkit/registry.ts';
+import type { MapMeshes } from '../src/render/mapmesh.ts';
 import { fightsIn, separate } from '../src/render/separate.ts';
-import { buildYardMesh } from '../src/render/yardmesh.ts';
 
 const geos = (m: MapMeshes): Array<MapMeshes['dull']> => [m.dull, m.metal, m.glow];
 // Square metres of flicker left on each map; it only comes down.
@@ -13,7 +13,7 @@ const LEFT = [0.6, 0.6, 0.6, 0.6, 0.6, 0];
 for (const [id, label] of Object.entries(MAP_LABELS)) {
   test(`${label}: no two colours are drawn at the same depth`, () => {
     const w = worldOf(Number(id));
-    const left = fightsIn(geos(Number(id) === 2 ? buildYardMesh(w) : buildMap(w)));
+    const left = fightsIn(geos(mapMeshesOf(w)));
     const area = left.reduce((a, f) => a + f.area, 0);
     assert.ok(area <= LEFT[Number(id)], `${left.length} places, ${area.toFixed(2)} m2, worst at ${left[0]?.at.map((v) => v.toFixed(2))}`);
   });

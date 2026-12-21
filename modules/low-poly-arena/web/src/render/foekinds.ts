@@ -1,79 +1,44 @@
 import { SCALE } from '../survival/foemodels.ts';
 
-// How each kind of foe is cut from the one zombie: its size, its colour, and what is hung on its bones. The model faces +z, so a
-// thing hung at negative z sits on a foe's back.
+// How each kind of foe is cut from the one zombie: its size, its proportions, its colours and its eyes. What is built on its bones is in foekit.ts.
 
-export interface Hung {
-  bone: string;
-  // Box size and where its centre sits in the bone's own frame, in model units.
-  size: [number, number, number];
-  at: [number, number, number];
-  color: number;
-  glow?: boolean;
+// Bone scales, so that a kind is built differently and not merely stretched: the head, the torso (one scale, so that the shoulders can be counter-scaled exactly), the arms, plus how far it hunches forward in radians.
+export interface Shape {
+  head: number;
+  torso: number;
+  arms: number;
+  hunch: number;
+}
+
+// What a kind's cloth is dyed towards, one colour per variant, and how its skin is tinted.
+export interface Palette {
+  skin: number;
+  cloth: number[];
 }
 
 export interface RigKind {
   scale: [number, number, number];
-  head: number;
-  // Multiplied into the vertex colours; one per variant so a crowd is not one face.
-  tints: number[];
+  shape: Shape;
+  palette: Palette;
   eyes: number;
-  hung: Hung[];
   // How far it lists and shuffles, so that the heavy ones do not move like the light ones.
   limp: number;
+  // How many colourings a body is cut in, so that a crowd is not one face.
+  variants: number;
 }
 
 const EMBER = 0xff6a2a;
-const CYAN = 0x7fe9ff;
-const BONE = 0xcfc7ac;
+const ACID = 0x9dff4a;
 
-// Night map tints: rotten skin, grave dirt, wet cloth.
-export const TOWN = [0xf2ece0, 0xc8c4b4, 0xe6d2c0, 0xb4b8bc, 0xd4dcc8, 0xc0b0a4, 0xe8e4d8];
-export const FROST = [0xb8d2e0, 0xa4c4d6, 0xc4dce8];
+const RAGS = [0x6a3524, 0x3f4630, 0x4a3a5a, 0x2f4a52, 0x6a5a2e, 0x4a2a2a, 0x3a3a44];
 
 export const KINDS: RigKind[] = [
-  { scale: SCALE[0], head: 0.86, tints: TOWN, eyes: 0xffd24a, hung: [], limp: 1 },
-  { scale: SCALE[1], head: 0.86, tints: [0x9c9488, 0x8a8478], eyes: 0xffd24a, hung: [], limp: 0.3 },
-  {
-    scale: SCALE[2], head: 0.86, tints: [0x5e5a52, 0x67604e], eyes: 0xff8a2a, limp: 0.2,
-    hung: [
-      { bone: 'Torso', size: [0.5, 0.12, 0.34], at: [0, 0.05, 0.08], color: 0x59554c },
-      { bone: 'UpperArmL', size: [0.16, 0.14, 0.2], at: [0.05, 0.02, 0], color: 0x4a463e },
-      { bone: 'UpperArmR', size: [0.16, 0.14, 0.2], at: [-0.05, 0.02, 0], color: 0x4a463e },
-      { bone: 'Torso', size: [0.16, 0.12, 0.06], at: [0, 0.12, -0.2], color: EMBER, glow: true },
-    ],
-  },
-  {
-    scale: SCALE[3], head: 0.86, tints: [0x5a5070, 0x4a4264], eyes: 0x9dff4a, limp: 0.4,
-    hung: [{ bone: 'LowerArmR', size: [0.025, 0.025, 1.3], at: [0, 0, 0.25], color: 0x59626b }, { bone: 'LowerArmR', size: [0.08, 0.08, 0.08], at: [0, 0, 0.92], color: 0x9dff4a, glow: true }],
-  },
-  {
-    scale: SCALE[4], head: 0.95, tints: [0x8c7468], eyes: EMBER, limp: 0.1,
-    hung: [
-      { bone: 'Head', size: [0.04, 0.2, 0.04], at: [0.06, 0.18, 0.03], color: BONE },
-      { bone: 'Head', size: [0.04, 0.2, 0.04], at: [-0.06, 0.18, 0.03], color: BONE },
-      { bone: 'Torso', size: [0.14, 0.1, 0.04], at: [0, 0.08, 0.14], color: EMBER, glow: true },
-    ],
-  },
-  {
-    scale: SCALE[5], head: 0.86, tints: [0x8a8a98, 0x7a7a8a], eyes: 0x9dff4a, limp: 0.4,
-    hung: [{ bone: 'Head', size: [0.03, 1.1, 0.03], at: [0, 0.65, 0], color: 0x9dff4a, glow: true }],
-  },
-  {
-    scale: SCALE[6], head: 0.86, tints: [0xc0aca0, 0xb09c92], eyes: EMBER, limp: 0.3,
-    hung: [
-      { bone: 'Torso', size: [0.11, 0.1, 0.06], at: [0.15, 0.02, 0.14], color: EMBER, glow: true },
-      { bone: 'Torso', size: [0.11, 0.1, 0.06], at: [-0.15, 0.02, 0.14], color: EMBER, glow: true },
-    ],
-  },
-  { scale: SCALE[7], head: 0.86, tints: [0x8a84a0, 0x7c7694], eyes: 0xff4adf, hung: [], limp: 0.2 },
+  { scale: SCALE[0], shape: { head: 0.86, torso: 1, arms: 1, hunch: 0.05 }, palette: { skin: 0xe6e2cc, cloth: RAGS }, eyes: 0xffd24a, limp: 1, variants: 4 },
+  { scale: SCALE[1], shape: { head: 0.8, torso: 0.92, arms: 1.12, hunch: 0 }, palette: { skin: 0xd0ccbc, cloth: [0x4a4636, 0x3a3a32] }, eyes: 0xffd24a, limp: 0.3, variants: 2 },
+  { scale: SCALE[2], shape: { head: 0.72, torso: 1.2, arms: 1.06, hunch: 0.1 }, palette: { skin: 0xa8a090, cloth: [0x4a463e, 0x57524a] }, eyes: 0xff8a2a, limp: 0.2, variants: 2 },
+  { scale: SCALE[3], shape: { head: 0.86, torso: 0.96, arms: 1, hunch: 0.02 }, palette: { skin: 0xdcd8ec, cloth: [0x4a3a6a, 0x3a3060, 0x2a3a5a] }, eyes: ACID, limp: 0.4, variants: 3 },
+  { scale: SCALE[4], shape: { head: 0.98, torso: 1.07, arms: 1.06, hunch: 0.03 }, palette: { skin: 0xc4a494, cloth: [0x4a2a24] }, eyes: EMBER, limp: 0.1, variants: 1 },
+  { scale: SCALE[5], shape: { head: 0.8, torso: 0.88, arms: 1.04, hunch: 0.04 }, palette: { skin: 0xc8c8d8, cloth: [0x4a4a60, 0x3a4a58] }, eyes: ACID, limp: 0.4, variants: 2 },
+  { scale: SCALE[6], shape: { head: 0.8, torso: 1.2, arms: 0.82, hunch: 0.14 }, palette: { skin: 0xd8c4b0, cloth: [0x5a4a2a, 0x4a4a2a] }, eyes: EMBER, limp: 0.3, variants: 2 },
+  { scale: SCALE[7], shape: { head: 0.9, torso: 0.92, arms: 1.06, hunch: 0 }, palette: { skin: 0xbcb6d4, cloth: [0x3a2e4a, 0x2e2a44] }, eyes: 0xff4adf, limp: 0.2, variants: 2 },
 ];
-
-// What each of the three bodies has on that the model lacks, in metres in the bone's own frame: a scarf, a conductor's cap, a coat's hem.
-export const CLOTHES: Hung[][] = [
-  [{ bone: 'Neck', size: [0.17, 0.06, 0.17], at: [0, 0.02, 0.03], color: 0x3a2f35 }],
-  [],
-  [{ bone: 'Head', size: [0.2, 0.05, 0.21], at: [0, 0.255, 0.02], color: 0x23262e }, { bone: 'Head', size: [0.17, 0.015, 0.08], at: [0, 0.235, 0.14], color: 0x16181d }],
-];
-
-export const CASTER_GLOW = CYAN;

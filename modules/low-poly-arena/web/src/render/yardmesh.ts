@@ -2,9 +2,11 @@ import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { Box, World } from '../world.ts';
 import { Y } from '../yard.ts';
-import { GeoBuilder } from './geo.ts';
-import { apart, wedge, type MapMeshes } from './mapmesh.ts';
-import { C, column, container, crate, railPanel, sheetWall, tone, type Parts, type Rnd } from './yardparts.ts';
+import { meshesOf, newParts, type MapMeshes } from './kit/parts.ts';
+import { apart, wedge } from './mapmesh.ts';
+import { crate, yardCrate } from './kit/crate.ts';
+import { closedContainer } from './kit/container.ts';
+import { C, column, railPanel, sheetWall, tone, type Parts, type Rnd } from './yardparts.ts';
 import { channelRamp, conveyor, deck, dock, hopper, pipe, salt, stairTrim, tank } from './yardworks.ts';
 import { kiln } from './yardkiln.ts';
 import { decals, rim, slabTop } from './yardground.ts';
@@ -20,11 +22,11 @@ function dispatch(p: Parts, b: Box, r: Rnd): void {
     case Y.hopper: return hopper(p, b, r);
     case Y.pipe: return pipe(p, b, r);
     case Y.shed: return sheetWall(p, b, tone([C.tin, C.teal, C.ochre][Math.floor(r() * 3)], r, 0.1), r);
-    case Y.crate: return crate(p, b, r);
+    case Y.crate: return crate(p, b, yardCrate(r, C.wood, C.woodDark));
     case Y.salt: return salt(p, b, r);
     case Y.conv: return conveyor(p, b, r);
     case Y.dock: return dock(p, b, r);
-    case Y.container: return container(p, b, [0x9a4d38, 0x3f6a7a, 0xb08a3c][Math.floor(r() * 3)], r);
+    case Y.container: return closedContainer(p, b, [0x9a4d38, 0x3f6a7a, 0xb08a3c][Math.floor(r() * 3)], r);
     default: p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.04);
   }
 }
@@ -45,7 +47,7 @@ function pads(p: Parts, world: World): void {
 
 export function buildYardMesh(world: World): MapMeshes {
   const rnd = mulberry32(2024);
-  const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
+  const p = newParts();
   for (const b of world.boxes) {
     if (b.ramp || b.hidden) continue;
     if (b.color === Y.rim) continue;
@@ -64,5 +66,5 @@ export function buildYardMesh(world: World): MapMeshes {
   }
   pads(p, world);
   details(p);
-  return apart({ dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() });
+  return apart(meshesOf(p));
 }
