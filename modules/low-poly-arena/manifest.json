@@ -227,12 +227,6 @@
         "Fixes very slow aiming on Linux, where most of the mouse movement was being lost.",
         "The sensitivity slider goes up to 8."
       ]
-    },
-    {
-      "version": "0.1.0",
-      "changes": [
-        "First release: a low poly multiplayer arena shooter with bots, as a module web app."
-      ]
     }
   ],
   "author": "slim-m",
