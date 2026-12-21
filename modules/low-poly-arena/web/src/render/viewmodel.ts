@@ -7,7 +7,9 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, CINDER, COMET, HUSH, SPINDLE, SUNLANCE } from '../combat.ts';
+import { BLADE, SPINDLE } from '../combat.ts';
+import { CYCLE, MAG, SHELLS } from '../weapons/phases.ts';
+import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
@@ -37,15 +39,12 @@ export interface VmState {
 }
 
 const SCALE = 0.6;
-export const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.35], [0.095, -0.09, -0.33], [0.1, -0.1, -0.34], [0.105, -0.125, -0.38], [0.105, -0.115, -0.36], [0.105, -0.12, -0.34], [0.1, -0.11, -0.34]];
-export const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2, -0.2, -0.2, -0.2, -0.15, -0.24, -0.15, -0.16, -0.16, -0.14, -0.15];
-// Kick scale, and whether the action is worked after each shot.
-export const HEAVY = [1, 4.4, 2.6, 1.5, 0.8, 2.1, 1.4, 3, 1, 1, 1, 1.1, 3.8, 1.3, 0.7, 2.4, 2.8, 0.8];
-const CYCLES = [false, true, true, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false];
-// Seconds the action takes to come back, where it is not the default.
-const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
-// How big the muzzle flash is drawn, 0 for a weapon that does not flash.
-const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0, [CINDER]: 1.9, [COMET]: 1.6, [SUNLANCE]: 0.7 };
+export const HIP: Array<[number, number, number]> = SPECS.map((w) => w.view.hip);
+export const AIM_Z = SPECS.map((w) => w.view.aimZ);
+// Kick scale.
+export const HEAVY = SPECS.map((w) => w.view.heavy);
+const CYCLES = SPECS.map((w) => w.action !== undefined);
+const CYCLE_SECS = SPECS.map((w) => w.action?.cycle ?? 0.7);
 
 // How long after a shot a running player lowers the gun again.
 const LOWER_AFTER = 0.6;
@@ -209,7 +208,7 @@ export class ViewModel {
     this.kickP.push((heavy > 1 ? 1.5 : 0.5) * heavy * 0.55);
     this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
     if (weapon === BLADE) return;
-    const size = FLASH[weapon] ?? (heavy > 1.4 ? 1.35 : 0.8);
+    const size = SPECS[weapon].view.flash ?? (heavy > 1.4 ? 1.35 : 0.8);
     this.flashLeft = size > 0 ? 0.05 : 0;
     this.flash.rotation.z = Math.random() * 6.28;
     this.flash.scale.setScalar(size * (0.8 + Math.random() * 0.5));
@@ -273,7 +272,7 @@ export class ViewModel {
     if (s.reloadFrac > 0 || s.aim > 0.1 || s.sprinting || s.sliding || s.climbing || !s.alive || (s.nade !== undefined && s.nade.phase !== 'idle')) this.putDown();
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
-    this.pump = Math.min(1, this.pump + dt / (CYCLE_SECS[this.weapon] ?? 0.7));
+    this.pump = Math.min(1, this.pump + dt / CYCLE_SECS[this.weapon]);
     this.spinV *= Math.exp(-dt * 1.7);
     const spinner = this.guns[SPINDLE].spin;
     if (spinner) spinner.rotation.z += this.spinV * dt * 38;
@@ -343,20 +342,20 @@ export class ViewModel {
     this.right.position.set(...gun.rightHand);
     this.left.position.set(...l);
     let pull = 0;
-    if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, 0.32, 0.5, 0.58, 0.8);
+    if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, CYCLE.start, CYCLE.top, CYCLE.hold, CYCLE.end);
     if (r > 0 && gun.mag) {
-      const out = hump(r, 0.14, 0.32, 0.5, 0.68);
+      const out = hump(r, MAG.outStart, MAG.outEnd, MAG.inStart, MAG.inEnd);
       gun.mag.position.set(0, -0.34 * out, 0.05 * out);
-      gun.mag.visible = r < 0.32 || r > 0.5;
+      gun.mag.visible = r < MAG.outEnd || r > MAG.inStart;
       const reach = hump(r, 0.04, 0.16, 0.72, 0.84);
       this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
-      pull = Math.max(pull, hump(r, 0.8, 0.87, 0.89, 0.95));
+      pull = Math.max(pull, hump(r, MAG.pullStart, MAG.pullPeak, MAG.pullHold, MAG.pullEnd));
     } else if (r > 0) {
       // Shells go in one by one from below.
-      const load = Math.abs(Math.sin(clamp((r - 0.12) / 0.68, 0, 1) * Math.PI * Math.max(1, shells)));
+      const load = Math.abs(Math.sin(clamp((r - SHELLS.from) / (SHELLS.to - SHELLS.from), 0, 1) * Math.PI * Math.max(1, shells)));
       const reach = hump(r, 0.02, 0.12, 0.8, 0.88);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
-      pull = Math.max(pull, hump(r, 0.86, 0.91, 0.92, 0.98));
+      pull = Math.max(pull, hump(r, SHELLS.pullStart, SHELLS.pullPeak, SHELLS.pullHold, SHELLS.pullEnd));
     } else if (gun.mag) {
       gun.mag.position.set(0, 0, 0);
       gun.mag.visible = true;

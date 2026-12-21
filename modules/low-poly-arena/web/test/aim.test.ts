@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MeshBasicMaterial, Quaternion, Raycaster, Vector3, type Group, type Mesh, type Object3D } from 'three';
 import { WEAPONS } from '../src/combat.ts';
 import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
+import { SPECS } from '../src/weapons/specs.ts';
 
 const STILL: VmState = { speed: 0, onGround: true, weapon: 0, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, sliding: false, climbing: false, aim: 1, walked: 0, sunlit: 1, motion: 1 };
 const FOVS = [80, 105, 120];
@@ -21,11 +22,11 @@ function settle(weapon: number, aim: number, fov = 105): { vm: ViewModel; inner:
 }
 
 // The guns a player holds with a sight to look along; the blade has none.
-const GUNS = [0, 1, 2, 3, 4, 5, 6];
-const AIMABLE = GUNS.filter((i) => WEAPONS[i].zoom.length > 0);
+const GUNS = WEAPONS.map((_, i) => i).filter((i) => WEAPONS[i].zoom.length > 0);
+const AIMABLE = GUNS;
 
 test('every weapon that aims has its sight point on the centre of the screen at every field of view', () => {
-  assert.equal(AIMABLE.length, 7);
+  assert.equal(AIMABLE.length, 14);
   for (const w of GUNS) {
     for (const fov of FOVS) {
       const { vm, inner } = settle(w, 1, fov);
@@ -60,8 +61,9 @@ test('the sight point is where the sight really is on the model, not just where 
   for (const w of GUNS) {
     const { inner } = settle(w, 1);
     const gun = inner.guns[w];
-    // The sniper is looked along through its scope, whose tube runs at this height.
-    const truth = w === 2 ? { y: 0.078, found: true } : modelledSight(gun.group, gun.sightZ);
+    // A scope is looked along its tube, whose axis is the sight line; the rest have something modelled to look over.
+    const scope = SPECS[w].view.look.parts.find((p) => p.part === 'sight' && p.kind === 'scope');
+    const truth = scope && scope.part === 'sight' && scope.kind === 'scope' ? { y: scope.y, found: true } : modelledSight(gun.group, gun.sightZ);
     assert.ok(truth.found, `weapon ${w} has something to aim along at ${gun.sightZ}`);
     assert.ok(Math.abs(truth.y - gun.sight) <= 0.0025, `weapon ${w} aims at ${gun.sight} but its sight is at ${truth.y.toFixed(4)}`);
   }

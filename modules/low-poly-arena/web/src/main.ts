@@ -133,6 +133,7 @@ let lastDyaw = 0;
 let lastDpitch = 0;
 let sprinting = false;
 let zoomStep = 0;
+let heldWeapon = -1;
 let fovNow = 0;
 let lookFov = 0;
 let autoQuality = true;
@@ -786,6 +787,11 @@ function frame(nowMs: number): void {
   else if (!session.ready() && netStatus === 'online' && started) ui.setBanner('Joining the arena...');
   else ui.setBanner(null);
 
+  if (me.weapon !== heldWeapon) {
+    if (heldWeapon >= 0 && me.alive && me.placed) audio.drawn(me.weapon);
+    heldWeapon = me.weapon;
+  }
+  if (!me.alive) audio.cancelReload();
   const gun = WEAPONS[me.weapon];
   const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
   const scoped = sniping && me.aim > 0.85;
