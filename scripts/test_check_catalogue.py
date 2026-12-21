@@ -441,6 +441,15 @@ class AgainstBaseTest(unittest.TestCase):
         added = self.edit_and_compare(True, ("0.1.0",), lambda v: [" x "])
         self.assertEqual(added, set())
 
+    def test_the_trim_matches_javascripts(self):
+        source = (scripts / "check-catalogue.py").read_text()
+        namespace = {}
+        exec(compile(source[source.index("JS_SPACE ="):source.index("def baked_changelog")], "trim", "exec"), namespace)
+        trim = namespace["js_trim"]
+        self.assertEqual(trim("\u00a0\ufeff x \u3000\u2028"), "x")
+        self.assertEqual(trim("\u200bx\u200b"), "\u200bx\u200b", "a zero width space is not JS whitespace")
+        self.assertEqual(trim("\u0085x\u180e"), "\u0085x\u180e", "nor are NEL or the Mongolian vowel separator")
+
     def test_the_baked_count_matches_the_page_builder(self):
         builder = (pathlib.Path(__file__).resolve().parent.parent / "web-shared/build/whatsnew.mjs").read_text()
         built = int(re.search(r"WHATS_NEW_VERSIONS = (\d+)", builder).group(1))

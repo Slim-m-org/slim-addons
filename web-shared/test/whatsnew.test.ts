@@ -75,14 +75,14 @@ const tick = () => new Promise((r) => setImmediate(r));
 function rig(stored: unknown, opts: { menu?: boolean; hasStore?: boolean; failGet?: boolean } = {}) {
   let value: unknown = stored;
   let step: (() => void) | null = null;
-  const state = { menu: opts.menu ?? true, hasStore: opts.hasStore ?? true, timers: 0, clock: 0, shown: [] as unknown[], closed: 0, writes: [] as unknown[], hooks: null as null | { onDismiss(): void; onClosed(): void } };
+  const state = { menu: opts.menu ?? true, hasStore: opts.hasStore ?? true, timers: 0, clock: 0, visible: true, shown: [] as unknown[], closed: 0, writes: [] as unknown[], hooks: null as null | { onDismiss(): void; onClosed(): void } };
   const store = {
     get: async () => { if (opts.failGet) throw new Error('unavailable'); return { value }; },
     update: async (_k: string, change: (old: unknown) => unknown) => { value = change(value); state.writes.push(value); return value; },
   };
   const env = {
     every: (fn: () => void) => { state.timers++; step = fn; return () => { state.timers--; step = null; }; },
-    now: () => state.clock,
+    visible: () => state.visible,
     present: (_d: WhatsNewData, entries: unknown, hooks: { onDismiss(): void; onClosed(): void }) => {
       state.shown.push(entries);
       state.hooks = hooks;
@@ -177,10 +177,38 @@ test('a pending note waits for the menu, and is dropped if another window told t
   assert.equal(r.state.shown.length, 1);
 });
 
-test('a page that never reaches a menu stops polling in the end', async () => {
-  const r = rig('0.2.0', { menu: false });
-  await r.run(800);
-  assert.equal(r.state.timers, 0);
+test('a note still owed survives a match longer than the give-up time', async () => {
+  const r = rig('0.2.0');
+  await r.run();
+  r.state.menu = false;
+  await r.run();
+  assert.equal(r.state.closed, 1);
+  await r.run(1600);
+  assert.equal(r.state.timers, 1);
+  r.state.menu = true;
+  await r.run(2);
+  assert.equal(r.state.shown.length, 2);
+});
+
+test('time with the tab hidden does not count as reading it', async () => {
+  const r = rig('0.2.0');
+  await r.run();
+  r.state.visible = false;
+  await r.run(25);
+  assert.deepEqual(r.state.writes, []);
+  r.state.visible = true;
+  await r.run(11);
+  assert.deepEqual(r.state.writes, ['0.3.0']);
+});
+
+test('a hidden tab is not offered the note', async () => {
+  const r = rig('0.2.0');
+  r.state.visible = false;
+  await r.run(5);
+  assert.equal(r.state.shown.length, 0);
+  r.state.visible = true;
+  await r.run(2);
+  assert.equal(r.state.shown.length, 1);
 });
 
 test('a newer stored version is left alone', async () => {

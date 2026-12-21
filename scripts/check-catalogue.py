@@ -318,6 +318,14 @@ def without_changelog(manifest):
 BAKED_CHANGELOG_ENTRIES = 3
 
 
+# Exactly what JavaScript's String.prototype.trim removes, which is not what str.strip removes.
+JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
+def js_trim(text):
+    return text.strip(JS_SPACE)
+
+
 def baked_changelog(manifest):
     """The entries the page bakes in, cleaned the way web-shared/build/whatsnew.mjs cleans them."""
     log = manifest.get("changelog")
@@ -325,7 +333,7 @@ def baked_changelog(manifest):
     for e in log if isinstance(log, list) else []:
         if not isinstance(e, dict) or not isinstance(e.get("version"), str) or not isinstance(e.get("changes"), list):
             continue
-        changes = [c.strip() for c in e["changes"] if isinstance(c, str) and c.strip()]
+        changes = [js_trim(c) for c in e["changes"] if isinstance(c, str) and js_trim(c)]
         if changes:
             entries.append({"version": e["version"], "changes": changes})
     return entries[:BAKED_CHANGELOG_ENTRIES]

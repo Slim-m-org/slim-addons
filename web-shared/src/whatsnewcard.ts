@@ -51,10 +51,40 @@ function padDown(): boolean {
   }
 }
 
+export interface PadEnv {
+  // False where the page has no controller API at all.
+  available(): boolean;
+  down(): boolean;
+  frame(next: () => void): void;
+}
+
+const realPads: PadEnv = {
+  available: () => typeof navigator.getGamepads === 'function',
+  down: padDown,
+  frame: (next) => { requestAnimationFrame(next); },
+};
+
 // True while the note is up and until the controller button that closed it is let go, so games polling a pad ignore that press.
 let held = 0;
 export function isWhatsNewOpen(): boolean {
   return held > 0;
+}
+
+// A press dismisses only after the buttons were up once, so one already held when the card opens does nothing.
+export function watchPad(env: PadEnv, dismiss: () => void): { closed(): void } {
+  held++;
+  let open = true;
+  let armed = !env.down();
+  const live = env.available();
+  const tick = (): void => {
+    const down = env.down();
+    if (open && down && armed) dismiss();
+    if (!down) armed = true;
+    if (open || down) env.frame(tick);
+    else held--;
+  };
+  if (live) env.frame(tick);
+  return { closed: () => { open = false; if (!live) held--; } };
 }
 
 // Sets `inert` only where this card did, on what is there now and on what the game adds while it is open.
@@ -76,12 +106,10 @@ function trap(scrim: HTMLElement): () => void {
   };
 }
 
-export function showCard(data: WhatsNewData, entries: WhatsNewEntry[], hooks: CardHooks): Card {
+export function showCard(data: WhatsNewData, entries: WhatsNewEntry[], hooks: CardHooks, pads: PadEnv = realPads): Card {
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const style = h('style', { text: CSS });
   let open = true;
-  let armed = !padDown();
-  held++;
   const dismiss = (): void => {
     if (!open) return;
     hooks.onDismiss();
@@ -92,25 +120,19 @@ export function showCard(data: WhatsNewData, entries: WhatsNewEntry[], hooks: Ca
     e.stopPropagation();
   };
   const onKeyUp = (e: KeyboardEvent): void => e.stopPropagation();
-  // An armed press dismisses; after it closes, the flag holds until the button is up so the game does not take the same press.
-  const watchPad = (): void => {
-    const down = padDown();
-    if (open && down && armed) dismiss();
-    if (!down) armed = true;
-    if (open || down) requestAnimationFrame(watchPad);
-    else held--;
-  };
   const close = (): void => {
     if (!open) return;
     open = false;
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('keyup', onKeyUp, true);
+    watch.closed();
     release();
     scrim.remove();
     style.remove();
     before?.focus?.();
     hooks.onClosed();
   };
+  const watch = watchPad(pads, dismiss);
   const { scrim, button } = build(data, entries, dismiss);
   const release = trap(scrim);
   window.addEventListener('keydown', onKey, true);
@@ -118,6 +140,5 @@ export function showCard(data: WhatsNewData, entries: WhatsNewEntry[], hooks: Ca
   document.head.append(style);
   document.body.append(scrim);
   button.focus();
-  requestAnimationFrame(watchPad);
   return { close };
 }

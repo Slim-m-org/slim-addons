@@ -63,7 +63,7 @@ export interface WhatsNewHost {
 // What the controller needs from the page, so a test can stand in for it.
 export interface WhatsNewEnv {
   every(step: () => void, ms: number): () => void;
-  now(): number;
+  visible(): boolean;
   present(data: WhatsNewData, entries: WhatsNewEntry[], hooks: CardHooks): Card;
 }
 
@@ -72,7 +72,7 @@ const realEnv: WhatsNewEnv = {
     const timer = setInterval(step, ms);
     return () => clearInterval(timer);
   },
-  now: () => Date.now(),
+  visible: () => document.visibilityState === 'visible',
   present: showCard,
 };
 
@@ -87,7 +87,7 @@ export function startWhatsNew(host: WhatsNewHost, data: WhatsNewData | null = ty
   let pending = false;
   let told = false;
   let card: Card | null = null;
-  let shownAt = 0;
+  let seenMs = 0;
   let held: SeenStore | null = null;
   let cancel: (() => void) | null = null;
   const stop = (): void => {
@@ -107,9 +107,9 @@ export function startWhatsNew(host: WhatsNewHost, data: WhatsNewData | null = ty
     const fresh = await store.get(SEEN_KEY).then((a) => a.value ?? null, () => undefined);
     const d = decide(fresh, data);
     if (d.act !== 'show') return stop();
-    if (!host.atMenu()) return;
+    if (!host.atMenu() || !env.visible()) return;
     held = store;
-    shownAt = env.now();
+    seenMs = 0;
     card = env.present(data!, d.entries, {
       onDismiss: () => mark(store),
       onClosed: () => {
@@ -122,9 +122,12 @@ export function startWhatsNew(host: WhatsNewHost, data: WhatsNewData | null = ty
   async function step(): Promise<void> {
     if (busy) return;
     elapsed += POLL_MS;
-    if (!card && elapsed >= GIVE_UP_MS) return stop();
+    // A note that is still owed keeps polling, however long the match ran.
+    if (!card && !pending && elapsed >= GIVE_UP_MS) return stop();
     if (card) {
-      if (held && env.now() - shownAt >= READ_MS) mark(held);
+      // Only time with the tab showing counts as reading it.
+      if (env.visible()) seenMs += POLL_MS;
+      if (held && seenMs >= READ_MS) mark(held);
       if (!host.atMenu()) card.close();
       return;
     }
@@ -145,7 +148,7 @@ export function startWhatsNew(host: WhatsNewHost, data: WhatsNewData | null = ty
           return;
         }
       }
-      if (store && host.atMenu()) await offer(store);
+      if (store && host.atMenu() && env.visible()) await offer(store);
     } finally {
       if (cancel) busy = false;
     }
