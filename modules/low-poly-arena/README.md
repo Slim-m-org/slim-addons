@@ -138,6 +138,12 @@ node dev/server.mjs <app.html>                     # a local relay with the 0149
 
 The wasm side is only the cover picture: a `cover` command that answers a static `scene/1` frame.
 
+## Making a map
+
+A map is data plus parts: a `MapSpec` built from the `src/mapkit/parts.ts` parts, a `MapDef` in `src/mapkit/registry.ts` with its render hooks, and a validator that fails the tests on a spawn in a wall, an unfair objective, a ledge nobody can climb or a wall top a jump reaches.
+`MAKING-A-MAP.md` is the guide: the registry, the parts and their tags, the physics limits, what the validator checks per mode, the ceilings, the world hash, the protocol bump a new id needs, the render kit and finish, and the test loop.
+`web/test/fixturemap.ts` is a whole bomb map made only of parts, with no finding, and is the file to copy.
+
 ## Shared look
 
 `web-shared/src/slim-ui.css.js` is the stylesheet every slim module app shares: tokens that match the slim app's design language, plus buttons, panels, lists, inputs, toggles, overlays and typography, all prefixed `ui-`.

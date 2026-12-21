@@ -1,12 +1,13 @@
 import type { Object3D } from 'three';
 import { buildForest } from '../forest.ts';
 import { ARENA_MATERIAL, FOREST_MATERIAL, YARD_MATERIAL, type Material } from '../mapsurface.ts';
-import { buildArenaMeshes } from '../render/arenamesh.ts';
+import { arenaBuildings, buildArenaMeshes } from '../render/arenamesh.ts';
 import { buildForestMeshes } from '../render/forestbuild.ts';
 import { buildGateMeshes } from '../render/gatemesh.ts';
-import type { MapMeshes } from '../render/kit/parts.ts';
+import { meshesOf, newParts, type MapMeshes } from '../render/kit/parts.ts';
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { Look } from '../render/looks.ts';
-import { apart } from '../render/mapmesh.ts';
+import { apart, rampTrim, tiles, wedge } from '../render/mapmesh.ts';
 import { buildStationMeshes } from '../render/stationmesh.ts';
 import { buildSurroundings } from '../render/surroundings.ts';
 import { buildYardMesh } from '../render/yardmesh.ts';
@@ -28,6 +29,22 @@ export interface Render {
   surround(world: World, look: Look): Object3D[];
   overview: Overview;
 }
+
+// How a map made only of mapkit parts is drawn: tiled floor, every box dressed by its tag, and its ramps; no scene code names it.
+export const partsRender: Render = {
+  meshes: (world) => {
+    const p = newParts();
+    tiles(p, world.half, mulberry32(world.id));
+    arenaBuildings(p, world, false);
+    for (const r of world.ramps) {
+      wedge(p.dull, r, 0x7f858a);
+      rampTrim(p, r, 0x4a525b);
+    }
+    return apart(meshesOf(p));
+  },
+  surround: (world, look) => [buildSurroundings(world, look)],
+  overview: { radius: 25, height: 13, pitch: -0.45, overTerrain: false },
+};
 
 const OPEN_VIEW: Overview = { radius: 25, height: 13, pitch: -0.45, overTerrain: false };
 const country = (world: World, look: Look): Object3D[] => [buildSurroundings(world, look)];

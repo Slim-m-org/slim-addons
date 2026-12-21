@@ -11,5 +11,8 @@ const OF_COLOUR = new Map<number, BoxKind>([
 
 export const KINDS: ReadonlySet<string> = new Set<BoxKind>(['perimeter', 'block', 'parapet', 'crate', 'container', 'roof', 'pillar', 'barrier', 'rail', 'deck', 'ramp', 'cap']);
 
+// Tags that name a piece of wall rather than a way of drawing one: they are drawn as the concrete block they are.
+const ALIAS: ReadonlyMap<string, BoxKind> = new Map<string, BoxKind>([['wall', 'block'], ['sill', 'block'], ['lintel', 'block']]);
+
 // An unknown tag is ignored, so a typo falls back to the colour and never to a made-up kind.
-export const kindOf = (b: Box): BoxKind | undefined => (b.tag !== undefined && KINDS.has(b.tag) ? (b.tag as BoxKind) : OF_COLOUR.get(b.color));
+export const kindOf = (b: Box): BoxKind | undefined => (b.tag !== undefined && KINDS.has(b.tag) ? (b.tag as BoxKind) : ((b.tag !== undefined ? ALIAS.get(b.tag) : undefined) ?? OF_COLOUR.get(b.color)));
