@@ -2,19 +2,20 @@ import { Embers } from './embers.ts';
 import { AdditiveBlending, BoxGeometry, SpotLight, DoubleSide, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, Points, ShaderMaterial } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
-import { SQUARE_MAP, STATIONS, layoutId, DIM_START, DOORS, LAMP_ARC, LAMP_REACH, OPENINGS, SNOWING, TOWER_LAMP, gateOfOpening } from '../survival/layout.ts';
+import { SQUARE_MAP, LAMP_ARC, LAMP_REACH, type Lamp, type LayoutDef } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
 import type { Drop } from '../survival/pack.ts';
 import { SPECIAL_BLACKOUT, SPECIAL_WHITEOUT } from '../survival/waves.ts';
 import { BoxShow } from './boxshow.ts';
 import { wallGuns } from './wallguns.ts';
 import { barricade, plankGeometry } from './barricade.ts';
+import { doorGeometry } from './night/door.ts';
+import { lampRigOf } from './night/lights.ts';
 import { FoeRenderer } from './foemesh.ts';
 import { RiseFx } from './risefx.ts';
 import type { RiggedFoes } from './foerig.ts';
 import { NightFx } from './nightfx.ts';
 import { air, dress } from './surface.ts';
-import { LAMPS } from '../survival/layout.ts';
 import { PLANK_T, planksOf } from '../survival/planks.ts';
 
 const FLAKES = 1100;
@@ -75,6 +76,12 @@ export class SurvivalView {
   private readonly snow = snowfall();
   private readonly embers = new Embers();
   private readonly lights: PointLight[] = [];
+  // The layout and lamps of the map this view was made for, fixed so that a room switch cannot change them under it.
+  private readonly def: LayoutDef;
+  private readonly lamps: Lamp[];
+  private readonly lampScale: number;
+  private readonly night: NightFx;
+  private readonly square: boolean;
   // The weapon torch of the night map: fourteen metres, a narrow cone, warm.
   private readonly torch = new SpotLight(0xffe2b8, 3.6, 14, 0.61, 1, 1);
   private flicker = 0;
@@ -83,7 +90,6 @@ export class SurvivalView {
   private beamAt = 0;
   private readonly beam: Mesh;
   private lit = 0;
-  private readonly night: NightFx;
   private readonly box = new BoxShow();
   private drops: Drop[] = [];
   private special = 0;
@@ -93,16 +99,21 @@ export class SurvivalView {
   private storm = 0;
 
   constructor(private readonly world: World) {
+    const rig = lampRigOf(world.id);
+    this.def = rig.def;
+    this.lamps = rig.lamps;
+    this.lampScale = rig.scale;
+    this.square = world.id === SQUARE_MAP;
+    const { doors: DOORS, openings: OPENINGS } = this.def;
     const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
     const plank = planks[0];
-    const door = dress(new MeshLambertMaterial({ color: new Color(0x59646e) }), { grain: 0.3 });
     const timber = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.4 });
     for (const b of world.boxes) {
       if (b.gate === undefined || b.hidden) continue;
       const isDoor = b.gate < DOORS.length;
       const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0] as const;
       const street = isDoor && DOORS[b.gate].span !== undefined;
-      const mesh = street ? new Mesh(barricade(...size, b.gate + 1), timber) : new Mesh(new BoxGeometry(...size), isDoor ? door : planks[(b.slat ?? 0) % 2]);
+      const mesh = street ? new Mesh(barricade(...size, b.gate + 1), timber) : isDoor ? new Mesh(doorGeometry(...size), timber) : new Mesh(new BoxGeometry(...size), planks[(b.slat ?? 0) % 2]);
       mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -115,7 +126,7 @@ export class SurvivalView {
         mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
         mesh.castShadow = mesh.receiveShadow = true;
         this.group.add(mesh);
-        this.gates.push({ mesh, gate: gateOfOpening(o.id), slat: p.slat, was: true });
+        this.gates.push({ mesh, gate: DOORS.length + o.id, slat: p.slat, was: true });
       }
     }
     const chipMesh = new BoxGeometry(1.4, 0.14, 0.16);
@@ -125,23 +136,23 @@ export class SurvivalView {
       this.group.add(mesh);
       this.chips.push({ mesh, life: 0, vx: 0, vy: 0, vz: 0, spin: 0 });
     }
-    for (const l of LAMPS) {
+    for (const l of this.lamps) {
       const light = new PointLight(l.color, l.power, l.reach, 1.6);
       light.position.set(l.x, l.y, l.z);
       this.group.add(light);
       this.lights.push(light);
     }
-    this.group.add(wallGuns(STATIONS), this.box.group);
+    this.group.add(wallGuns(this.def.stations), this.box.group);
     this.beam = beamWedge();
     this.group.add(this.beam);
-    if (layoutId() === SQUARE_MAP) {
+    if (this.square) {
       this.torch.target.position.set(0, 0, -1);
       this.group.add(this.torch, this.torch.target);
     }
-    this.night = new NightFx(world);
-    this.snow.visible = SNOWING;
+    this.night = new NightFx(world, this.def);
+    this.snow.visible = this.def.snow;
     this.group.add(this.foes.group, this.rise.group, this.snow, stars(), this.night.group, this.embers.group);
-    const night = layoutId() === SQUARE_MAP;
+    const night = this.square;
     import('./foerig.ts').then((m) => {
       this.rigs = new m.RiggedFoes(night);
       this.group.add(this.rigs.group);
@@ -151,13 +162,13 @@ export class SurvivalView {
   private open(gate: number): boolean {
     const live = this.world.live;
     if (!live) return false;
-    return gate < DOORS.length ? (live.doors & (1 << gate)) !== 0 : false;
+    return gate < this.def.doors.length ? (live.doors & (1 << gate)) !== 0 : false;
   }
 
   private shown(g: Gate): boolean {
     const live = this.world.live;
     if (!live) return true;
-    return g.gate < DOORS.length ? !this.open(g.gate) : g.slat < live.boards[g.gate - DOORS.length];
+    return g.gate < this.def.doors.length ? !this.open(g.gate) : g.slat < live.boards[g.gate - this.def.doors.length];
   }
 
   // The torch rides the eye and points where it looks.
@@ -200,7 +211,7 @@ export class SurvivalView {
     this.night.update(views, this.drops, dt, this.traps, this.exit);
     for (const g of this.gates) {
       const now = this.shown(g);
-      if (g.was && !now && g.gate >= DOORS.length) this.throwChip(g);
+      if (g.was && !now && g.gate >= this.def.doors.length) this.throwChip(g);
       g.was = now;
       g.mesh.visible = now;
     }
@@ -217,14 +228,15 @@ export class SurvivalView {
     this.flicker += dt;
     this.lit += ((this.grid === 2 ? 1 : 0) - this.lit) * Math.min(1, dt * 1.2);
     this.lights.forEach((l, i) => {
-      const base = LAMPS[i].power;
-      const warm = i < 4 || LAMPS[i].warm;
-      const steady = LAMPS[i].fire ? 0.82 + 0.18 * Math.sin(this.flicker * 17 + i * 3.1) * Math.sin(this.flicker * 5.3 + i) : warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
+      const lamp = this.lamps[i];
+      const base = lamp.power * this.lampScale;
+      const warm = i < 4 || lamp.warm;
+      const steady = lamp.fire ? 0.82 + 0.18 * Math.sin(this.flicker * 17 + i * 3.1) * Math.sin(this.flicker * 5.3 + i) : warm ? 0.93 + 0.07 * Math.sin(this.flicker * 9 + i * 2.1) * Math.sin(this.flicker * 3.7 + i) : 1;
       // The rooms are dim until the generator runs and the lighthouse lamp only burns once it is lit.
-      const power = i === TOWER_LAMP ? this.lit : warm && this.grid === 0 && DIM_START ? 0.4 : 1;
+      const power = i === this.def.towerLamp ? this.lit : warm && this.grid === 0 && this.def.dimStart ? 0.4 : 1;
       l.intensity = base * steady * power * (1 - 0.92 * this.dark) * (1 - 0.35 * this.storm);
     });
-    this.beam.visible = this.lit > 0.05 && layoutId() !== SQUARE_MAP;
+    this.beam.visible = this.lit > 0.05 && !this.square;
     this.beam.rotation.y = -this.beamAt;
     (this.beam.material as MeshBasicMaterial).opacity = 0.28 * this.lit;
     this.embers.update(dt);
@@ -238,7 +250,7 @@ export class SurvivalView {
   }
 
   private throwChip(g: Gate): void {
-    const o = OPENINGS[g.gate - DOORS.length];
+    const o = this.def.openings[g.gate - this.def.doors.length];
     const c = this.chips.find((k) => k.life <= 0) ?? this.chips[0];
     c.mesh.position.copy(g.mesh.position);
     c.mesh.rotation.set(0, o.dx === 0 ? 0 : Math.PI / 2, 0);

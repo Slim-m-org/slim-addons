@@ -6,6 +6,8 @@ import { MapMaterials } from '../src/render/materials.ts';
 import { buildMap } from '../src/render/mapmesh.ts';
 import { paintGeometry } from '../src/render/paint.ts';
 import { buildYardMesh } from '../src/render/yardmesh.ts';
+import { LIGHT_BUDGET } from '../src/render/night/lights.ts';
+import { FROSTLINE_MAP as FROSTLINE, SQUARE_MAP as SQUARE, layoutOf } from '../src/survival/layout.ts';
 
 const YARD = 2;
 
@@ -52,3 +54,14 @@ test('a map is three materials, and the detail switch does not add any', () => {
   mats.setDetail(false);
   assert.equal(mats.all.length, 3);
 });
+
+// Point lights per night map: every one is paid for by every lit pixel, so the count and the sum of their intensities have a ceiling.
+for (const id of [FROSTLINE, SQUARE]) {
+  test(`map ${id} stays inside its point-light budget`, () => {
+    const budget = LIGHT_BUDGET[id];
+    const lamps = layoutOf(id).lamps;
+    assert.ok(lamps.length <= budget.count, `${lamps.length} lamps against ${budget.count}`);
+    const power = lamps.reduce((sum, l) => sum + l.power, 0);
+    assert.ok(power <= budget.power, `${power} intensity against ${budget.power}`);
+  });
+}
