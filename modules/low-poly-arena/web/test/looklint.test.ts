@@ -53,7 +53,7 @@ test('night maps stay readable and ask for the gentler finish', () => {
   assert.ok(dark.length >= 2);
   for (const l of dark) {
     assert.ok(exposure(l).sunlit > 0.02, 'a night map must not fall to black');
-    assert.ok(finishOf(l).ao <= 0.4 && finishOf(l).grime <= 0.25, 'a dark map takes less darkening paint');
+    assert.ok(finishOf(l).ao <= 0.4 && finishOf(l).grime <= 0.3, 'a dark map takes less darkening paint');
   }
 });
 

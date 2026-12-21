@@ -1015,6 +1015,7 @@ function exposeTestHooks(): void {
     frameCount: () => frames,
     pause: (on: boolean) => {
       session.update = on ? (): void => undefined : stepSim;
+      renderer?.freezeClock(on);
     },
     session: () => session,
     stations: () => STATIONS,

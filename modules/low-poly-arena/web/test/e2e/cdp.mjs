@@ -7,6 +7,8 @@ import { join } from 'node:path';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launchChrome({ port = 9333, size = '1280,720', extra = [] } = {}) {
+  // A browser left over from an earlier run on this port would be talked to instead of the new one, with the wrong graphics flags.
+  if (await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false)) throw new Error(`a browser is already listening on port ${port}`);
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'lpa-chrome-'));
   const proc = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${size}`,
@@ -14,7 +16,14 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     ...extra, 'about:blank',
-  ], { stdio: 'ignore' });
+  ], { stdio: 'ignore', detached: true });
+  const killGroup = (signal) => { try { process.kill(-proc.pid, signal); } catch { /* already gone */ } };
+  // A browser left running when the test is interrupted would answer the next run on this port.
+  const onExit = () => killGroup('SIGKILL');
+  const onSignal = (signal) => () => { killGroup('SIGKILL'); process.kill(process.pid, signal); };
+  const handlers = ['SIGINT', 'SIGTERM'].map((sig) => [sig, onSignal(sig)]);
+  process.on('exit', onExit);
+  for (const [sig, h] of handlers) process.once(sig, h);
   for (let i = 0; i < 60; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/version`);
@@ -26,8 +35,12 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     port,
     pid: proc.pid,
     async close() {
-      proc.kill('SIGTERM');
-      await sleep(300);
+      process.off('exit', onExit);
+      for (const [sig, h] of handlers) process.off(sig, h);
+      for (const signal of ['SIGTERM', 'SIGKILL']) {
+        killGroup(signal);
+        await sleep(signal === 'SIGTERM' ? 600 : 100);
+      }
       rmSync(dir, { recursive: true, force: true });
     },
   };
