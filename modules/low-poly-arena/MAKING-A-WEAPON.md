@@ -30,8 +30,9 @@ Every gun states all of these; `test/weaponstats.test.ts` fails if one is missin
 ### Recoil
 
 `src/weapons/recoil.ts` turns those into the kick of each shot.
-The first `pattern` shots of a held trigger follow the same path every time: up by `kick` growing by `climb`, sideways along a curve drawn from the weapon's name, so each gun's pattern is its own and can be learned.
-After that a shot kicks anywhere in a cone around where the pattern ended.
+The first `pattern` shots follow the same path every time: up by `kick` growing by `climb`, sideways along a curve drawn from the weapon's name, so each gun's pattern is its own and can be learned.
+A release does not start it over, so quick taps climb it too; a reload, a weapon change or a pause (`patternPause`, from `interval` and `recover`) does.
+After the pattern a shot kicks anywhere in a cone around where the pattern ended.
 The kick moves the view itself, so the shot always leaves through the middle of the screen; the shooter sends the angles and a seed, and the host resolves the same pellets from them (`pelletDirs`), so the tracer and the hit cannot disagree.
 
 ### What a 0.13 page in the room means
@@ -83,7 +84,10 @@ The reticles are made in `src/ui/reticle.ts` from shapes, never images, and are 
 
 A camo is a pattern and a palette in `src/camo.ts`.
 At low quality it is painted face by face into the vertex colours (`src/render/camo.ts`).
-Above low quality the held gun draws it per pixel (`src/render/camoshader.ts`): the pattern in the gun's own metres so it never stretches, a roughness per colour, a fine grain in the normal, and the paint worn back to steel along hard edges.
+From Medium the held gun draws it per pixel (`src/render/camoshader.ts`): the pattern in the gun's own metres so it never stretches, a roughness per colour, and the paint softly worn along hard edges.
+From High it also has a fine grain in the paint, the roughness and the normal, all from one noise value.
+The normal leans by the noise's own slope in the gun's space; screen-space differences of the noise draw dotted seams on flat faces.
+Only the gun in hand is painted, and only it carries the per-pixel data.
 The wear needs the distance to the nearest crease, which `edgeDistances` works out per face corner; the diagonal across a flat face is not an edge.
 Parts darker than the keep threshold (grips, sights, magazines) keep their own colour.
 
@@ -126,5 +130,6 @@ GPU=1 node test/e2e/weaponsheet.mjs
 ```
 
 `ads.mjs` takes a screenshot of each weapon at the hip, half aimed and aimed.
-`weaponsheet.mjs` makes the contact sheets in `test/e2e/shots/weaponsheet/`: every weapon held (`held.png`), the four optic classes half and fully aimed with a check that each reticle sits on the screen centre (`optics.png`), and every camo on every gun at low and high quality (`camo-q0-w<id>.png`, `camo-q2-w<id>.png`).
-`PARTS=held,optics,camo` picks sheets and `CAMO_GUNS=0,4` limits the camo sheets.
+`weaponsheet.mjs` makes the contact sheets in `test/e2e/shots/weaponsheet/`: every weapon held (`held.png`), the four optic classes half and fully aimed with a check that each reticle sits on the screen centre (`optics.png`), and every camo on every gun at Low, Medium and High (`camo-q<level>-w<id>.png`).
+`PARTS=checks` is the quick run to do after touching a shader, a sight or the HUD: it fails on a shader that does not compile, a quality level that does not reach the camo, a reflex mark that is missing or stays with a grenade in hand, and a zoom label under the ammo count.
+`PARTS=held,optics,camo` picks sheets, `CAMO_GUNS=0,4` limits the camo sheets and `CAMO_Q=2` their quality; a whole camo sheet takes several minutes.

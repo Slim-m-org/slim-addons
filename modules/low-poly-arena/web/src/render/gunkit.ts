@@ -97,13 +97,15 @@ function sightOf(k: Kit, p: Extract<Part, { part: 'sight' }>): { y: number; z: n
   }
   const zm = (p.z0 + p.z1) / 2;
   k.metal.bar([0, p.y, p.z0], [0, p.y, p.z1], p.r, p.r, 14, BLACK, false);
-  k.metal.bar([0, p.y, p.z0 - 0.01], [0, p.y, p.z0 - 0.1], p.r * 1.06, p.r * 1.85, 14, BLACK, false);
+  k.metal.bar([0, p.y, p.z0 + 0.002], [0, p.y, p.z0 - 0.1], p.r, p.r * 1.85, 14, BLACK, false);
   k.metal.bar([0, p.y, p.z0 - 0.1], [0, p.y, p.z0 - 0.135], p.r * 1.85, p.r * 1.85, 14, BLACK, false);
   k.metal.bar([0, p.y, p.z1], [0, p.y, p.z1 + 0.06], p.r * 1.06, p.r * 1.45, 14, BLACK, false);
   k.metal.bar([0, p.y + p.r, zm], [0, p.y + p.r + 0.024, zm], 0.011, 0.011, 10, BLACK);
   k.metal.bar([p.r, p.y, zm], [p.r + 0.022, p.y, zm], 0.0105, 0.0105, 10, BLACK);
   for (const z of [zm - 0.08, zm + 0.08]) k.metal.block(-0.018, p.y - p.r - 0.044, z, 0.018, p.y - p.r - 0.012, z + 0.022, GREY, 0.003);
-  k.metal.bar([0, p.y, p.z0 - 0.126], [0, p.y, p.z0 - 0.124], p.r * 1.8, p.r * 1.8, 14, p.lens, false);
+  // Glass closes both ends, set just inside the rim: an open tube shows the ground through its missing inside.
+  k.glow.bar([0, p.y, p.z0 - 0.131], [0, p.y, p.z0 - 0.133], p.r * 1.84, p.r * 1.84, 14, p.lens);
+  k.glow.bar([0, p.y, p.z1 + 0.056], [0, p.y, p.z1 + 0.058], p.r * 1.42, p.r * 1.42, 14, 0x16202b);
   return { y: p.y, z: zm };
 }
 

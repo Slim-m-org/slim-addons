@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3, type Group, type Mesh } from 'three';
+import { MeshBasicMaterial, MeshStandardMaterial, Quaternion, Raycaster, Vector3, type Group, type Mesh } from 'three';
 import { SENTRY_GUN, SNIPER, WEAPONS, MELEE, STAB, SHELL_LEAD, loadedBy, reloadSeconds } from '../src/combat.ts';
+import { shapeMaterials } from '../src/render/camo.ts';
 import { GUN_MAKERS } from '../src/render/guns2.ts';
 import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
 import { render, SOUNDS } from '../src/sound/bank.ts';
@@ -334,4 +335,17 @@ test('the forend travels out and home inside the reload, and is still at the end
   assert.ok(Math.abs(slide(strokeFrom - 0.02)) < 1e-6, 'home before the stroke');
   assert.ok(slide(strokeFrom + (1 - strokeFrom) / 2) > 0.02, 'drawn back mid stroke');
   assert.ok(Math.abs(slide(0.999)) < 0.01, 'home as the reload ends');
+});
+
+test('a scope is closed by glass at both ends, so nothing shows through its missing inside', () => {
+  for (const [i, spec] of SPECS.entries()) {
+    const part = spec.view.look.parts.find((p) => p.part === 'sight' && p.kind === 'scope');
+    if (part?.part !== 'sight' || part.kind !== 'scope') continue;
+    const gun = GUN_MAKERS[i](shapeMaterials());
+    gun.group.updateMatrixWorld(true);
+    for (const [z, dir] of [[1, -1], [-2, 1]]) {
+      const hits = new Raycaster(new Vector3(0.002, part.y + 0.003, z), new Vector3(0, 0, dir)).intersectObject(gun.group, true);
+      assert.ok(hits.length > 0, `${WEAPONS[i].name} from ${dir < 0 ? 'behind' : 'the front'}`);
+    }
+  }
 });

@@ -25,7 +25,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if
 try {
   const a = await r.open('sheet', 'ua', 'Ada', { width: 960, height: 540 });
   await sleep(3500);
-  await a.eval('(() => { __arena.start(); __arena.session().setOption("bots", 0); })()');
+  await a.eval('(() => { __arena.start(); __arena.session().setOption("map", 0); __arena.session().setOption("bots", 0); })()');
   await sleep(2500);
   await a.eval(`(() => { const s = __arena.session(); const m = s.me; m.body.x = 28; m.body.y = 0; m.body.z = 9; m.yaw = 0.35; m.pitch = -0.03;
     window.__aim = 0; Object.defineProperty(m, 'aim', { get: () => window.__aim, set: () => {}, configurable: true });
