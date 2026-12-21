@@ -119,6 +119,9 @@ An old page does not know a new id: `defOf` gives it the first map, so a room th
 The protocol constants are in `src/wire.ts` (`PROTO`, `PROTO_SQUARE`, `PROTO_BOMB` and `sameVersion`), and a page that does not match is told the room is another version.
 `src/host.ts` has the fallback for an old page in the room: `oldPageHere()`, `playable()` and `newRound()` send the Tramway Square run to Frostline Station until nobody old is left.
 A new map copies that: raise the version it announces, keep a map the old pages can play, and let `newRound()` fall back to it while an old page is in the room.
+Since Kestrel Junction a page also says how many maps it knows, as `mk` in its state message; a page that leaves it out knows `MAPS_BEFORE_MK`.
+`allKnow(id)` in `src/host.ts` asks whether every page in the room has a map, `playable()` sends map 6 to Quarry Gate when one has not, and the roster announces `PROTO_JUNCTION` on map 6 and sets `oj` so new pages can say why the 5v5 mode stayed on Quarry Gate.
+The next new map raises the version again and adds its own fallback beside these.
 Adding an id is not part of authoring a map, and the fixture map has none.
 
 ## The render side
@@ -153,6 +156,36 @@ Budgets, in `test/budgets.test.ts`:
 - There is no per-map point light: lamps are emissive meshes in `glow`, so its triangle ceiling is the light budget.
 
 `test/looklint.test.ts` judges the exposure of a look, and `test/mapaudit.test.ts` compares what is drawn with what is solid.
+
+## Kestrel Junction, the second 5v5 map
+
+Map 6 is a rail town (`src/bomb/junction.ts`, drawn by `src/render/junctionmesh.ts` and the `junction*.ts` files beside it).
+The attackers start in the town to the south and the defenders in the goods depot to the north.
+A railway runs east to west across the middle on an embankment three metres high, with a stone bridge over A long and a tiled subway under it towards B.
+Site A is the engine yard in the north-west, overlooked by the upper floor and balcony of the signal box.
+Site B is inside the goods shed in the north-east, with a loading dock, an office and a gallery over the floor.
+The middle is the station: a ticket hall at street level and a waiting room at platform level, joined by a stair, with doors out onto the platform.
+A long, the sniper lane, runs about 80 m from the town to the yard under the bridge.
+The defenders rotate along the back road behind both sites or over the square and the embankment.
+
+The site layout every bomb module reads (sites, spawns, holds, rotations, staging spots, flanks and call-outs) is a `BombLayout` from `src/bomb/layout.ts`, one per map in `src/bomb/layouts.ts`.
+Its `calls` are spots on the way to each site where attackers seen make the defence rotate before they reach the site, and `threatReach` widens how near a site counts as an attack on it.
+
+Timings at a sprint (8.2 m/s) along the walkable graph, from each spawn's centre, which `test/bomb-junction.test.ts` keeps within these bands:
+
+| From | To | Seconds |
+| --- | --- | --- |
+| Attack spawn | Site A | 19.5 |
+| Attack spawn | Site B | 21.3 |
+| Defence spawn | Site A | 7.5 |
+| Defence spawn | Site B | 8.2 |
+| Site A | Site B | 15.5 |
+
+The defenders get to each site about 12 s before the attackers; with spawns this far apart they set up their holds and still have time to rotate.
+
+Bot-only play, ten bots, 16 seeds of 15 minutes each (241 rounds): 125 charges went down on A and 116 on B, the attackers won 64% of rounds, and no bot was stuck.
+Quarry Gate measured the same way gives 68%, so the lean to the attack comes from how the bots retake a site one at a time, not from this map.
+Without the call-outs the attackers won 83% on Kestrel Junction, because the defence only rotated once the attack was already on the site.
 
 ## The test loop
 
