@@ -2,8 +2,8 @@ import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { Box, World } from '../world.ts';
 import { Y } from '../yard.ts';
-import { GeoBuilder } from './geo.ts';
-import { apart, wedge, type MapMeshes } from './mapmesh.ts';
+import { meshesOf, newParts, type MapMeshes } from './kit/parts.ts';
+import { apart, wedge } from './mapmesh.ts';
 import { C, column, container, crate, railPanel, sheetWall, tone, type Parts, type Rnd } from './yardparts.ts';
 import { channelRamp, conveyor, deck, dock, hopper, pipe, salt, stairTrim, tank } from './yardworks.ts';
 import { kiln } from './yardkiln.ts';
@@ -45,7 +45,7 @@ function pads(p: Parts, world: World): void {
 
 export function buildYardMesh(world: World): MapMeshes {
   const rnd = mulberry32(2024);
-  const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
+  const p = newParts();
   for (const b of world.boxes) {
     if (b.ramp || b.hidden) continue;
     if (b.color === Y.rim) continue;
@@ -64,5 +64,5 @@ export function buildYardMesh(world: World): MapMeshes {
   }
   pads(p, world);
   details(p);
-  return apart({ dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() });
+  return apart(meshesOf(p));
 }

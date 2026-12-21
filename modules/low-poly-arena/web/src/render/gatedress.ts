@@ -1,6 +1,6 @@
 import { GATE_HALF, isOpen, solidBlocks, type Rect } from '../bomb/map.ts';
 import type { GeoBuilder } from './geo.ts';
-import type { Parts } from './mapmesh.ts';
+import type { Parts } from './kit/parts.ts';
 
 // Each part of Quarry Gate has its own paint and floor tone, so a player can say where they are by colour alone.
 export type Area = 'attack' | 'defend' | 'mid' | 'a' | 'b' | 'west' | 'east';

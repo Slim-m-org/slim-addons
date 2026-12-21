@@ -2,9 +2,9 @@ import { Color } from 'three';
 import type { Box } from '../world.ts';
 import type { GeoBuilder } from './geo.ts';
 
-// Everything built, sorted by how it takes light: dull, metal, or giving off light itself.
-export interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
-export type Rnd = () => number;
+import type { Parts, Rnd } from './kit/parts.ts';
+
+export type { Parts, Rnd };
 
 export const C = {
   rust: 0x9a4a2c, rustDark: 0x6d3320, ochre: 0xc3964a, teal: 0x4d7f78, blue: 0x3f5e7a, salt: 0xe6dec9, sand: 0xc7ab80, steel: 0x868c92,

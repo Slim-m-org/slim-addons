@@ -2,9 +2,11 @@ import { Color } from 'three';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { GATE_HALF, SITES, type Site } from '../bomb/map.ts';
 import type { World } from '../world.ts';
-import { GeoBuilder } from './geo.ts';
+import type { GeoBuilder } from './geo.ts';
 import { dressGate, floorTint } from './gatedress.ts';
-import { arenaBuildings, tiles, type MapMeshes, type Parts } from './mapmesh.ts';
+import { arenaBuildings } from './arenamesh.ts';
+import { meshesOf, newParts, type MapMeshes, type Parts } from './kit/parts.ts';
+import { tiles } from './mapmesh.ts';
 
 type Pt = [number, number];
 
@@ -99,7 +101,7 @@ const LANE_MARKS: Array<{ ch: string; x: number; z: number }> = [
 
 export function buildGateMeshes(world: World): MapMeshes {
   const rnd = mulberry32(7);
-  const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
+  const p = newParts();
   tiles(p, world.half, rnd, floorTint);
   arenaBuildings(p, world, false);
   dressGate(p);
@@ -112,5 +114,5 @@ export function buildGateMeshes(world: World): MapMeshes {
     wallSign(p, s.name, [side, 4.2, s.at.z], [0, Math.sign(s.at.x)], [-Math.sign(s.at.x), 0], s.color);
   });
   for (const m of LANE_MARKS) floorLetter(p, m.ch, m.x, m.z, 2.6, SITES[m.ch === 'A' ? 0 : 1].color);
-  return { dull: p.dull.build(), metal: p.metal.build(), glow: p.glow.build() };
+  return meshesOf(p);
 }

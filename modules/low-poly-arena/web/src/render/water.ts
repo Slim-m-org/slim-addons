@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import type { ViewEnt } from '../interp.ts';
-import { creekZ } from '../surfaces.ts';
+import { creekZ } from '../creek.ts';
 import type { Terrain } from '../terrain.ts';
 import type { Look } from './looks.ts';
 import { rtu } from './rtshared.ts';

@@ -17,9 +17,7 @@ import { DEFAULT_EDGE_LIFT, setEdgeLift } from './geo.ts';
 import { LOOKS, finishOf, skyHarmonics } from './looks.ts';
 import { MapMaterials } from './materials.ts';
 import { contactDecal, paintGeometry } from './paint.ts';
-import { buildMap } from './mapmesh.ts';
-import { buildYardMesh } from './yardmesh.ts';
-import { buildDesert, buildDust } from './yardscape.ts';
+import { defOf } from '../mapkit/registry.ts';
 import { SurvivalView } from './survivalview.ts';
 import { isSurvivalMap } from '../survival/layout.ts';
 import type { FoeView } from '../survival/mirror.ts';
@@ -29,7 +27,6 @@ import { RayLight, SOLID_LAYER } from './rtpass.ts';
 import { rtState } from './rtshared.ts';
 import { Sky } from './sky.ts';
 import { air, dress, setAir } from './surface.ts';
-import { buildSurroundings } from './surroundings.ts';
 import { ViewModel, type VmState } from './viewmodel.ts';
 import type { WaterLevel } from './water.ts';
 
@@ -171,10 +168,10 @@ export class Renderer3D {
     this.vm.setLight(harmonics, this.sunDir, look.sun, mirror);
 
     this.map = new Group();
-    const yard = world.id === 2;
+    const { render } = defOf(world.id);
     const finish = finishOf(look);
     setEdgeLift(finish.wear);
-    const raw = yard ? buildYardMesh(world) : buildMap(world);
+    const raw = render.meshes(world);
     // Only this map's meshes take the finish's edge lift; guns and props built later keep the default.
     setEdgeLift(DEFAULT_EDGE_LIFT);
     const built = { dull: paintGeometry(raw.dull, world, finish, world.id).geometry, metal: paintGeometry(raw.metal, world, finish, world.id + 50).geometry, glow: raw.glow };
@@ -190,8 +187,7 @@ export class Renderer3D {
       band.renderOrder = 1;
       this.map.add(band);
     }
-    this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
-    if (yard) this.map.add(buildDust());
+    this.map.add(dull, metal, glow, ...render.surround(world, look), buildZiplines(world));
     this.forest?.water.detach(this.scene, this.waterScene);
     this.chars.keepBodies = isSurvivalMap(world.id);
     this.survival = isSurvivalMap(world.id) ? new SurvivalView(world) : null;

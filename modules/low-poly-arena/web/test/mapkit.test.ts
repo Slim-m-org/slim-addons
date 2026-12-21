@@ -62,7 +62,13 @@ test("Quarry Gate's outer wall and solid blocks are the same boxes as the parts 
   const made = [...perimeter(GATE_HALF, 7, 1.5, PALETTE.wall).boxes, ...solidFromOpen(OPEN, GATE_HALF, 5.5, PALETTE.bunker).boxes];
   const real = buildGate().boxes.slice(0, made.length);
   assert.ok(made.length > 8);
-  assert.deepEqual(JSON.parse(JSON.stringify(plain(made))), JSON.parse(JSON.stringify(real)));
+  assert.deepEqual(JSON.parse(JSON.stringify(plain(made))), JSON.parse(JSON.stringify(plain(real))));
+});
+
+test('every Quarry Gate box is tagged by the part that made it', () => {
+  const w = buildGate();
+  assert.ok(w.boxes.every((b) => b.tag !== undefined), `untagged: ${JSON.stringify(w.boxes.find((b) => b.tag === undefined))}`);
+  assert.deepEqual([...new Set(w.boxes.map((b) => b.tag))].sort(), ['barrier', 'block', 'cap', 'container', 'crate', 'perimeter', 'pillar', 'roof']);
 });
 
 test('parts carry the tags a renderer or a footstep can dispatch on', () => {

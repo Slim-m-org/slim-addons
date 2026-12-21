@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { instanceOf, MAP_COUNT } from '../src/maps.ts';
 import { FINISH, LOOKS, finishOf, skyHarmonics, sunDir, type Look } from '../src/render/looks.ts';
-import { buildMap } from '../src/render/mapmesh.ts';
+import { meshesOf } from '../src/mapkit/registry.ts';
 import { paintGeometry } from '../src/render/paint.ts';
 
 type V3 = [number, number, number];
@@ -77,7 +77,7 @@ const meanLuma = (g: { getAttribute(n: string): { array: ArrayLike<number> } }):
 for (const id of [0, 3, 4, 5]) {
   test(`painting map ${id} darkens contact but keeps the average colour`, () => {
     const world = instanceOf(id);
-    const raw = buildMap(world);
+    const raw = meshesOf(world);
     const painted = paintGeometry(raw.dull, world, finishOf(LOOKS[id]), id).geometry;
     const ratio = meanLuma(painted) / meanLuma(raw.dull);
     assert.ok(ratio < 1.01 && ratio > (night(LOOKS[id]) ? 0.85 : 0.75), `average colour is ${(ratio * 100).toFixed(0)}% of the unpainted`);
@@ -86,7 +86,7 @@ for (const id of [0, 3, 4, 5]) {
 
 test('painting is deterministic', () => {
   const world = instanceOf(5);
-  const raw = buildMap(world);
+  const raw = meshesOf(world);
   const a = paintGeometry(raw.dull, world, FINISH, 5).geometry.getAttribute('color').array;
   const b = paintGeometry(raw.dull, world, FINISH, 5).geometry.getAttribute('color').array;
   assert.equal(Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)), 0);

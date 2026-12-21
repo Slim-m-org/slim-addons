@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { instanceOf, MAP_COUNT } from '../src/maps.ts';
+import { meshesOf } from '../src/mapkit/registry.ts';
 import { LOOKS, finishOf } from '../src/render/looks.ts';
 import { MapMaterials } from '../src/render/materials.ts';
-import { buildMap } from '../src/render/mapmesh.ts';
 import { contactDecal, paintGeometry } from '../src/render/paint.ts';
-import { buildYardMesh } from '../src/render/yardmesh.ts';
-
-const YARD = 2;
 
 // Triangles per merged mesh once painted, with 3% headroom; raise one on purpose, never by accident.
 const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
@@ -32,7 +29,7 @@ test('every map has a triangle budget', () => assert.equal(CEILING.length, MAP_C
 for (let id = 0; id < MAP_COUNT; id++) {
   test(`map ${id} stays inside its triangle budget`, () => {
     const world = instanceOf(id);
-    const raw = id === YARD ? buildYardMesh(world) : buildMap(world);
+    const raw = meshesOf(world);
     const start = performance.now();
     const finish = finishOf(LOOKS[id]);
     const dull = paintGeometry(raw.dull, world, finish, id);
