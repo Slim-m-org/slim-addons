@@ -25,7 +25,8 @@ export interface ActionSpec { sound: 'pump' | 'bolt' | 'rack'; gain: number; cyc
 
 export type ReloadPlan =
   | { kind: 'mag'; rack: false | 'rack' | 'bolt'; loose?: number }
-  | { kind: 'shells'; insert: 'shell' | 'magIn'; finish: 'pump' | 'rack' };
+  | { kind: 'shells'; insert: 'shell'; finish: 'pump' }
+  | { kind: 'cock'; cockAt: number; loadAt: number };
 
 export interface WeaponSpec {
   id: number;

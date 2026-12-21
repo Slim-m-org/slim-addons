@@ -83,7 +83,7 @@ export const SPECS: WeaponSpec[] = [
   },
   {
     id: 10, cls: 'knife', voice: { kind: 'blade' },
-    mix: { gain: 0.95, near: 3, echo: 0.4 },
+    mix: { gain: 0.95, near: 7, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
     view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
@@ -107,7 +107,7 @@ export const SPECS: WeaponSpec[] = [
     id: 13, cls: 'crossbow', voice: { kind: 'crossbow' },
     mix: { gain: 0.7, near: 3.5, echo: 0.4 },
     action: { sound: 'rack', gain: 0.3, cycle: 0.7 },
-    reload: { kind: 'shells', insert: 'magIn', finish: 'rack' },
+    reload: { kind: 'cock', cockAt: 0.3, loadAt: 0.7 },
     draw: { sound: 'swap', gain: 0.3 },
     view: { hip: [0.1, -0.1, -0.34], aimZ: -0.15, heavy: 1.3, flash: 0, look: look.CROSSBOW },
   },

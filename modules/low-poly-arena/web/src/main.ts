@@ -33,7 +33,7 @@ import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type ScoreRow, type SessionFx } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
-import { swingTrace, traceRay, tracerStart, type Trace, type TraceScene } from './shottrace.ts';
+import { swingTrace, traceRay, muzzleStart, tracerStart, type Trace, type TraceScene } from './shottrace.ts';
 import { Feedback } from './ui/feedback.ts';
 import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
 import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
@@ -357,7 +357,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   if (mine) {
     const f = dirFrom(yaw, pitch);
     from = tracerStart(o, yaw, pitch, session.me.aim);
-    if (!w.melee) r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
+    if (!w.melee) r.fx.puff(muzzleStart(o, yaw, pitch, session.me.aim), [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
   } else if (rec.w !== SENTRY_GUN) {
     const shooter = views.find((v) => v.slot === rec.slot);
     if (shooter) from = r.chars.muzzle(shooter);
@@ -667,10 +667,10 @@ function cameraState(alpha: number): { x: number; y: number; z: number; yaw: num
     eye = head.eye * (1 - 0.8 * fall);
     roll = 1.05 * fall;
   }
-  const yaw = me.viewYaw();
+  const yaw = me.viewYaw(alpha);
   const at = { x: x + Math.cos(yaw) * ride.side, y: y + eye, z: z - Math.sin(yaw) * ride.side };
   me.sight = me.alive ? { ...at, pitch: ride.pitch } : null;
-  return { ...at, yaw, pitch: clamp(me.viewPitch() + ride.pitch, -1.56, 1.56), roll };
+  return { ...at, yaw, pitch: clamp(me.viewPitch(alpha) + ride.pitch, -1.56, 1.56), roll };
 }
 
 function bodyNews(): BodyNews {
@@ -791,7 +791,7 @@ function frame(nowMs: number): void {
     if (heldWeapon >= 0 && me.alive && me.placed) audio.drawn(me.weapon);
     heldWeapon = me.weapon;
   }
-  if (!me.alive) audio.cancelReload();
+  if (!me.alive) audio.silenceGun();
   const gun = WEAPONS[me.weapon];
   const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
   const scoped = sniping && me.aim > 0.85;

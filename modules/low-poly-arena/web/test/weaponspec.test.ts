@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3, type Group, type Mesh } from 'three';
-import { SENTRY_GUN, SNIPER, WEAPONS, MELEE, STAB, reloadSeconds } from '../src/combat.ts';
+import { SENTRY_GUN, SNIPER, WEAPONS, MELEE, STAB, SHELL_LEAD, loadedBy, reloadSeconds } from '../src/combat.ts';
 import { GUN_MAKERS } from '../src/render/guns2.ts';
 import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
 import { render, SOUNDS } from '../src/sound/bank.ts';
@@ -74,7 +74,7 @@ test('every reload sound falls inside the reload, in order, at the gun part that
     const w = WEAPONS[i];
     for (let have = 0; have < w.mag; have++) {
       const secs = reloadSeconds(w, have);
-      const cues = reloadCues(SPECS[i].reload, secs, w.mag - have);
+      const cues = reloadCues(SPECS[i].reload, secs, w.mag - have, w.shell ?? 0);
       assert.ok(cues.length >= 2, w.name);
       let last = 0;
       for (const c of cues) {
@@ -205,18 +205,34 @@ test('sounds scheduled for a gun can all be called off at once, once', () => {
   assert.equal(p.size, 0);
 });
 
-test('shell reloads put each round in once, evenly, with the pump last', () => {
+test('a sound that has played out leaves the list on its own', () => {
+  let end = (): void => {};
+  const p = new Pending<{ stop(): void; addEventListener?(t: 'ended', f: () => void): void }>();
+  p.add({ stop: () => {}, addEventListener: (_t, f) => (end = f) });
+  assert.equal(p.size, 1);
+  end();
+  assert.equal(p.size, 0);
+});
+
+test('each shell is heard once the sim has credited it, and the pump comes after the last', () => {
   for (const i of GUNS) {
-    const plan = SPECS[i].reload;
-    if (plan?.kind !== 'shells') continue;
-    const n = WEAPONS[i].mag;
-    const cues = reloadCues(plan, 2, n);
-    assert.equal(cues.length, n + 1);
-    assert.equal(cues[n].sound, plan.finish);
-    assert.ok(Math.abs(cues[n].at - SHELLS.pullPeak * 2) < 1e-9);
-    const gaps = cues.slice(1, n).map((c, k) => c.at - cues[k].at);
-    for (const g of gaps) assert.ok(Math.abs(g - gaps[0]) < 1e-9);
+    const w = WEAPONS[i];
+    if (!w.shell) continue;
+    for (let have = 0; have < w.mag; have++) {
+      const n = w.mag - have;
+      const secs = reloadSeconds(w, have);
+      const cues = reloadCues(SPECS[i].reload, secs, n, w.shell);
+      assert.equal(cues.length, n + 1);
+      const late = Math.max(0, SHELL_LEAD + n * w.shell - secs * SHELLS.pullStart);
+      cues.slice(0, n).forEach((c, k) => assert.ok(loadedBy(w, have, c.at + 1e-6 + late) >= k + 1, `${w.name} round ${k + 1} of ${n} heard at ${c.at}`));
+      assert.ok(cues[n].at > cues[n - 1].at && cues[n].at < secs, `${w.name} pump at ${cues[n].at}`);
+    }
   }
+});
+
+test('the crossbow is cocked and then loaded', () => {
+  const cues = reloadCues(SPECS[13].reload, 0.6, 1);
+  assert.deepEqual(cues.map((c) => c.sound), ['rack', 'magIn']);
 });
 
 test('every weapon has a plain name that says what it is', () => {

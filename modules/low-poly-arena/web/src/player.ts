@@ -1,3 +1,4 @@
+import { SIM_DT } from './consts.ts';
 import { BLADE, breathSteady, breathSway, kickScale, MELEE, SHOT_ANGLE, STAB, WEAPONS, eyeHeight, loadedBy, looseness, reloadSeconds, shotGap, type WeaponDef } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
@@ -111,17 +112,18 @@ export class LocalPlayer {
     return this.reloadLeft > 0;
   }
 
-  viewYaw(): number {
-    return this.yaw + this.punchY + this.sway()[0];
+  // `alpha` is how far between the last tick and the next the picture is; a shot is read at the tick itself.
+  viewYaw(alpha = 1): number {
+    return this.yaw + this.punchY + this.sway(alpha)[0];
   }
 
-  viewPitch(): number {
-    return clamp(this.pitch + this.punchP + this.sway()[1], -1.55, 1.55);
+  viewPitch(alpha = 1): number {
+    return clamp(this.pitch + this.punchP + this.sway(alpha)[1], -1.55, 1.55);
   }
 
-  private sway(): [number, number] {
+  private sway(alpha: number): [number, number] {
     const w = WEAPONS[this.weapon];
-    return w.breath ? breathSway(w, this.aim, this.steadiness(), this.aimClock) : [0, 0];
+    return w.breath ? breathSway(w, this.aim, this.steadiness(), this.aimClock - (1 - alpha) * SIM_DT) : [0, 0];
   }
 
   eye(): [number, number, number] {
@@ -334,8 +336,8 @@ export class LocalPlayer {
     }
     const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0 && !this.melee.busy;
     this.aim = clamp(this.aim + (aiming ? dt : -dt) / (WEAPONS[this.weapon].aimSecs ?? AIM_SECONDS), 0, 1);
-    this.aimedFor = aiming && this.aim >= 1 ? this.aimedFor + dt : 0;
-    this.aimClock = aiming ? this.aimClock + dt : 0;
+    this.aimedFor = aiming && this.aim >= 1 ? this.aimedFor + dt : this.aim > 0 ? this.aimedFor : 0;
+    this.aimClock = this.aim > 0 ? this.aimClock + dt : 0;
     const pace = (aiming ? AIM_SPEED : 1) * this.crawl;
     const boost = this.weapon === BLADE ? BLADE_PACE : WEAPONS[this.weapon].pace ?? 1;
 

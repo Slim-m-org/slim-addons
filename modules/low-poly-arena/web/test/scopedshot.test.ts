@@ -34,14 +34,49 @@ function miss(p: LocalPlayer, now: number, rnd: () => number): number {
 }
 
 // A scope held at any moment of the breath must send the bullet through the reticle.
-for (const weapon of [SNIPER, MARKSMAN]) {
-  for (const secs of [0.3, 0.45, 0.9, 1.5, 3, 5.5, 9]) {
-    test(`weapon ${weapon} scoped ${secs}s still: the shot goes through the reticle`, () => {
-      const { p, now, rnd } = scoped(weapon, secs);
-      assert.ok(miss(p, now, rnd) < 0.002);
-    });
-  }
+for (const secs of [0.3, 0.45, 0.9, 1.5, 3, 5.5, 9]) {
+  test(`sniper scoped ${secs}s still: the shot goes through the reticle`, () => {
+    const { p, now, rnd } = scoped(SNIPER, secs);
+    assert.ok(miss(p, now, rnd) < 0.002);
+  });
 }
+
+test('the marksman rifle has no breath, so its scope is dead still and the shot is on the reticle', () => {
+  const { p, now, rnd } = scoped(MARKSMAN, 4);
+  assert.equal(p.viewYaw(), p.viewYaw(0));
+  assert.ok(miss(p, now, rnd) < 0.002);
+});
+
+test('an unsteady sniper scope really wanders, so the shot tests above prove something', () => {
+  const { p } = scoped(SNIPER, 9);
+  const a = p.viewPitch();
+  const b = (() => scoped(SNIPER, 9.5).p.viewPitch())();
+  assert.ok(Math.abs(a - b) > 0.0005, `${a} ${b}`);
+});
+
+const deg = (r: number): number => (r * 180) / Math.PI;
+
+// Letting go of the scope must not snap the view, whatever moment of the breath it happens at.
+for (const secs of [0.3, 0.9, 2, 5, 9]) {
+  test(`letting go of the scope after ${secs}s moves the view smoothly`, () => {
+    const { p, now, rnd } = scoped(SNIPER, secs);
+    let t = now;
+    let [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+    let worst = 0;
+    for (let i = 0; i < 40; i++, t += SIM_DT * 1000) {
+      p.step(world, idle, t, SIM_DT, rnd, 0);
+      worst = Math.max(worst, deg(Math.abs(p.viewYaw() - yaw)), deg(Math.abs(p.viewPitch() - pitch)));
+      [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+    }
+    assert.ok(worst < 0.2, `${worst} degrees in one tick`);
+  });
+}
+
+test('the picture between two ticks is between their sways', () => {
+  const { p } = scoped(SNIPER, 9);
+  assert.ok(Math.abs(p.viewYaw(0.5) - p.viewYaw(1)) < (0.1 * Math.PI) / 180);
+  assert.notEqual(p.viewYaw(0), p.viewYaw(1));
+});
 
 test('the tracer of a scoped shot leaves from the line of sight, not below it', () => {
   const o = [10, 1.6, 4];

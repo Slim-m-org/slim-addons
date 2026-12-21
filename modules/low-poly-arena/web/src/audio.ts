@@ -409,18 +409,23 @@ export class Audio3 {
   reload(weapon: number, secs: number, shells = 0): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
+    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
   }
 
   // The weapon in hand changed: nothing of the old one's reload or action may still sound, and the new one is heard coming up.
   drawn(weapon: number): void {
-    this.cancelReload();
-    this.acting.stopAll();
+    this.silenceGun();
     const cue = drawCue(SPECS[weapon], WEAPONS[weapon].draw ?? 0.35);
     this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.05 });
   }
 
   // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
+  // Everything scheduled for the gun in hand, called off.
+  silenceGun(): void {
+    this.reloading.stopAll();
+    this.acting.stopAll();
+  }
+
   cancelReload(): void {
     this.reloading.stopAll();
   }

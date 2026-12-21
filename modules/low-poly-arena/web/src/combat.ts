@@ -213,14 +213,17 @@ export function shotGap(w: WeaponDef, inRow: number, leftInBurst: number): numbe
   return w.interval + (w.spool.slow - w.interval) * Math.max(0, 1 - inRow / w.spool.steps);
 }
 
+// Seconds before the first round of a one-at-a-time reload goes in.
+export const SHELL_LEAD = 0.35;
+
 // How long a reload takes with `have` rounds still in.
 export function reloadSeconds(w: WeaponDef, have: number): number {
-  return w.shell ? Math.min(w.reload, 0.35 + (w.mag - have) * w.shell) : w.reload;
+  return w.shell ? Math.min(w.reload, SHELL_LEAD + (w.mag - have) * w.shell) : w.reload;
 }
 
 // Rounds already in when a shot cuts a one-at-a-time reload short.
 export function loadedBy(w: WeaponDef, have: number, elapsed: number): number {
-  return w.shell ? Math.max(0, Math.min(w.mag - have, Math.floor((elapsed - 0.35) / w.shell))) : 0;
+  return w.shell ? Math.max(0, Math.min(w.mag - have, Math.floor((elapsed - SHELL_LEAD) / w.shell))) : 0;
 }
 
 // How steady a scoped weapon is: loose until the sights have been up for a moment, held for a few seconds, then it drifts again.

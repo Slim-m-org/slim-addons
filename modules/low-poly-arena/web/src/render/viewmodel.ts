@@ -7,8 +7,8 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, SPINDLE } from '../combat.ts';
-import { CYCLE, MAG, SHELLS } from '../weapons/phases.ts';
+import { BLADE, reloadSeconds, SPINDLE, WEAPONS } from '../combat.ts';
+import { CYCLE, MAG, SHELLS, shellFracs } from '../weapons/phases.ts';
 import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
@@ -337,6 +337,19 @@ export class ViewModel {
     return pose;
   }
 
+  // The loading hand: how far it is up at a round going in, how far in it reaches, and when the action is worked.
+  private handLoad(r: number, shells: number): { load: number; reach: number; peak: number } {
+    const plan = SPECS[this.weapon].reload;
+    const bump = (at: number, half: number): number => Math.max(0, 1 - Math.abs(r - at) / half);
+    if (plan?.kind === 'cock') return { load: bump(plan.loadAt, 0.08), reach: hump(r, 0.02, 0.1, 0.8, 0.88), peak: plan.cockAt };
+    const w = WEAPONS[this.weapon];
+    const n = Math.max(1, shells);
+    const secs = reloadSeconds(w, w.mag - n);
+    const fr = shellFracs(w.shell ?? 0.3, secs, n);
+    const half = (0.5 * (w.shell ?? 0.3)) / secs;
+    return { load: Math.max(...fr.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, fr[n - 1] + half, fr[n - 1] + half + 0.05), peak: SHELLS.pullPeak };
+  }
+
   private animateParts(gun: Gun, r: number, shells: number): void {
     const l = gun.leftHand;
     this.right.position.set(...gun.rightHand);
@@ -351,11 +364,9 @@ export class ViewModel {
       this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
       pull = Math.max(pull, hump(r, MAG.pullStart, MAG.pullPeak, MAG.pullHold, MAG.pullEnd));
     } else if (r > 0) {
-      // Shells go in one by one from below.
-      const load = Math.abs(Math.sin(clamp((r - SHELLS.from) / (SHELLS.to - SHELLS.from), 0, 1) * Math.PI * Math.max(1, shells)));
-      const reach = hump(r, 0.02, 0.12, 0.8, 0.88);
+      const { load, reach, peak } = this.handLoad(r, shells);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
-      pull = Math.max(pull, hump(r, SHELLS.pullStart, SHELLS.pullPeak, SHELLS.pullHold, SHELLS.pullEnd));
+      pull = Math.max(pull, hump(r, peak - 0.08, peak, peak + 0.01, Math.min(1, peak + 0.05)));
     } else if (gun.mag) {
       gun.mag.position.set(0, 0, 0);
       gun.mag.visible = true;
