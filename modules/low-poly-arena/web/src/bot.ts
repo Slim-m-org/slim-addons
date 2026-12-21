@@ -1,4 +1,5 @@
 import { hiddenByThicket } from './concealment.ts';
+import { SPECS, BOT_CLOSE } from './weapons/specs.ts';
 import { BLADE, eyeHeight, lineOfSight, SNIPER, WEAPONS } from './combat.ts';
 import type { NavNode } from './nav.ts';
 import { stepBody, type Body, type MoveInput } from './physics.ts';
@@ -161,10 +162,10 @@ export class BotBrain {
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch + this.recoil * DEG;
       const [main, close] = this.world.loadout;
       const sniping = main === SNIPER && dist >= 14;
-      if (!me.fixed) weapon = dist < (main === SNIPER ? 14 : 8.5) ? close : main;
+      if (!me.fixed) weapon = dist < (SPECS[main].bot?.closeBelow ?? BOT_CLOSE) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
       const aligned = err < (sniping ? 0.3 : 2.5 + (1 - this.rank) * 3) * DEG;
-      fire = this.burst(dt, this.reactLeft <= 0 && aligned && (weapon !== 1 || dist < 11) && (weapon !== BLADE || dist < 2), weapon);
+      fire = this.burst(dt, this.reactLeft <= 0 && aligned && dist < (SPECS[weapon].bot?.fireWithin ?? Infinity), weapon);
       this.strafeLeft -= dt;
       if (this.strafeLeft <= 0) {
         this.strafeLeft = 0.6 + this.rnd() * 1.6;

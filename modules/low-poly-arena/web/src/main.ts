@@ -1,7 +1,7 @@
 import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { isWhatsNewOpen, startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
@@ -365,7 +365,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   const dirs = w.melee ? strikeDirs(yaw, pitch) : pelletDirs(yaw, pitch, rec.seed, w);
   const world = session.world;
   const scene: TraceScene = { world, views, allied: (a, b) => session.teams.allied(a, b), stance: (n) => r.chars.stance(n), foe: (o2, d, lim) => survival.hit(o2, d, lim) };
-  const traces = dirs.slice(0, rec.w === 1 ? 9 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(scene, o, d, w.range, rec.slot, w.melee) }));
+  const traces = dirs.slice(0, rec.w === SHOTGUN ? 9 : w.melee ? dirs.length : 1).map((d) => ({ d, ...traceRay(scene, o, d, w.range, rec.slot, w.melee) }));
   // A swing counts once, along whichever of its rays met somebody first.
   const struck: (Trace & { d: number[] }) | null = w.melee ? swingTrace(scene, o, yaw, w, rec.slot) : null;
   const shown = w.melee ? [struck ?? traces.filter((t) => t.hitEnt).sort((p, q) => p.best - q.best)[0] ?? traces[0]] : traces;
@@ -378,7 +378,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
     if (best < w.range) {
       const hit = surfaceAt(world, end[0] + d[0] * 0.03, end[1] + d[1] * 0.03, end[2] + d[2] * 0.03);
       const kind = hitEnt ? 'body' : hit === 'grass' || hit === 'water' ? 'earth' : hit;
-      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === 1 ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
+      r.fx.impact(end, hitEnt ? [-d[0], 0.3, -d[2]] : wall ? [wall.nx, wall.ny, wall.nz] : [0, 1, 0], kind, rec.w === SHOTGUN ? 0.6 : w.damage >= 30 ? 1.6 : 0.8);
       if (i === 0) audio.impact(kind, end as Spot);
       if (w.melee && hitEnt) {
         audio.play('thwack', { at: mine ? undefined : (end as Spot), gain: THWACK_GAIN, near: 4, echo: 0.1 });

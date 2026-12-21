@@ -1,4 +1,4 @@
-import { ANVIL, HUSH, MARKSMAN, PISTOL, SMG, SNIPER, TRIAD } from '../combat.ts';
+import { ANVIL, HUSH, MARKSMAN, PISTOL, RIFLE, SHOTGUN, SMG, SNIPER, TRIAD, WEAPONS } from '../combat.ts';
 import { ATTACK, DEFEND, money } from './rules.ts';
 
 // What one player carries from round to round. `prim` is -1 with no main gun.
@@ -20,16 +20,19 @@ export const ARMOR_SHARE = 0.5;
 export type ItemKind = 'prim' | 'sec' | 'armor' | 'helmet' | 'nade' | 'kit';
 export interface Item { name: string; price: number; kind: ItemKind; weapon?: number; side?: number; key: string }
 
+// A gun's row is named by the weapon table, so the two cannot disagree.
+const gun = (row: Omit<Item, 'name'> & { weapon: number }): Item => ({ ...row, name: WEAPONS[row.weapon].name });
+
 // The buy menu, in the order it is drawn. Each row has its own key, so a keyboard can buy without the mouse.
 export const ITEMS: readonly Item[] = [
-  { name: '.50 Hand Cannon', price: 600, kind: 'sec', weapon: ANVIL, key: '1' },
-  { name: 'Crossbow', price: 900, kind: 'sec', weapon: HUSH, key: '2' },
-  { name: '9mm SMG', price: 1200, kind: 'prim', weapon: SMG, key: '3' },
-  { name: '12-Gauge Pump', price: 1300, kind: 'prim', weapon: 1, key: '4' },
-  { name: '5.56 Burst Carbine', price: 2000, kind: 'prim', weapon: TRIAD, key: '5' },
-  { name: '7.62 Assault Rifle', price: 2700, kind: 'prim', weapon: 0, key: '6' },
-  { name: '7.62 Marksman Rifle', price: 3100, kind: 'prim', weapon: MARKSMAN, key: '7' },
-  { name: '.338 Bolt Sniper', price: 4700, kind: 'prim', weapon: SNIPER, key: '8' },
+  gun({ price: 600, kind: 'sec', weapon: ANVIL, key: '1' }),
+  gun({ price: 900, kind: 'sec', weapon: HUSH, key: '2' }),
+  gun({ price: 1200, kind: 'prim', weapon: SMG, key: '3' }),
+  gun({ price: 1300, kind: 'prim', weapon: SHOTGUN, key: '4' }),
+  gun({ price: 2000, kind: 'prim', weapon: TRIAD, key: '5' }),
+  gun({ price: 2700, kind: 'prim', weapon: RIFLE, key: '6' }),
+  gun({ price: 3100, kind: 'prim', weapon: MARKSMAN, key: '7' }),
+  gun({ price: 4700, kind: 'prim', weapon: SNIPER, key: '8' }),
   { name: 'Armour', price: 650, kind: 'armor', key: '9' },
   { name: 'Helmet', price: 350, kind: 'helmet', key: '0' },
   { name: 'Grenade', price: 300, kind: 'nade', key: '-' },
@@ -97,7 +100,7 @@ export function absorb(k: Kit5, dmg: number, head: boolean): number {
   return dmg - taken;
 }
 
-const RIFLES = [0, MARKSMAN, TRIAD];
+const RIFLES = [RIFLE, MARKSMAN, TRIAD];
 const itemOf = (weapon: number): number => ITEMS.findIndex((i) => i.weapon === weapon);
 // A team whose average purse is under this saves: a round of pistols now buys a full set the next.
 export const ECO_LINE = 2000;
@@ -120,7 +123,7 @@ export function botShopping(k: Kit5, side: number, rnd: () => number, teamCash =
       take(HELMET_ITEM);
       take(ARMOR_ITEM);
     } else if (afford(itemOf(SMG), ITEMS[ARMOR_ITEM].price) && !(broke && sim.money < ECO_LINE)) {
-      take(rnd() < 0.5 ? itemOf(SMG) : itemOf(1));
+      take(rnd() < 0.5 ? itemOf(SMG) : itemOf(SHOTGUN));
       take(ARMOR_ITEM);
     } else if (!broke && sim.money >= 1250 && rnd() < 0.5) {
       take(itemOf(ANVIL));

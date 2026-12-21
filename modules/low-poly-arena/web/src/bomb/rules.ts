@@ -1,4 +1,4 @@
-import { BLADE, MELEE, SMG, SNIPER, STAB } from '../combat.ts';
+import { SHOTGUN, SMG, SNIPER, WEAPONS } from '../combat.ts';
 import { GRENADE_KILL } from '../grenades.ts';
 
 // The numbers of the 5v5 charge mode. Nothing here touches a host, so the rules can be tested on their own.
@@ -99,8 +99,8 @@ export function roundOutcome(v: RoundView): { side: number; why: number } | null
 
 // What a kill pays, by the weapon that made it: close and awkward weapons pay more.
 export function killPay(weapon: number): number {
-  if (weapon === MELEE || weapon === BLADE || weapon === STAB) return 1000;
-  if (weapon === 1) return 600;
+  if (WEAPONS[weapon]?.melee) return 1000;
+  if (weapon === SHOTGUN) return 600;
   if (weapon === SMG) return 500;
   if (weapon === SNIPER) return 150;
   if (weapon === GRENADE_KILL) return 300;

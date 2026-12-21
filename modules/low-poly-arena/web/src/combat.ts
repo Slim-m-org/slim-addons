@@ -78,6 +78,8 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Energy Rifle', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7 },
 ];
 
+export const RIFLE = 0;
+export const SHOTGUN = 1;
 export const SNIPER = 2;
 export const PISTOL = 3;
 export const SMG = 4;
@@ -95,6 +97,9 @@ export const CINDER = 15;
 export const COMET = 16;
 export const SUNLANCE = 17;
 // Claimed shot angles travel in these steps: a thousandth of a radian would miss by 20 cm at 200 m.
+// The three that hit in an arc; a strike and a thrust are claimed under their own id but held as the blade.
+export const MELEE_KINDS: readonly number[] = [BLADE, MELEE, STAB];
+
 export const SHOT_ANGLE = 100000;
 
 export function eyeHeight(crouch: boolean): number {

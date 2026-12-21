@@ -7,7 +7,7 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, reloadSeconds, SPINDLE, WEAPONS } from '../combat.ts';
+import { BLADE, reloadSeconds, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
 import { CYCLE, MAG, SHELLS, shellFracs } from '../weapons/phases.ts';
 import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
@@ -373,8 +373,8 @@ export class ViewModel {
     }
     if (!gun.action) return;
     gun.action.position.z = pull * gun.travel;
-    if (this.weapon === 1) this.left.position.z += pull * gun.travel;
-    if (this.weapon === 2 && pull > 0) this.right.position.set(0.05, 0.0, 0.07 + pull * gun.travel);
+    if (this.weapon === SHOTGUN) this.left.position.z += pull * gun.travel;
+    if (this.weapon === SNIPER && pull > 0) this.right.position.set(0.05, 0.0, 0.07 + pull * gun.travel);
   }
 
   resize(aspect: number, fov: number): void {

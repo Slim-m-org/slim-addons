@@ -2,9 +2,12 @@
 import * as look from './looks.ts';
 import type { WeaponSpec } from './spec.ts';
 
+// Bots pick and fire by the spec's `bot` ranges.
+export const BOT_CLOSE = 8.5;
+
 export const SPECS: WeaponSpec[] = [
   {
-    id: 0, cls: 'rifle', voice: { kind: 'gun', takes: 4, secs: 0.42, crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true },
+    id: 0, cls: 'rifle', noCrate: true, voice: { kind: 'gun', takes: 4, secs: 0.42, crack: 1.5, body: [1.7, 1150, 0.04], thump: [1.5, 175, 0.055], tail: [0.5, 1900, 0.075], drive: 1.7, peak: 0.85, action: true },
     mix: { gain: 0.66, near: 7, echo: 0.4 },
     brass: { at: 0.42 },
     reload: { kind: 'mag', rack: 'rack' },
@@ -12,7 +15,7 @@ export const SPECS: WeaponSpec[] = [
     view: { hip: [0.1, -0.105, -0.36], aimZ: -0.15, heavy: 1, look: look.RIFLE },
   },
   {
-    id: 1, cls: 'shotgun', voice: { kind: 'gun', secs: 1.3, crack: 2.4, body: [3.4, 700, 0.11], thump: [4.6, 88, 0.24], tail: [2.2, 850, 0.4], drive: 2.8, peak: 1, action: false, more: 'scatter' },
+    id: 1, cls: 'shotgun', bot: { fireWithin: 11 }, voice: { kind: 'gun', secs: 1.3, crack: 2.4, body: [3.4, 700, 0.11], thump: [4.6, 88, 0.24], tail: [2.2, 850, 0.4], drive: 2.8, peak: 1, action: false, more: 'scatter' },
     mix: { gain: 0.72, near: 10, echo: 0.4 },
     action: { sound: 'pump', gain: 0.4, cycle: 0.5 },
     reload: { kind: 'shells', insert: 'shell', finish: 'pump' },
@@ -20,7 +23,7 @@ export const SPECS: WeaponSpec[] = [
     view: { hip: [0.1, -0.1, -0.37], aimZ: -0.16, heavy: 4.4, flash: 2.1, look: look.PUMP },
   },
   {
-    id: 2, cls: 'sniper', voice: { kind: 'gun', secs: 1.6, crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false },
+    id: 2, cls: 'sniper', bot: { closeBelow: 14 }, voice: { kind: 'gun', secs: 1.6, crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false },
     mix: { gain: 0.78, near: 26, echo: 0.75, late: true },
     action: { sound: 'bolt', gain: 0.36, cycle: 1.05 },
     brass: { at: 0.8 },
@@ -29,7 +32,7 @@ export const SPECS: WeaponSpec[] = [
     view: { hip: [0.105, -0.12, -0.36], aimZ: -0.14, heavy: 2.6, look: look.BOLT_SNIPER },
   },
   {
-    id: 3, cls: 'pistol', voice: { kind: 'gun', secs: 0.5, crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true },
+    id: 3, cls: 'pistol', noCrate: true, voice: { kind: 'gun', secs: 0.5, crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true },
     mix: { gain: 0.58, near: 7, echo: 0.4 },
     brass: { at: 0.3 },
     reload: { kind: 'mag', rack: 'rack' },
@@ -61,28 +64,28 @@ export const SPECS: WeaponSpec[] = [
     view: { hip: [0.105, -0.12, -0.38], aimZ: -0.15, heavy: 1.4, flash: 1.2, look: look.LMG },
   },
   {
-    id: 7, cls: 'knife', voice: { kind: 'blade' },
+    id: 7, cls: 'knife', bot: { fireWithin: 2 }, voice: { kind: 'blade' },
     mix: { gain: 0.85, near: 3, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
     view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 3, look: look.KNIFE },
   },
   {
-    id: 8, cls: 'internal', voice: { kind: 'gun', secs: 0.26, crack: 1, body: [1, 2300, 0.02], thump: [0.7, 300, 0.022], tail: [0.2, 3000, 0.04], drive: 1.5, peak: 0.7, action: false },
+    id: 8, cls: 'internal', noCrate: true, voice: { kind: 'gun', secs: 0.26, crack: 1, body: [1, 2300, 0.02], thump: [0.7, 300, 0.022], tail: [0.2, 3000, 0.04], drive: 1.5, peak: 0.7, action: false },
     mix: { gain: 0.66, near: 7, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
     view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
   },
   {
-    id: 9, cls: 'knife', voice: { kind: 'blade' },
+    id: 9, cls: 'knife', noCrate: true, voice: { kind: 'blade' },
     mix: { gain: 0.9, near: 3, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
     view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
   },
   {
-    id: 10, cls: 'knife', voice: { kind: 'blade' },
+    id: 10, cls: 'knife', noCrate: true, voice: { kind: 'blade' },
     mix: { gain: 0.95, near: 7, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },

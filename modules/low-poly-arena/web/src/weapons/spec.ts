@@ -31,6 +31,10 @@ export type ReloadPlan =
 export interface WeaponSpec {
   id: number;
   cls: WeaponClass;
+  // Never dealt by a crate: the starting gun, and what is never held.
+  noCrate?: true;
+  // Metres: a bot with this in hand swaps to its sidearm inside `closeBelow`, and only fires it within `fireWithin`.
+  bot?: { closeBelow?: number; fireWithin?: number };
   voice: Voice;
   // How loud it is to its owner, the metres it carries at full strength, how much of the room it fills, and whether it arrives after the bullet.
   mix: { gain: number; near: number; echo: number; late?: boolean };
