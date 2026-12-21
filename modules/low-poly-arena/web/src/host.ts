@@ -20,6 +20,7 @@ import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts'
 import { instanceOf, navOf } from './maps.ts';
 import { BOMB_MAP } from './bomb/map.ts';
 import { JUNCTION_MAP } from './bomb/junction.ts';
+import { PINE_MAP } from './creek.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
@@ -27,7 +28,7 @@ import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_JUNCTION, PROTO_SQUARE, MAPS_BEFORE_MK, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_JUNCTION, PROTO_PINE, PROTO_SQUARE, MAPS_BEFORE_MK, PINE_REV, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -73,6 +74,8 @@ export interface HostEnt {
   bz?: boolean;
   // How many maps the page knows, by wire id.
   mk?: number;
+  // The page knows Pine Ridge's river valley.
+  pr?: boolean;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -114,6 +117,9 @@ export interface HostOptions { rnd?: () => number; bots?: number; level?: number
 
 // How far a frozen body may seem to drift in a state before the state is refused.
 const FROZEN_SLACK = 0.5;
+// Where a room goes when a page that cannot play Pine Ridge is in it, and how long the roster says why after a refusal.
+const PINE_FALLBACK = 0;
+const PINE_NOTICE_MS = 5000;
 
 export class Host {
   t = 0;
@@ -136,6 +142,7 @@ export class Host {
   // A switch asked for too soon after the last one; only the newest is kept.
   readonly ballots = new Ballots(this);
   private later: { at: number; go: () => void } | null = null;
+  private pineRefusedAt = -1e9;
   private events: GameEvent[] = [];
   readonly streaks = new Streaks(this);
   private shots: ShotRec[] = [];
@@ -199,8 +206,23 @@ export class Host {
     return this.humans().every((e) => e.stated !== true || (e.mk ?? MAPS_BEFORE_MK) > id);
   }
 
+  // Pine Ridge is left, or was just refused, for a page that cannot play it: the roster says so for a few seconds.
+  private pineWaits(): boolean {
+    return (this.world.id === PINE_MAP || this.t - this.pineRefusedAt < PINE_NOTICE_MS) && this.oldPineHere();
+  }
+
+  // A page from before Pine Ridge's river, which would walk the old valley in a room on the new one.
+  oldPineHere(): boolean {
+    return this.humans().some((e) => e.stated === true && e.pr !== true);
+  }
+
   private playable(id: number): number {
     if (id === SQUARE_MAP && this.oldPageHere()) return FROSTLINE_MAP;
+    if (id === PINE_MAP && this.oldPineHere()) {
+      this.pineRefusedAt = this.t;
+      // Already on Pine Ridge the round under way finishes; only newRound() moves it.
+      return this.world.id;
+    }
     return id === JUNCTION_MAP && !this.allKnow(JUNCTION_MAP) ? BOMB_MAP : id;
   }
 
@@ -208,6 +230,7 @@ export class Host {
   private protoNow(): number {
     if (this.world.id === SQUARE_MAP) return PROTO_SQUARE;
     if (this.world.id === JUNCTION_MAP) return PROTO_JUNCTION;
+    if (this.world.id === PINE_MAP) return PROTO_PINE;
     return this.rules.proto ?? PROTO;
   }
 
@@ -595,8 +618,9 @@ export class Host {
     ent.sq = msg.sq === SQUARE_REV;
     ent.bz = msg.bz === BOMB_REV;
     ent.mk = msg.mk ?? MAPS_BEFORE_MK;
+    ent.pr = msg.pr === PINE_REV;
     // A page that cannot show the map stands in it without anybody at the keys, so nothing waits for it.
-    ent.away = (this.world.id === SQUARE_MAP && !ent.sq) || ent.mk <= this.world.id;
+    ent.away = (this.world.id === SQUARE_MAP && !ent.sq) || (this.world.id === PINE_MAP && !ent.pr) || ent.mk <= this.world.id;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
@@ -848,6 +872,11 @@ export class Host {
       this.setMap(BOMB_MAP, true);
       return;
     }
+    // A duel on Pine Ridge finishes its round, and the next is played where an old page walks the same ground.
+    if (this.world.id === PINE_MAP && this.oldPineHere()) {
+      this.setMap(PINE_FALLBACK, true);
+      return;
+    }
     if (this.mode === MODE_BOMB && this.bombWaits()) {
       this.modeChangedAt = -1e9;
       this.setMode(MODE_FFA);
@@ -891,6 +920,8 @@ export class Host {
     this.t += dt * 1000;
     if (this.later && this.t >= this.later.at) this.later.go();
     this.ballots.step();
+    // With nobody to duel, or only practice bots, a room left on Pine Ridge for an old page waits a whole round or forever.
+    if (this.world.id === PINE_MAP && this.phase === 0 && this.contenders().filter((e) => e.kind === 0).length <= 1 && this.oldPineHere()) this.setMap(PINE_FALLBACK, true);
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0 && !(this.phase === 0 && this.rules.ownClock)) {
@@ -1049,7 +1080,7 @@ export class Host {
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: this.protoNow(), nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), ...(this.mode === MODE_BOMB && !this.allKnow(JUNCTION_MAP) ? { oj: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.protoNow(), nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), ...(this.mode === MODE_BOMB && !this.allKnow(JUNCTION_MAP) ? { oj: 1 } : {}), ...(this.pineWaits() ? { op: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.

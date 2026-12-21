@@ -33,11 +33,13 @@ for (let id = 0; id < MAP_COUNT; id++) {
   test(`map ${id} stays inside its triangle budget`, () => {
     const world = instanceOf(id);
     const raw = mapMeshesOf(world);
-    const start = performance.now();
+    // CPU time, not wall time: under a parallel suite the wall clock measures the other tests too.
+    const start = process.cpuUsage();
     const finish = finishOf(LOOKS[id]);
     const dull = paintGeometry(raw.dull, world, finish, id);
     const metal = paintGeometry(raw.metal, world, finish, id + 50);
-    const ms = performance.now() - start;
+    const used = process.cpuUsage(start);
+    const ms = (used.user + used.system) / 1000;
     const got = { dull: tris(dull.geometry), metal: tris(metal.geometry), glow: tris(raw.glow) };
     for (const k of ['dull', 'metal', 'glow'] as const) assert.ok(got[k] <= CEILING[id][k], `${world.name} ${k}: ${got[k]} > ${CEILING[id][k]}`);
     assert.ok(got.dull > 1000, 'a map with no walls is a broken build');
@@ -46,7 +48,7 @@ for (let id = 0; id < MAP_COUNT; id++) {
     const decal = contactDecal(world, finish);
     const bandTris = decal ? tris(decal) : 0;
     assert.ok(bandTris / (tris(raw.dull) + tris(raw.metal)) <= MAX_BAND, `the contact decal is ${bandTris} triangles`);
-    assert.ok(ms < MAX_PAINT_MS, `painting took ${ms.toFixed(0)} ms`);
+    assert.ok(ms < MAX_PAINT_MS, `painting took ${ms.toFixed(0)} ms of CPU`);
   });
 }
 

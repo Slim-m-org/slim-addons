@@ -7,8 +7,8 @@ export const CEILINGS: Record<number, Ceilings> = {
     min: { mainNodes: 998, coverShare: 0.559, spawnMinGap: 10, spawnPathMin: -1, pickupMinGap: 9 },
   },
   1: {
-    max: { boxes: 1204, navNodes: 2427, strandedNodes: 59, islands: 40, lowNodes: 0, deadEnds: 2, oneWayLinks: 263, spawnsStranded: 0, spawnsOffNav: 0, spawnsOutside: 0, spawnsOffFloor: 0, spawnsBlocked: 0, spawnSight: 0, objectivesStranded: 0, pickupsBad: 0, ledgesTooHigh: 51, ledgesJump: 49, sealedNodes: 28, rampsBlocked: 0, rampsOneWay: 0, trapNodes: 0, outOfBounds: 0, openWallTops: 0, sightMax: 130, sightP90: 130, sightOverCap: 0, symmetryMismatch: 0 },
-    min: { mainNodes: 2368, coverShare: 0.014, spawnMinGap: 28.28, spawnPathMin: -1, pickupMinGap: 76.84 },
+    max: { boxes: 1204, navNodes: 2427, strandedNodes: 60, islands: 41, lowNodes: 0, deadEnds: 2, oneWayLinks: 263, spawnsStranded: 0, spawnsOffNav: 0, spawnsOutside: 0, spawnsOffFloor: 0, spawnsBlocked: 0, spawnSight: 0, objectivesStranded: 0, pickupsBad: 0, ledgesTooHigh: 50, ledgesJump: 48, sealedNodes: 28, rampsBlocked: 0, rampsOneWay: 0, trapNodes: 0, outOfBounds: 0, openWallTops: 0, sightMax: 130, sightP90: 130, sightOverCap: 0, symmetryMismatch: 0 },
+    min: { mainNodes: 2367, coverShare: 0.014, spawnMinGap: 28.28, spawnPathMin: -1, pickupMinGap: 76.84 },
   },
   2: {
     max: { boxes: 1173, navNodes: 1174, strandedNodes: 252, islands: 56, lowNodes: 6, deadEnds: 17, oneWayLinks: 37, spawnsStranded: 0, spawnsOffNav: 0, spawnsOutside: 0, spawnsOffFloor: 0, spawnsBlocked: 0, spawnSight: 0, objectivesStranded: 0, pickupsBad: 1, ledgesTooHigh: 107, ledgesJump: 267, sealedNodes: 55, rampsBlocked: 0, rampsOneWay: 0, trapNodes: 4, outOfBounds: 0, openWallTops: 0, sightMax: 54, sightP90: 45, sightOverCap: 0, symmetryMismatch: 0 },

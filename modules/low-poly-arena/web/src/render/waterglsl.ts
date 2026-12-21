@@ -201,7 +201,9 @@ void main() {
   #if LEVEL >= 2
     body = under * absorb + deep * ( 1.0 - absorb ) * 1.2;
   #else
-    body = mix( vec3( 0.16, 0.2, 0.15 ), vec3( 0.025, 0.12, 0.13 ), smoothstep( 0.0, 1.0, thick ) );
+    body = mix( vec3( 0.17, 0.24, 0.22 ), vec3( 0.03, 0.13, 0.15 ), smoothstep( 0.0, 0.8, thick ) );
+    // Without the scene underneath, a shallow reach seen from above would read as wet gravel; a little sky keeps it water.
+    fres = max( fres, 0.2 );
   #endif
   vec3 c = mix( body, sky, fres );
   c += uSunColor * ( glintLobe * 3.5 + spread * 0.012 ) * ( 0.4 + 0.6 * clear );
@@ -211,7 +213,7 @@ void main() {
   #if LEVEL >= 2
     gl_FragColor = vec4( c, 1.0 );
   #else
-    float alpha = mix( 0.28, 0.92, smoothstep( 0.0, 0.7, thick ) );
+    float alpha = mix( 0.5, 0.93, smoothstep( 0.0, 0.6, thick ) );
     alpha = max( alpha, fres ) * smoothstep( 0.0, 0.07, thick ) * vFlow.z;
     alpha = max( alpha, clamp( foam, 0.0, 1.0 ) * 0.8 * smoothstep( 0.0, 0.05, thick ) * vFlow.z );
     gl_FragColor = vec4( c, alpha );

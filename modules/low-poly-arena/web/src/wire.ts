@@ -8,6 +8,7 @@ import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts'
 import { parseFrame, parseSave, type SvFrame, type SvSave } from './survival/pack.ts';
 import { parseBombFrame, type BombFrame } from './bomb/pack.ts';
 import { PROTO_BOMB } from './bomb/mode.ts';
+import { PINE_MAP } from './creek.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -30,6 +31,8 @@ export interface StateMsg {
   bz?: number;
   // How many maps the page knows; pages from before Kestrel Junction leave it out and know six.
   mk?: number;
+  // The page knows Pine Ridge with its river; pages from before it leave this out.
+  pr?: number;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
   // Reloads begun so far; pages from before it was added leave this out.
@@ -45,6 +48,12 @@ export const PROTO_SQUARE = 11;
 // A room on Kestrel Junction says 13, which a page from before the map reads as another version; new pages take it.
 export const PROTO_JUNCTION = 13;
 
+// A room on Pine Ridge says 14 since the river changed its ground, so a page that knows the old valley reads it as another version.
+export const PROTO_PINE = 14;
+
+// What a page says about the Pine Ridge it knows: 2 is the valley with the river.
+export const PINE_REV = 2;
+
 // The maps a page knows when it does not say: Arena to Quarry Gate.
 export const MAPS_BEFORE_MK = 6;
 
@@ -56,6 +65,9 @@ export const BOMB_REV = 1;
 
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;
+  const map = (roster as { o?: unknown } | null)?.o;
+  // A Pine Ridge room from a host with the old valley would put this page's ground where the host has none.
+  if (Array.isArray(map) && map[0] === PINE_MAP) return pv === PROTO_PINE;
   return pv === PROTO || pv === PROTO_SQUARE || pv === PROTO_BOMB || pv === PROTO_JUNCTION;
 };
 
@@ -132,6 +144,8 @@ export interface RosterMsg {
   ol?: 1;
   // A page in the room cannot play Kestrel Junction, so the next 5v5 match is on Quarry Gate.
   oj?: 1;
+  // A page in the room cannot play Pine Ridge, so the room is not taken there.
+  op?: 1;
   sv?: SvSave;
   // What a mode of rounds keeps for a host that takes over; its own parser reads it.
   rs?: unknown;
@@ -247,6 +261,7 @@ export function parseState(d: unknown): StateMsg | null {
       ...(typeof d.sq === 'number' ? { sq: int(d.sq, 0, 99) } : {}),
       ...(typeof d.bz === 'number' ? { bz: int(d.bz, 0, 99) } : {}),
       ...(typeof d.mk === 'number' ? { mk: int(d.mk, 0, 99) } : {}),
+      ...(typeof d.pr === 'number' ? { pr: int(d.pr, 0, 99) } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
       ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };
@@ -394,6 +409,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       ...(d.nh === 1 ? { nh: 1 as const } : {}),
       ...(d.ol === 1 ? { ol: 1 as const } : {}),
       ...(d.oj === 1 ? { oj: 1 as const } : {}),
+      ...(d.op === 1 ? { op: 1 as const } : {}),
       ...(d.rw === undefined ? {} : { rw: int(d.rw, -1, MAX_SLOTS - 1) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
