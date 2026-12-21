@@ -8,7 +8,7 @@ import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type Bom
 import { BotOrders } from './orders.ts';
 import {
   addMoney, ATTACK, attackersIn, blastAt, BUY_AFTER_MS, BUY_RADIUS, CHARGE_MS, DEFEND, DEFUSE_PAY, DEFUSE_REACH, defuseMs, END_DEFUSE, FREEZE_MS, killPay, LOSS_STEPS, lossPay, matchWinner, PICKUP_REACH, PLANT_MS,
-  PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
+  PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, START_STREAK, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
 } from './rules.ts';
 import { absorb, afterDeath, botShopping, buy, freshKit, loadoutOf, type Kit5 } from './shop.ts';
 import { contenders, evenOutTeams, membersOf } from './sides.ts';
@@ -30,7 +30,7 @@ export class BombMatch {
   round = 1;
   score: [number, number] = [0, 0];
   // Losses in a row for each team, for the loss pay.
-  streak: [number, number] = [0, 0];
+  streak: [number, number] = [START_STREAK, START_STREAK];
   history: number[] = [];
   liveMs = 0;
   carrier = -1;
@@ -73,7 +73,7 @@ export class BombMatch {
     this.phase = PH_WAIT;
     this.round = 1;
     this.score = [0, 0];
-    this.streak = [0, 0];
+    this.streak = [START_STREAK, START_STREAK];
     this.history = [];
     this.kits = new WeakMap();
     this.held = new WeakMap();
@@ -189,7 +189,7 @@ export class BombMatch {
     this.started = true;
     if (sidesChange(this.round)) {
       for (const e of host.ents.values()) this.kits.set(e, freshKit(startMoney(this.round)));
-      this.streak = [0, 0];
+      this.streak = [START_STREAK, START_STREAK];
     }
     host.rebalanceBots();
     evenOutTeams(host);

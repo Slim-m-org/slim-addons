@@ -1137,7 +1137,8 @@ function shotlessRec(r: EntRec): number[] {
 
 export function eventToWire(e: GameEvent): number[] {
   switch (e.k) {
-    case 'kill': return [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
+    // A grenade kill goes as weapon 15 with flag 2, which an older page reads as a plain kill.
+    case 'kill': return e.w === GRENADE_KILL ? [1, e.killer, e.victim, 15, 2] : [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
     case 'hit': return [2, e.shooter, e.victim, e.dmg, e.post ? 4 : (e.head ? 1 : 0) + (e.kill ? 2 : 0)];
     case 'hurt': return [3, e.victim, e.attacker, e.dmg, e.ox, e.oz];
     case 'pickup': return [4, e.idx, e.slot];

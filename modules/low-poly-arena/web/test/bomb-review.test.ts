@@ -9,7 +9,7 @@ import { SMG, ANVIL } from '../src/combat.ts';
 import { matchOf } from '../src/bomb/mode.ts';
 import { SITES } from '../src/bomb/map.ts';
 import { PH_BUY, PH_LIVE, PH_PLANTED, parseBombSave } from '../src/bomb/pack.ts';
-import { ATTACK, DEFEND, FREEZE_MS, LOSS_STEPS, PLANT_MS, ROUND_END_MS, ROUND_MS } from '../src/bomb/rules.ts';
+import { ATTACK, DEFEND, FREEZE_MS, LOSS_STEPS, START_STREAK, PLANT_MS, ROUND_END_MS, ROUND_MS } from '../src/bomb/rules.ts';
 import { botShopping, buy, freshKit, HELMET_ITEM, ITEMS, KIT_ITEM, loadoutOf, NADE_ITEM } from '../src/bomb/shop.ts';
 import { workKind } from '../src/bomb/view.ts';
 import { PLAYING_BIT, setTeamOfEnt, teamOfEnt } from '../src/teams.ts';
@@ -379,13 +379,27 @@ test('a page that is only watching does not cost a bot', () => {
   assert.deepEqual([0, 1].map((t) => onTeam(h, t).length), [5, 5]);
 });
 
-test('a loss streak never counts past the top bonus, so a few wins bring it back down', () => {
+test('a loss streak never counts past the top bonus, so a win steps it down from the cap', () => {
   const { h, m, att, def } = duel();
-  const dt = teamOfEnt(def);
+  const [at, dt] = [teamOfEnt(att), teamOfEnt(def)];
   m.streak = [0, 0];
-  m.streak[teamOfEnt(att)] = LOSS_STEPS;
+  m.streak[at] = LOSS_STEPS;
   live(h);
   run(h, ROUND_MS + 200);
-  assert.equal(m.streak[teamOfEnt(att)], LOSS_STEPS, 'the lost round cannot push it above the cap');
-  assert.equal(m.streak[dt], 0);
+  assert.deepEqual(m.ended, [dt, 3], 'the defenders won on the clock');
+  assert.equal(m.streak[at], LOSS_STEPS, 'a loss at the cap stays at the cap');
+  assert.equal(m.streak[dt], 0, 'a winner with no streak stays at none');
+});
+
+test('each half and overtime starts both teams one loss in', () => {
+  for (const round of [12, 24]) {
+    const { h, m } = duel();
+    m.round = round;
+    m.streak = [3, 0];
+    live(h);
+    run(h, ROUND_MS + 200);
+    run(h, ROUND_END_MS + 100);
+    assert.equal(m.round, round + 1);
+    assert.deepEqual(m.streak, [START_STREAK, START_STREAK], `round ${round + 1}`);
+  }
 });

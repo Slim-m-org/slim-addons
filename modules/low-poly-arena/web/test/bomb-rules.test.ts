@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SMG, WEAPONS } from '../src/combat.ts';
+import { SHOTGUN, SMG } from '../src/combat.ts';
 import { GRENADE_KILL } from '../src/grenades.ts';
 import { SPECS } from '../src/weapons/specs.ts';
 import {
-  ATTACK, attackersIn, beepGap, blastAt, CHARGE_MS, DEFUSE_MS, DEFUSE_PAY, DRUM_MAG, FREEZE_MS, HALF_ROUNDS, KIT_DEFUSE_MS, MAX_MONEY, OT_HALF, OT_MONEY, PLANT_PAY, PLANTED_LOSS_PAY, ROUND_MS, START_MONEY, WIN_ROUNDS, DEFEND, defuseMs, END_BLAST, END_DEFUSE, END_TIME, END_WIPE, halfOf, isOvertime, killPay, lossPay,
+  ATTACK, attackersIn, beepGap, blastAt, CHARGE_MS, DEFUSE_MS, DEFUSE_PAY, FREEZE_MS, HALF_ROUNDS, KIT_DEFUSE_MS, MAX_MONEY, OT_HALF, OT_MONEY, START_STREAK, PLANT_PAY, PLANTED_LOSS_PAY, ROUND_MS, START_MONEY, WIN_ROUNDS, DEFEND, defuseMs, END_BLAST, END_DEFUSE, END_TIME, END_WIPE, halfOf, isOvertime, killPay, lossPay,
   matchWinner, roundOutcome, sidesChange, sideOf, startMoney, winPay, addMoney, type RoundView,
 } from '../src/bomb/rules.ts';
 
@@ -68,33 +68,34 @@ test('pay: wins by how, losses growing with the streak and capped', () => {
 });
 
 test('a kill pays by the class of the weapon, found through the registry', () => {
-  const pay = (cls: string): number[] => SPECS.flatMap((s, i) => (s.cls === cls && i !== GRENADE_KILL ? [killPay(i)] : []));
+  const pay = (cls: string): number[] => SPECS.flatMap((s, i) => (s.cls === cls && s.killPay === undefined ? [killPay(i)] : []));
   assert.ok(pay('knife').length > 0 && pay('knife').every((v) => v === 1500), 'knives pay 1500');
   assert.ok(pay('shotgun').length > 0 && pay('shotgun').every((v) => v === 900), 'shotguns pay 900');
   assert.ok(pay('sniper').length > 0 && pay('sniper').every((v) => v === 100), 'the bolt sniper pays 100');
   assert.equal(killPay(SMG), 600);
   for (const cls of ['rifle', 'carbine', 'pistol', 'revolver', 'marksman', 'lmg', 'chaingun', 'crossbow', 'energy', 'heavy']) {
-    assert.ok(pay(cls).every((v) => v === 300), `${cls} pays 300`);
+    assert.ok(pay(cls).length > 0 && pay(cls).every((v) => v === 300), `${cls} pays 300`);
   }
   assert.equal(killPay(GRENADE_KILL), 300);
 });
 
-test('a submachine gun with a very large drum pays like a rifle', () => {
-  const smg = WEAPONS[SMG];
-  const mag = smg.mag;
-  smg.mag = DRUM_MAG;
-  try {
-    assert.equal(killPay(SMG), 300);
-  } finally {
-    smg.mag = mag;
-  }
-  assert.equal(killPay(SMG), 600);
+test('the auto shotgun pays less than the pump, by a field on its spec', () => {
+  const cinder = SPECS.findIndex((x) => x.killPay !== undefined);
+  assert.ok(cinder >= 0, 'a spec carries an override');
+  assert.equal(SPECS[cinder].cls, 'shotgun');
+  assert.equal(killPay(cinder), 600);
+  assert.equal(killPay(SHOTGUN), 900);
 });
 
 test('the round, charge, defuse and freeze clocks are the competitive ones', () => {
   assert.deepEqual([ROUND_MS, CHARGE_MS, DEFUSE_MS, KIT_DEFUSE_MS, FREEZE_MS], [115000, 40000, 10000, 5000, 15000]);
-  assert.deepEqual([START_MONEY, OT_MONEY, PLANT_PAY, DEFUSE_PAY, PLANTED_LOSS_PAY], [800, 10000, 300, 300, 600]);
+  assert.deepEqual([START_MONEY, OT_MONEY, PLANT_PAY, DEFUSE_PAY, PLANTED_LOSS_PAY], [800, 10000, 300, 300, 800]);
   assert.deepEqual([WIN_ROUNDS, HALF_ROUNDS, OT_HALF], [13, 12, 3]);
+});
+
+test('both teams start a half one loss in, so the first loss pays the second level', () => {
+  assert.equal(START_STREAK, 1);
+  assert.equal(lossPay(START_STREAK), 1900);
 });
 
 test('a charge beeps slower when the fuse is long and quicker as it runs down', () => {

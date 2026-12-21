@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPONS } from '../src/combat.ts';
+import { GRENADE_KILL } from '../src/grenades.ts';
+import { eventToWire } from '../src/host.ts';
 import { cleanName } from '../src/util.ts';
 import { parseCmd, parseRoster, parseShot, parseState, parseWorld } from '../src/wire.ts';
 
@@ -91,4 +93,15 @@ test('names are shortened and stripped of control and direction characters', () 
   assert.equal(cleanName(42), 'Player');
   assert.equal(cleanName('\u200b\u200f'), 'Player');
   assert.equal(Array.from(cleanName('\u{1F600}'.repeat(40))).length, 20);
+});
+
+test('a kill by any weapon, and by a grenade, survives the wire and keeps what it was', () => {
+  for (let w = 0; w < WEAPONS.length; w++) {
+    const got = parseWorld({ ...world(), ev: [eventToWire({ k: 'kill', killer: 0, victim: 3, w, head: true })] });
+    assert.ok(got, `weapon ${w} keeps the frame`);
+    assert.deepEqual(got.ev.map((e) => (e.k === 'kill' ? [e.w, e.head] : null)), [[w, true]]);
+  }
+  const nade = eventToWire({ k: 'kill', killer: 0, victim: 3, w: GRENADE_KILL, head: false });
+  assert.deepEqual(nade, [1, 0, 3, 15, 2], 'an older page reads it as a plain kill of weapon 15');
+  assert.deepEqual(parseWorld({ ...world(), ev: [nade] })!.ev.map((e) => (e.k === 'kill' ? [e.w, e.head] : null)), [[GRENADE_KILL, false]]);
 });

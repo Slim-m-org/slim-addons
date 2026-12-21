@@ -11,8 +11,8 @@ export const THROW_GAP_MS = 700;
 export const BLAST_R = 7.5;
 export const BLAST_MAX = 130;
 export const STEP_S = 1 / 60;
-// The number shown for a grenade in a kill, past every weapon number.
-export const GRENADE_KILL = 15;
+// The number shown for a grenade in a kill, outside every weapon number; on the wire it travels as weapon 15 with a flag.
+export const GRENADE_KILL = 255;
 
 const GRAVITY = 20;
 const RADIUS = 0.11;

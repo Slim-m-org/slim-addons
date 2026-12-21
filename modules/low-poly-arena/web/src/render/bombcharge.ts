@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, type BufferGeometry, type Scene,
+  AdditiveBlending, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, type Object3D, type BufferGeometry, type Scene,
 } from 'three';
 import type { ViewEnt } from '../interp.ts';
 import { PH_PLANTED, type BombFrame } from '../bomb/pack.ts';
@@ -19,6 +19,12 @@ function chargeBody(): BufferGeometry {
   g.bar([0.2, 0.27, 0], [0.2, 0.52, 0], 0.012, 0.01, 5, 0x15181c);
   g.bar([-0.2, 0.05, 0.2], [-0.2, 0.05, 0.3], 0.01, 0.01, 4, 0xc23b2a);
   return g.build();
+}
+
+// Strapped to the carrier's back: the slab stands up with its flat side against them, whichever way they face.
+export function onBack(g: Object3D, c: { x: number; y: number; z: number; yaw: number; crouch: boolean }): void {
+  g.position.set(c.x + Math.sin(c.yaw) * 0.3, c.y + (c.crouch ? 0.55 : 0.85), c.z + Math.cos(c.yaw) * 0.3);
+  g.rotation.set(Math.PI / 2, c.yaw, 0, 'YXZ');
 }
 
 interface Piece { group: Group; lamp: MeshBasicMaterial; glow: Mesh; ring: Mesh }
@@ -61,11 +67,8 @@ export class BombCharge {
     if (!f) return;
     const carrier = f.car >= 0 && f.car !== mySlot ? views.find((v) => v.slot === f.car && v.alive) : undefined;
     if (carrier) {
-      const s = Math.sin(carrier.yaw);
-      const c = Math.cos(carrier.yaw);
       back.group.visible = true;
-      back.group.position.set(carrier.x + s * 0.3, carrier.y + (carrier.crouch ? 0.55 : 0.85), carrier.z + c * 0.3);
-      back.group.rotation.set(Math.PI / 2, carrier.yaw, 0);
+      onBack(back.group, carrier);
       this.glowAt(back, 0.25 + 0.2 * (Math.sin(timeMs / 380) > 0.6 ? 1 : 0), 0xffb53c);
     }
     if (f.drop && !f.pl) {
@@ -92,7 +95,13 @@ export class BombCharge {
   }
 
   dispose(): void {
-    for (const p of Object.values(this.pieces)) this.scene.remove(p.group);
-    this.body.dispose();
+    const seen = new Set<{ dispose(): void }>([this.body, this.bodyMat, this.bulb, this.halo, this.ringGeo]);
+    for (const p of Object.values(this.pieces)) {
+      this.scene.remove(p.group);
+      seen.add(p.lamp);
+      seen.add(p.glow.material as MeshBasicMaterial);
+      seen.add(p.ring.material as MeshBasicMaterial);
+    }
+    for (const d of seen) d.dispose();
   }
 }

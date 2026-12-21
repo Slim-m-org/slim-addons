@@ -33,6 +33,8 @@ export interface WeaponSpec {
   cls: WeaponClass;
   // Never dealt by a crate: the starting gun, and what is never held.
   noCrate?: true;
+  // What a kill with it pays in a mode of rounds, when its class would pay otherwise.
+  killPay?: number;
   // Metres: a bot with this in hand swaps to its sidearm inside `closeBelow`, and only fires it within `fireWithin`.
   bot?: { closeBelow?: number; fireWithin?: number };
   voice: Voice;

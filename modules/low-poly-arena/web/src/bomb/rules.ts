@@ -33,10 +33,12 @@ export const OBJECTIVE_PAY = 3500;
 export const LOSS_PAY = 1400;
 export const LOSS_STEP = 500;
 export const LOSS_STEPS = 4;
+// Both teams begin each half and overtime one loss in, so the loser of the pistol round is paid the second level.
+export const START_STREAK = 1;
 export const PLANT_PAY = 300;
 export const DEFUSE_PAY = 300;
 // Every attacker gets this on top of the loss pay when the charge was down but the round was lost.
-export const PLANTED_LOSS_PAY = 600;
+export const PLANTED_LOSS_PAY = 800;
 
 // Why a round ended: everybody on one side down, the charge went off, it was defused, or the clock ran out with no charge down.
 export const END_WIPE = 0;
@@ -101,14 +103,12 @@ export function roundOutcome(v: RoundView): { side: number; why: number } | null
 // What a kill pays, by the class of the weapon that made it: close and awkward weapons pay more.
 export const KILL_PAY: Readonly<Record<string, number>> = { knife: 1500, shotgun: 900, smg: 600, sniper: 100 };
 export const KILL_PAY_DEFAULT = 300;
-// A submachine gun with a drum this big is a spray weapon and pays like a rifle.
-export const DRUM_MAG = 90;
-
 export function killPay(weapon: number): number {
   if (weapon === GRENADE_KILL) return KILL_PAY_DEFAULT;
-  const cls = SPECS[weapon]?.cls;
+  const spec = SPECS[weapon];
+  const cls = spec?.cls;
+  if (spec?.killPay !== undefined) return spec.killPay;
   if (WEAPONS[weapon]?.melee || cls === 'knife') return KILL_PAY.knife;
-  if (cls === 'smg' && WEAPONS[weapon].mag >= DRUM_MAG) return KILL_PAY_DEFAULT;
   return (cls ? KILL_PAY[cls] : undefined) ?? KILL_PAY_DEFAULT;
 }
 
