@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creekZ, PINE_MAP, riverBed, riverSurface } from '../src/creek.ts';
 import { creekOf } from '../src/creekwater.ts';
-import { EYE_CROUCH, SIM_DT } from '../src/consts.ts';
+import { BOTS_ALONE, EYE_CROUCH, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { MAP_COUNT, worldOf } from '../src/maps.ts';
 import { PINE_REV, PROTO, PROTO_PINE, sameVersion, type StateMsg } from '../src/wire.ts';
@@ -75,10 +75,27 @@ test('the creek field is laid where the ground was cut: every wet row stands ove
   }
 });
 
-const state = (h: Host, peer: string, pr?: number): void => {
+test('a practice bot wades the river on its way about, both ways across', () => {
+  const h = new Host(world, { rnd: mulberry32(1), bots: BOTS_ALONE });
+  h.addHuman('a', 'Ada');
+  state(h, 'a', PINE_REV);
+  const bot = [...h.ents.values()].find((e) => e.kind === 1)!;
+  let wet = 0;
+  let crossings = 0;
+  let side = Math.sign(bot.body.z - creekZ(bot.body.x));
+  for (let i = 0; i < 180 / SIM_DT; i++) {
+    h.step(SIM_DT);
+    if (creek.wet(bot.body.x, bot.body.z)) wet++;
+    const now = Math.sign(bot.body.z - creekZ(bot.body.x));
+    if (now !== 0 && now !== side) [crossings, side] = [crossings + 1, now];
+  }
+  assert.ok(wet > 30 && crossings >= 2, `${wet} ticks in the water, ${crossings} crossings`);
+});
+
+function state(h: Host, peer: string, pr?: number): void {
   const msg: StateMsg = { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: h.byPeer(peer)!.rc, sh: [], mk: MAP_COUNT, ...(pr === undefined ? {} : { pr }) };
   h.handleState(peer, msg);
-};
+}
 
 test('a room on Pine Ridge says its own version, and a page never follows a Pine Ridge room that does not', () => {
   assert.ok(sameVersion({ pv: PROTO_PINE, o: [PINE_MAP, 0, 0] }));
