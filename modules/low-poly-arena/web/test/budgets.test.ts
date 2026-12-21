@@ -8,12 +8,12 @@ import { contactDecal, paintGeometry } from '../src/render/paint.ts';
 
 // Triangles per merged mesh once painted, with 3% headroom; raise one on purpose, never by accident.
 const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
-  { dull: 74000, metal: 22000, glow: 2900 },
+  { dull: 74000, metal: 22000, glow: 3100 },
   { dull: 37800, metal: 1100, glow: 0 },
   { dull: 89000, metal: 163000, glow: 800 },
   { dull: 105000, metal: 12400, glow: 1100 },
   { dull: 99400, metal: 4800, glow: 5400 },
-  { dull: 55000, metal: 15000, glow: 2600 },
+  { dull: 55000, metal: 15000, glow: 2850 },
 ];
 
 // Painting may add this share of triangles, and may take this long a map under a loaded test run; the real cost is about 50 ms.

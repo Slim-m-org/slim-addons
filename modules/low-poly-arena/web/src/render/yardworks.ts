@@ -44,6 +44,8 @@ export function deck(p: Parts, b: Box, r: Rnd): void {
 export function tank(p: Parts, b: Box, hex: number, r: Rnd): void {
   const { x0, x1, y0, y1, z0, z1 } = b;
   const h = y1 - y0;
+  // A core behind the bands, so a shot through a seam meets steel and not the far side.
+  p.metal.block(x0 + 0.08, y0, z0 + 0.08, x1 - 0.08, y1 - 0.02, z1 - 0.08, C.tinDark, Math.min(0.35, (x1 - x0) * 0.1));
   const rings = Math.max(2, Math.round(h / 0.62));
   for (let i = 0; i < rings; i++) {
     const a = y0 + (h * i) / rings;
@@ -52,16 +54,17 @@ export function tank(p: Parts, b: Box, hex: number, r: Rnd): void {
     p.metal.block(x0 + 0.03, a, z0 + 0.03, x1 - 0.03, c, z1 - 0.03, col, Math.min(0.35, (x1 - x0) * 0.1), i % 2 ? 0.03 : -0.03);
   }
   for (const y of [y0, y1 - 0.22]) p.metal.block(x0 - 0.04, y, z0 - 0.04, x1 + 0.04, y + 0.18, z1 + 0.04, C.dark, 0.3);
-  p.metal.block(x0 + 0.25, y1, z0 + 0.25, x1 - 0.25, y1 + 0.12, z1 - 0.25, C.tinDark, 0.1);
-  p.metal.block(x0 + (x1 - x0) / 2 - 0.35, y1 + 0.12, z0 + (z1 - z0) / 2 - 0.35, x0 + (x1 - x0) / 2 + 0.35, y1 + 0.3, z0 + (z1 - z0) / 2 + 0.35, C.steel, 0.06);
+  // Whoever stands on a vessel stands in these, so the lid and the manhole stay under 15 cm.
+  p.metal.block(x0 + 0.25, y1, z0 + 0.25, x1 - 0.25, y1 + 0.05, z1 - 0.25, C.tinDark, 0.02);
+  p.metal.block(x0 + (x1 - x0) / 2 - 0.35, y1 + 0.05, z0 + (z1 - z0) / 2 - 0.35, x0 + (x1 - x0) / 2 + 0.35, y1 + 0.13, z0 + (z1 - z0) / 2 + 0.35, C.steel, 0.03);
   const cx = (x0 + x1) / 2;
   p.metal.bar([x1 + 0.08, y0, z0 + 0.35], [x1 + 0.08, y1 - 0.2, z0 + 0.35], 0.03, 0.03, 5, C.steel);
   p.metal.bar([x1 + 0.08, y0, z0 + 0.7], [x1 + 0.08, y1 - 0.2, z0 + 0.7], 0.03, 0.03, 5, C.steel);
   for (let y = y0 + 0.3; y < y1 - 0.2; y += 0.32) p.metal.bar([x1 + 0.08, y, z0 + 0.35], [x1 + 0.08, y, z0 + 0.7], 0.018, 0.018, 4, C.steel);
   // A valve and a pipe stub at the foot.
-  p.metal.bar([cx, y0 + 0.4, z1], [cx, y0 + 0.4, z1 + 0.55], 0.09, 0.09, 6, C.tinDark);
-  p.metal.bar([cx, y0 + 0.4, z1 + 0.55], [cx + 0.45, y0 + 0.4, z1 + 0.55], 0.09, 0.09, 6, C.tinDark);
-  p.metal.block(cx + 0.4, y0 + 0.28, z1 + 0.5, cx + 0.6, y0 + 0.6, z1 + 0.6, C.hazard, 0.03);
+  p.metal.bar([cx, y0 + 0.4, z1], [cx, y0 + 0.4, z1 + 0.08], 0.05, 0.05, 6, C.tinDark);
+  p.metal.bar([cx, y0 + 0.4, z1 + 0.08], [cx + 0.45, y0 + 0.4, z1 + 0.08], 0.05, 0.05, 6, C.tinDark);
+  p.metal.block(cx + 0.4, y0 + 0.28, z1 + 0.02, cx + 0.6, y0 + 0.6, z1 + 0.13, C.hazard, 0.03);
   p.dull.box(cx - 0.6, y0 + h * 0.62, z0 - 0.006, cx + 0.6, y0 + h * 0.62 + 0.5, z0 - 0.001, C.cream);
 }
 
@@ -84,8 +87,8 @@ export function hopper(p: Parts, b: Box, r: Rnd): void {
   }
   for (const y of [y0 + 0.35, (y0 + y1) / 2, y1 - 0.5]) p.metal.block(x0 - 0.05, y, z0 - 0.05, x1 + 0.05, y + 0.1, z1 + 0.05, C.dark, 0.04);
   p.metal.block(x0 - 0.08, y1 - 0.14, z0 - 0.08, x1 + 0.08, y1 + 0.05, z1 + 0.08, C.tinDark, 0.05);
-  p.metal.block(x0 + w / 2 - 0.4, y1 + 0.05, z0 + d / 2 - 0.4, x0 + w / 2 + 0.4, y1 + 0.25, z0 + d / 2 + 0.4, C.steel, 0.06);
-  p.metal.bar([x0 + 0.5, y1 + 0.05, z1 - 0.5], [x0 + 0.5, y1 + 0.8, z1 - 0.5], 0.04, 0.04, 5, C.steel);
+  p.metal.block(x0 + w / 2 - 0.4, y1 + 0.05, z0 + d / 2 - 0.4, x0 + w / 2 + 0.4, y1 + 0.13, z0 + d / 2 + 0.4, C.steel, 0.03);
+  p.metal.bar([x0 + 0.5, y1 + 0.05, z1 - 0.5], [x0 + 0.5, y1 + 0.14, z1 - 0.5], 0.04, 0.04, 5, C.steel);
   // Salt weep stains down the front.
   for (let i = 0; i < 5; i++) {
     const a = x0 + w * (0.1 + 0.8 * r());
@@ -108,8 +111,8 @@ export function pipe(p: Parts, b: Box, r: Rnd): void {
     else p.metal.block(x0, y0, z0 + a, x1, y1, z0 + c, col, cut);
     if (i > 0) {
       const f = 0.07;
-      if (alongX) p.metal.block(x0 + a - f, y0 - 0.03, z0 - 0.06, x0 + a + f, y1 + 0.03, z1 + 0.06, C.dark, cut);
-      else p.metal.block(x0 - 0.06, y0 - 0.03, z0 + a - f, x1 + 0.06, y1 + 0.03, z0 + a + f, C.dark, cut);
+      if (alongX) p.metal.block(x0 + a - f, y0 - 0.03, z0 - 0.04, x0 + a + f, y1 + 0.03, z1 + 0.04, C.dark, cut);
+      else p.metal.block(x0 - 0.04, y0 - 0.03, z0 + a - f, x1 + 0.04, y1 + 0.03, z0 + a + f, C.dark, cut);
     }
   }
   for (const t of [0.5, len - 0.5]) {
@@ -165,11 +168,12 @@ export function dock(p: Parts, b: Box, r: Rnd): void {
   }
   p.metal.block(x0 - 0.04, y1 - 0.12, z0 - 0.04, x1 + 0.04, y1 + 0.01, z0 + 0.1, C.hazard, 0.02);
   for (let t = x0 + 0.8; t < x1 - 0.6; t += 2.2) {
-    p.dull.block(t, y0 + 0.2, z0 - 0.12, t + 0.5, y0 + 0.7, z0, 0x2a2622, 0.03);
+    p.dull.block(t, y0 + 0.2, z0 - 0.05, t + 0.5, y0 + 0.7, z0, 0x2a2622, 0.02);
     p.dull.box(t + 0.05, y0 + 0.75, z0 - 0.004, t + 0.45, y0 + 0.9, z0, C.cream);
   }
   // Floor stencil: yellow lane edge and a loading mark.
-  for (let t = 0; t < x1 - x0 - 0.5; t += 0.7) flat(p.dull, x0 + t + 0.25, z0 + 0.8, x0 + t + 0.6, z0 + 0.9, y1 + 0.003, C.hazard);
+  const lane = Math.min(0.8, (z1 - z0) * 0.3);
+  for (let t = 0; t < x1 - x0 - 0.5; t += 0.7) flat(p.dull, x0 + t + 0.25, z0 + lane, x0 + t + 0.6, z0 + lane + 0.1, y1 + 0.003, C.hazard);
 }
 
 export function salt(p: Parts, b: Box, r: Rnd): void {

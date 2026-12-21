@@ -1,7 +1,10 @@
 import { Color } from 'three';
 import { kindOf } from '../boxkind.ts';
 import { PALETTE, type Box, type World } from '../world.ts';
-import { crateLite, concreteWall, containerShell, gantrySlab } from './arenaparts.ts';
+import { gantrySlab } from './arenaparts.ts';
+import { alloyCrate, ARENA_CRATE, crate, liteCrate } from './kit/crate.ts';
+import { containerShell } from './kit/container.ts';
+import { concreteWall, faceBlock, faceBox, faceDigit, type Plane } from './kit/wall.ts';
 import type { GeoBuilder } from './geo.ts';
 import { meshesOf, newParts, type MapMeshes, type Parts } from './kit/parts.ts';
 import { rampTrim, tiles, wedge } from './mapmesh.ts';
@@ -31,41 +34,6 @@ function arenaPaint(p: Parts): void {
       paint(-0.09, k * t, 0.09, k * (t + 0.8), 0xc9c6bb);
       paint(k * t, -0.09, k * (t + 0.8), 0.09, 0xc9c6bb);
     }
-  }
-}
-
-function crate(p: Parts, b: Box, teal: boolean): void {
-  const { x0, x1, y0, y1, z0, z1 } = b;
-  const w = 0.12;
-  if (teal) {
-    p.metal.block(x0 + 0.03, y0, z0 + 0.03, x1 - 0.03, y1, z1 - 0.03, 0x2f7f78, 0.05);
-    for (const y of [y0 + 0.08, y1 - 0.2]) p.metal.block(x0 - 0.01, y, z0 - 0.01, x1 + 0.01, y + 0.12, z1 + 0.01, DARK, 0.025);
-    const cx = (x0 + x1) / 2;
-    const cz = (z0 + z1) / 2;
-    const my = (y0 + y1) / 2;
-    for (const s of [-1, 1]) {
-      p.glow.box(cx - 0.22, my - 0.03, s > 0 ? z1 - 0.032 : z0 + 0.02, cx + 0.22, my + 0.03, s > 0 ? z1 - 0.02 : z0 + 0.032, CYAN, 0.8);
-      p.glow.box(s > 0 ? x1 - 0.032 : x0 + 0.02, my - 0.03, cz - 0.22, s > 0 ? x1 - 0.02 : x0 + 0.032, my + 0.03, cz + 0.22, CYAN, 0.8);
-    }
-    return;
-  }
-  const board = 0xa9713d;
-  const frame = 0x83532b;
-  const rows = Math.max(3, Math.round((y1 - y0) / 0.24));
-  for (let i = 0; i < rows; i++) {
-    const a = y0 + ((y1 - y0) * i) / rows;
-    const c = y0 + ((y1 - y0) * (i + 1)) / rows;
-    p.dull.block(x0 + 0.045, a + 0.008, z0 + 0.045, x1 - 0.045, c - 0.008, z1 - 0.045, board, 0.012, ((i * 7) % 5) * 0.05 - 0.1);
-  }
-  const deck = Math.round((x1 - x0) / 0.3);
-  for (let i = 0; i < deck; i++) {
-    const a = x0 + 0.05 + ((x1 - x0 - 0.1) * i) / deck;
-    p.dull.block(a + 0.006, y1 - 0.04, z0 + 0.05, a + (x1 - x0 - 0.1) / deck - 0.006, y1 - 0.005, z1 - 0.05, board, 0.01, ((i * 5) % 4) * 0.06 - 0.06);
-  }
-  for (const x of [x0, x1 - w]) for (const z of [z0, z1 - w]) p.dull.block(x, y0, z, x + w, y1, z + w, frame, 0.015);
-  for (const y of [y0, y1 - w]) {
-    for (const z of [z0, z1 - w]) p.dull.block(x0 + w, y, z + 0.004, x1 - w, y + w, z + w - 0.004, frame, 0.015, 0.06);
-    for (const x of [x0, x1 - w]) p.dull.block(x + 0.004, y, z0 + w, x + w - 0.004, y + w, z1 - w, frame, 0.015, 0.06);
   }
 }
 
@@ -138,6 +106,17 @@ function deck(p: Parts, b: Box): void {
   }
 }
 
+// A lit number on a dark plate on the pilaster at the start of each bay, in the colour of its wall, so a player can say where along the wall they are.
+function bayNumber(p: Parts, plane: Plane, at: number, n: number, wall: number): void {
+  const size = 0.5;
+  const dir = plane.axis === 'z' ? plane.out : -plane.out;
+  const left = dir > 0 ? at - size * 0.3 : at + size * 0.3;
+  const colour = [0xd08a2e, 0x2a8f86, 0xb4532a, 0x3f78a8][wall % 4];
+  faceBlock(p.dull, plane, at - 0.26, at + 0.26, 1.35, 2.15, 0.07, 0x23272d, 0.01, 0, -0.02);
+  faceBox(p.dull, plane, at - 0.26, at + 0.26, 2.15, 2.22, 0.075, colour, -0.02);
+  faceDigit(p.glow, plane, n, left, 1.45, size, 0xfff0d2, 0.055);
+}
+
 // The outer wall seen from inside: panels between buttresses, a kick plate, a light strip and a capped top.
 function perimeter(p: Parts, b: Box, at: number): void {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
@@ -145,12 +124,8 @@ function perimeter(p: Parts, b: Box, at: number): void {
   const s = -Math.sign(inner);
   const half = Math.abs(inner);
   p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y1 - 0.2, b.z1, 0x8b8d8c);
-  const put = (g: GeoBuilder, a: number, c: number, ya: number, yb: number, deep: number, hex: number, cut: number, shade = 0): void => {
-    const d0 = Math.min(inner - s * 0.02, inner + s * deep);
-    const d1 = Math.max(inner - s * 0.02, inner + s * deep);
-    if (alongX) g.block(a, ya, d0, c, yb, d1, hex, cut, shade);
-    else g.block(d0, ya, a, d1, yb, c, hex, cut, shade);
-  };
+  const plane: Plane = { axis: alongX ? 'z' : 'x', at: inner, out: s > 0 ? 1 : -1 };
+  const put = (g: GeoBuilder, a: number, c: number, ya: number, yb: number, deep: number, hex: number, cut: number, shade = 0): void => faceBlock(g, plane, a, c, ya, yb, deep, hex, cut, shade, -0.02);
   const bays = 8;
   const w = (half * 2) / bays;
   for (let i = 0; i < bays; i++) {
@@ -161,6 +136,7 @@ function perimeter(p: Parts, b: Box, at: number): void {
       put(p.dull, a + w / 2 + 0.05, a + w - 0.42, y0, y1, 0.05, 0x9a9b98, 0.04, tone - 0.03);
     }
     put(p.dull, a - 0.32, a + 0.32, 0, 6.8, 0.05, 0x7b7e80, 0.08);
+    bayNumber(p, plane, a, i + 1, at);
     put(p.glow, a + 0.5, a + w - 0.5, 3.42, 3.52, 0.05, (i + at) % 2 ? AMBER : 0xffe2b0, 0.01, 1.5);
     if ((i + at) % 3 === 1) {
       // A vent with slats.
@@ -181,12 +157,13 @@ function perimeter(p: Parts, b: Box, at: number): void {
   else p.metal.block(b.x0 - 0.1, b.y1 - 0.2, b.z0, b.x1 + 0.1, b.y1 + top - 0.201, b.z1, 0x565d65, 0.05);
 }
 
-// Floodlight masts behind the corners, out of reach.
+// Floodlight masts rooted in the corners of the outer wall, which is 1.5 m thick, so each stands on solid ground.
+const WALL_MID = 0.75;
 function masts(p: Parts, half: number): void {
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const x = sx * (half + 3.2);
-      const z = sz * (half + 3.2);
+      const x = sx * (half + WALL_MID);
+      const z = sz * (half + WALL_MID);
       p.metal.bar([x, 0, z], [x, 15, z], 0.28, 0.16, 8, 0x5d646b);
       p.metal.block(x - 1.5, 14.6, z - 0.18, x + 1.5, 14.9, z + 0.18, DARK, 0.04);
       for (let i = -1; i <= 1; i++) {
@@ -222,7 +199,7 @@ export function arenaBuildings(p: Parts, world: World, spawnPads = true): void {
     if (b.ramp || b.hidden) continue;
     switch (kindOf(b)) {
       case 'perimeter': perimeter(p, b, wall++); break;
-      case 'crate': if (b.color === PALETTE.crateLite) crateLite(p, b); else crate(p, b, b.color === PALETTE.crateTeal); break;
+      case 'crate': if (b.color === PALETTE.crateLite) liteCrate(p, b); else if (b.color === PALETTE.crateTeal) alloyCrate(p, b); else crate(p, b, ARENA_CRATE); break;
       case 'container': containerShell(p, b, b.color); break;
       case 'roof': gantrySlab(p, b); break;
       case 'block': case 'parapet': concreteWall(p, b, b.color === PALETTE.parapet); break;
