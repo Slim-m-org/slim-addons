@@ -11,10 +11,11 @@ const VIEWS = {
   3: { overview: [[0, 40, 50], [0, 0, 0]], eye: [[-4, 1.7, 20.6], [0, 1.5, 0]], corner: [[-6, 1.7, 6], [-2.3, 0.4, 0]] },
   4: { overview: [[0, 40, 50], [0, 0, 0]], eye: [[-4.5, 1.7, 15], [0, 1.5, 0]], corner: [[3, 1.7, 12], [7, 0.4, 6]] },
   5: { overview: [[0, 62, 46], [0, 0, -8]], eye: [[0, 2.2, 22], [0, 1.4, -20]], corner: [[-2, 1.8, 10], [5, 0.4, 3]] },
+  6: { overview: [[0, 96, 74], [0, 0, -8]], eye: [[0, 1.7, 26], [0, 2.4, 8]], corner: [[-12.5, 1.6, 5], [6, 1.2, -3]] },
 };
-const MODE_OF = { 3: 2, 4: 2, 5: 4 };
+const MODE_OF = { 3: 2, 4: 2, 5: 4, 6: 4 };
 const QUALITY_NAMES = { 0: 'low', 2: 'high' };
-const maps = (process.env.MAPS ?? '0,1,2,3,4,5').split(',').map(Number);
+const maps = (process.env.MAPS ?? '0,1,2,3,4,5,6').split(',').map(Number);
 const qualities = (process.env.QUALITIES ?? '0,2').split(',').map(Number);
 const tag = process.env.TAG ?? 'run';
 const aim = (from, to) => ({ x: from[0], y: from[1], z: from[2], yaw: Math.atan2(-(to[0] - from[0]), -(to[2] - from[2])), pitch: Math.atan2(to[1] - from[1], Math.hypot(to[0] - from[0], to[2] - from[2])) });
