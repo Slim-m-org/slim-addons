@@ -4,8 +4,8 @@ import {
 } from 'three';
 import { GeoBuilder } from './geo.ts';
 import { NadeView, type NadeVm } from './nadeview.ts';
-import { applyCamo } from './camo.ts';
-import { camoUniforms, patchCamo, setCamoLook } from './camoshader.ts';
+import { applyCamo, detailCamo } from './camo.ts';
+import { CAMO_FACES, camoUniforms, type CamoDetail, patchCamo, setCamoLook } from './camoshader.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
@@ -94,7 +94,7 @@ export class ViewModel {
   private readonly materials: MeshStandardMaterial[];
   private readonly camoLook = camoUniforms();
   private camo = 0;
-  private detail = true;
+  private detail: CamoDetail = CAMO_FACES;
   private t = 0;
   private sunPower = 1;
   private lit = 1;
@@ -190,22 +190,36 @@ export class ViewModel {
     this.probe.intensity = 0.25;
   }
 
-  // Paints every weapon in the hand; 0 takes it off.
+  // The camo on every weapon that comes to hand; 0 takes it off.
   setCamo(id: number): void {
     this.camo = id;
-    for (const g of this.guns) applyCamo(g.group, id);
-    setCamoLook(this.camoLook, id, this.detail);
+    this.dress();
   }
 
-  // At low quality the camo is the per-face colours alone; above it, the per-pixel finish.
-  setDetail(on: boolean): void {
-    this.detail = on;
-    setCamoLook(this.camoLook, this.camo, on);
+  // How much of the camo's finish is drawn, by the quality setting.
+  setDetail(detail: CamoDetail): void {
+    this.detail = detail;
+    this.dress();
+  }
+
+  // Only the gun in hand is painted, so a choice costs one gun's work and not all of theirs.
+  private dress(): void {
+    const { group } = this.guns[this.weapon];
+    applyCamo(group, this.camo);
+    if (this.detail !== CAMO_FACES) detailCamo(group);
+    setCamoLook(this.camoLook, this.camo, this.detail);
+  }
+
+  // How far the gun's own sight stands off the middle of the screen, in metres in front of the eye; endless while no gun is up.
+  get sightOff(): number {
+    if (!this.holder.visible) return Infinity;
+    return Math.hypot(this.holder.position.x, this.holder.position.y + this.guns[this.weapon].sight * SCALE);
   }
 
   private select(w: number): void {
     this.weapon = w;
     this.guns.forEach((g, i) => (g.group.visible = i === w));
+    this.dress();
     this.flash.position.set(0, 0.008, this.guns[w].muzzle - 0.03);
   }
 

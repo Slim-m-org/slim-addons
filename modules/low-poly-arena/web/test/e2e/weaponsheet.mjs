@@ -1,24 +1,27 @@
 // The weapon contact sheets: every weapon held, aimed through each optic class, and every camo on every gun at low and high quality.
-// GPU=1 ~/.slimm-scratch/tools/gpu.sh node test/e2e/weaponsheet.mjs; SHEET_OUT picks the folder, PARTS=held,optics,camo picks the sheets.
+// GPU=1 ~/.slimm-scratch/tools/gpu.sh node test/e2e/weaponsheet.mjs; SHEET_OUT picks the folder, PARTS=checks,held,optics,camo picks the parts; checks alone is the quick run that fails on a broken shader or an unwired sight.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
 
 const OUT = process.env.SHEET_OUT ?? `${SHOTS}/weaponsheet`;
-const PARTS = (process.env.PARTS ?? 'held,optics,camo').split(',');
+const PARTS = (process.env.PARTS ?? 'checks,held,optics,camo').split(',');
 mkdirSync(`${OUT}/cells`, { recursive: true });
 const GUNS = [0, 4, 11, 5, 6, 14, 2, 1, 3, 12, 13, 15, 16, 17];
 const CAMO_GUNS = process.env.CAMO_GUNS ? process.env.CAMO_GUNS.split(',').map(Number) : GUNS;
 const OPTICS = [['dot', 0], ['holo', 14], ['scope', 5], ['sniper', 2]];
 const CAMOS = Array.from({ length: 21 }, (_, i) => i);
+const QUALITIES = process.env.CAMO_Q ? process.env.CAMO_Q.split(',').map(Number) : [0, 1, 2];
 const NAMES = { 0: 'rifle', 1: 'pump', 2: 'sniper', 3: 'pistol', 4: 'smg', 5: 'marksman', 6: 'lmg', 11: 'carbine', 12: 'hand cannon', 13: 'crossbow', 14: 'chaingun', 15: 'auto shotgun', 16: 'heavy rifle', 17: 'energy rifle' };
 const LOW = 0;
+const MEDIUM = 1;
 const HIGH = 2;
 const sheet = (cells, cols, file) => execFileSync('magick', ['montage', ...cells, '-tile', `${cols}x`, '-geometry', '+2+2', '-background', '#111', `${OUT}/${file}`]);
 const label = (file, text) => execFileSync('magick', [file, '-gravity', 'south', '-fill', '#fff', '-undercolor', '#000a', '-pointsize', '15', '-annotate', '+0+4', text, file]);
 
 const r = await rig({ port: Number(process.env.PORT ?? 9491) });
 let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 try {
   const a = await r.open('sheet', 'ua', 'Ada', { width: 960, height: 540 });
   await sleep(3500);
@@ -31,6 +34,39 @@ try {
     await a.eval(`(() => { const m = __arena.session().me; m.weapon = ${w}; m.switchLeft = 0; window.__aim = ${aim}; m.punchP = m.punchY = 0; })()`);
     await sleep(wait);
   };
+
+  if (PARTS.includes('checks')) {
+    const drawn = [];
+    for (const q of [LOW, MEDIUM, HIGH]) {
+      await a.eval(`(() => { __arena.setQuality(${q}); __arena.renderer().vm.setCamo(1); })()`);
+      await hold(0, 0, 900);
+      drawn.push(await a.eval('__arena.renderer().vm.camoLook.uCamoOn.value'));
+    }
+    check(JSON.stringify(drawn) === '[0,1,2]', `the camo's finish follows the quality level: ${JSON.stringify(drawn)}`);
+    for (const c of CAMOS) { await a.eval(`__arena.renderer().vm.setCamo(${c})`); await sleep(120); }
+    const errors = a.logs.filter((l) => /Shader Error|VALIDATE_STATUS|useProgram: program not valid/.test(l.text));
+    check(errors.length === 0, `every camo's shader compiles ${JSON.stringify(errors).slice(0, 600)}`);
+    await a.eval('__arena.renderer().vm.setCamo(0)');
+
+    const reflex = () => a.eval(`(() => { const e = document.querySelector('#reflex'); return !e || e.classList.contains('hidden') ? 0 : Number(e.style.opacity); })()`);
+    const seen = [];
+    for (const aim of [0, 0.7, 1]) { await hold(0, aim, 700); seen.push(await reflex()); }
+    check(seen[0] === 0 && seen[1] === 0 && seen[2] === 1, `the red dot comes with the sight: ${JSON.stringify(seen)}`);
+    await a.eval(`(() => { const h = __arena.session().me.hand; h.step = () => ({}); h.phase = 'cook'; h.cookMs = 500; })()`);
+    await sleep(700);
+    check(await reflex() === 0, 'and goes while a grenade is in hand');
+    await a.shot(`${OUT}/grenade.png`);
+    await a.eval(`(() => { const h = __arena.session().me.hand; delete h.step; h.phase = 'idle'; h.cookMs = 0; })()`);
+
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 420, height: 300, deviceScaleFactor: 1, mobile: false });
+    await hold(2, 1, 900);
+    const over = await a.eval(`(() => { const z = document.querySelector('#scope span').getBoundingClientRect();
+      return [...document.querySelectorAll('#ammo,#vitals,#feed,#score,#minimap,#timer')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.left < z.right && b.right > z.left && b.top < z.bottom && b.bottom > z.top; }).map((e) => e.id); })()`);
+    check(over.length === 0, `the zoom label is clear of the rest at 420x300: ${JSON.stringify(over)}`);
+    await a.shot(`${OUT}/scope-small.png`);
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+  }
 
   if (PARTS.includes('held')) {
     await a.eval(`__arena.setQuality(${HIGH})`);
@@ -65,7 +101,7 @@ try {
   }
 
   if (PARTS.includes('camo')) {
-    for (const q of [LOW, HIGH]) {
+    for (const q of QUALITIES) {
       await a.eval(`__arena.setQuality(${q})`);
       for (const w of CAMO_GUNS) {
         const cells = [];

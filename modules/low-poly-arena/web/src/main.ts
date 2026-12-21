@@ -56,7 +56,7 @@ import type { ShotRec } from './wire.ts';
 import { SurvivalClient } from './survival/client.ts';
 import { BombClient } from './bomb/client.ts';
 import { SPECS } from './weapons/specs.ts';
-import { opticColor } from './ui/reticle.ts';
+import { opticColor, reflexAlpha } from './ui/reticle.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -820,7 +820,7 @@ function frame(nowMs: number): void {
   });
   ui.setKit(session.kit, session.usesKits);
   ui.setScope(scopeFade > 0 && (optic === 'scope' || optic === 'sniper') ? optic : null, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
-  ui.setReflex(optic === 'dot' || optic === 'holo' ? optic : null, opticColor(SPECS[me.weapon]), sighting ? clamp((me.aim - 0.7) / 0.25, 0, 1) : 0);
+  ui.setReflex(optic === 'dot' || optic === 'holo' ? optic : null, opticColor(SPECS[me.weapon]), sighting && me.aim > 0 && !me.hand.busy ? reflexAlpha(r.vm.sightOff) : 0);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 

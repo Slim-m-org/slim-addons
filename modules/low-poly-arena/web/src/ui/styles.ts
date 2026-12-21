@@ -16,7 +16,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cross i:nth-child(4){left:var(--gap,6px);top:-1px;width:8px;height:2px}
 #scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0,transparent 42.6vmin,#05070a 43vmin)}
 #scope svg{position:absolute;left:50%;top:50%;width:86vmin;height:86vmin;transform:translate(-50%,-50%)}
-#scope span{position:absolute;left:calc(50% + 32vmin);top:calc(50% + 32vmin);font:500 13px var(--mono);color:rgba(255,255,255,.55)}
+#scope span{position:absolute;left:calc(50% + 28vmin);top:calc(50% + 5vmin);font:500 13px var(--mono);color:rgba(255,255,255,.55)}
 #reflex{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none}
 #reflex svg{display:block}
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,40,30,0) 45%,rgba(255,40,30,.55) 100%);opacity:0;transition:opacity .5s}

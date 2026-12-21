@@ -79,3 +79,6 @@ export function opticColor(spec: WeaponSpec): number {
   const p = spec.view.look.parts.find((q) => q.part === 'sight');
   return p && (p.kind === 'dot' || p.kind === 'ring') ? p.color : 0xff2a1a;
 }
+
+// How strongly a reflex mark shows with the gun's sight this many metres off the middle of the screen: only once the glass is there to carry it.
+export const reflexAlpha = (sightOff: number): number => Math.min(1, Math.max(0, (0.012 - sightOff) / 0.007));

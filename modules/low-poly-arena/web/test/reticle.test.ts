@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import { SHOT_ANGLE, WEAPONS } from '../src/combat.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { IDLE_INPUT, LocalPlayer } from '../src/player.ts';
-import { lensSvg, opticColor, reflexSvg, reticleMarks } from '../src/ui/reticle.ts';
+import { lensSvg, opticColor, reflexAlpha, reflexSvg, reticleMarks } from '../src/ui/reticle.ts';
 import { CSS } from '../src/ui/styles.ts';
 import { SPECS } from '../src/weapons/specs.ts';
 import type { Optic } from '../src/weapons/spec.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { world } from './room.ts';
+import { Quaternion } from 'three';
+import { ViewModel } from '../src/render/viewmodel.ts';
 
 const SIGHT_OPTICS: Record<string, Optic[]> = { dot: ['dot'], ring: ['holo'], iron: ['irons'], scope: ['scope', 'sniper'], none: ['none'] };
 
@@ -75,4 +77,30 @@ test('an aimed, still shot leaves exactly along the middle of the screen with ev
     assert.ok(Math.abs(res.shots[0].yaw / SHOT_ANGLE - yaw) < 2 / SHOT_ANGLE, `${WEAPONS[s.id].name} yaw`);
     assert.ok(Math.abs(res.shots[0].pitch / SHOT_ANGLE - pitch) < 2 / SHOT_ANGLE, `${WEAPONS[s.id].name} pitch`);
   }
+});
+
+test('the reflex mark shows only once the sight itself is on the middle of the screen', () => {
+  const vm = new ViewModel();
+  const state = { speed: 0, onGround: true, weapon: 0, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, aim: 0, sliding: false, climbing: false, walked: 0, sunlit: 1, motion: 1 };
+  const shown = (s: Partial<Parameters<ViewModel['update']>[1]>, frames = 60): number => {
+    for (let i = 0; i < frames; i++) vm.update(1 / 60, { ...state, ...s }, new Quaternion());
+    return reflexAlpha(vm.sightOff);
+  };
+  for (const weapon of [0, 4, 11, 14, 17]) {
+    assert.equal(shown({ weapon, aim: 0 }), 0, 'from the hip');
+    assert.equal(shown({ weapon, aim: 0.7 }), 0, 'on the way up');
+    assert.equal(shown({ weapon, aim: 1 }), 1, 'aimed');
+    assert.equal(shown({ weapon, aim: 1, speed: 3.4, walked: 1.2 }), 1, 'aimed and walking');
+    assert.equal(shown({ weapon, aim: 1, nade: { phase: 'cook', t: 0.5, cook: 500 } }), 0, 'with a grenade in hand and the gun away');
+    assert.ok(shown({ weapon, aim: 1 }, 3) < 1, 'and not before the gun is back up');
+  }
+});
+
+test('the scope says its zoom beside the lens cross, clear of the ammo count in the corner of a small screen', () => {
+  const [, x, y] = /#scope span\{[^}]*left:calc\(50% \+ (\d+)vmin\);top:calc\(50% \+ (\d+)vmin\)/.exec(CSS)!.map(Number);
+  const [w, h] = [420, 300];
+  const vmin = Math.min(w, h) / 100;
+  assert.ok(h / 2 + y * vmin + 18 < h - 20 - 80, 'above the ammo card');
+  assert.ok(Math.hypot(x + 8, y) < 42, 'inside the lens');
+  assert.ok(w / 2 + x * vmin + 26 < w);
 });
