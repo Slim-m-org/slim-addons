@@ -1,9 +1,18 @@
 // The moments of a reload, in the fraction of it gone. The view model animates by these and the sounds are placed by them, so the two cannot drift apart.
-import { SHELL_LEAD } from '../combat.ts';
+import { SHELL_LEAD, type WeaponDef } from '../combat.ts';
 import type { ReloadPlan, WeaponSpec, Cue } from './spec.ts';
 
+export interface MagPhases { outStart: number; outEnd: number; inStart: number; inEnd: number; pullStart: number; pullPeak: number; pullHold: number; pullEnd: number }
+
 // The magazine comes out over outStart..outEnd, stays away, goes back over inStart..inEnd, and the bolt is worked over pull*.
-export const MAG = { outStart: 0.14, outEnd: 0.32, inStart: 0.5, inEnd: 0.68, pullStart: 0.8, pullPeak: 0.87, pullHold: 0.89, pullEnd: 0.95 } as const;
+export const MAG: MagPhases = { outStart: 0.14, outEnd: 0.32, inStart: 0.5, inEnd: 0.68, pullStart: 0.8, pullPeak: 0.87, pullHold: 0.89, pullEnd: 0.95 };
+
+// A round is still chambered, so nothing is worked: the swap takes the whole reload and the pull never starts.
+export const TACTICAL: MagPhases = { outStart: 0.16, outEnd: 0.38, inStart: 0.58, inEnd: 0.82, pullStart: 2, pullPeak: 2.1, pullHold: 2.2, pullEnd: 2.3 };
+
+// A weapon that has an empty reload works its action only then; any other works it every time.
+export const tactical = (w: WeaponDef, have: number): boolean => (w.empty ?? 0) > 0 && have > 0 && !w.shell;
+export const magPhases = (w: WeaponDef, have: number): MagPhases => (tactical(w, have) ? TACTICAL : MAG);
 
 // The forend stroke that ends a one-at-a-time reload takes this long and finishes as the reload does.
 export const PUMP_LEN = 0.15;
@@ -30,17 +39,18 @@ export function shellFracs(shellSecs: number, secs: number, n: number): { rounds
 // Seconds after a shot when the worked action is at its furthest, which is when it is heard.
 export const actionAt = (cycle: number): number => cycle * ((CYCLE.top + CYCLE.hold) / 2);
 
-export function reloadCues(plan: ReloadPlan | null, secs: number, shells: number, shellSecs = 0, scale = 1): Cue[] {
+export function reloadCues(plan: ReloadPlan | null, secs: number, shells: number, shellSecs = 0, scale = 1, phases: MagPhases = MAG): Cue[] {
   if (!plan) return [];
   if (plan.kind === 'cock') return [{ sound: 'rack', at: plan.cockAt * secs, gain: 0.3 }, { sound: 'magIn', at: plan.loadAt * secs, gain: 0.3 }];
   if (plan.kind === 'shells') {
     const t = shellTimes(shellSecs, secs, shells, scale);
     return [...t.rounds.map((at): Cue => ({ sound: plan.insert, at, gain: 0.34 })), { sound: plan.finish, at: t.pump, gain: 0.42 }];
   }
-  const out: Cue[] = [{ sound: 'magOut', at: (MAG.outStart + 0.02) * secs, gain: 0.4 }];
-  for (let i = 0; i < (plan.loose ?? 0); i++) out.push({ sound: 'shell', at: (MAG.outEnd + ((MAG.inStart - MAG.outEnd) * (i + 1)) / ((plan.loose ?? 0) + 1)) * secs, gain: 0.22 });
-  out.push({ sound: 'magIn', at: (MAG.inEnd - 0.02) * secs, gain: 0.46 });
-  if (plan.rack) out.push({ sound: plan.rack, at: MAG.pullPeak * secs, gain: 0.42 });
+  const p = phases;
+  const out: Cue[] = [{ sound: 'magOut', at: (p.outStart + 0.02) * secs, gain: 0.4 }];
+  for (let i = 0; i < (plan.loose ?? 0); i++) out.push({ sound: 'shell', at: (p.outEnd + ((p.inStart - p.outEnd) * (i + 1)) / ((plan.loose ?? 0) + 1)) * secs, gain: 0.22 });
+  out.push({ sound: 'magIn', at: (p.inEnd - 0.02) * secs, gain: 0.46 });
+  if (plan.rack && p.pullPeak <= 1) out.push({ sound: plan.rack, at: p.pullPeak * secs, gain: 0.42 });
   return out;
 }
 

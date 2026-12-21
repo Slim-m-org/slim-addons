@@ -4,7 +4,7 @@ import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotN
 import { aliasOf, FALLBACK } from './sound/aliases.ts';
 import { Loops } from './sound/loops.ts';
 import { Pending } from './sound/pending.ts';
-import { drawCue, reloadCues, shotCues } from './weapons/phases.ts';
+import { drawCue, magPhases, reloadCues, shotCues } from './weapons/phases.ts';
 import { SPECS } from './weapons/specs.ts';
 import { behindOpen, hallOf } from './sound/place.ts';
 import { Samples } from './sound/samples.ts';
@@ -406,10 +406,10 @@ export class Audio3 {
   }
 
   // `shells` rounds go in one at a time for a gun that loads that way; the rest of the guns swap a magazine.
-  reload(weapon: number, secs: number, shells = 0, scale = 1): void {
+  reload(weapon: number, secs: number, shells = 0, scale = 1, have = 0): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0, scale)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
+    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0, scale, magPhases(WEAPONS[weapon], have))) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
   }
 
   // The weapon in hand changed: nothing of the old one's reload or action may still sound, and the new one is heard coming up.

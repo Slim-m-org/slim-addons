@@ -1,5 +1,5 @@
 import { SIM_DT } from './consts.ts';
-import { BLADE, breathSteady, breathSway, eyeHeight, kickScale, loadedBy, looseness, MELEE, reloadSeconds, RIFLE, SHOT_ANGLE, shotGap, SHOTGUN, STAB, type WeaponDef, WEAPONS } from './combat.ts';
+import { BLADE, breathSteady, breathSway, eyeHeight, kickScale, loadedBy, looseness, MELEE, reloadFor, RIFLE, SHOT_ANGLE, shotGap, SHOTGUN, STAB, type WeaponDef, WEAPONS } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
 import { BLADE_PACE, lungeOf, LUNGE_CONE, LUNGE_SEEK, Melee } from './melee.ts';
@@ -9,6 +9,7 @@ import { clamp } from '../../../../web-shared/src/util.ts';
 import type { ShotClaim } from './wire.ts';
 import type { World } from './world.ts';
 import { ZipRide, type ZipNews } from './zipline.ts';
+import { recoilStep, recoverRate } from './weapons/recoil.ts';
 
 export interface PlayerInput {
   fwd: number;
@@ -256,12 +257,13 @@ export class LocalPlayer {
     return breathSteady(this.aimedFor);
   }
 
-  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
+  // The weapon's own pattern for the first shots of a held trigger, so it can be learned, then a cone.
   private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
     const handling = kickScale(w, this.burst, sinceLast);
-    this.kickP += Math.min(w.kick + w.climb * this.burst, w.kick * 2) * steady * handling * (0.9 + rnd() * 0.2);
-    this.kickY += w.sway * steady * handling * (Math.sin(this.burst * 0.55 + 0.4) + (rnd() - 0.5) * 0.8);
+    const [up, side] = recoilStep(w, this.burst, rnd);
+    this.kickP += up * steady * handling;
+    this.kickY += side * steady * handling;
     this.burst++;
   }
 
@@ -271,8 +273,9 @@ export class LocalPlayer {
     this.punchY += this.kickY * push;
     this.kickP -= this.kickP * push;
     this.kickY -= this.kickY * push;
-    const settling = nowMs - this.lastFireMs > WEAPONS[this.weapon].interval * 1000 + 40 || WEAPONS[this.weapon].interval > 0.5;
-    const ease = Math.exp(-(settling ? 7 : 1.2) * dt);
+    const w = WEAPONS[this.weapon];
+    const settling = nowMs - this.lastFireMs > w.interval * 1000 + 40 || w.interval > 0.5;
+    const ease = Math.exp(-(settling ? recoverRate(w) : 1.2) * dt);
     this.punchP *= ease;
     this.punchY *= ease;
   }
@@ -317,7 +320,7 @@ export class LocalPlayer {
     this.readyAtMs = nowMs + shotGap(w, this.burst, this.burstLeft) * 1000;
     this.pressedMs = -1e9;
     const o = this.muzzleLine();
-    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
+    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround, this.body.crouch) * Math.PI) / 180;
     const turn = rnd() * Math.PI * 2;
     const miss = Math.sqrt(rnd()) * loose;
     res.shots.push({
@@ -386,7 +389,7 @@ export class LocalPlayer {
         this.reloadLeft = 0;
       }
     } else if (!handsFull && (input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
-      this.reloadLen = reloadSeconds(w, this.mag[this.weapon]) * this.reloadScale;
+      this.reloadLen = reloadFor(w, this.mag[this.weapon]) * this.reloadScale;
       this.reloadLeft = this.reloadLen;
       this.reloadedFor = 0;
       this.reloads = (this.reloads + 1) & 255;

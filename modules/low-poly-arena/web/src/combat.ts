@@ -51,16 +51,26 @@ export interface WeaponDef {
   breath?: number;
   // Metres where a blast is at full strength, at `FALL_MID` of it, and at `FALL_END` of it.
   fall?: [number, number, number];
+  // A bullet's falloff: full damage to the first distance, easing down to the share `floor` of it at the second and staying there.
+  drop?: [number, number, number];
+  // What an arm or leg hit is worth against a body hit.
+  limbMul?: number;
+  // Seconds a reload from an empty magazine adds for working the action; the host never waits for it.
+  empty?: number;
+  // How many shots of a held trigger follow the weapon's own learnable climb before the kick scatters in a cone.
+  pattern?: number;
+  // How quickly, per second, the view settles back after the shooting stops.
+  recover?: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
-  { name: '7.62 Assault Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.3, moveDeg: 0.7 },
-  { name: '12-Gauge Pump', damage: 12, pellets: 14, spreadDeg: 2.7, interval: 0.6, mag: 6, reserve: 42, reload: 2, range: 40, headMul: 1.4, kick: 5, climb: 0, sway: 0.9, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6, shell: 0.3, fall: [6, 11, 18] },
-  { name: '.338 Bolt Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2, breath: 1.4, draw: 0.5 },
-  { name: '9mm Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9, pace: 1.05, aimSecs: 0.1, draw: 0.12 },
-  { name: '9mm SMG', damage: 9, pellets: 1, spreadDeg: 0.7, interval: 0.065, mag: 45, reserve: 225, reload: 1.2, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7, pace: 1.12, aimSecs: 0.1, draw: 0.2 },
-  { name: '7.62 Marksman Rifle', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6, calm: 0.55 },
-  { name: 'Belt-fed LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2, pace: 0.88, aimSecs: 0.3, draw: 0.75, steady: { steps: 18, cut: 0.55 } },
+  { name: '7.62 Assault Rifle', damage: 15, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.3, moveDeg: 0.7, drop: [35, 100, 0.75], limbMul: 0.8, empty: 0.4, pattern: 12, recover: 7, pace: 1, aimSecs: 0.16, draw: 0.35 },
+  { name: '12-Gauge Pump', damage: 12, pellets: 14, spreadDeg: 2.7, interval: 0.6, mag: 6, reserve: 42, reload: 2, range: 40, headMul: 1.4, kick: 5, climb: 0, sway: 0.9, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6, shell: 0.3, fall: [6, 11, 18], limbMul: 1, pattern: 1, recover: 5, pace: 0.98, aimSecs: 0.18, draw: 0.4 },
+  { name: '.338 Bolt Sniper', damage: 105, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 20, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2, breath: 1.4, draw: 0.5, limbMul: 0.75, empty: 0.5, pattern: 1, recover: 4, pace: 0.9, aimSecs: 0.28 },
+  { name: '9mm Pistol', damage: 20, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 84, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9, pace: 1.05, aimSecs: 0.1, draw: 0.12, drop: [12, 45, 0.6], limbMul: 0.8, empty: 0.25, pattern: 4, recover: 9 },
+  { name: '9mm SMG', damage: 10, pellets: 1, spreadDeg: 0.7, interval: 0.065, mag: 45, reserve: 225, reload: 1.2, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7, pace: 1.12, aimSecs: 0.1, draw: 0.2, drop: [10, 35, 0.6], limbMul: 0.85, empty: 0.3, pattern: 15, recover: 8 },
+  { name: '7.62 Marksman Rifle', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6, calm: 0.55, drop: [60, 200, 0.8], limbMul: 0.8, empty: 0.4, pattern: 4, recover: 6, pace: 0.95, aimSecs: 0.22, draw: 0.45 },
+  { name: 'Belt-fed LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2, pace: 0.88, aimSecs: 0.3, draw: 0.75, steady: { steps: 18, cut: 0.55 }, drop: [40, 110, 0.8], limbMul: 0.8, empty: 0.6, pattern: 20, recover: 5 },
   { name: 'Combat Knife', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.7, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 46 },
   // Fired by a sentry; no player can hold it.
   { name: 'Sentry Gun', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
@@ -68,14 +78,14 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Quick Strike', damage: 55, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 1, reserve: 0, reload: 0, range: 2.5, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 38 },
   // The blade's heavy thrust on the aim button: slower, a little longer, and it kills.
   { name: 'Knife Thrust', damage: 150, pellets: 1, spreadDeg: 0, interval: 0.95, mag: 1, reserve: 0, reload: 0, range: 3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 40 },
-  { name: '5.56 Burst Carbine', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07 },
-  { name: '.50 Hand Cannon', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
-  { name: 'Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
-  { name: 'Rotary Chaingun', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
+  { name: '5.56 Burst Carbine', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07, drop: [25, 90, 0.7], limbMul: 0.8, empty: 0.35, pattern: 6, recover: 8, pace: 1, aimSecs: 0.16, draw: 0.35 },
+  { name: '.50 Hand Cannon', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5, drop: [20, 70, 0.6], limbMul: 0.8, pattern: 2, recover: 4, pace: 1.03, aimSecs: 0.14, draw: 0.3 },
+  { name: 'Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true, limbMul: 0.8, pattern: 1, recover: 6, pace: 1, aimSecs: 0.2, draw: 0.35 },
+  { name: 'Rotary Chaingun', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 }, drop: [15, 60, 0.55], limbMul: 0.8, pattern: 24, recover: 5, pace: 0.9, aimSecs: 0.3, draw: 0.7 },
   // Three guns that no wall and no kit has: only the mystery crate gives them.
-  { name: 'Auto Shotgun', damage: 13, pellets: 11, spreadDeg: 3, interval: 0.3, mag: 14, reserve: 98, reload: 2.2, range: 40, headMul: 1.4, kick: 3, climb: 0.1, sway: 0.7, auto: true, zoom: [1.15], hipDeg: 0.4, moveDeg: 0.6, fall: [7, 12, 20] },
-  { name: '.50 Heavy Rifle', damage: 190, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 10, reserve: 70, reload: 2.1, range: 300, headMul: 2.2, kick: 3, climb: 0, sway: 0.3, auto: false, zoom: [2], hipDeg: 0.6, moveDeg: 1 },
-  { name: 'Energy Rifle', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7 },
+  { name: 'Auto Shotgun', damage: 13, pellets: 11, spreadDeg: 3, interval: 0.3, mag: 14, reserve: 98, reload: 2.2, range: 40, headMul: 1.4, kick: 3, climb: 0.1, sway: 0.7, auto: true, zoom: [1.15], hipDeg: 0.4, moveDeg: 0.6, fall: [7, 12, 20], limbMul: 1, pattern: 3, recover: 5, pace: 0.97, aimSecs: 0.18, draw: 0.45 },
+  { name: '.50 Heavy Rifle', damage: 190, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 10, reserve: 70, reload: 2.1, range: 300, headMul: 2.2, kick: 3, climb: 0, sway: 0.3, auto: false, zoom: [2], hipDeg: 0.6, moveDeg: 1, limbMul: 0.8, empty: 0.5, pattern: 1, recover: 4, pace: 0.92, aimSecs: 0.24, draw: 0.5 },
+  { name: 'Energy Rifle', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7, drop: [50, 140, 0.8], limbMul: 0.8, pattern: 12, recover: 8, pace: 1, aimSecs: 0.16, draw: 0.35 },
 ];
 
 export const RIFLE = 0;
@@ -180,11 +190,14 @@ export function pelletDirs(yaw: number, pitch: number, seed: number, w: WeaponDe
   return out;
 }
 
+// A crouched shooter on the ground holds this share of the aim error.
+export const CROUCH_SPREAD = 0.7;
+
 // How far from the crosshair a shot may land, in degrees, before the weapon's own spread. The crosshair draws the same number.
-export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean): number {
+export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean, crouch = false): number {
   const hip = w.hipDeg * (onGround ? 1 - aim : 1);
   const move = w.moveDeg * (Math.min(1, speed / SPRINT) * (1 - 0.7 * aim) + (onGround ? 0 : 1));
-  return hip + move;
+  return (hip + move) * (crouch && onGround ? CROUCH_SPREAD : 1);
 }
 
 // A swing lands on whatever is near the line of sight, so it is tested along a small cross of rays and counted once.
@@ -197,8 +210,12 @@ export function strikeDirs(yaw: number, pitch: number): Array<[number, number, n
 const FALL_MID = 0.45;
 const FALL_END = 0.06;
 
-// A blast keeps its full punch to the first distance, is under half by the second and is a sting by the third.
+// A blast keeps its full punch to the first distance, is under half by the second and is a sting by the third; a bullet eases to its floor.
 export function damageAt(w: WeaponDef, dist: number): number {
+  if (w.drop && !w.fall) {
+    const [full, far, floor] = w.drop;
+    return w.damage * (dist <= full ? 1 : dist >= far ? floor : 1 - ((1 - floor) * (dist - full)) / (far - full));
+  }
   if (!w.fall || dist <= w.fall[0]) return w.damage;
   const [full, mid, end] = w.fall;
   if (dist <= mid) return w.damage * (1 - ((1 - FALL_MID) * (dist - full)) / (mid - full));
@@ -221,9 +238,21 @@ export function shotGap(w: WeaponDef, inRow: number, leftInBurst: number): numbe
 // Seconds before the first round of a one-at-a-time reload goes in.
 export const SHELL_LEAD = 0.35;
 
-// How long a reload takes with `have` rounds still in.
+// How long a reload takes with `have` rounds still in, as the host holds anyone to: a tactical reload.
 export function reloadSeconds(w: WeaponDef, have: number): number {
   return w.shell ? Math.min(w.reload, SHELL_LEAD + (w.mag - have) * w.shell) : w.reload;
+}
+
+// What the shooter's own reload takes: an empty magazine also has the action worked, which the host does not wait for so older pages keep up.
+export function reloadFor(w: WeaponDef, have: number): number {
+  return reloadSeconds(w, have) + (empties(w, have) ? w.empty ?? 0 : 0);
+}
+
+export const empties = (w: WeaponDef, have: number): boolean => have === 0 && !w.shell && (w.empty ?? 0) > 0;
+
+// What a hit on each part of a body is worth.
+export function partMul(w: WeaponDef, part: 'head' | 'body' | 'limb'): number {
+  return part === 'head' ? w.headMul : part === 'limb' ? w.limbMul ?? 1 : 1;
 }
 
 // Rounds already in when a shot cuts a one-at-a-time reload short.

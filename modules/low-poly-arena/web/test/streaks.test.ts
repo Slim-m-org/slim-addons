@@ -123,13 +123,14 @@ test('armour takes most of each hit until it runs out', () => {
   b.body.x = 28; b.body.z = 19;
   h.buildSnapshot();
   h.handleState('b', { n: 2, p: [2800, 0, 1900, 0, 0], f: 4, w: 0, rc: b.rc, sh: [aimAt(b, 28, 1.0, 9, 1)] });
-  assert.equal(a.hp, MAX_HP - Math.round(14 * 0.4));
-  assert.equal(Math.round(a.ks!.armor), Math.round(ARMOR_MAX - 14 * 0.6));
+  const rifle = WEAPONS[0].damage;
+  assert.equal(a.hp, MAX_HP - Math.round(rifle * 0.4));
+  assert.equal(Math.round(a.ks!.armor), Math.round(ARMOR_MAX - rifle * 0.6));
   a.ks.armor = 0;
   a.hp = MAX_HP;
   advance(h, 300);
   h.handleState('b', { n: 3, p: [2800, 0, 1900, 0, 0], f: 4, w: 0, rc: b.rc, sh: [aimAt(b, 28, 1.0, 9, 2)] });
-  assert.equal(a.hp, MAX_HP - 14);
+  assert.equal(a.hp, MAX_HP - rifle);
 });
 
 function sentryRoom(): { h: Host; a: HostEnt; b: HostEnt } {

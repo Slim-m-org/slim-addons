@@ -7,7 +7,7 @@ import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
 import { render, SOUNDS } from '../src/sound/bank.ts';
 import { onsetOf } from '../src/sound/onset.ts';
 import { Pending } from '../src/sound/pending.ts';
-import { actionAt, drawCue, MAG, reloadCues, shotCues, PUMP_LEN, shellFracs } from '../src/weapons/phases.ts';
+import { actionAt, drawCue, MAG, magPhases, reloadCues, shotCues, PUMP_LEN, shellFracs, tactical } from '../src/weapons/phases.ts';
 import { SPECS } from '../src/weapons/specs.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
@@ -101,15 +101,15 @@ test('magazine sounds land on the magazine leaving, seating and the bolt', () =>
 
 test('the sounds follow what the view model does on the reload', () => {
   const STILL: VmState = { speed: 0, onGround: true, weapon: 0, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, sliding: false, climbing: false, aim: 0, walked: 0, sunlit: 1, motion: 1 };
-  for (const i of GUNS.filter((g) => SPECS[g].reload?.kind === 'mag' && SPECS[g].view.look.parts.some((p) => p.part === 'magazine' && p.kind !== 'rounds'))) {
+  for (const i of GUNS.filter((g) => SPECS[g].reload?.kind === 'mag' && SPECS[g].view.look.parts.some((p) => p.part === 'magazine' && p.kind !== 'rounds'))) for (const have of [0, WEAPONS[i].mag - 4]) {
     const vm = new ViewModel();
     const inner = vm as unknown as { guns: Array<{ mag: Group; action: Group | null; travel: number }> };
     const at = (frac: number): { mag: number; bolt: number } => {
-      vm.update(1 / 60, { ...STILL, weapon: i, reloadFrac: frac }, new Quaternion());
+      vm.update(1 / 60, { ...STILL, weapon: i, reloadFrac: frac, have }, new Quaternion());
       return { mag: inner.guns[i].mag.position.y, bolt: inner.guns[i].action?.position.z ?? 0 };
     };
     const plan = SPECS[i].reload;
-    const cues = reloadCues(plan, 1, 0);
+    const cues = reloadCues(plan, 1, 0, 0, 1, magPhases(WEAPONS[i], have));
     for (const f of [0.01, 0.05, 0.1]) at(f);
     const out = cues.find((c) => c.sound === 'magOut')!.at;
     for (let f = 0.1; f < out; f += 0.01) at(f);
@@ -117,7 +117,7 @@ test('the sounds follow what the view model does on the reload', () => {
     const seat = cues.find((c) => c.sound === 'magIn')!.at;
     for (let f = out; f < seat - 0.03; f += 0.01) at(f);
     assert.ok(at(seat).mag > -0.1, `${WEAPONS[i].name} has the magazine back as it is heard going in`);
-    if (inner.guns[i].action && plan?.kind === 'mag' && plan.rack) {
+    if (inner.guns[i].action && plan?.kind === 'mag' && plan.rack && !tactical(WEAPONS[i], have)) {
       const rack = cues.find((c) => c.sound === plan.rack)!.at;
       for (let f = seat; f < rack - 0.02; f += 0.01) at(f);
       assert.ok(at(rack).bolt > inner.guns[i].travel * 0.9, `${WEAPONS[i].name} has the bolt back as it is heard`);

@@ -1,7 +1,7 @@
 import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { HUSH, lineOfSight, looseness, MARKSMAN, reloadFor, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { isWhatsNewOpen, startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
@@ -262,7 +262,7 @@ const fx: SessionFx = {
     const me = session.me;
     const w = WEAPONS[me.weapon];
     const room = w.mag - me.mag[me.weapon];
-    audio.reload(me.weapon, reloadSeconds(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale);
+    audio.reload(me.weapon, reloadFor(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale, me.mag[me.weapon]);
   },
   reloadCut: () => audio.cancelReload(),
   landed: (force) => {
@@ -838,7 +838,7 @@ function frame(nowMs: number): void {
     { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, have: me.mag[me.weapon], shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.body.crouch), fovNow);
   updateHud(w.name);
   bomb.frameUpdate({ views, eye: { x: cam.x, z: cam.z, yaw: cam.yaw }, project: (x, y, z) => r.project(x, y, z), playing: started && !ui.overlayVisible(), showBoard: showScore && session.match.phase === 0 });
   updateStreakHud(cam.yaw, nowMs);
