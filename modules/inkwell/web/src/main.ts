@@ -2,6 +2,7 @@ import '../../../../web-shared/src/hostvisible.js';
 import { CUES } from './audio.ts';
 import { Sound } from '../../../../web-shared/src/sound.ts';
 import { setSeatOrder } from './ui/dom.ts';
+import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
 import { gameOutcome, tookPart } from './stats.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
@@ -164,6 +165,7 @@ function screenFor(): 'start' | 'lobby' | 'play' | 'results' {
   return 'play';
 }
 
+startWhatsNew({ store: () => career.ownStore(), atMenu: () => ['start', 'lobby'].includes(screenFor()) });
 let lastHold = 0;
 let lastScreen = '';
 let lastPhase = '';

@@ -9,6 +9,7 @@ import { inflate } from './inflate.js';
 import { createInput } from './input.js';
 import { KEY } from './keys.js';
 import { createPauseMenu } from './pausemenu.js';
+import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { createAsk } from './progressask.js';
 import { announceEnd, createFailureNotice, createProgress } from './progress.js';
 import { createPrefsSync } from './prefsync.js';
@@ -62,6 +63,18 @@ const relay = openRelay({
   },
 });
 const saves = createSaveStore(relay);
+const failed = (a) => {
+  if (a.error || a.ok === false) throw new Error('store unavailable');
+};
+const seenStore = {
+  get: async (key) => {
+    const a = await relay.storeRead(key);
+    failed(a);
+    return { value: a.d };
+  },
+  set: async (key, value) => failed(await relay.storeWrite(key, value)),
+};
+startWhatsNew({ store: () => (relay.storeLimits ? seenStore : null), atMenu: () => mode === 'start' });
 const progress = createProgress({ saves, ready: firstRead });
 if (!relay.available) firstReadDone();
 const ask = createAsk({ root: $('ask'), text: $('ask-text'), yes: $('ask-yes'), no: $('ask-no') });

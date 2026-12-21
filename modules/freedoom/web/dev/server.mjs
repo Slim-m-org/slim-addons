@@ -395,6 +395,7 @@ export function startServer(opts = {}) {
     server,
     stats,
     rooms,
+    store,
     listen: (port = 0) => new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server.address().port))),
     close: () => {
       for (const s of sockets) s.destroy();

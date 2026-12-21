@@ -33,6 +33,18 @@ export class StoreStandIn {
     return { t: 'store', id: msg.id, ok: body.error === undefined, ...body };
   }
 
+  /** For tests: puts a value in a member's own store without a socket. */
+  seed(user, key, value) {
+    this.rows = this.rows.filter((r) => !(r.user === user && !r.shared && r.key === key));
+    this.rows.push({ user, name: user, shared: false, key, text: JSON.stringify(value), ver: ++this.version, n: ++this.n });
+  }
+
+  /** For tests: what a member's own store holds under `key`, or null. */
+  peek(user, key) {
+    const row = this.rows.find((r) => r.user === user && !r.shared && r.key === key);
+    return row ? JSON.parse(row.text) : null;
+  }
+
   /** The budget belongs to the member, so a new connection does not refill it. */
   spend(user) {
     const now = Date.now();

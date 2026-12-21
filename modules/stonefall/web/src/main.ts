@@ -21,6 +21,7 @@ import { Renderer } from './render.ts';
 import type { MainModel, RenderModel } from './render.ts';
 import { Session } from './session.ts';
 import { cleanBest, plausible } from './prefs.ts';
+import { startWhatsNew, type SeenStore } from '../../../../web-shared/src/whatsnew.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 import { Ui } from './ui.ts';
 import type { UiModel } from './ui-views.ts';
@@ -82,6 +83,7 @@ const store = createStore((frame: unknown) => {
   if (!net) throw new Error('no connection');
   net.store(frame);
 }) as unknown as StoreApi & { receive(f: unknown): boolean; closed(): void };
+startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screen === 'start' });
 
 const fx = new Fx({ sound: (n, a, b) => { if (!quiet) audio.play(n, a, b); } }, () => C.ROWS);
 const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; });

@@ -11,7 +11,7 @@ const r = await rig();
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
 // The note and its button sit wholly inside the window.
-const fits = `(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const c = q('.wn-card'); const b = q('.wn-card .ui-btn'); return c.top >= 0 && c.left >= 0 && c.bottom <= innerHeight && c.right <= innerWidth && b.bottom <= c.bottom && b.height >= 28; })()`;
+const fits = `(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const c = q('.wn-card'); const b = q('.wn-btn'); return c.top >= 0 && c.left >= 0 && c.bottom <= innerHeight && c.right <= innerWidth && b.bottom <= c.bottom && b.height >= 28; })()`;
 try {
   const first = await r.open('wn', 'new', 'Ada');
   await seated(first);
@@ -26,7 +26,7 @@ try {
   check(!!(await waitFor(stale, NOTE, 10000)), 'a stale stored version shows the note');
   check(await stale.eval('document.querySelector(".wn-title").textContent') === `What's new in ${version}`, 'titled with the version');
   check(await stale.eval('document.querySelectorAll(".wn-list li").length') > 0, 'with the change lines');
-  check(await stale.eval('document.activeElement === document.querySelector(".wn-card .ui-btn")'), 'the button has the focus');
+  check(await stale.eval('document.activeElement === document.querySelector(".wn-btn")'), 'the button has the focus');
   check(r.srv.store.peek('old', KEY) === version, 'the version is stored when the note appears');
   await stale.shot(`${SHOTS}/whatsnew-desktop.png`);
   await stale.key('Escape');
@@ -57,7 +57,7 @@ try {
   await seated(small);
   await waitFor(small, NOTE, 10000);
   check(await small.eval(fits), 'it fits at 664x390');
-  await small.eval('document.querySelector(".wn-card .ui-btn").click()');
+  await small.eval('document.querySelector(".wn-btn").click()');
   check(!(await small.eval(NOTE)), 'Got it closes it');
 
   for (const p of [first, again, tap, small]) check(errorsOf(p).length === 0, `${p.name} console is clean`);
