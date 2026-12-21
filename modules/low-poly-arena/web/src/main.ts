@@ -1003,7 +1003,19 @@ function updatePerf(nowMs: number): void {
 }
 
 function exposeTestHooks(): void {
+  let frames = 0;
+  const count = (): void => {
+    frames++;
+    requestAnimationFrame(count);
+  };
+  requestAnimationFrame(count);
+  const stepSim = session.update.bind(session);
   (window as unknown as Record<string, unknown>).__arena = {
+    ready: () => !!renderer && renderer.renderer.info.programs!.length > 0 && frames > 4,
+    frameCount: () => frames,
+    pause: (on: boolean) => {
+      session.update = on ? (): void => undefined : stepSim;
+    },
     session: () => session,
     stations: () => STATIONS,
     net: () => net,

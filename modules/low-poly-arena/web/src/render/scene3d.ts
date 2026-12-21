@@ -1,6 +1,6 @@
 import { TEAM_DEFS } from '../teamdefs.ts';
 import {
-  Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  Color, DirectionalLight, Group, LightProbe, Mesh, Vector2, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
   type BufferGeometry, type InstancedMesh, type Object3D, type Texture,
 } from 'three';
 import type { ViewEnt } from '../interp.ts';
@@ -13,7 +13,10 @@ import { Adaptive } from '../perf.ts';
 import { NadeRenderer } from './nades.ts';
 import { buildZiplines } from './zipmesh.ts';
 import type { NadePose } from '../nadefield.ts';
-import { LOOKS, skyHarmonics } from './looks.ts';
+import { setEdgeLift } from './geo.ts';
+import { LOOKS, finishOf, skyHarmonics } from './looks.ts';
+import { MapMaterials } from './materials.ts';
+import { paintGeometry } from './paint.ts';
 import { buildMap } from './mapmesh.ts';
 import { buildYardMesh } from './yardmesh.ts';
 import { buildDesert, buildDust } from './yardscape.ts';
@@ -42,15 +45,17 @@ export interface QualityLevel {
   water: WaterLevel;
   // Sun shadows, occlusion and mirrors worked out by following rays through the map.
   traced?: boolean;
+  // Triplanar detail on the map's surfaces.
+  detail: boolean;
   label: string;
 }
 
 export const QUALITY: QualityLevel[] = [
-  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, label: 'Low' },
-  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, label: 'Medium' },
-  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, label: 'High' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, label: 'Ultra' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, label: 'Ray traced' },
+  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, detail: false, label: 'Low' },
+  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, detail: true, label: 'Medium' },
+  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, detail: true, label: 'High' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, detail: true, label: 'Ultra' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, detail: true, label: 'Ray traced' },
 ];
 
 export const TRACED_LEVEL = QUALITY.length - 1;
@@ -96,6 +101,7 @@ export class Renderer3D {
   private casters: Mesh[] = [];
   private traceGeo: BufferGeometry[] = [];
   private map = new Group();
+  private mats: MapMaterials | null = null;
   private forest: ForestView | null = null;
   private survival: SurvivalView | null = null;
   private foeViews: FoeView[] = [];
@@ -165,10 +171,15 @@ export class Renderer3D {
 
     this.map = new Group();
     const yard = world.id === 2;
-    const built = yard ? buildYardMesh(world) : buildMap(world);
-    const dull = new Mesh(built.dull, dress(new MeshLambertMaterial({ vertexColors: true }), { grain: world.terrain ? 0.4 : 0.5 }));
-    const metal = new Mesh(built.metal, dress(new MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.45 }), { grain: 0.35 }));
-    const glow = new Mesh(built.glow, new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2) }));
+    const finish = finishOf(look);
+    setEdgeLift(finish.wear);
+    const raw = yard ? buildYardMesh(world) : buildMap(world);
+    const built = { dull: paintGeometry(raw.dull, world, finish, world.id).geometry, metal: paintGeometry(raw.metal, world, finish, world.id + 50).geometry, glow: raw.glow };
+    for (const g of [raw.dull, raw.metal]) g.dispose();
+    this.mats = new MapMaterials({ terrain: !!world.terrain, finish, detail: QUALITY[this.quality].detail });
+    const dull = new Mesh(built.dull, this.mats.dull);
+    const metal = new Mesh(built.metal, this.mats.metal);
+    const glow = new Mesh(built.glow, this.mats.glow);
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
     this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
     if (yard) this.map.add(buildDust());
@@ -245,6 +256,7 @@ export class Renderer3D {
       this.rays = null;
     }
     this.setTracedCasting();
+    this.mats?.setDetail(q.detail);
     this.post.traced = traced;
     if (this.forest) {
       this.forest.water.setLevel(q.water);

@@ -1,8 +1,15 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { startServer } from '../../dev/server.mjs';
 import { startNetem } from '../../dev/netem.mjs';
 import { launchChrome, openPage, sleep } from './cdp.mjs';
 
-export const SHOTS = process.env.SHOTS ?? '/home/npc/.slimm-scratch/wa-game/shots';
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// Pictures go to SHOTS when set, else to a folder next to this file that git ignores.
+export const SHOTS = process.env.SHOTS ?? join(HERE, 'shots');
 
 // GPU=1 draws with the machine's own graphics card instead of the software renderer.
 const GPU = process.env.GPU ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--disable-software-rasterizer'] : [];
@@ -54,9 +61,135 @@ export async function rig({ port = Number(process.env.PORT ?? 9333), size = '128
 export async function agree(pages, patch) {
   const s = '__arena.session()';
   await pages[0].eval(`${s}.suggest({ mode: ${s}.mode, map: ${s}.world.id, bots: ${s}.bots, level: ${s}.level, ...${JSON.stringify(patch)} })`);
-  await sleep(700);
-  for (const p of pages.slice(1)) await p.eval(`${s}.ballot && ${s}.vote(${s}.ballot.id, true)`);
-  await sleep(700);
+  for (const p of pages.slice(1)) {
+    await waitFor(p, `!!${s}.ballot`, 5000);
+    await p.eval(`${s}.ballot && ${s}.vote(${s}.ballot.id, true)`);
+  }
+  await waitFor(pages[0], `!${s}.ballot`, 5000);
+}
+
+// Polls an expression in the page until it is truthy; resolves to its value, or null after `ms`.
+export async function waitFor(page, expr, ms = 10000, step = 100) {
+  for (let t = 0; t < ms; t += step) {
+    const v = await page.eval(expr);
+    if (v) return v;
+    await sleep(step);
+  }
+  return null;
+}
+
+// Resolves after the page has drawn `n` more animation frames.
+export const frames = (page, n = 2) => page.eval(`new Promise((ok) => { let k = 0; const f = () => (++k >= ${n} ? ok(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
+
+// The world is built, the shaders are compiled and frames keep arriving.
+export async function ready(page, ms = 30000) {
+  if (!(await waitFor(page, 'window.__arena && __arena.ready()', ms))) throw new Error('the page never became ready');
+  const before = await page.eval('__arena.frameCount()');
+  await frames(page, 3);
+  if ((await page.eval('__arena.frameCount()')) <= before) throw new Error('the page stopped drawing');
+}
+
+// Decodes an 8 bit PNG from the browser into { w, h, px } with four bytes a pixel.
+export function decodePng(buf) {
+  let at = 8;
+  let head = null;
+  const data = [];
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at);
+    const kind = buf.toString('latin1', at + 4, at + 8);
+    if (kind === 'IHDR') head = { w: buf.readUInt32BE(at + 8), h: buf.readUInt32BE(at + 12), depth: buf[at + 16], type: buf[at + 17] };
+    if (kind === 'IDAT') data.push(buf.subarray(at + 8, at + 8 + len));
+    at += 12 + len;
+  }
+  if (!head || head.depth !== 8 || (head.type !== 6 && head.type !== 2)) throw new Error('only 8 bit RGB or RGBA pictures');
+  const bpp = head.type === 6 ? 4 : 3;
+  const stride = head.w * bpp;
+  const raw = inflateSync(Buffer.concat(data));
+  const out = Buffer.alloc(head.h * stride);
+  for (let y = 0; y < head.h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const cur = raw[y * (stride + 1) + 1 + x];
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= bpp && y > 0 ? out[(y - 1) * stride + x - bpp] : 0;
+      const pa = Math.abs(b - c);
+      const pb = Math.abs(a - c);
+      const pc = Math.abs(a + b - 2 * c);
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+      out[y * stride + x] = (cur + pred) & 255;
+    }
+  }
+  return { w: head.w, h: head.h, bpp, px: out };
+}
+
+// Luma statistics of a region (default the whole picture): mean and spread, the share clipped to black or white, and a 4 by 4 grid of means.
+export function statsOf(png, region = [0, 0, 1, 1]) {
+  const x0 = Math.floor(region[0] * png.w);
+  const y0 = Math.floor(region[1] * png.h);
+  const x1 = Math.max(x0 + 1, Math.floor(region[2] * png.w));
+  const y1 = Math.max(y0 + 1, Math.floor(region[3] * png.h));
+  const grid = Array.from({ length: 16 }, () => [0, 0]);
+  let sum = 0;
+  let sq = 0;
+  let black = 0;
+  let white = 0;
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * png.w + x) * png.bpp;
+      const l = (0.2126 * png.px[i] + 0.7152 * png.px[i + 1] + 0.0722 * png.px[i + 2]) / 255;
+      sum += l;
+      sq += l * l;
+      n++;
+      if (l < 0.02) black++;
+      if (l > 0.98) white++;
+      const g = grid[Math.min(3, Math.floor(((y - y0) / (y1 - y0)) * 4)) * 4 + Math.min(3, Math.floor(((x - x0) / (x1 - x0)) * 4))];
+      g[0] += l;
+      g[1]++;
+    }
+  }
+  const mean = sum / n;
+  const r = (v) => Math.round(v * 1e4) / 1e4;
+  return { mean: r(mean), sd: r(Math.sqrt(Math.max(0, sq / n - mean * mean))), black: r(black / n), white: r(white / n), grid: grid.map(([s, c]) => r(s / Math.max(1, c))) };
+}
+
+// Takes a screenshot, optionally saves it, and returns statistics for each region.
+export async function pixelStats(page, regions = { all: [0, 0, 1, 1] }, file = null) {
+  const shot = await page.send('Page.captureScreenshot', { format: 'png' });
+  const buf = Buffer.from(shot.data, 'base64');
+  if (file) writeFileSync(file, buf);
+  const png = decodePng(buf);
+  return Object.fromEntries(Object.entries(regions).map(([k, r]) => [k, statsOf(png, r)]));
+}
+
+export const BACKEND = process.env.GPU ? 'gpu' : 'soft';
+export const GOLDEN = join(HERE, 'golden', BACKEND);
+export const TOLERANCE = { mean: 0.01, sd: 0.01, clip: 0.01, cell: 0.03 };
+
+// Compares statistics with the committed ones in golden/<backend>/<set>.json; UPDATE=1 records them instead. Returns the differences.
+export function expectStats(set, key, stats, tol = TOLERANCE) {
+  const file = join(GOLDEN, `${set}.json`);
+  let all = {};
+  try { all = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ }
+  if (process.env.UPDATE) {
+    all[key] = stats;
+    mkdirSync(GOLDEN, { recursive: true });
+    writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.entries(all).sort()), null, 1)}\n`);
+    return [];
+  }
+  const want = all[key];
+  if (!want) return [`${key}: no golden recorded (run with UPDATE=1)`];
+  const diffs = [];
+  const over = (what, a, b, t) => { if (Math.abs(a - b) > t) diffs.push(`${key} ${what}: ${a} vs ${b}`); };
+  over('mean', stats.mean, want.mean, tol.mean);
+  over('sd', stats.sd, want.sd, tol.sd);
+  over('black', stats.black, want.black, tol.clip);
+  over('white', stats.white, want.white, tol.clip);
+  stats.grid.forEach((v, i) => over(`cell ${i}`, v, want.grid[i], tol.cell));
+  if (want.calls !== undefined && stats.calls > want.calls) diffs.push(`${key} draw calls: ${stats.calls} vs ${want.calls}`);
+  if (want.tris !== undefined && stats.tris > want.tris * 1.03) diffs.push(`${key} triangles: ${stats.tris} vs ${want.tris}`);
+  return diffs;
 }
 
 export const errorsOf = (page) => page.logs.filter((l) => /error|exception/.test(l.type) && !/Unrecognized Content-Security-Policy directive 'webrtc'/.test(l.text));
