@@ -15,6 +15,7 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     ...extra, 'about:blank',
   ], { stdio: 'ignore' });
+  const exited = new Promise((r) => proc.once('exit', r));
   for (let i = 0; i < 60; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/version`);
@@ -27,8 +28,10 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     pid: proc.pid,
     async close() {
       proc.kill('SIGTERM');
-      await sleep(300);
-      rmSync(dir, { recursive: true, force: true });
+      await Promise.race([exited, sleep(5000)]);
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      } catch { /* a helper process still holds the profile; the OS temp cleaner takes it */ }
     },
   };
 }

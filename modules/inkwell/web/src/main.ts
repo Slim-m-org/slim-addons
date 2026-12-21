@@ -195,10 +195,11 @@ function track(): void {
   if (st.turn !== lastTurn) {
     wasGuessed = false;
     lastTurn = st.turn;
+    play.resetTool();
   }
   if (me?.guessed && !wasGuessed && st.phase === 'draw') {
     wasGuessed = true;
-    const elapsed = st.settings.drawSec * 1000 - session.left();
+    const elapsed = (st.total ?? st.settings.drawSec * 1000) - session.left();
     career.stats.solved(me.gain, Math.round(elapsed / 100));
   }
   if (st.phase !== lastPhase) {
