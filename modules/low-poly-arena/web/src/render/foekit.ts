@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Matrix4, Mesh, Vector3, type Bone, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo.ts';
-import type { Shape } from './foekinds.ts';
+import { KINDS, type Shape } from './foekinds.ts';
 import { FIT, SCALE_BASE } from './foeplan.ts';
 
 // Proportions and low poly attachments of every foe, drawn at rest in the model's frame (metres, facing +z, left is +x) and then fixed to their bones.
@@ -27,17 +27,14 @@ const SICK = 0x9aa04a;
 const MID_Z = 0.08;
 const HEAD: V = [-0.01, 1.66, 0.1];
 
-// Bone scales for a kind. The torso's counter-scales keep the neck, shoulders and so the head and arms at their own size.
+// Bone scales for a kind; the torso is scaled uniformly so that the counter-scale on the neck and shoulders cancels it whatever their rest rotation.
 export function shapeModel(model: Object3D, s: Shape): void {
   const bone = (n: string): Bone => model.getObjectByName(n) as Bone;
   bone('Head').scale.setScalar(s.head);
-  const [w, h] = s.torso;
-  bone('Torso').scale.set(w, h, w);
-  for (const n of ['Neck', 'ShoulderL', 'ShoulderR']) bone(n).scale.set(1 / w, 1 / h, 1 / w);
-  for (const side of ['L', 'R']) {
-    for (const n of ['UpperArm', 'LowerArm']) bone(n + side).scale.set(1, s.arms, 1);
-    for (const n of ['UpperLeg', 'LowerLeg']) bone(n + side).scale.set(1, s.legs, 1);
-  }
+  bone('Torso').scale.setScalar(s.torso);
+  for (const n of ['Neck', 'ShoulderL', 'ShoulderR']) bone(n).scale.setScalar(1 / s.torso);
+  // Uniform, so that the bent forearm under it is scaled the same and not sheared; it also thickens or thins the arm with its length.
+  for (const side of ['L', 'R']) bone(`UpperArm${side}`).scale.setScalar(s.arms);
 }
 
 const off = (a: V, x: number, y: number, z: number): V => [a[0] + x, a[1] + y, a[2] + z];
@@ -118,7 +115,7 @@ const pauldrons = (): Piece[] =>
 
 const hornsOf = (): Piece[] =>
   pair(['Head', 'Head'], (g, s) => {
-    curve(g, [[HEAD[0] + s * 0.07, 1.74, 0.08], [HEAD[0] + s * 0.14, 1.8, 0.07], [HEAD[0] + s * 0.22, 1.86, 0.09], [HEAD[0] + s * 0.27, 1.94, 0.15]], 0.045, BONE);
+    curve(g, [[HEAD[0] + s * 0.07, 1.74, 0.08], [HEAD[0] + s * 0.14, 1.8, 0.07], [HEAD[0] + s * 0.2, 1.84, 0.09], [HEAD[0] + s * 0.23, 1.89, 0.13]], 0.045, BONE);
   });
 
 const ribsOf = (): Piece[] => [
@@ -131,10 +128,10 @@ const ribsOf = (): Piece[] => [
 // A spire of light over the head: a tall shard with a crown of shorter ones.
 const spireOf = (): Piece[] => [
   piece('Head', (g) => {
-    spike(g, [HEAD[0], 1.78, HEAD[2]], [HEAD[0], 2.5, HEAD[2]], 0.03, ACID, 5);
+    spike(g, [HEAD[0], 1.78, HEAD[2]], [HEAD[0], 2.12, HEAD[2]], 0.03, ACID, 5);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      spike(g, [HEAD[0] + Math.cos(a) * 0.05, 1.78, HEAD[2] + Math.sin(a) * 0.05], [HEAD[0] + Math.cos(a) * 0.16, 2.08 + 0.05 * (i % 2), HEAD[2] + Math.sin(a) * 0.16], 0.02, ACID, 4);
+      spike(g, [HEAD[0] + Math.cos(a) * 0.05, 1.78, HEAD[2] + Math.sin(a) * 0.05], [HEAD[0] + Math.cos(a) * 0.1, 1.98 + 0.04 * (i % 2), HEAD[2] + Math.sin(a) * 0.1], 0.02, ACID, 4);
     }
   }, 'glow'),
 ];
@@ -173,13 +170,13 @@ const robeOf = (): Piece[] => [
 
 const staffOf = (): Piece[] => [
   piece('LowerArmR', (g) => {
-    g.bar([-0.215, 0.2, 0.14], [-0.215, 1.95, 0.14], 0.02, 0.016, 5, 0x59626b, false);
+    g.bar([-0.215, 0.5, 0.14], [-0.215, 1.6, 0.14], 0.02, 0.016, 5, 0x59626b, false);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      spike(g, [-0.215, 1.95, 0.14], [-0.215 + Math.cos(a) * 0.08, 2.1, 0.14 + Math.sin(a) * 0.08], 0.018, 0x59626b);
+      spike(g, [-0.215, 1.6, 0.14], [-0.215 + Math.cos(a) * 0.06, 1.72, 0.14 + Math.sin(a) * 0.06], 0.016, 0x59626b);
     }
   }),
-  piece('LowerArmR', (g) => sac(g, [-0.215, 2.0, 0.14], [0.06, 0.06, 0.06], ACID), 'glow'),
+  piece('LowerArmR', (g) => sac(g, [-0.215, 1.66, 0.14], [0.055, 0.055, 0.055], ACID), 'glow'),
 ];
 
 const crestOf = (): Piece[] => [...ridge(STONE, 5, 0.17, 0.07), piece('Torso', (g) => g.box(-0.07, 1.26, -0.07, 0.05, 1.36, -0.02, EMBER), 'glow')];
@@ -209,14 +206,14 @@ const KIT: Array<(eye: number) => Piece[]> = [
   (e) => [...RAGS(0x3a3a32), JAW, ...ridge(BONE, 3, 0.1, 0.035), ...eyes(e)],
   (e) => [...crestOf(), ...pauldrons(), piece('Chest', (g) => g.block(-0.16, 1.3, 0.19, 0.14, 1.47, 0.235, DARK_STONE, 0.012)), ...eyes(e)],
   (e) => [...robeOf(), ...staffOf(), ...eyes(e)],
-  (e) => [...bossGear(), JAW, ...eyes(e)],
+  (e) => [...bossGear(), ...eyes(e)],
   (e) => [...ribsOf(), ...spireOf(), JAW, ...eyes(e)],
   (e) => [...sacs(), ...eyes(e)],
   (e) => [...RAGS(0x2e2a44), JAW, ...ridge(MAGENTA, 4, 0.1, 0.04, 'glow'), ...eyes(e)],
 ];
 
 const raw = new Map<number, Piece[]>();
-const rawKit = (kind: number): Piece[] => raw.get(kind) ?? (raw.set(kind, KIT[kind](0)), raw.get(kind)!);
+const rawKit = (kind: number): Piece[] => raw.get(kind) ?? (raw.set(kind, KIT[kind](KINDS[kind].eyes)), raw.get(kind)!);
 
 const cache = new Map<Piece, BufferGeometry>();
 export const geometryOf = (p: Piece): BufferGeometry => {
@@ -245,10 +242,10 @@ function merged(list: Piece[]): Piece[] {
 
 const made = new Map<string, Piece[]>();
 // The pieces a kind wears on a body, the same objects every time so that their geometry is shared.
-export function piecesOf(kind: number, body: number, eye: number): Piece[] {
+export function piecesOf(kind: number, body: number): Piece[] {
   const key = `${kind}.${body}`;
   let out = made.get(key);
-  if (!out) made.set(key, (out = merged([...KIT[kind](eye), ...CLOTHES[body]])));
+  if (!out) made.set(key, (out = merged([...KIT[kind](KINDS[kind].eyes), ...CLOTHES[body]])));
   return out;
 }
 
@@ -260,6 +257,7 @@ export function dressModel(model: Object3D, pieces: Piece[], material: (role: Ro
   for (const p of pieces) {
     const mesh = new Mesh(geometryOf(p), material(p.role));
     mesh.castShadow = false;
+    mesh.name = `${p.bone}|${p.role}`;
     model.add(mesh);
     mesh.updateMatrixWorld(true);
     (model.getObjectByName(p.bone) as Bone).attach(mesh);
@@ -267,7 +265,10 @@ export function dressModel(model: Object3D, pieces: Piece[], material: (role: Ro
 }
 
 // What the box foes wear: the kit's pieces on the given bones that lie wholly inside the hit boxes, put in the host's frame (facing -z, scaled like the hit boxes) about a pivot. Null when there are none.
+const fallbacks = new Map<string, BufferGeometry | null>();
 export function fallbackGeometry(kind: number, scale: V, pivot: V, bones: string[], role: Role, boxes: number[][]): BufferGeometry | null {
+  const key = `${kind}|${pivot.join()}|${bones.join()}|${role}`;
+  if (fallbacks.has(key)) return fallbacks.get(key)!;
   const f = FIT / SCALE_BASE;
   const into = new Matrix4().makeScale(-scale[0] * f, scale[1] * f, -scale[2] * f);
   const about = new Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]);
@@ -285,5 +286,7 @@ export function fallbackGeometry(kind: number, scale: V, pivot: V, bones: string
     .map((p) => geometryOf(p).clone().applyMatrix4(into))
     .filter(fits)
     .map((g) => g.applyMatrix4(about));
-  return geos.length ? mergeGeometries(geos) : null;
+  const out = geos.length ? mergeGeometries(geos) : null;
+  fallbacks.set(key, out);
+  return out;
 }

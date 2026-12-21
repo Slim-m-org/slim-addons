@@ -25,6 +25,9 @@ const PACE_RATE = 5;
 const GAIT_RATE = 6;
 // How much one leg is dragged along, by the foe's number.
 const DRAG = [0, 0.8, 0.3, 1, 0.5];
+// Frostline is lit and snow-lit, so its foes need only a weak rim.
+const FROST_RIM = 0.35;
+const NIGHT_RIM = 0.75;
 const NEAR = 16;
 const MID = 34;
 
@@ -103,7 +106,7 @@ const nudge = (rig: Rig, bone: Bone, x: number, y: number, z: number): void => {
 export class RiggedFoes {
   readonly group = new Group();
   ready = false;
-  private readonly bodies: Array<{ base: Object3D; clips: Map<Clip, AnimationClip>; k: number; colours: Coloured }> = [];
+  private readonly bodies: Array<{ base: Object3D; clips: Map<Clip, AnimationClip>; k: number; colours: Coloured; geo: BufferGeometry }> = [];
   private readonly free: Rig[][] = KINDS.flatMap(() => BODIES.map(() => []));
   private readonly live = new Map<number, Rig>();
   private readonly coloured = new Map<string, BufferGeometry>();
@@ -112,7 +115,7 @@ export class RiggedFoes {
   private clock = 0;
 
   constructor(night: boolean) {
-    this.mats = new FoeMaterials(night);
+    this.mats = new FoeMaterials(night ? NIGHT_RIM : FROST_RIM);
     this.group.visible = false;
     const parse = (b: Uint8Array): Promise<GLTF> => new Promise((ok, bad) => new GLTFLoader().parse(b.slice().buffer, '', ok, bad));
     void Promise.all([parse(clipBytes), ...BODIES.map(parse)]).then(([clips, ...people]) => this.accept(clips.animations, people));
@@ -125,15 +128,18 @@ export class RiggedFoes {
       const clips = new Map<Clip, AnimationClip>();
       for (const a of animations) clips.set(a.name as Clip, lifted(a, k));
       let colours!: Coloured;
+      let geo!: BufferGeometry;
       g.scene.traverse((o) => {
         const m = o as SkinnedMesh;
         if (!m.isSkinnedMesh) return;
         m.geometry.computeBoundingSphere();
         m.geometry.boundingSphere!.radius = 2.4;
         colours = sortColours(m);
+        geo = m.geometry;
       });
-      this.bodies.push({ base: g.scene, clips, k, colours });
+      this.bodies.push({ base: g.scene, clips, k, colours, geo });
     }
+    for (const [kind, cfg] of KINDS.entries()) for (let b = 0; b < this.bodies.length; b++) for (let v = 0; v < cfg.variants; v++) this.colouring(kind, b, v, this.bodies[b].geo);
     this.ready = true;
     this.group.visible = true;
   }
@@ -171,7 +177,7 @@ export class RiggedFoes {
     mesh.userData.plain = mesh.geometry;
     const before = new Set<Object3D>();
     model.traverse((o) => before.add(o));
-    dressModel(model, piecesOf(kind, body, cfg.eyes), (r) => this.role(r));
+    dressModel(model, piecesOf(kind, body), (r) => this.role(r));
     shapeModel(model, cfg.shape);
     const rig = new Rig(model, mesh, kind, cfg, def.clips, body);
     model.traverse((o) => {

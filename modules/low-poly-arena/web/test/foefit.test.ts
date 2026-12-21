@@ -9,7 +9,7 @@ import { shapeModel } from '../src/render/foekit.ts';
 import { FOES, KIND_CRAWLER, KIND_SKITTER } from '../src/survival/foes.ts';
 import { HIT_PAD } from '../src/survival/foehit.ts';
 
-const NEUTRAL: Shape = { head: 1, torso: [1, 1], arms: 1, legs: 1, hunch: 0 };
+const NEUTRAL: Shape = { head: 1, torso: 1, arms: 1, hunch: 0 };
 interface Loaded { scene: Object3D; animations: AnimationClip[] }
 const load = (file: string): Promise<Loaded> => {
   const bytes = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
