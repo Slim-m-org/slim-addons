@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { kindOf } from '../boxkind.ts';
 import { PALETTE, type Box, type World } from '../world.ts';
+import { BAYS, freePlates, type Plate } from './baynumbers.ts';
 import { gantrySlab } from './arenaparts.ts';
 import { alloyCrate, ARENA_CRATE, crate, liteCrate } from './kit/crate.ts';
 import { containerShell } from './kit/container.ts';
@@ -106,19 +107,21 @@ function deck(p: Parts, b: Box): void {
   }
 }
 
-// A lit number on a dark plate on the pilaster at the start of each bay, in the colour of its wall, so a player can say where along the wall they are.
-function bayNumber(p: Parts, plane: Plane, at: number, n: number, wall: number): void {
+// A lit number on a dark plate in the colour of its wall, so a player can say where along the wall they are.
+function bayNumber(p: Parts, pl: Plate, lit: boolean): void {
   const size = 0.5;
+  const plane = pl.plane;
   const dir = plane.axis === 'z' ? plane.out : -plane.out;
-  const left = dir > 0 ? at - size * 0.3 : at + size * 0.3;
-  const colour = [0xd08a2e, 0x2a8f86, 0xb4532a, 0x3f78a8][wall % 4];
-  faceBlock(p.dull, plane, at - 0.26, at + 0.26, 1.35, 2.15, 0.07, 0x23272d, 0.01, 0, -0.02);
-  faceBox(p.dull, plane, at - 0.26, at + 0.26, 2.15, 2.22, 0.075, colour, -0.02);
-  faceDigit(p.glow, plane, n, left, 1.45, size, 0xfff0d2, 0.055);
+  const left = dir > 0 ? pl.centre - size * 0.3 : pl.centre + size * 0.3;
+  const colour = [0xd08a2e, 0x2a8f86, 0xb4532a, 0x3f78a8][pl.wall % 4];
+  faceBlock(p.dull, plane, pl.centre - 0.26, pl.centre + 0.26, 1.35, 2.15, 0.07, 0x23272d, 0.01, 0, -0.02);
+  faceBox(p.dull, plane, pl.centre - 0.26, pl.centre + 0.26, 2.15, 2.22, 0.075, colour, -0.02);
+  faceDigit(lit ? p.glow : p.dull, plane, pl.n, left, 1.45, size, 0xfff0d2, 0.055);
 }
 
 // The outer wall seen from inside: panels between buttresses, a kick plate, a light strip and a capped top.
-function perimeter(p: Parts, b: Box, at: number): void {
+// Only the arena lights its numbers; the gate keeps its glow for the site signs.
+function perimeter(p: Parts, b: Box, at: number, plates: Plate[], lit: boolean): void {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
   const inner = alongX ? (b.z0 + b.z1 > 0 ? b.z0 : b.z1) : b.x0 + b.x1 > 0 ? b.x0 : b.x1;
   const s = -Math.sign(inner);
@@ -126,7 +129,8 @@ function perimeter(p: Parts, b: Box, at: number): void {
   p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y1 - 0.2, b.z1, 0x8b8d8c);
   const plane: Plane = { axis: alongX ? 'z' : 'x', at: inner, out: s > 0 ? 1 : -1 };
   const put = (g: GeoBuilder, a: number, c: number, ya: number, yb: number, deep: number, hex: number, cut: number, shade = 0): void => faceBlock(g, plane, a, c, ya, yb, deep, hex, cut, shade, -0.02);
-  const bays = 8;
+  for (const pl of plates) bayNumber(p, pl, lit);
+  const bays = BAYS;
   const w = (half * 2) / bays;
   for (let i = 0; i < bays; i++) {
     const a = -half + i * w;
@@ -136,7 +140,6 @@ function perimeter(p: Parts, b: Box, at: number): void {
       put(p.dull, a + w / 2 + 0.05, a + w - 0.42, y0, y1, 0.05, 0x9a9b98, 0.04, tone - 0.03);
     }
     put(p.dull, a - 0.32, a + 0.32, 0, 6.8, 0.05, 0x7b7e80, 0.08);
-    bayNumber(p, plane, a, i + 1, at);
     put(p.glow, a + 0.5, a + w - 0.5, 3.42, 3.52, 0.05, (i + at) % 2 ? AMBER : 0xffe2b0, 0.01, 1.5);
     if ((i + at) % 3 === 1) {
       // A vent with slats.
@@ -193,12 +196,12 @@ function pads(p: Parts, world: World): void {
   }
 }
 
-export function arenaBuildings(p: Parts, world: World, spawnPads = true): void {
+export function arenaBuildings(p: Parts, world: World, spawnPads = true, clear: Array<[number, number]> = []): void {
   let wall = 0;
   for (const b of world.boxes) {
     if (b.ramp || b.hidden) continue;
     switch (kindOf(b)) {
-      case 'perimeter': perimeter(p, b, wall++); break;
+      case 'perimeter': perimeter(p, b, wall, freePlates(world, b, wall, clear), spawnPads); wall++; break;
       case 'crate': if (b.color === PALETTE.crateLite) liteCrate(p, b); else if (b.color === PALETTE.crateTeal) alloyCrate(p, b); else crate(p, b, ARENA_CRATE); break;
       case 'container': containerShell(p, b, b.color); break;
       case 'roof': gantrySlab(p, b); break;

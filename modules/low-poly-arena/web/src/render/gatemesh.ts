@@ -33,12 +33,22 @@ function facingQuad(g: GeoBuilder, c: number[][], want: number[], color: Color):
 // Draws a letter on a plane: `place` turns letter units into a point of the world, `normal` is the way the plane faces.
 function letter(g: GeoBuilder, ch: string, place: (u: number, v: number) => number[], normal: number[], color: Color): void {
   const h = STROKE / 2;
-  for (const [[u0, v0], [u1, v1]] of LETTERS[ch] ?? []) {
+  const strokes = LETTERS[ch] ?? [];
+  for (const [[u0, v0], [u1, v1]] of strokes) {
     const len = Math.hypot(u1 - u0, v1 - v0);
     const du = (u1 - u0) / len;
     const dv = (v1 - v0) / len;
-    const [a0, b0, a1, b1] = [u0 - du * h, v0 - dv * h, u1 + du * h, v1 + dv * h];
-    facingQuad(g, [place(a0 - dv * h, b0 + du * h), place(a1 - dv * h, b1 + du * h), place(a1 + dv * h, b1 - du * h), place(a0 + dv * h, b0 - du * h)], normal, color);
+    facingQuad(g, [place(u0 - dv * h, v0 + du * h), place(u1 - dv * h, v1 + du * h), place(u1 + dv * h, v1 - du * h), place(u0 + dv * h, v0 - du * h)], normal, color);
+  }
+  // A square joint at each vertex, so a turn is filled and a free end is square without a spike.
+  const k = h;
+  const joints = new Set(strokes.flatMap((st) => st.map((q) => q.join(','))));
+  for (const key of joints) {
+    const [cu, cv] = key.split(',').map(Number);
+    for (const [sx, sy] of [[1, 0]]) {
+      const [ex, ey, fx, fy] = [sx * k, sy * k, -sy * k, sx * k];
+      facingQuad(g, [place(cu - ex - fx, cv - ey - fy), place(cu + ex - fx, cv + ey - fy), place(cu + ex + fx, cv + ey + fy), place(cu - ex + fx, cv - ey + fy)], normal, color);
+    }
   }
 }
 
@@ -126,7 +136,7 @@ export function buildGateMeshes(world: World): MapMeshes {
   const rnd = mulberry32(7);
   const p = newParts();
   tiles(p, world.half, rnd, floorTint);
-  arenaBuildings(p, world, false);
+  arenaBuildings(p, world, false, SITES.flatMap((s) => [[s.at.x, -GATE_HALF], [Math.sign(s.at.x) * GATE_HALF, s.at.z]] as Array<[number, number]>));
   dressGate(p);
   SITES.forEach((s) => {
     siteBorder(p, s);

@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { instanceOf, MAP_COUNT } from '../src/maps.ts';
-import { meshesOf } from '../src/mapkit/registry.ts';
+import { mapMeshesOf } from '../src/mapkit/registry.ts';
 import { LOOKS, finishOf } from '../src/render/looks.ts';
 import { MapMaterials } from '../src/render/materials.ts';
 import { contactDecal, paintGeometry } from '../src/render/paint.ts';
 
 // Triangles per merged mesh once painted, with 3% headroom; raise one on purpose, never by accident.
 const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
-  { dull: 74000, metal: 22000, glow: 3100 },
+  { dull: 74000, metal: 22000, glow: 3027 },
   { dull: 37800, metal: 1100, glow: 0 },
   { dull: 89000, metal: 163000, glow: 800 },
   { dull: 105000, metal: 12400, glow: 1100 },
   { dull: 99400, metal: 4800, glow: 5400 },
-  { dull: 55000, metal: 15000, glow: 2850 },
+  { dull: 55000, metal: 15000, glow: 2763 },
 ];
 
 // Painting may add this share of triangles, and may take this long a map under a loaded test run; the real cost is about 50 ms.
@@ -29,7 +29,7 @@ test('every map has a triangle budget', () => assert.equal(CEILING.length, MAP_C
 for (let id = 0; id < MAP_COUNT; id++) {
   test(`map ${id} stays inside its triangle budget`, () => {
     const world = instanceOf(id);
-    const raw = meshesOf(world);
+    const raw = mapMeshesOf(world);
     const start = performance.now();
     const finish = finishOf(LOOKS[id]);
     const dull = paintGeometry(raw.dull, world, finish, id);

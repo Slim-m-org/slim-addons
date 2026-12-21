@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAP_LABELS, worldOf } from '../src/maps.ts';
 import { GeoBuilder } from '../src/render/geo.ts';
-import { meshesOf } from '../src/mapkit/registry.ts';
+import { mapMeshesOf } from '../src/mapkit/registry.ts';
 import type { MapMeshes } from '../src/render/mapmesh.ts';
 import { fightsIn, separate } from '../src/render/separate.ts';
 
@@ -13,7 +13,7 @@ const LEFT = [0.6, 0.6, 0.6, 0.6, 0.6, 0];
 for (const [id, label] of Object.entries(MAP_LABELS)) {
   test(`${label}: no two colours are drawn at the same depth`, () => {
     const w = worldOf(Number(id));
-    const left = fightsIn(geos(meshesOf(w)));
+    const left = fightsIn(geos(mapMeshesOf(w)));
     const area = left.reduce((a, f) => a + f.area, 0);
     assert.ok(area <= LEFT[Number(id)], `${left.length} places, ${area.toFixed(2)} m2, worst at ${left[0]?.at.map((v) => v.toFixed(2))}`);
   });

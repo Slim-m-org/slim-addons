@@ -1,6 +1,6 @@
 import { raycastWorld } from '../src/combat.ts';
 import { buildBvh, geometryTris, traceBvh } from '../src/render/bvh.ts';
-import { meshesOf } from '../src/mapkit/registry.ts';
+import { mapMeshesOf } from '../src/mapkit/registry.ts';
 import { MOVE_STEPS, PLAYER_R, SIM_DT, STAND_H } from '../src/consts.ts';
 import { newBody, overlapping, stepBody } from '../src/physics.ts';
 import { groundAt, type Box, type World } from '../src/world.ts';
@@ -16,7 +16,7 @@ function traceHit(bvh: ReturnType<typeof buildBvh>, o: Vec, d: Vec, reach: numbe
 }
 
 export function drawnTris(world: World): Tri[] {
-  const m = meshesOf(world);
+  const m = mapMeshesOf(world);
   return [...geometryTris(m.dull), ...geometryTris(m.metal)];
 }
 

@@ -98,4 +98,4 @@ export const REGISTRY: readonly MapDef[] = [
 export const defOf = (id: number): MapDef => REGISTRY[id >= 0 && id < REGISTRY.length ? id : 0];
 
 // The map as drawn, for the scene and for the tests that audit the picture against the boxes.
-export const meshesOf = (world: World): MapMeshes => defOf(world.id).render.meshes(world);
+export const mapMeshesOf = (world: World): MapMeshes => defOf(world.id).render.meshes(world);

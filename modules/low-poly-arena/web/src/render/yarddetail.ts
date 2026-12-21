@@ -40,7 +40,7 @@ export function details(p: Parts): void {
     lamp(p, x, MAST_TOP - 0.1, z, -Math.sign(x), 0, 3.4);
   }
   wire(p, [-7, MAST_TOP - 0.1, -7], [-24, 8.2, -14], 0.6, 7);
-  wire(p, [7, MAST_TOP - 0.1, -7], [12.5, 8.6, -16], 0.3, 4);
+  wire(p, [7, MAST_TOP - 0.1, -7], [12.5, 7.4, -16], 0.3, 4);
   wire(p, [7, MAST_TOP - 0.1, 7], [24, 8.4, 9], 0.7, 7);
   wire(p, [-7, MAST_TOP - 0.1, 7], [-18, 8.4, 18], 0.6, 5);
   wire(p, [4, L2 + 1.2, 4], [24, 8.8, 17], 1.4, 6);
