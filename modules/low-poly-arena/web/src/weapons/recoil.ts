@@ -1,8 +1,8 @@
-// The kick of each shot as data: a held trigger climbs along the weapon's own pattern for its first shots, then scatters in a cone.
+// The kick of each shot as data: fire kept up climbs along the weapon's own pattern for its first shots, then scatters in a cone.
 import type { WeaponDef } from '../combat.ts';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 
-// A trigger held past the pattern kicks this much more, at most, than the pattern's last step.
+// Fire kept up past the pattern kicks this much more, at most, than the pattern's last step.
 const CONE_UP = 0.35;
 const CONE_SIDE = 1.6;
 
@@ -55,3 +55,6 @@ export function patternPath(w: WeaponDef): Array<[number, number]> {
 
 // How quickly the view settles once the shooting stops, per second.
 export const recoverRate = (w: WeaponDef): number => w.recover ?? 7;
+
+// Seconds without a shot after which the pattern starts over: the gun's own wait, then until the view has settled to a quarter.
+export const patternPause = (w: WeaponDef): number => w.interval + Math.log(4) / recoverRate(w);

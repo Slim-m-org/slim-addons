@@ -9,7 +9,7 @@ import { clamp } from '../../../../web-shared/src/util.ts';
 import type { ShotClaim } from './wire.ts';
 import type { World } from './world.ts';
 import { ZipRide, type ZipNews } from './zipline.ts';
-import { recoilStep, recoverRate } from './weapons/recoil.ts';
+import { patternPause, recoilStep, recoverRate } from './weapons/recoil.ts';
 
 export interface PlayerInput {
   fwd: number;
@@ -66,7 +66,10 @@ export class LocalPlayer {
   punchY = 0;
   private kickP = 0;
   private kickY = 0;
+  // Shots of the trigger pull under way, which a spinning or steadying gun winds up by.
   private burst = 0;
+  // Where the next shot is on the weapon's recoil pattern; it outlives a release, so quick taps climb it too.
+  private patternAt = 0;
   // Where the camera really was when it was last drawn, so a shot leaves from under the crosshair.
   sight: { x: number; y: number; z: number; pitch: number } | null = null;
   readonly hand = new GrenadeHand();
@@ -155,7 +158,7 @@ export class LocalPlayer {
     this.punchY = 0;
     this.kickP = 0;
     this.kickY = 0;
-    this.burst = 0;
+    this.calmDown();
     this.burstLeft = 0;
     this.readyAtMs = 0;
     this.sight = null;
@@ -171,6 +174,7 @@ export class LocalPlayer {
   equip(loadout: number[]): void {
     this.loadout = loadout;
     this.weapon = loadout[0];
+    this.calmDown();
     this.alive = false;
     this.placed = false;
     this.aim = 0;
@@ -186,6 +190,7 @@ export class LocalPlayer {
   arm(loadout: number[]): void {
     this.loadout = loadout;
     this.weapon = loadout[0];
+    this.calmDown();
     this.aim = 0;
   }
 
@@ -193,6 +198,7 @@ export class LocalPlayer {
   give(weapon: number): void {
     this.loadout = [weapon];
     this.weapon = weapon;
+    this.calmDown();
     this.aim = 0;
     this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     this.refill();
@@ -261,7 +267,7 @@ export class LocalPlayer {
   private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
     const handling = kickScale(w, this.burst, sinceLast);
-    const [up, side] = recoilStep(w, this.burst, rnd);
+    const [up, side] = recoilStep(w, this.patternAt++, rnd);
     this.kickP += up * steady * handling;
     this.kickY += side * steady * handling;
     this.burst++;
@@ -310,8 +316,15 @@ export class LocalPlayer {
     res.reloadCut = true;
   }
 
+  // A reload or another weapon in hand starts the wind-up and the recoil pattern over.
+  private calmDown(): void {
+    this.burst = 0;
+    this.patternAt = 0;
+  }
+
   private fireOne(w: WeaponDef, nowMs: number, rnd: () => number, seenAt: number, res: StepResult): void {
     const sinceLast = (nowMs - this.lastFireMs) / 1000;
+    if (sinceLast > patternPause(w)) this.patternAt = 0;
     this.lastFireMs = nowMs;
     this.mag[this.weapon]--;
     const second = this.burstLeft > 0;
@@ -375,6 +388,7 @@ export class LocalPlayer {
     if (this.melee.step(fresh, !this.hand.busy && this.switchLeft === 0, dt, kind || MELEE)) this.strike(res, nowMs, rnd, seenAt, kind);
     if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
+      this.calmDown();
       this.reloadLeft = 0;
       this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     }
@@ -394,6 +408,7 @@ export class LocalPlayer {
       this.reloadedFor = 0;
       this.reloads = (this.reloads + 1) & 255;
       this.burstLeft = 0;
+      this.calmDown();
       res.reloadStarted = true;
     }
     this.cutReloadShort(w, input, res);

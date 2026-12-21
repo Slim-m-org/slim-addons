@@ -2,7 +2,7 @@ import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { BLADE, cadence, damageAt, partMul, eyeHeight, lineOfSight, loadedBy, MELEE, MELEE_KINDS, pelletDirs, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, cadence, damageAt, partMul, eyeHeight, lineOfSight, loadedBy, MELEE, MELEE_KINDS, pelletDirs, reloadFor, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
 import { BACKSTAB_DAMAGE, swingTarget } from './meleehit.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
@@ -961,7 +961,7 @@ export class Host {
       e.mag[e.weapon] = w.mag;
       e.reloadUntil[e.weapon] = 0;
     }
-    if (out.reload && e.reloadUntil[e.weapon] === 0 && !w.melee) e.reloadUntil[e.weapon] = this.t + reloadSeconds(w, e.mag[e.weapon]) * 1000;
+    if (out.reload && e.reloadUntil[e.weapon] === 0 && !w.melee) e.reloadUntil[e.weapon] = this.t + reloadFor(w, e.mag[e.weapon]) * 1000;
     e.reloading = e.reloadUntil[e.weapon] > 0;
     const unlimited = w.melee || this.rules.infiniteAmmo;
     if (!out.fire || this.phase !== 0 || (!unlimited && e.mag[e.weapon] <= 0) || e.reloading) return;

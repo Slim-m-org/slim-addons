@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOTS_OFF, SIM_DT } from '../src/consts.ts';
-import { damageAt, empties, looseness, partMul, pelletDirs, reloadFor, reloadSeconds, RIFLE, SHOT_ANGLE, SMG, LMG, WEAPONS } from '../src/combat.ts';
+import { damageAt, empties, looseness, partMul, pelletDirs, ANVIL, MARKSMAN, PISTOL, reloadFor, reloadSeconds, RIFLE, SHOT_ANGLE, SMG, SNIPER, SPINDLE, LMG, TRIAD, WEAPONS } from '../src/combat.ts';
 import { rayEntity, UPRIGHT } from '../src/hitbox.ts';
 import { IDLE_INPUT, LocalPlayer, type PlayerInput } from '../src/player.ts';
-import { patternLength, patternPath, patternStep, recoilStep } from '../src/weapons/recoil.ts';
+import { patternLength, patternPath, patternPause, patternStep, recoilStep } from '../src/weapons/recoil.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { FakeRoom } from './room.ts';
 import { world } from './room.ts';
@@ -150,4 +150,126 @@ test('the host resolves every shot along the angles and seed the shooter drew it
     const its = pelletDirs(seen[k][0] / SHOT_ANGLE, seen[k][1] / SHOT_ANGLE, seen[k][2], WEAPONS[SMG])[0];
     assert.ok(mine.every((v, j) => v === its[j]), `tracer ${k}`);
   }
+});
+
+interface Fired { t: number; w: number; up: number; side: number; yaw: number; pitch: number }
+
+// A real player at the controls: what each shot kicked the view by, in degrees, read off the player itself.
+function gunner(w: number, o: { seed?: number; aim?: boolean; crouch?: boolean; kit?: number[] } = {}): { p: LocalPlayer; fired: Fired[]; run(input: Partial<PlayerInput>, secs: number): Fired[]; now(): number } {
+  const p = new LocalPlayer();
+  p.place(28, 0, 9, 0, 1);
+  p.alive = true;
+  p.loadout = o.kit ?? [w];
+  p.weapon = w;
+  const rnd = mulberry32(o.seed ?? 5);
+  const inner = p as unknown as { kickP: number; kickY: number; aim: number };
+  const fired: Fired[] = [];
+  let i = 0;
+  const run = (input: Partial<PlayerInput>, secs: number): Fired[] => {
+    const from = fired.length;
+    for (const end = i + Math.round(secs / SIM_DT); i < end; i++) {
+      const keep = Math.exp(-60 * SIM_DT);
+      const was = [inner.kickP * keep, inner.kickY * keep];
+      const res = p.step(world, { ...IDLE_INPUT, aim: o.aim ?? true, crouch: o.crouch ?? false, ...input }, i * SIM_DT * 1000, SIM_DT, rnd, 0);
+      const k = (180 / Math.PI) / ((1 - 0.3 * inner.aim) * (o.crouch ? 0.8 : 1));
+      for (const s of res.shots) fired.push({ t: i * SIM_DT, w: s.w, up: (inner.kickP - was[0]) * k, side: (inner.kickY - was[1]) * k, yaw: s.yaw, pitch: s.pitch });
+    }
+    return fired.slice(from);
+  };
+  run({}, 1);
+  return { p, fired, run, now: () => i * SIM_DT };
+}
+
+// The step of the pattern a shot kicked by, told by its slope, which no handling scale can change; -1 when it is none of them.
+const stepOf = (f: Fired): number => {
+  const w = WEAPONS[f.w];
+  return Array.from({ length: patternLength(w) }, (_, k) => k).find((k) => { const [up, side] = patternStep(w, k); return Math.abs(f.side / f.up - side / up) < 1e-6; }) ?? -1;
+};
+
+test('quick taps of a semi-automatic climb its pattern shot by shot, and a pause starts it over', () => {
+  for (const i of [PISTOL, MARKSMAN, ANVIL, TRIAD]) {
+    const w = WEAPONS[i];
+    const g = gunner(i);
+    const each = w.burst ?? 1;
+    const tap = (): Fired[] => [...g.run({ fire: true }, 0.03), ...g.run({}, w.interval + (each - 1) * (w.burstGap ?? 0))];
+    const n = patternLength(w);
+    const shots = Array.from({ length: n / each }, tap).flat();
+    assert.deepEqual(shots.map(stepOf), Array.from({ length: n }, (_, k) => k), w.name);
+    assert.equal(stepOf(tap()[0]), -1, `${w.name} scatters once the pattern is spent`);
+    g.run({}, patternPause(w) + 0.05);
+    assert.equal(stepOf(tap()[0]), 0, `${w.name} starts over after a pause`);
+  }
+});
+
+test('a reload under a held trigger starts the pattern over, and a chaingun has to spin up again', () => {
+  const rifle = gunner(RIFLE);
+  rifle.run({ fire: true }, WEAPONS[RIFLE].mag * WEAPONS[RIFLE].interval + reloadFor(WEAPONS[RIFLE], 0) + 1);
+  assert.ok(rifle.fired.length > WEAPONS[RIFLE].mag + 3);
+  assert.deepEqual(rifle.fired.slice(WEAPONS[RIFLE].mag, WEAPONS[RIFLE].mag + 3).map(stepOf), [0, 1, 2]);
+  const spin = gunner(SPINDLE);
+  const w = WEAPONS[SPINDLE];
+  spin.run({ fire: true }, 7 + w.reload + 1);
+  const after = spin.fired.slice(w.mag);
+  assert.ok(after.length > 3 && after[1].t - after[0].t > w.interval * 2, 'the barrels start slow after the reload');
+});
+
+test('a weapon change under a held trigger starts the pattern over', () => {
+  const g = gunner(RIFLE, { kit: [RIFLE, SMG] });
+  g.run({ fire: true }, 0.6);
+  const smg = g.run({ fire: true, weapon: SMG }, 0.8);
+  assert.deepEqual(smg.slice(0, 3).map(stepOf), [0, 1, 2]);
+  assert.ok(smg.every((f) => f.w === SMG));
+});
+
+test('the same dice throw a crouched shot closer to the aim than a standing one', () => {
+  const off = (crouch: boolean): number => {
+    const g = gunner(SNIPER, { aim: false, crouch });
+    const yaw = g.p.viewYaw() * SHOT_ANGLE;
+    const pitch = g.p.viewPitch() * SHOT_ANGLE;
+    const [s] = g.run({ fire: true }, 0.03);
+    return Math.hypot(s.yaw - yaw, s.pitch - pitch);
+  };
+  assert.ok(off(false) > 100, 'the hip shot does stray');
+  assert.ok(Math.abs(off(true) / off(false) - 0.7) < 0.01, `${off(true)} of ${off(false)}`);
+});
+
+test('the host counts a leg hit for less than a chest hit', () => {
+  const r = new FakeRoom();
+  const [ada, bea] = [r.join('Ada', false), r.join('Bea', false)];
+  for (const m of [ada, bea]) m.session.playing = true;
+  r.run(1);
+  const h = ada.session.host!;
+  h.setBots(BOTS_OFF);
+  r.run(1);
+  const [a, b] = [h.byPeer(ada.id)!, h.byPeer(bea.id)!];
+  const inner = h as unknown as { resolveShot(shooter: unknown, o: number[], yaw: number, pitch: number, seed: number, wi: number, at: number): void };
+  const lost = (y: number): number => {
+    Object.assign(b.body, { x: 28, y: 0, z: 19, crouch: false, vx: 0, vz: 0 });
+    Object.assign(b, { hp: 100, alive: true, protectUntil: 0 });
+    inner.resolveShot(a, [28.1, y, 25], 0, 0, 1, SNIPER, h.t);
+    return 100 - b.hp;
+  };
+  Object.assign(a.body, { x: 28, y: 0, z: 25 });
+  assert.equal(lost(0.4), Math.round(WEAPONS[SNIPER].damage * WEAPONS[SNIPER].limbMul!), 'a shin');
+  assert.equal(lost(1.2), 100, 'a chest');
+});
+
+test('a bot with an empty rifle takes the longer reload too', () => {
+  const r = new FakeRoom();
+  const ada = r.join('Ada', false);
+  ada.session.playing = true;
+  r.run(1);
+  const h = ada.session.host!;
+  const bot = [...h.ents.values()].find((e) => e.kind === 1)!;
+  bot.brain!.think = (() => ({ input: { ...IDLE_INPUT, yaw: 0 }, pitch: 0, fire: false, reload: true, weapon: RIFLE, lob: null })) as never;
+  bot.brain!.move = () => {};
+  const secs = (have: number): number => {
+    Object.assign(bot, { alive: true, weapon: RIFLE });
+    bot.mag[RIFLE] = have;
+    bot.reloadUntil[RIFLE] = 0;
+    h.step(SIM_DT);
+    return (bot.reloadUntil[RIFLE] - h.t) / 1000;
+  };
+  assert.ok(Math.abs(secs(0) - reloadFor(WEAPONS[RIFLE], 0)) < 1e-6);
+  assert.ok(Math.abs(secs(9) - reloadSeconds(WEAPONS[RIFLE], 9)) < 1e-6);
 });
