@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { WEAPONS } from '../src/combat.ts';
 import { test } from 'node:test';
 import { BOTS_OFF } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
@@ -174,7 +175,7 @@ test('nothing behind a shut gate can be bought through the wall, and the cheapes
     const got = pickUse(x, z, 0, shut);
     if (got?.kind === 'station') assert.equal(areaAt(STATIONS[got.id].x, STATIONS[got.id].z), 0, `station ${got.id} from ${x}, ${z}`);
   }
-  const near = STATIONS.filter((s) => areaAt(s.x, s.z) === 0).map((s) => s.label);
+  const near = STATIONS.filter((s) => areaAt(s.x, s.z) === 0).map((s) => (s.kind === 'wall' ? WEAPONS[s.item].name : s.label));
   for (const label of ['9mm SMG', '12-Gauge Pump', 'Rail current']) assert.ok(near.includes(label), label);
 });
 

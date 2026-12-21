@@ -97,7 +97,7 @@ test('the generator says what it does, what needs it says so, and the crate and 
 
 test('a wall for a blade you own never offers ammunition', () => {
   const { ask, sv } = setup();
-  const wall = STATIONS.find((s) => s.kind === 'wall' && s.label === 'Combat Knife');
+  const wall = STATIONS.find((s) => s.kind === 'wall' && WEAPONS[s.item].name === 'Combat Knife');
   if (!wall) return;
   const p = [...sv.players.values()][0];
   p.owned |= 1 << wall.item;

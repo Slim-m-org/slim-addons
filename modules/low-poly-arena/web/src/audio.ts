@@ -3,6 +3,7 @@ import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { aliasOf, FALLBACK } from './sound/aliases.ts';
 import { Loops } from './sound/loops.ts';
+import { Pending } from './sound/pending.ts';
 import { drawCue, reloadCues, shotCues } from './weapons/phases.ts';
 import { SPECS } from './weapons/specs.ts';
 import { behindOpen, hallOf } from './sound/place.ts';
@@ -60,8 +61,8 @@ export class Audio3 {
   private birdLeft = 3;
   private heartLeft = 0;
   private stepAt = 0;
-  private reloading: AudioBufferSourceNode[] = [];
-  private acting: AudioBufferSourceNode[] = [];
+  private readonly reloading = new Pending<AudioBufferSourceNode>();
+  private readonly acting = new Pending<AudioBufferSourceNode>();
   private spinRun = 0;
   private spinLast = 0;
   private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -393,7 +394,7 @@ export class Audio3 {
     const spin = spec.spools ? this.spinUp() : 1;
     this.play(shotName(weapon), { at: at ?? undefined, gain: spec.mix.gain, near: spec.mix.near, muffled: muffled && d > 6, echo: spec.mix.echo, delay: spec.mix.late ? d / REAL_SOUND : 0, rate: spin });
     if (at || weapon === BLADE || weapon === MELEE) return;
-    for (const cue of shotCues(spec)) this.pending(this.play(cue.sound, { gain: cue.gain, delay: cue.at + (cue.sound === 'brass' ? Math.random() * 0.15 : 0), echo: cue.sound === 'brass' ? 0.15 : 0.1 }), this.acting);
+    for (const cue of shotCues(spec)) this.acting.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at + (cue.sound === 'brass' ? Math.random() * 0.15 : 0), echo: cue.sound === 'brass' ? 0.15 : 0.1 }));
   }
 
   // The spindle climbs in pitch as it spools up and drops back when it has been quiet.
@@ -404,38 +405,24 @@ export class Audio3 {
     return 1 + 0.28 * Math.min(1, this.spinRun / (WEAPONS[SPINDLE].spool?.steps ?? 16));
   }
 
-  private pending(src: AudioBufferSourceNode | null, into: AudioBufferSourceNode[]): void {
-    if (src) into.push(src);
-  }
-
   // `shells` rounds go in one at a time for a gun that loads that way; the rest of the guns swap a magazine.
   reload(weapon: number, secs: number, shells = 0): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells)) this.pending(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }), this.reloading);
+    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
   }
 
   // The weapon in hand changed: nothing of the old one's reload or action may still sound, and the new one is heard coming up.
   drawn(weapon: number): void {
     this.cancelReload();
-    this.stopAll(this.acting);
+    this.acting.stopAll();
     const cue = drawCue(SPECS[weapon], WEAPONS[weapon].draw ?? 0.35);
     this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.05 });
   }
 
   // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
   cancelReload(): void {
-    this.stopAll(this.reloading);
-  }
-
-  private stopAll(list: AudioBufferSourceNode[]): void {
-    for (const src of list.splice(0)) {
-      try {
-        src.stop();
-      } catch {
-        // Already finished.
-      }
-    }
+    this.reloading.stopAll();
   }
 
   impact(kind: 'stone' | 'metal' | 'wood' | 'earth' | 'body', at: Spot): void {
