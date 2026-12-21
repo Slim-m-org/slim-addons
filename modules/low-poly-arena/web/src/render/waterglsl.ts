@@ -71,6 +71,9 @@ float swellAt( vec2 p, vec2 slide ) {
 }
 
 float swell( vec2 p ) {
+  #if LEVEL < 1
+    return swellAt( p, vec2( 0.0 ) );
+  #endif
   float ta = fract( uTime * 0.4 );
   float tb = fract( uTime * 0.4 + 0.5 );
   float wa = 1.0 - abs( 2.0 * ta - 1.0 );
@@ -152,12 +155,14 @@ void main() {
     float second = exp( - pow( ( thick - 0.085 ) / 0.02, 2.0 ) ) * 0.3;
     // Rocks out in the stream sit just under the surface, so away from the bank they get a hint of foam and no more.
     float bank = 1.0 - smoothstep( 0.06, 0.16, vDepth );
-    foam = ( line * ( 0.45 + 0.55 * breakup ) * mix( 0.12, 1.0, bank ) + second * breakup * bank ) * 0.8 + r.z * 0.6;
+    foam = ( line * ( 0.45 + 0.55 * breakup ) * mix( 0.12, 1.0, bank ) + second * breakup * bank ) * 0.45 + r.z * 0.6;
     // Small falls and fast reaches throw white water; it streaks along the current.
-    vec2 sl = vFlow.xy * uTime;
-    float streak = texture2D( uNoise, ( vWorldP.xz - sl ) * vec2( 1.7, 0.8 ) ).g;
+    float pa = fract( uTime * 0.4 );
+    float pb = fract( uTime * 0.4 + 0.5 );
+    float wa = 1.0 - abs( 2.0 * pa - 1.0 );
+    float streak = texture2D( uNoise, ( vWorldP.xz - vFlow.xy * 2.5 * pa ) * vec2( 1.7, 0.8 ) ).g * wa + texture2D( uNoise, ( vWorldP.xz - vFlow.xy * 2.5 * pb ) * vec2( 1.7, 0.8 ) ).g * ( 1.0 - wa );
     float chop = smoothstep( 0.55, 0.85, streak );
-    foam += vFlow.w * ( 0.08 + 0.7 * chop ) + chop * smoothstep( 1.1, 1.8, length( vFlow.xy ) ) * 0.12 * smoothstep( 0.0, 0.3, thick );
+    foam += smoothstep( 0.35, 0.8, vFlow.w ) * ( 0.08 + 0.7 * chop );
   #endif
 
   vec3 sky = rtSky( R );

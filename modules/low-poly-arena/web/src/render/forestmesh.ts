@@ -7,7 +7,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
-import { CreekWater } from '../creekwater.ts';
+import { creekOf, type CreekWater } from '../creekwater.ts';
 import { Water, streamGeometry } from './water.ts';
 import { birch, blob, pine, snag, soften } from './trees.ts';
 
@@ -199,7 +199,7 @@ export class ForestView {
     const props = world.forest!;
     const solid = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.3 });
     this.leaves = dress(new MeshLambertMaterial({ vertexColors: true }), { sway: 0.009, through: 0.4 });
-    const creek = new CreekWater(world.terrain!);
+    const creek = creekOf(world.terrain!);
     this.creek = creek;
     const ground = (this.ground = new Mesh(addGround(new GeoBuilder(), world.terrain!, creek), dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.55 })));
     ground.receiveShadow = true;

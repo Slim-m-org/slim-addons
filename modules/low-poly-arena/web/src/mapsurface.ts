@@ -1,7 +1,6 @@
 import { kindOf } from './boxkind.ts';
 import { creekZ } from './creek.ts';
-import { CreekWater } from './creekwater.ts';
-import type { Terrain } from './terrain.ts';
+import { creekOf } from './creekwater.ts';
 import type { Surface } from './surfaces.ts';
 import { PALETTE, type Box, type World } from './world.ts';
 import { YARD_SURFACE } from './yardsurface.ts';
@@ -21,9 +20,6 @@ export const ARENA_MATERIAL: Material = {
 };
 
 export const YARD_MATERIAL: Material = { ofBox: (b) => YARD_SURFACE.get(b.color) ?? 'stone', ground: () => 'earth' };
-
-const creeks = new WeakMap<Terrain, CreekWater>();
-const creekOf = (t: Terrain): CreekWater => creeks.get(t) ?? creeks.set(t, new CreekWater(t)).get(t)!;
 
 export const FOREST_MATERIAL: Material = {
   ofBox(b) {

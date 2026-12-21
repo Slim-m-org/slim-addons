@@ -18,7 +18,7 @@ html.touch #hpnum,html.touch #ammonum{font-size:var(--fs-title)}
 html.touch #vote{width:220px;padding:8px 10px}
 html.touch .svt-prompt kbd,html.touch .svt-ready kbd,html.touch #vote kbd,html.touch #eschint,html.touch #zipHint kbd,html.touch #streaks .chip b>span:first-child{display:none!important}
 html.touch #streaks .chip .chipname{display:inline!important}
-html.touch #streaks{left:var(--tl);transform:none;gap:6px;max-width:none;flex-direction:column;align-items:flex-start}
+html.touch #streaks{left:var(--tl);transform:none;gap:6px;max-width:none}
 html.touch #streaks .chip b{font-size:var(--fs-caption)}
 html.touch #streaks .chip,html.touch .svt-prompt,html.touch #zipHint{pointer-events:auto;touch-action:none}
 html.touch #streaks .chip{min-height:44px;min-width:0;padding:4px 8px;display:flex;flex-direction:column;justify-content:center}
@@ -47,7 +47,7 @@ html.touch #topcol{top:calc(100px + env(safe-area-inset-top));max-width:calc(100
 html.touch #leftcol{top:calc(160px + env(safe-area-inset-top))}
 html.touch #cornerR{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;bottom:calc(284px + env(safe-area-inset-bottom));align-items:flex-end}
 html.touch #feed{top:calc(400px + env(safe-area-inset-top));width:200px}
-html.touch #streaks{top:calc(110px + env(safe-area-inset-top))}
+html.touch #streaks{top:calc(110px + env(safe-area-inset-top));flex-direction:column;align-items:flex-start}
 html.touch #notice{bottom:calc(380px + env(safe-area-inset-bottom))}
 html.touch .svt-story{left:var(--tl);transform:none;bottom:calc(290px + env(safe-area-inset-bottom));max-width:calc(100vw - 160px);text-align:left}
 }

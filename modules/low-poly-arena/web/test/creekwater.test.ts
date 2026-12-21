@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CreekWater } from '../src/creekwater.ts';
+import { creekOf } from '../src/creekwater.ts';
+import { EYE_CROUCH } from '../src/consts.ts';
 import { worldOf } from '../src/maps.ts';
 
 const world = worldOf(1);
-const creek = new CreekWater(world.terrain!);
+const creek = creekOf(world.terrain!);
 
 test('every wet row stands over its own bed and the surface is level across it', () => {
   const rows = creek.rows.filter((r) => r !== null);
@@ -16,8 +17,8 @@ test('every wet row stands over its own bed and the surface is level across it',
   }
 });
 
-test('the four hollows hold water more than a metre deep', () => {
-  for (const [x, z] of [[-80, 4], [-40, -6], [40, 6], [80, -4]]) assert.ok(creek.depthAt(x, z) > 0.8, `pool at ${x}`);
+test('the four hollows hold water about half a metre or more deep', () => {
+  for (const [x, z] of [[-80, 4], [-40, -6], [40, 6], [80, -4]]) assert.ok(creek.depthAt(x, z) > 0.45, `pool at ${x}`);
 });
 
 test('the water never reaches a spawn, a pickup or a mounted box', () => {
@@ -40,4 +41,10 @@ test('a brook falls in steps toward its pool and never climbs', () => {
 test('where the creek is dry the ground is not drawn as water', () => {
   assert.ok(Number.isNaN(creek.surfaceAt(0)));
   assert.ok(Number.isNaN(creek.surfaceAt(58)));
+});
+
+test('no water is deep enough to reach a crouched eye', () => {
+  let deepest = 0;
+  for (let x = -98; x <= 98; x += 0.5) for (let z = -30; z <= 30; z += 0.5) deepest = Math.max(deepest, creek.depthAt(x, z) || 0);
+  assert.ok(deepest <= EYE_CROUCH - 0.2, `deepest ${deepest}`);
 });

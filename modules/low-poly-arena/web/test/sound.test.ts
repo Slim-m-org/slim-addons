@@ -4,6 +4,7 @@ import { render, SOUNDS, takesOf } from '../src/sound/bank.ts';
 import { room } from '../src/sound/synth.ts';
 import { surfaceAt } from '../src/surfaces.ts';
 import { creekZ } from '../src/creek.ts';
+import { creekOf } from '../src/creekwater.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { worldOf } from '../src/maps.ts';
 
@@ -46,7 +47,8 @@ test('the ground under foot is told apart', () => {
   assert.equal(surfaceAt(forest, t.x + t.r, t.y + 2, t.z), 'wood');
   const r = forest.forest!.rocks[0];
   assert.equal(surfaceAt(forest, r.x, r.y + r.h, r.z), 'stone');
-  const pond = [-40, creekZ(-40) - 6];
+  const spot = Array.from({ length: 60 }, (_, k) => creekZ(-40) - 10 + k / 3).find((z) => creekOf(forest.terrain!).depthAt(-40, z) > 0.3)!;
+  const pond = [-40, spot];
   assert.equal(surfaceAt(forest, pond[0], forest.terrain!.height(pond[0], pond[1]) - 0.01, pond[1]), 'water');
   assert.equal(surfaceAt(forest, 0, forest.terrain!.height(0, 0) - 0.01, 0), 'earth');
 });

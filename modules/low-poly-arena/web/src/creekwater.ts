@@ -7,7 +7,8 @@ const STEP = 0.5;
 const SEARCH = 5;
 const REACH = 16;
 const MAX_WIDTH = 18;
-const POOL_DEPTH = 1.15;
+// Kept under a crouched eye so the camera is never below the surface.
+const POOL_DEPTH = 0.8;
 const FILM = 0.12;
 const TERRACE = 0.24;
 const SPRING = 3;
@@ -32,6 +33,11 @@ export interface CreekRow {
 
 // Render-only: collision keeps the bed Pine Ridge has always had, so the water is laid on it as pools in the hollows fed by terraced brooks.
 // A hollow has no way out over the rises between them, so each brook runs down into its pool and the rises stay dry.
+const creeks = new WeakMap<Terrain, CreekWater>();
+
+// One field per terrain, shared by the ground, the water and the footsteps.
+export const creekOf = (t: Terrain): CreekWater => creeks.get(t) ?? creeks.set(t, new CreekWater(t)).get(t)!;
+
 export class CreekWater {
   readonly rows: Array<CreekRow | null>;
 
