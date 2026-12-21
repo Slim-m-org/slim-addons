@@ -5,6 +5,8 @@ import { mapMeshesOf } from '../src/mapkit/registry.ts';
 import { LOOKS, finishOf } from '../src/render/looks.ts';
 import { MapMaterials } from '../src/render/materials.ts';
 import { contactDecal, paintGeometry } from '../src/render/paint.ts';
+import { LIGHT_BUDGET } from '../src/render/night/lights.ts';
+import { FROSTLINE_MAP as FROSTLINE, SQUARE_MAP as SQUARE, layoutOf } from '../src/survival/layout.ts';
 
 // Triangles per merged mesh once painted, with 3% headroom; raise one on purpose, never by accident.
 const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
@@ -54,6 +56,17 @@ test('a map is three materials plus the contact decal, and the detail switch doe
   mats.setDetail(false);
   assert.equal(mats.all.length, 4);
 });
+
+// Point lights per night map: every one is paid for by every lit pixel, so the count and the sum of their intensities have a ceiling.
+for (const id of [FROSTLINE, SQUARE]) {
+  test(`map ${id} stays inside its point-light budget`, () => {
+    const budget = LIGHT_BUDGET[id];
+    const lamps = layoutOf(id).lamps;
+    assert.ok(lamps.length <= budget.count, `${lamps.length} lamps against ${budget.count}`);
+    const power = lamps.reduce((sum, l) => sum + l.power, 0);
+    assert.ok(power <= budget.power, `${power} intensity against ${budget.power}`);
+  });
+}
 
 for (let id = 0; id < MAP_COUNT; id++) {
   test(`map ${id}: the contact decal only darkens and never lies inside a solid box`, () => {

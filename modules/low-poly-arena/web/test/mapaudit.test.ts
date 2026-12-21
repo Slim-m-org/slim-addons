@@ -12,8 +12,8 @@ const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: nu
   { id: 0, name: 'Arena', clusters: 0, drawnFront: 0, clips: 0, solid: 105, shots: 0 },
   { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 92, shots: 4 },
   { id: 2, name: 'Brine Works', clusters: 9, drawnFront: 7, clips: 2, solid: 451, shots: 32 },
-  { id: 3, name: 'Frostline Station', clusters: 102, drawnFront: 17, clips: 4, solid: 250, shots: 336 },
-  { id: 4, name: 'Tramway Square', clusters: 109, drawnFront: 41, clips: 12, solid: 73, shots: 138 },
+  { id: 3, name: 'Frostline Station', clusters: 73, drawnFront: 13, clips: 3, solid: 128, shots: 124 },
+  { id: 4, name: 'Tramway Square', clusters: 74, drawnFront: 40, clips: 9, solid: 73, shots: 138 },
   { id: 5, name: 'Quarry Gate', clusters: 0, drawnFront: 0, clips: 0, solid: 27, shots: 0 },
 ];
 

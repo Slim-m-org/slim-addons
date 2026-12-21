@@ -1,22 +1,16 @@
 import { OPENINGS, STATIONS } from '../survival/layout.ts';
 import { HOUSES, WRECK } from '../survival/squaremap.ts';
-import type { Parts } from './stationmesh.ts';
+import { lit, shell, type Parts } from './night/kit.ts';
+import { barrel } from './night/props.ts';
 
 const WAX = 0xe6dcc0;
 const FLAME = 0xffc060;
-const STAVE = 0x4e3a28;
-const HOOP = 0x2a2d31;
 const SHEET = 0x8a867a;
 const SILL = 0.6;
 
 function candle(p: Parts, x: number, y: number, z: number, h: number): void {
   p.dull.block(x - 0.025, y, z - 0.025, x + 0.025, y + h, z + 0.025, WAX, 0.004);
-  p.glow.box(x - 0.012, y + h, z - 0.012, x + 0.012, y + h + 0.04, z + 0.012, FLAME, 2.4);
-}
-
-function barrel(p: Parts, x: number, z: number, tall: number): void {
-  p.dull.bar([x, 0, z], [x, tall, z], 0.31, 0.31, 8, STAVE);
-  for (const y of [0.18, tall - 0.18]) p.metal.bar([x, y, z], [x, y + 0.04, z], 0.325, 0.325, 8, HOOP, false);
+  p.glow.box(x - 0.012, y + h, z - 0.012, x + 0.012, y + h + 0.04, z + 0.012, lit(FLAME, 1.2), 0);
 }
 
 // A body under a sheet: a low lump with a pair of boots out of one end.
@@ -59,9 +53,9 @@ function lanterns(p: Parts): void {
     const bz = s.z + out[1] * 0.38;
     p.metal.bar([s.x, y + 0.45, s.z], [bx, y + 0.45, bz], 0.025, 0.025, 6, 0x23272c);
     p.metal.bar([bx, y + 0.45, bz], [bx, y + 0.3, bz], 0.012, 0.012, 4, 0x23272c);
-    p.metal.block(bx - 0.1, y + 0.27, bz - 0.1, bx + 0.1, y + 0.31, bz + 0.1, 0x23272c, 0.01);
-    p.metal.block(bx - 0.1, y - 0.04, bz - 0.1, bx + 0.1, y, bz + 0.1, 0x23272c, 0.01);
-    p.glow.box(bx - 0.075, y, bz - 0.075, bx + 0.075, y + 0.27, bz + 0.075, 0xe01808, 0);
+    shell(p.metal, [bx - 0.1, y + 0.27, bz - 0.1, bx + 0.1, y + 0.31, bz + 0.1], 0x23272c);
+    shell(p.metal, [bx - 0.1, y - 0.04, bz - 0.1, bx + 0.1, y, bz + 0.1], 0x23272c);
+    p.glow.box(bx - 0.075, y, bz - 0.075, bx + 0.075, y + 0.27, bz + 0.075, lit(0xe01808, 1), 0);
   }
 }
 

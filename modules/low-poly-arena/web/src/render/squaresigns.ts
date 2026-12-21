@@ -1,5 +1,6 @@
 import type { Parts } from './stationmesh.ts';
 import { blk } from './squaredetail.ts';
+import { IRON, lit, shell } from './night/kit.ts';
 
 // A five by seven bitmap face for the few letters the shop signs need; each row is five bits, left to right.
 const FONT: Record<string, number[]> = {
@@ -16,7 +17,7 @@ export const signWidth = (text: string, px: number): number => text.length * 6 *
 export function sign(p: Parts, text: string, cx: number, y: number, cz: number, face: 'x' | 'z', dir: 1 | -1, px: number, hex: number, board: number): void {
   const w = signWidth(text, px) + px * 2;
   const along = (a: number): number[] => (face === 'z' ? [cx + a * dir, 0] : [cz - a * dir, 0]);
-  const put = (a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, lit: boolean, color: number): void => {
+  const put = (a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, on: boolean, color: number): void => {
     const [u0] = along(a0);
     const [u1] = along(a1);
     const lo = Math.min(u0, u1);
@@ -25,13 +26,20 @@ export function sign(p: Parts, text: string, cx: number, y: number, cz: number, 
     const near = base + dir * d0;
     const far = base + dir * d1;
     const [n0, n1] = near < far ? [near, far] : [far, near];
-    if (lit) {
-      if (face === 'z') p.glow.box(lo, y0, n0, hi, y1, n1, color, -0.2);
-      else p.glow.box(n0, y0, lo, n1, y1, hi, color, -0.2);
+    if (on) {
+      const glow = lit(color, 1);
+      const back = `${face}${dir > 0 ? 0 : 1}` as 'z0' | 'z1' | 'x0' | 'x1';
+      if (face === 'z') shell(p.glow, [lo, y0, n0, hi, y1, n1], glow, ['y0', back]);
+      else shell(p.glow, [n0, y0, lo, n1, y1, hi], glow, ['y0', back]);
     } else if (face === 'z') blk(p.dull, lo, y0, n0, hi, y1, n1, color, 0.01);
     else blk(p.dull, n0, y0, lo, n1, y1, hi, color, 0.01);
   };
   put(-w / 2, w / 2, y - px * 0.8, y + px * 7.8, 0, 0.12, false, board);
+  const top = y + px * 7.8;
+  const bottom = y - px * 0.8;
+  for (const edge of [-w / 2 - px * 0.3, w / 2]) put(edge, edge + px * 0.3, bottom - px * 0.3, top + px * 0.3, 0.1, 0.14, false, IRON);
+  for (const edge of [bottom - px * 0.3, top]) put(-w / 2, w / 2, edge, edge + px * 0.3, 0.1, 0.14, false, IRON);
+  for (const a of [-w / 2 + px, w / 2 - px * 2]) for (const v of [bottom + px * 0.4, top - px * 0.8]) put(a, a + px, v, v + px * 0.4, -0.06, 0, false, IRON);
   let a = -signWidth(text, px) / 2;
   for (const ch of text) {
     const rows = FONT[ch] ?? [];

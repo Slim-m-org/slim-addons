@@ -42,9 +42,7 @@ try {
     await page.eval(`__arena.session().setOption('map', ${id}); __arena.session().setOption('bots', 0)`);
     if (!(await waitFor(page, `__arena.session().world.id === ${id}`, 15000))) problems.push(`map ${id}: the session never moved to it`);
     await page.eval('__arena.start()');
-    // Changing between the two survival maps throws once for a frame in survivalview, which is not this test's to judge.
     await sleep(1500);
-    page.logs.length = 0;
     if (!(await waitFor(page, '__arena.session().ready()', 20000))) problems.push(`map ${id}: the player was never placed`);
     await page.eval("(() => { const st = document.createElement('style'); st.textContent = '* { visibility: hidden !important } canvas { visibility: visible !important }'; document.head.append(st); })()");
     for (const q of qualities) {
