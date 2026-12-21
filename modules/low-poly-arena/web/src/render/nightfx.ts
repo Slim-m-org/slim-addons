@@ -1,4 +1,5 @@
 import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, RingGeometry } from 'three';
+import { mapEdge } from './night/kit.ts';
 import { exitVehicle } from './night/vehicle.ts';
 import { dress } from './surface.ts';
 import { raycastWorld } from '../combat.ts';
@@ -84,7 +85,7 @@ export class NightFx {
     padRing.position.y = 0.06;
     padBeam.position.y = 4.5;
     this.pad.add(padRing, padBeam);
-    const car = exitVehicle(def.id === SQUARE_MAP);
+    const car = mapEdge(def.id, () => exitVehicle(def.id === SQUARE_MAP));
     const body = new Mesh(car.body, dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.4 }));
     body.castShadow = body.receiveShadow = true;
     this.pad.add(body, new Mesh(car.lamps, new MeshBasicMaterial({ vertexColors: true })));

@@ -10,11 +10,17 @@ const GLASS = 0x2b3a4a;
 const WOOD = 0x7a5a38;
 const BULB = 0xffb860;
 
-// The snow tractor that carries the survivors out of the station: a cab on tracks, lit at the front, standing beside the pad.
+// A vehicle turned to lie across the pad's x axis and set beside the pad ring, where nobody has to walk through it.
+function stood(b: GeoBuilder, l: GeoBuilder, x: number, scale: number): Vehicle {
+  const set = (g: BufferGeometry): BufferGeometry => g.rotateY(Math.PI / 2).scale(scale, scale, scale).translate(x, 0, 0);
+  return { body: set(b.build()), lamps: set(l.build()) };
+}
+
+// The snow tractor that carries the survivors out of the station: a cab on tracks, lit at the front, parked across the pen end.
 function sled(): Vehicle {
   const b = new GeoBuilder();
   const l = new GeoBuilder();
-  const x = 4.6;
+  const x = 0;
   b.block(x - 1.6, 0.42, -0.85, x + 1.6, 1.2, 0.85, ORANGE, 0.05);
   b.block(x - 0.2, 1.2, -0.75, x + 1.3, 1.95, 0.75, ORANGE, 0.05);
   b.block(x + 1.28, 1.3, -0.65, x + 1.34, 1.85, 0.65, GLASS, 0.01);
@@ -28,10 +34,10 @@ function sled(): Vehicle {
   }
   b.block(x + 1.55, 0.3, -0.8, x + 1.8, 0.7, 0.8, STEEL, 0.03);
   for (const z of [-0.5, 0.5]) l.box(x + 1.6, 0.95, z - 0.17, x + 1.64, 1.1, z + 0.17, BULB);
-  return { body: b.build(), lamps: l.build() };
+  return stood(b, l, 2.45, 0.85);
 }
 
-// A rail handcar at the end of the line: boards on a frame, four wheels, a pump lever and a lantern on a post.
+// A rail handcar left beside the tram: boards on a frame, four wheels, a pump lever and a lantern on a post.
 function handcar(): Vehicle {
   const b = new GeoBuilder();
   const l = new GeoBuilder();
@@ -50,7 +56,7 @@ function handcar(): Vehicle {
   b.bar([0.85, 0.7, -1.2], [0.85, 1.75, -1.2], 0.035, 0.03, 6, IRON);
   b.block(0.77, 1.75, -1.28, 0.93, 1.82, -1.12, IRON, 0.01);
   l.box(0.79, 1.5, -1.24, 0.91, 1.75, -1.1, BULB);
-  return { body: b.build(), lamps: l.build() };
+  return stood(b, l, -3.9, 1);
 }
 
 export const exitVehicle = (square: boolean): Vehicle => (square ? handcar() : sled());

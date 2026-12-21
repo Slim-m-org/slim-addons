@@ -10,6 +10,7 @@ import { BoxShow } from './boxshow.ts';
 import { wallGuns } from './wallguns.ts';
 import { barricade, plankGeometry } from './barricade.ts';
 import { doorGeometry } from './night/door.ts';
+import { mapEdge } from './night/kit.ts';
 import { lampRigOf } from './night/lights.ts';
 import { FoeRenderer } from './foemesh.ts';
 import { RiseFx } from './risefx.ts';
@@ -74,7 +75,7 @@ export class SurvivalView {
   dust: (at: number[], big: number) => void = () => undefined;
   private readonly rise = new RiseFx((at, big) => this.dust(at, big));
   private readonly snow = snowfall();
-  private readonly embers = new Embers();
+  private readonly embers: Embers;
   private readonly lights: PointLight[] = [];
   // The layout and lamps of the map this view was made for, fixed so that a room switch cannot change them under it.
   private readonly def: LayoutDef;
@@ -90,7 +91,7 @@ export class SurvivalView {
   private beamAt = 0;
   private readonly beam: Mesh;
   private lit = 0;
-  private readonly box = new BoxShow();
+  private readonly box: BoxShow;
   private drops: Drop[] = [];
   private special = 0;
   private traps: number[] = [];
@@ -104,16 +105,19 @@ export class SurvivalView {
     this.lamps = rig.lamps;
     this.lampScale = rig.scale;
     this.square = world.id === SQUARE_MAP;
+    this.embers = new Embers(this.lamps);
+    this.box = new BoxShow(this.def.stations);
     const { doors: DOORS, openings: OPENINGS } = this.def;
     const planks = [0x8a6a44, 0x73553a].map((c) => dress(new MeshLambertMaterial({ color: new Color(c) }), { grain: 0.5 }));
     const plank = planks[0];
     const timber = dress(new MeshLambertMaterial({ vertexColors: true }), { grain: 0.4 });
     for (const b of world.boxes) {
       if (b.gate === undefined || b.hidden) continue;
-      const isDoor = b.gate < DOORS.length;
+      const gate = b.gate;
+      const isDoor = gate < DOORS.length;
       const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0] as const;
       const street = isDoor && DOORS[b.gate].span !== undefined;
-      const mesh = street ? new Mesh(barricade(...size, b.gate + 1), timber) : isDoor ? new Mesh(doorGeometry(...size), timber) : new Mesh(new BoxGeometry(...size), planks[(b.slat ?? 0) % 2]);
+      const mesh = street ? new Mesh(mapEdge(world.id, () => barricade(...size, gate + 1)), timber) : isDoor ? new Mesh(mapEdge(world.id, () => doorGeometry(...size)), timber) : new Mesh(new BoxGeometry(...size), planks[(b.slat ?? 0) % 2]);
       mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -121,7 +125,7 @@ export class SurvivalView {
     }
     for (const o of OPENINGS) {
       for (const p of planksOf(o)) {
-        const mesh = new Mesh(plankGeometry(p.w, p.h, PLANK_T, o.id * 8 + p.slat), timber);
+        const mesh = new Mesh(mapEdge(world.id, () => plankGeometry(p.w, p.h, PLANK_T, o.id * 8 + p.slat)), timber);
         mesh.position.set(o.x + (o.dx === 0 ? p.u : p.out), p.v, o.z + (o.dx === 0 ? p.out : p.u));
         mesh.rotation.set(0, o.dx === 0 ? 0 : -Math.PI / 2, p.tilt, 'YXZ');
         mesh.castShadow = mesh.receiveShadow = true;

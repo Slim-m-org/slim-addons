@@ -24,6 +24,8 @@ export function groundTiles(p: Parts, half: number, colorAt: (cx: number, cz: nu
 // Flagstones or cobbles: square cells with a gap of joint between them.
 export function paving(p: Parts, r: Rect4, y: number, cell: number, hex: number, shade: number, rnd: () => number, spread = 0.12): void {
   const [x0, x1, z0, z1] = r;
+  const mortar = new Color(hex).multiplyScalar(0.3);
+  flat(p.dull, x0, x1, z0, z1, y - 0.012, mortar);
   for (let x = x0; x < x1 - 0.01; x += cell) {
     for (let z = z0; z < z1 - 0.01; z += cell) {
       const c = new Color(hex).multiplyScalar(shade + rnd() * spread);

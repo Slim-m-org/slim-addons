@@ -1,14 +1,11 @@
 import { Color } from 'three';
-import type { GeoBuilder } from '../geo.ts';
+import { DEFAULT_EDGE_LIFT, setEdgeLift, type GeoBuilder } from '../geo.ts';
 import { LOOKS, finishOf, type Finish } from '../looks.ts';
 
 // The three merged meshes of a map: lit by the sun and lamps, shiny, and self-lit.
 export interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
 export type Slab = { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; color: number };
 export type Rect4 = readonly [number, number, number, number];
-
-// How far a face may stand off a solid before the picture and the collision disagree.
-export const FLUSH = 0.03;
 
 // What a night map's Look asks of its surfaces: the painter does the grime and the contact shade, so a builder only adds the variation the Look allows.
 export interface Style {
@@ -35,9 +32,6 @@ export const LAMP_COLD = 0xcfe4ff;
 export const IRON = 0x2e3338;
 export const STEEL = 0x6d7782;
 export const SNOW = 0xe8eef8;
-
-// A seeded pick from a list.
-export const pick = <T>(list: readonly T[], rnd: () => number): T => list[Math.floor(rnd() * list.length) % list.length];
 
 // A box given by two corners in a frame turned by `yaw` about (cx, cz): u runs along the frame, v across it.
 export function turned(cx: number, cz: number, yaw: number): (u: number, v: number) => [number, number] {
@@ -68,4 +62,14 @@ export function shell(g: GeoBuilder, c: [number, number, number, number, number,
 export function lit(hex: number, peak: number): number {
   const c = new Color(hex);
   return c.multiplyScalar(peak / (Math.max(c.r, c.g, c.b) * GLOW_GAIN)).getHex();
+}
+
+// Geometry built outside buildMap takes the map's edge lift, so a door or a plank shades like the walls round it.
+export function mapEdge<T>(mapId: number, build: () => T): T {
+  setEdgeLift(finishOf(LOOKS[mapId]).wear);
+  try {
+    return build();
+  } finally {
+    setEdgeLift(DEFAULT_EDGE_LIFT);
+  }
 }

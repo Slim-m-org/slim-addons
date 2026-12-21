@@ -28,6 +28,8 @@ export const resetLit = (): void => {
 
 // How far the upstairs windows stand above the ones on the street.
 const STOREY = 2.95;
+// The foot of a shop sign: a window that reaches it is covered by the board.
+const SIGN_FOOT = 3.1;
 
 export interface Slab { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }
 
@@ -102,7 +104,7 @@ export function openings(p: Parts, b: Slab, rnd: () => number, trim: number, flo
     const base = KINDS[Math.floor(rnd() * KINDS.length)];
     const v0 = 1.35 + floor * STOREY + rnd() * 0.35;
     const v1 = v0 + 1.15 + rnd() * 0.4;
-    if (floor === 1 && behindSign(b, t)) continue;
+    if ((floor === 1 || v1 > SIGN_FOOT) && behindSign(b, t)) continue;
     for (const side of [-1, 1] as const) {
       const w = 0.45 + rnd() * 0.1;
       const glass = rnd();
