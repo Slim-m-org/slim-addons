@@ -61,6 +61,15 @@ export interface ExploreOptions {
 
 // Every spot a body can end up standing on, trying every move from every spot already found, the likeliest places first.
 export function explore(w: World, o: ExploreOptions): Spot[] {
+  return search(w, o, false).spots;
+}
+
+// Every raised spot (a ledge, a floor, a crate top) reachable from the seeds, without walking the open ground between them; `drained` says nothing was cut short.
+export function exploreRaised(w: World, o: ExploreOptions): { spots: Spot[]; drained: boolean } {
+  return search(w, o, true);
+}
+
+function search(w: World, o: ExploreOptions, raisedOnly: boolean): { spots: Spot[]; drained: boolean } {
   const cap = o.cap ?? 60000;
   const stop = Date.now() + (o.budgetMs ?? 40000);
   const seen = new Map<string, Spot>();
@@ -76,7 +85,8 @@ export function explore(w: World, o: ExploreOptions): Spot[] {
   const n = o.yaws ?? 8;
   const yaws = Array.from({ length: n }, (_, i) => (i * 2 * Math.PI) / n);
   let tick = 0;
-  while ((hot.length || cold.length) && seen.size < cap) {
+  const left = (): boolean => hot.length > 0 || (!raisedOnly && cold.length > 0);
+  while (left() && seen.size < cap) {
     if ((tick++ & 15) === 0 && Date.now() > stop) break;
     const at = (hot.pop() ?? cold.pop()) as Spot;
     const found: Spot[] = [];
@@ -84,7 +94,7 @@ export function explore(w: World, o: ExploreOptions): Spot[] {
     for (const yaw of yaws) for (const mv of near ? MOVES : MOVES.slice(0, 1)) trial(w, at, yaw, mv, found);
     found.forEach(add);
   }
-  return [...seen.values()];
+  return { spots: [...seen.values()], drained: !left() };
 }
 
 // Whether a body, from here, has a way to move at least a metre in a second: walking, crouched, or hopping.

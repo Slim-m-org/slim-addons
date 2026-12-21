@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ATTACK_SPAWNS, DEFEND_SPAWNS, isOpen, JUNCTION_HALF, JUNCTION_LAYOUT as L, JUNCTION_MAP, SITES, UP } from '../src/bomb/junction.ts';
 import { worldOf } from '../src/maps.ts';
-import { canWalkAway, explore, sample } from './escape.ts';
+import { canWalkAway, explore, exploreRaised, sample } from './escape.ts';
 
 // The highest place meant to be stood on is a barrier on the embankment.
 const LEGIT_MAX = UP + 1.2;
@@ -12,11 +12,17 @@ const seeds: Array<[number, number, number?]> = [...ATTACK_SPAWNS, ...DEFEND_SPA
 for (const s of SITES) seeds.push([s.at.x, s.at.z]);
 for (const h of L.holds) seeds.push([h.at.x, h.at.z, h.at.y]);
 seeds.push([0, -24], [-61, 4], [24, 8], [0, 20], [-22, -12, UP], [44, -12, UP], [0, 0, UP]);
-const spots = explore(w, { seeds, cap: 14000, budgetMs: 150000 });
+const spots = explore(w, { seeds, cap: 6000, budgetMs: 150000 });
+// Every 4 m across the town at the embankment level, settling onto whatever is below, so a perch reached from an odd corner is still found.
+const grid: Array<[number, number, number?]> = [...seeds];
+for (let x = -JUNCTION_HALF + 2; x < JUNCTION_HALF; x += 4) {
+  for (let z = -JUNCTION_HALF + 2; z < JUNCTION_HALF; z += 4) if (isOpen(x, z)) grid.push([x, z, UP]);
+}
+const raised = exploreRaised(w, { seeds: grid, cap: 60000, budgetMs: 150000 });
 
 test('Kestrel Junction: nobody stands on a wall top, a railing or a roof', () => {
-  assert.ok(spots.length > 8000, `${spots.length} spots found`);
-  const high = spots.filter((s) => s.y > LEGIT_MAX);
+  assert.ok(raised.drained, `the raised search was cut short at ${raised.spots.length} spots`);
+  const high = [...spots, ...raised.spots].filter((s) => s.y > LEGIT_MAX);
   assert.equal(high.length, 0, `${high.length} spots, first at ${JSON.stringify(high[0])}`);
 });
 

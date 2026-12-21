@@ -48,7 +48,7 @@ function wall(p: Parts, b: Box): void {
 function boards(p: Parts, b: Box): void {
   const under = Math.min(0.03, (b.y1 - b.y0) / 4);
   p.dull.box(b.x0, b.y0 + under, b.z0, b.x1, b.y1, b.z1, b.color === COLORS.timber ? 0x5e4430 : 0x6e5a46);
-  p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y0 + under, b.z1, 0x2a211a);
+  p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y0 + under, b.z1, 0x3a2f27);
   const alongX = b.x1 - b.x0 < b.z1 - b.z0;
   const span = alongX ? b.z1 - b.z0 : b.x1 - b.x0;
   for (let a = 0.9; a < span - 0.1; a += 0.9) {
