@@ -11,7 +11,7 @@ import { BOMB_CSS } from './css.ts';
 import { BombHud, siteColor, type Mark } from './hud.ts';
 import { SITES } from './map.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, type BombFrame } from './pack.ts';
-import { ATTACK, END_BLAST } from './rules.ts';
+import { ATTACK, beepGap, END_BLAST } from './rules.ts';
 import { loadoutOf } from './shop.ts';
 import { buyLeft, kitIn, sideIn, useAction, workKind } from './view.ts';
 
@@ -35,7 +35,7 @@ export class BombClient {
   private lastRound = -1;
   private wasOn = false;
   private lastEnd = '';
-  private beepAt = 0;
+  beepAt = 0;
   // The pointer was let go to use the menu, so getting it back is not a pause.
   heldLock = false;
   // Set by the page: give the pointer back, or show the pause screen if it cannot be.
@@ -252,11 +252,11 @@ export class BombClient {
     else if (f.ph !== PH_OVER) this.lastPlanted = null;
     if (f.ph !== PH_PLANTED || !f.pl) return;
     const left = this.session.clockLeftMs();
-    const gap = left > 20000 ? 1000 : left > 10000 ? 600 : left > 4000 ? 320 : 160;
+    const gap = beepGap(left);
     const now = this.session.time;
     if (now - this.beepAt < gap) return;
     this.beepAt = now;
-    this.audio.play('tick', { at: this.lastPlanted ?? undefined, gain: 0.5, near: 6 });
+    this.audio.play('tick', { at: this.lastPlanted ?? undefined, gain: 0.7, near: 14 });
   }
 
   private lastPlanted: [number, number, number] | null = null;

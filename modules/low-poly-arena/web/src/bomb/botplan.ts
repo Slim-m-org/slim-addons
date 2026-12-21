@@ -32,7 +32,13 @@ export interface PlanView {
   threat: number;
   // The attack has gathered at its staging point and goes in.
   push: boolean;
+  // A defender working on the planted charge, and whether this bot is close enough to do something about it.
+  defuser: { slot: number } | null;
+  reach: boolean;
 }
+
+// How far from the charge an attacker still drops what it is doing to stop a defuse.
+export const STOP_REACH = 45;
 
 // Where the attack gathers before it goes onto each site: at the near end of the lane that leads there.
 export const STAGES: readonly Spot2[] = [{ x: -33.5, z: 9 }, { x: 34, z: 20 }];
@@ -43,7 +49,7 @@ export const PUSH_BY_MS = 30000;
 // How near an attacker has to be to a site before the defenders treat it as the one under attack.
 export const THREAT_REACH = 16;
 
-const order = (at: Spot2 & { y?: number }, look: Spot2, near: number, urgent = false): BotOrder => ({ x: at.x, y: at.y ?? 0, z: at.z, look, near, ...(urgent ? { urgent } : {}) });
+const order = (at: Spot2 & { y?: number }, look: Spot2, near: number, urgent = false, prey?: number): BotOrder => ({ x: at.x, y: at.y ?? 0, z: at.z, look, near, ...(urgent ? { urgent } : {}), ...(prey === undefined ? {} : { prey }) });
 
 // A ring of spots around a point, one per bot, so a team does not stand in one place.
 function around(c: Spot2, index: number, r: number): Spot2 {
@@ -55,8 +61,11 @@ function around(c: Spot2, index: number, r: number): Spot2 {
 export function planFor(v: PlanView): BotOrder {
   if (v.side === ATTACK) {
     if (v.planted) {
+      if (v.defuser && v.reach) return order(v.planted, v.planted, 2.5, true, v.defuser.slot);
       const at = around(v.planted, v.index, 6);
-      return order(at, { x: at.x * 2 - v.planted.x, z: at.z * 2 - v.planted.z }, 1.5);
+      // Half the guards watch the charge itself so a defuser is seen at once, the rest watch the way the defenders come.
+      const look = v.index % 2 === 0 ? v.planted : SPAWN_CENTRES[1];
+      return order(at, look, 1.5);
     }
     if (v.dropped && v.fetch) return order(v.dropped, v.dropped, 0.4, true);
     const site = SITES[v.site];

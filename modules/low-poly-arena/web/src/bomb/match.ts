@@ -7,7 +7,7 @@ import { ATTACK_SPAWNS, DEFEND_SPAWNS, siteAt, SPAWN_CENTRES } from './map.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type BombSave, type KitRec } from './pack.ts';
 import { BotOrders } from './orders.ts';
 import {
-  addMoney, ATTACK, attackersIn, blastAt, BUY_AFTER_MS, BUY_RADIUS, CHARGE_MS, DEFEND, DEFUSE_PAY, DEFUSE_REACH, defuseMs, END_DEFUSE, FREEZE_MS, killPay, lossPay, matchWinner, PICKUP_REACH, PLANT_MS,
+  addMoney, ATTACK, attackersIn, blastAt, BUY_AFTER_MS, BUY_RADIUS, CHARGE_MS, DEFEND, DEFUSE_PAY, DEFUSE_REACH, defuseMs, END_DEFUSE, FREEZE_MS, killPay, LOSS_STEPS, lossPay, matchWinner, PICKUP_REACH, PLANT_MS,
   PLANT_PAY, PLANTED_LOSS_PAY, ROUND_END_MS, ROUND_MS, roundOutcome, sideOf, sidesChange, startMoney, winPay, END_BLAST,
 } from './rules.ts';
 import { absorb, afterDeath, botShopping, buy, freshKit, loadoutOf, type Kit5 } from './shop.ts';
@@ -382,7 +382,7 @@ export class BombMatch {
       const k = this.kitOf(defuser);
       k.money = addMoney(k.money, DEFUSE_PAY);
     }
-    this.streak[lost] = Math.min(9, this.streak[lost] + 1);
+    this.streak[lost] = Math.min(LOSS_STEPS, this.streak[lost] + 1);
     this.streak[team] = Math.max(0, this.streak[team] - 1);
     this.work = null;
     this.carrier = -1;

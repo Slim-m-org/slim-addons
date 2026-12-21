@@ -55,7 +55,7 @@ test('the defenders can reach both sites before the attackers', () => {
   for (const s of SITES) assert.ok(steps(DEFEND_SPAWNS[0], s.at) < steps(ATTACK_SPAWNS[0], s.at), `defenders get to ${s.name} first`);
 });
 
-const view = (o: Partial<PlanView>): PlanView => ({ side: ATTACK, index: 0, carrier: false, site: 0, planted: null, dropped: null, fetch: false, threat: -1, push: true, ...o });
+const view = (o: Partial<PlanView>): PlanView => ({ side: ATTACK, index: 0, carrier: false, site: 0, planted: null, dropped: null, fetch: false, threat: -1, push: true, defuser: null, reach: false, ...o });
 
 test('the carrier walks to the chosen site, and the rest of the attack goes with it', () => {
   for (const site of [0, 1]) {

@@ -31,7 +31,7 @@ export function useAction(f: BombFrame, slot: number, side: number, at: { x: num
 
 // The small line under the clock.
 export function phaseLine(f: BombFrame): string {
-  const round = isOvertime(f.r) ? `Overtime round ${f.r}` : `Round ${f.r} of 24`;
+  const round = isOvertime(f.r) ? `Overtime round ${f.r}` : `Round ${f.r}`;
   if (f.ph === PH_WAIT) return 'Waiting for players on both sides';
   if (f.ph === PH_BUY) return `${round}  -  buy time`;
   if (f.ph === PH_PLANTED && f.pl) return `Charge planted at ${SITES[f.pl[0]].name}`;

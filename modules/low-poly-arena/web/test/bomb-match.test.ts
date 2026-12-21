@@ -161,7 +161,7 @@ test('money after a round: the loser gets loss pay, a planted charge adds to it,
   m.using.add(def.slot);
   const p = m.planted!;
   run(h, 10300, () => stand(def, p.x, p.z));
-  assert.equal(m.kitOf(def).money, md + 3300 + 300, 'objective win and the defuse bonus');
+  assert.equal(m.kitOf(def).money, md + 3500 + 300, 'objective win and the defuse bonus');
   assert.equal(m.kitOf(att).money, ma + 1400 + 600, 'loss pay and the plant bonus for the side that lost');
   assert.equal(m.kitOf(def).prim, 0, 'a survivor keeps the gun');
   assert.equal(m.kitOf(def).armor, 100);

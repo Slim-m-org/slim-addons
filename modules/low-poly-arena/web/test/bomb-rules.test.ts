@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PISTOL, SMG, SNIPER } from '../src/combat.ts';
+import { SMG, WEAPONS } from '../src/combat.ts';
+import { GRENADE_KILL } from '../src/grenades.ts';
+import { SPECS } from '../src/weapons/specs.ts';
 import {
-  ATTACK, attackersIn, blastAt, DEFEND, defuseMs, END_BLAST, END_DEFUSE, END_TIME, END_WIPE, halfOf, isOvertime, killPay, lossPay,
+  ATTACK, attackersIn, beepGap, blastAt, CHARGE_MS, DEFUSE_MS, DEFUSE_PAY, DRUM_MAG, FREEZE_MS, HALF_ROUNDS, KIT_DEFUSE_MS, MAX_MONEY, OT_HALF, OT_MONEY, PLANT_PAY, PLANTED_LOSS_PAY, ROUND_MS, START_MONEY, WIN_ROUNDS, DEFEND, defuseMs, END_BLAST, END_DEFUSE, END_TIME, END_WIPE, halfOf, isOvertime, killPay, lossPay,
   matchWinner, roundOutcome, sidesChange, sideOf, startMoney, winPay, addMoney, type RoundView,
 } from '../src/bomb/rules.ts';
 
@@ -54,18 +56,51 @@ test('round outcomes: wipes, the charge, and the clock', () => {
   assert.deepEqual(roundOutcome(view({ planted: true, defused: true })), { side: DEFEND, why: END_DEFUSE });
 });
 
-test('pay: kills by weapon, wins by how, losses growing with the streak and capped', () => {
-  assert.equal(killPay(PISTOL), 300);
-  assert.equal(killPay(SMG), 500);
-  assert.equal(killPay(SNIPER), 150);
-  assert.equal(killPay(1), 600);
-  assert.equal(winPay(END_WIPE), 3000);
-  assert.equal(winPay(END_TIME), 3000);
-  assert.equal(winPay(END_BLAST), 3300);
-  assert.equal(winPay(END_DEFUSE), 3300);
+test('pay: wins by how, losses growing with the streak and capped', () => {
+  assert.equal(winPay(END_WIPE), 3250);
+  assert.equal(winPay(END_TIME), 3250);
+  assert.equal(winPay(END_BLAST), 3500);
+  assert.equal(winPay(END_DEFUSE), 3500);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(lossPay), [1400, 1900, 2400, 2900, 3400, 3400, 3400]);
   assert.equal(addMoney(15500, 3000), 16000);
   assert.equal(addMoney(100, -500), 0);
+  assert.equal(MAX_MONEY, 16000);
+});
+
+test('a kill pays by the class of the weapon, found through the registry', () => {
+  const pay = (cls: string): number[] => SPECS.flatMap((s, i) => (s.cls === cls && i !== GRENADE_KILL ? [killPay(i)] : []));
+  assert.ok(pay('knife').length > 0 && pay('knife').every((v) => v === 1500), 'knives pay 1500');
+  assert.ok(pay('shotgun').length > 0 && pay('shotgun').every((v) => v === 900), 'shotguns pay 900');
+  assert.ok(pay('sniper').length > 0 && pay('sniper').every((v) => v === 100), 'the bolt sniper pays 100');
+  assert.equal(killPay(SMG), 600);
+  for (const cls of ['rifle', 'carbine', 'pistol', 'revolver', 'marksman', 'lmg', 'chaingun', 'crossbow', 'energy', 'heavy']) {
+    assert.ok(pay(cls).every((v) => v === 300), `${cls} pays 300`);
+  }
+  assert.equal(killPay(GRENADE_KILL), 300);
+});
+
+test('a submachine gun with a very large drum pays like a rifle', () => {
+  const smg = WEAPONS[SMG];
+  const mag = smg.mag;
+  smg.mag = DRUM_MAG;
+  try {
+    assert.equal(killPay(SMG), 300);
+  } finally {
+    smg.mag = mag;
+  }
+  assert.equal(killPay(SMG), 600);
+});
+
+test('the round, charge, defuse and freeze clocks are the competitive ones', () => {
+  assert.deepEqual([ROUND_MS, CHARGE_MS, DEFUSE_MS, KIT_DEFUSE_MS, FREEZE_MS], [115000, 40000, 10000, 5000, 15000]);
+  assert.deepEqual([START_MONEY, OT_MONEY, PLANT_PAY, DEFUSE_PAY, PLANTED_LOSS_PAY], [800, 10000, 300, 300, 600]);
+  assert.deepEqual([WIN_ROUNDS, HALF_ROUNDS, OT_HALF], [13, 12, 3]);
+});
+
+test('a charge beeps slower when the fuse is long and quicker as it runs down', () => {
+  assert.equal(beepGap(CHARGE_MS), 900);
+  assert.ok(beepGap(20000) < beepGap(30000) && beepGap(5000) < beepGap(20000));
+  assert.equal(beepGap(0), 150);
 });
 
 test('defusing takes ten seconds, five with a kit; the blast fades to nothing at twenty metres', () => {

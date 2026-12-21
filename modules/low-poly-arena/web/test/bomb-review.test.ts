@@ -9,7 +9,7 @@ import { SMG, ANVIL } from '../src/combat.ts';
 import { matchOf } from '../src/bomb/mode.ts';
 import { SITES } from '../src/bomb/map.ts';
 import { PH_BUY, PH_LIVE, PH_PLANTED, parseBombSave } from '../src/bomb/pack.ts';
-import { ATTACK, DEFEND, FREEZE_MS, PLANT_MS, ROUND_END_MS, ROUND_MS } from '../src/bomb/rules.ts';
+import { ATTACK, DEFEND, FREEZE_MS, LOSS_STEPS, PLANT_MS, ROUND_END_MS, ROUND_MS } from '../src/bomb/rules.ts';
 import { botShopping, buy, freshKit, HELMET_ITEM, ITEMS, KIT_ITEM, loadoutOf, NADE_ITEM } from '../src/bomb/shop.ts';
 import { workKind } from '../src/bomb/view.ts';
 import { PLAYING_BIT, setTeamOfEnt, teamOfEnt } from '../src/teams.ts';
@@ -377,4 +377,15 @@ test('a page that is only watching does not cost a bot', () => {
   run(h, 300);
   assert.equal([...h.ents.values()].filter((e) => e.kind === 1).length, 9);
   assert.deepEqual([0, 1].map((t) => onTeam(h, t).length), [5, 5]);
+});
+
+test('a loss streak never counts past the top bonus, so a few wins bring it back down', () => {
+  const { h, m, att, def } = duel();
+  const dt = teamOfEnt(def);
+  m.streak = [0, 0];
+  m.streak[teamOfEnt(att)] = LOSS_STEPS;
+  live(h);
+  run(h, ROUND_MS + 200);
+  assert.equal(m.streak[teamOfEnt(att)], LOSS_STEPS, 'the lost round cannot push it above the cap');
+  assert.equal(m.streak[dt], 0);
 });
