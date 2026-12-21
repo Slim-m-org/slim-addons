@@ -165,7 +165,7 @@ function screenFor(): 'start' | 'lobby' | 'play' | 'results' {
   return 'play';
 }
 
-startWhatsNew({ store: () => career.ownStore(), atMenu: () => ['start', 'lobby'].includes(screenFor()) });
+startWhatsNew({ store: () => career.ownStore(), atMenu: () => screenFor() === 'start' });
 let lastHold = 0;
 let lastScreen = '';
 let lastPhase = '';

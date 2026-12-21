@@ -53,7 +53,7 @@ const store = createStore((frame: unknown) => {
   net.store(frame);
 });
 const kv = (): typeof store | null => (store.limits ? store : null);
-startWhatsNew({ store: () => kv() as unknown as SeenStore | null, atMenu: () => session.phase === PHASE_LOBBY });
+startWhatsNew({ store: () => kv() as unknown as SeenStore | null, atMenu: () => session.phase === PHASE_LOBBY && screen === 'start' });
 const stats = new Stats(() => kv() as unknown as CareerStore | null);
 
 let scene: Scene3D;

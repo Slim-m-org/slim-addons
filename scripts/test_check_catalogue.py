@@ -7,6 +7,7 @@ SCRIPTS_DIR points the tests at another copy of the scripts, for mutation checks
 import json
 import os
 import pathlib
+import re
 import hashlib
 import shutil
 import subprocess
@@ -392,6 +393,54 @@ class AgainstBaseTest(unittest.TestCase):
         self.write_manifest("m", "0.1.0", b"wasm one", changelog=[{"version": "0.1.0", "changes": ["first"]}])
         done = self.check_base()
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def publish_with_notes(self, web_app, notes):
+        self.write_manifest("m", "0.1.0", b"wasm one", changelog=notes)
+        if web_app:
+            manifest = json.loads((self.repo.path / "modules/m/manifest.json").read_text())
+            manifest["web_app"] = {"artifact": {"path": "modules/m/0.1.0/app.html", "sha256": "0" * 64}}
+            self.repo.write("modules/m/manifest.json", json.dumps(manifest))
+        self.repo.commit()
+
+    def edit_notes(self, notes):
+        manifest = json.loads((self.repo.path / "modules/m/manifest.json").read_text())
+        manifest["changelog"] = notes
+        self.repo.write("modules/m/manifest.json", json.dumps(manifest))
+
+    def notes(self, count, text):
+        return [{"version": f"0.1.{n}", "changes": [text if n == count - 1 else "x"]} for n in reversed(range(count))]
+
+    def test_a_notes_edit_on_a_web_app_module_needs_a_version_bump(self):
+        self.publish_with_notes(True, self.notes(1, "first"))
+        self.edit_notes([{"version": "0.1.0", "changes": ["reworded"]}])
+        done = self.check_base()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("built into the page", done.stderr)
+
+    def test_the_same_notes_edit_on_a_module_without_a_web_app_passes(self):
+        self.publish_with_notes(False, self.notes(1, "first"))
+        self.edit_notes([{"version": "0.1.0", "changes": ["reworded"]}])
+        done = self.check_base()
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_editing_an_entry_older_than_the_baked_ones_is_not_refused_for_it(self):
+        versions = ("0.1.0", "0.0.9", "0.0.8", "0.0.7", "0.0.6")
+        self.publish_with_notes(True, [{"version": v, "changes": ["x"]} for v in versions])
+        self.edit_notes([{"version": v, "changes": ["reworded" if v == "0.0.6" else "x"]} for v in versions])
+        done = self.check_base()
+        self.assertNotIn("built into the page", done.stderr)
+
+    def test_editing_a_baked_entry_that_is_not_the_newest_is_refused(self):
+        versions = ("0.1.0", "0.0.9", "0.0.8", "0.0.7")
+        self.publish_with_notes(True, [{"version": v, "changes": ["x"]} for v in versions])
+        self.edit_notes([{"version": v, "changes": ["reworded" if v == "0.0.8" else "x"]} for v in versions])
+        self.assertIn("built into the page", self.check_base().stderr)
+
+    def test_the_baked_count_matches_the_page_builder(self):
+        builder = (scripts.parent / "web-shared/build/whatsnew.mjs").read_text()
+        built = int(re.search(r"WHATS_NEW_VERSIONS = (\d+)", builder).group(1))
+        source = (scripts / "check-catalogue.py").read_text()
+        self.assertEqual(built, int(re.search(r"BAKED_CHANGELOG_ENTRIES = (\d+)", source).group(1)))
 
     def test_a_new_version_beside_the_published_one_passes(self):
         self.publish("m", "0.2.0", b"wasm two")

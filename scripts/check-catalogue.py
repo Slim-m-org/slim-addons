@@ -314,6 +314,14 @@ def without_changelog(manifest):
     return {k: v for k, v in manifest.items() if k != "changelog"}
 
 
+# Kept equal to WHATS_NEW_VERSIONS in web-shared/build/whatsnew.mjs; a unit test compares the two.
+BAKED_CHANGELOG_ENTRIES = 3
+
+
+def baked_changelog(manifest):
+    return (manifest.get("changelog") or [])[:BAKED_CHANGELOG_ENTRIES]
+
+
 index = json.loads((root / "index.json").read_text())
 listed = {}
 for row in index["modules"]:
@@ -389,9 +397,11 @@ def check_against_base(ref):
         if len(parts) == 3 and parts[2] == "manifest.json" and parts[1] != "_template":
             old = json.loads(at_base(ref, path))
             now = root / path
-            # Release notes are read fresh from the registry, so editing only them needs no version bump.
+            # Release notes are read fresh from the registry, so editing only them needs no bump, unless the page bakes them in.
             if now.is_file() and without_changelog(json.loads(now.read_text())) != without_changelog(old) and json.loads(now.read_text())["version"] == old["version"]:
                 fail(parts[1], f"manifest changed but version {old['version']} did not")
+            elif now.is_file() and "web_app" in old and json.loads(now.read_text())["version"] == old["version"] and baked_changelog(json.loads(now.read_text())) != baked_changelog(old):
+                fail(parts[1], f"the newest {BAKED_CHANGELOG_ENTRIES} changelog entries are built into the page's What's new note, so editing one needs a new version, but version {old['version']} did not change")
 
 
 if "--base" in sys.argv:

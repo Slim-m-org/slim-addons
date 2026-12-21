@@ -73,7 +73,7 @@ const store = createStore((frame: unknown) => {
 });
 const shared = (): SharedLike | null => (store.limits?.shared ? (store.shared as unknown as SharedLike) : null);
 const saver = new Saver(shared, () => Date.now());
-startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => ['start', 'lobby'].includes(screenFor()) });
+startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screenFor() === 'start' });
 
 const session = new Session({
   transport: { send: (to, json) => (net ? net.send(to, json) : false) },

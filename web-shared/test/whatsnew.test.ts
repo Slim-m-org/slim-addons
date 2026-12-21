@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, type WhatsNewData } from '../src/whatsnew.ts';
+import { compareVersions, decide, nextMarker, startWhatsNew, type WhatsNewData } from '../src/whatsnew.ts';
 import { WHATS_NEW_VERSIONS, whatsNewData, whatsNewDefine } from '../build/whatsnew.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,8 +28,12 @@ test('a new version shows the entries newer than the stored one', () => {
   assert.deepEqual(decide('0.1.0', data), { act: 'show', entries: data.entries.slice(0, 2) });
 });
 
-test('a stored version the changelog no longer lists shows only the current entry', () => {
-  assert.deepEqual(decide('0.0.1', data), { act: 'show', entries: [data.entries[0]] });
+test('a stored version older than every listed entry shows all of them', () => {
+  assert.deepEqual(decide('0.0.1', data), { act: 'show', entries: data.entries });
+});
+
+test('a stored version between listed entries shows only the newer ones', () => {
+  assert.deepEqual(decide('0.2.5', data), { act: 'show', entries: [data.entries[0]] });
 });
 
 test('a version without a changelog entry is recorded, not shown', () => {
@@ -64,4 +68,124 @@ test('the define is the same every time and ignores the pinned artifact', () => 
   writeFileSync(path, JSON.stringify({ ...base, web_app: { artifact: { path: 'x', sha256: 'y' } } }));
   assert.deepEqual(whatsNewDefine(path), first);
   assert.equal(JSON.parse(first.__WHATS_NEW__).version, '1.0.0');
+});
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+function rig(stored: unknown, opts: { menu?: boolean; hasStore?: boolean; failGet?: boolean } = {}) {
+  let value: unknown = stored;
+  let step: (() => void) | null = null;
+  const state = { menu: opts.menu ?? true, hasStore: opts.hasStore ?? true, timers: 0, shown: [] as unknown[], closed: 0, writes: [] as unknown[], onClosed: () => {} };
+  const store = {
+    get: async () => { if (opts.failGet) throw new Error('unavailable'); return { value }; },
+    update: async (_k: string, change: (old: unknown) => unknown) => { value = change(value); state.writes.push(value); return value; },
+  };
+  const env = {
+    every: (fn: () => void) => { state.timers++; step = fn; return () => { state.timers--; step = null; }; },
+    present: (_d: WhatsNewData, entries: unknown, onClosed: () => void) => {
+      state.shown.push(entries);
+      state.onClosed = onClosed;
+      return { close: () => { state.closed++; onClosed(); } };
+    },
+  };
+  startWhatsNew({ store: () => (state.hasStore ? store : null), atMenu: () => state.menu }, data, env);
+  return { state, set: (v: unknown) => { value = v; }, run: async (n = 1) => { for (let i = 0; i < n; i++) { step?.(); await tick(); await tick(); await tick(); } }, value: () => value };
+}
+
+test('a stale player sees the card once at the menu and the marker is written then', async () => {
+  const r = rig('0.2.0');
+  await r.run();
+  assert.equal(r.state.shown.length, 1);
+  assert.deepEqual(r.state.writes, ['0.3.0']);
+  assert.equal(r.state.timers, 1, 'the timer stays while the card is open');
+  r.state.onClosed();
+  assert.equal(r.state.timers, 0, 'and stops when the card closes');
+});
+
+test('the card closes and the timer stops when play begins under it', async () => {
+  const r = rig('0.2.0');
+  await r.run();
+  r.state.menu = false;
+  await r.run();
+  assert.equal(r.state.closed, 1);
+  assert.equal(r.state.timers, 0);
+});
+
+test('a first visit records the version, shows nothing and stops the timer', async () => {
+  const r = rig(null);
+  await r.run();
+  assert.equal(r.state.shown.length, 0);
+  assert.deepEqual(r.state.writes, ['0.3.0']);
+  assert.equal(r.state.timers, 0);
+});
+
+test('the same version writes nothing and stops the timer', async () => {
+  const r = rig('0.3.0');
+  await r.run();
+  assert.deepEqual(r.state.writes, []);
+  assert.equal(r.state.timers, 0);
+});
+
+test('a store that fails to answer shows nothing and stops the timer', async () => {
+  const r = rig('0.2.0', { failGet: true });
+  await r.run();
+  assert.equal(r.state.shown.length, 0);
+  assert.deepEqual(r.state.writes, []);
+  assert.equal(r.state.timers, 0);
+});
+
+test('a store that never appears is given up on', async () => {
+  const r = rig('0.2.0', { hasStore: false });
+  await r.run(200);
+  assert.equal(r.state.timers, 0);
+  assert.equal(r.state.shown.length, 0);
+});
+
+test('a pending note waits for the menu, and is dropped if another window told the player meanwhile', async () => {
+  const r = rig('0.2.0', { menu: false });
+  await r.run(3);
+  assert.equal(r.state.timers, 1, 'still waiting for a menu that has not come yet');
+  r.state.menu = true;
+  await r.run();
+  assert.equal(r.state.shown.length, 1);
+});
+
+test('a page that never reaches a menu stops polling in the end', async () => {
+  const r = rig('0.2.0', { menu: false });
+  await r.run(800);
+  assert.equal(r.state.timers, 0);
+});
+
+test('a newer stored version is left alone', async () => {
+  const r = rig('0.9.0');
+  await r.run();
+  assert.equal(r.state.shown.length, 0);
+  assert.deepEqual(r.state.writes, []);
+  assert.equal(r.value(), '0.9.0');
+});
+
+test('versions compare numerically, not as text', () => {
+  assert.ok(compareVersions('0.10.0', '0.9.0')! > 0);
+  assert.ok(compareVersions('0.2.0', '0.12.0')! < 0);
+  assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
+  assert.equal(compareVersions('x', '1.0.0'), null);
+  assert.deepEqual(decide('0.10.0', { version: '0.9.0', entries: [{ version: '0.9.0', changes: ['a'] }] }), { act: 'none' });
+});
+
+test('the marker only goes up', () => {
+  assert.equal(nextMarker('0.2.0', '0.3.0'), '0.3.0');
+  assert.equal(nextMarker('0.9.0', '0.3.0'), '0.9.0');
+  assert.equal(nextMarker(null, '0.3.0'), '0.3.0');
+  assert.equal(nextMarker('junk', '0.3.0'), '0.3.0');
+});
+
+test('the value is read again before showing', async () => {
+  const r = rig('0.2.0', { menu: false });
+  await r.run(2);
+  r.set('0.3.0');
+  r.state.menu = true;
+  await r.run();
+  assert.equal(r.state.shown.length, 0);
+  assert.deepEqual(r.state.writes, []);
+  assert.equal(r.state.timers, 0);
 });

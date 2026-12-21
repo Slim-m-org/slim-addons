@@ -66,15 +66,26 @@ const saves = createSaveStore(relay);
 const failed = (a) => {
   if (a.error || a.ok === false) throw new Error('store unavailable');
 };
+const UPDATE_TRIES = 3;
 const seenStore = {
   get: async (key) => {
     const a = await relay.storeRead(key);
     failed(a);
     return { value: a.d };
   },
-  set: async (key, value) => failed(await relay.storeWrite(key, value)),
+  // Writes only if nothing has written since the read, like the store helper's update.
+  update: async (key, change) => {
+    for (let tries = 1; ; tries++) {
+      const a = await relay.storeRead(key);
+      failed(a);
+      const value = change(a.d);
+      const w = await relay.storeWrite(key, value, a.ver);
+      if (w.ok) return value;
+      if (w.error !== 'changed' || tries === UPDATE_TRIES) throw new Error('store unavailable');
+    }
+  },
 };
-startWhatsNew({ store: () => (relay.storeLimits ? seenStore : null), atMenu: () => mode === 'start' });
+startWhatsNew({ store: () => (relay.storeLimits ? seenStore : null), atMenu: () => mode === 'start' && !$('start').hidden && !launching });
 const progress = createProgress({ saves, ready: firstRead });
 if (!relay.available) firstReadDone();
 const ask = createAsk({ root: $('ask'), text: $('ask-text'), yes: $('ask-yes'), no: $('ask-no') });
@@ -176,8 +187,19 @@ function backToStart(sentence) {
   say($('start-status'), sentence, true);
 }
 
+let launching = false;
+
 /** `resume` is a level-start entry, `loadBytes` the bytes of a save of your own. Sound is already unlocked by the tap. */
-async function begin({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
+async function begin(options) {
+  launching = true;
+  try {
+    await startGame(options);
+  } finally {
+    launching = false;
+  }
+}
+
+async function startGame({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
   $('play').disabled = true;
   saves.guardStored(!progress.known && !resume);
   say($('start-status'), 'Starting');

@@ -7,6 +7,11 @@ const version = JSON.parse(readFileSync(new URL('../../../manifest.json', import
 const KEY = 'whats_new_seen';
 const NOTE = '!!document.querySelector(".wn-scrim")';
 mkdirSync(SHOTS, { recursive: true });
+async function untilEval(page, expr, ms) {
+  for (let t = 0; t < ms; t += 100) { if (await page.eval(expr)) return true; await sleep(100); }
+  return false;
+}
+
 const r = await rig();
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); if (!ok) failed++; };
@@ -29,9 +34,15 @@ try {
   check(await stale.eval('document.activeElement === document.querySelector(".wn-btn")'), 'the button has the focus');
   check(r.srv.store.peek('old', KEY) === version, 'the version is stored when the note appears');
   await stale.shot(`${SHOTS}/whatsnew-desktop.png`);
+  await stale.eval('window.__k = 0; window.addEventListener("keydown", () => { window.__k++; }); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }))');
+  check(await stale.eval('window.__k') === 0, 'keys do not reach the game while it is open');
+  check(await stale.eval('document.querySelectorAll("body > [inert]").length > 0'), 'the page under the note is inert');
   await stale.key('Escape');
   await waitFor(stale, `!${NOTE}`, 3000, 50);
   check(!(await stale.eval(NOTE)), 'Escape closes it');
+  check(await stale.eval('document.querySelectorAll("body > [inert]").length === 0'), 'and the page is live again');
+  await stale.eval('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }))');
+  check(await stale.eval('window.__k') === 1, 'keys reach the game once it is closed');
   check(await stale.eval('__arena.session() && true'), 'and the game is still there');
   await stale.close();
 
@@ -40,8 +51,18 @@ try {
   await sleep(3000);
   check(!(await again.eval(NOTE)), 'a reload does not show it again');
 
-  r.srv.store.seed('tap', KEY, '0.0.1');
   await again.close();
+  r.srv.store.seed('play', KEY, '0.0.1');
+  const play = await r.open('wn-play', 'play', 'Cy');
+  await seated(play);
+  check(await untilEval(play, NOTE, 15000), 'a stale player sees it on another page');
+  await play.eval(`document.querySelector('#play').click()`);
+  check(await untilEval(play, `!${NOTE}`, 5000), 'play beginning under the note closes it');
+  check(await play.eval('document.querySelectorAll("body > [inert]").length === 0'), 'and leaves nothing inert');
+  await sleep(1500);
+  check(!(await play.eval(NOTE)), 'and it does not come back');
+  await play.close();
+  r.srv.store.seed('tap', KEY, '0.0.1');
   const tap = await r.open('wn-tap', 'tap', 'Cy', { width: 740, height: 340, touch: true });
   await seated(tap);
   check(!!(await waitFor(tap, NOTE, 10000)), 'the note shows on a sideways phone');
@@ -60,6 +81,6 @@ try {
   await small.eval('document.querySelector(".wn-btn").click()');
   check(!(await small.eval(NOTE)), 'Got it closes it');
 
-  for (const p of [first, again, tap, small]) check(errorsOf(p).length === 0, `${p.name} console is clean`);
+  for (const p of [first, again, tap, small, play]) check(errorsOf(p).length === 0, `${p.name} console is clean`);
 } finally { await r.close(); }
 process.exit(failed ? 1 : 0);
