@@ -8,6 +8,7 @@ const OUT = process.env.SHEET_OUT ?? `${SHOTS}/weaponsheet`;
 const PARTS = (process.env.PARTS ?? 'held,optics,camo').split(',');
 mkdirSync(`${OUT}/cells`, { recursive: true });
 const GUNS = [0, 4, 11, 5, 6, 14, 2, 1, 3, 12, 13, 15, 16, 17];
+const CAMO_GUNS = process.env.CAMO_GUNS ? process.env.CAMO_GUNS.split(',').map(Number) : GUNS;
 const OPTICS = [['dot', 0], ['holo', 14], ['scope', 5], ['sniper', 2]];
 const CAMOS = Array.from({ length: 21 }, (_, i) => i);
 const NAMES = { 0: 'rifle', 1: 'pump', 2: 'sniper', 3: 'pistol', 4: 'smg', 5: 'marksman', 6: 'lmg', 11: 'carbine', 12: 'hand cannon', 13: 'crossbow', 14: 'chaingun', 15: 'auto shotgun', 16: 'heavy rifle', 17: 'energy rifle' };
@@ -66,7 +67,7 @@ try {
   if (PARTS.includes('camo')) {
     for (const q of [LOW, HIGH]) {
       await a.eval(`__arena.setQuality(${q})`);
-      for (const w of GUNS) {
+      for (const w of CAMO_GUNS) {
         const cells = [];
         await hold(w, 0, 600);
         for (const c of CAMOS) {
@@ -74,7 +75,7 @@ try {
           await sleep(120);
           const f = `${OUT}/cells/camo-q${q}-w${w}-c${c}.png`;
           await a.shot(f);
-          execFileSync('magick', [f, '-gravity', 'southeast', '-crop', '62%x70%+0+0', '+repage', '-resize', '50%', f]);
+          execFileSync('magick', [f, '-crop', '500x290+460+250', '+repage', f]);
           label(f, `camo ${c}`);
           cells.push(f);
         }

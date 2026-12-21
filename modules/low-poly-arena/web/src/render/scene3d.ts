@@ -262,6 +262,7 @@ export class Renderer3D {
     }
     this.setTracedCasting();
     this.mats?.setDetail(q.detail);
+    this.vm.setDetail(q.detail);
     this.post.traced = traced;
     if (this.forest) {
       this.forest.water.setLevel(q.water);

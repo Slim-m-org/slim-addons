@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D } from 'three';
 import { camoById, camoIndex } from '../camo.ts';
 import type { GunMaterials } from './guns.ts';
+import { camoAttributes } from './camoshader.ts';
 
 // Parts darker than this keep their own colour, so sights, grips and magazines stay readable under any camo.
 const KEEP_BELOW = 0.045;
@@ -20,6 +21,7 @@ export function camoGeometry(plain: BufferGeometry, id: number): BufferGeometry 
   const pos = plain.getAttribute('position');
   const src = plain.getAttribute('color');
   const out = new Float32Array(src.count * 3);
+  const keep = new Float32Array(src.count);
   const palette = def.colors.map((hex) => new Color(hex));
   for (let t = 0; t < pos.count / 3; t++) {
     const v = [0, 1, 2].map((k) => t * 3 + k);
@@ -31,6 +33,7 @@ export function camoGeometry(plain: BufferGeometry, id: number): BufferGeometry 
       const [r, g, b] = [src.getX(i), src.getY(i), src.getZ(i)];
       const l = lum(r, g, b);
       const k = l < KEEP_BELOW ? 0 : Math.min(1.3, Math.max(0.85, 0.8 + 0.3 * (l / 0.16)));
+      keep[i] = k;
       out[i * 3] = k === 0 ? r : tint.r * k;
       out[i * 3 + 1] = k === 0 ? g : tint.g * k;
       out[i * 3 + 2] = k === 0 ? b : tint.b * k;
@@ -40,6 +43,7 @@ export function camoGeometry(plain: BufferGeometry, id: number): BufferGeometry 
   geo.setAttribute('position', pos);
   geo.setAttribute('normal', plain.getAttribute('normal'));
   geo.setAttribute('color', new BufferAttribute(out, 3));
+  camoAttributes(geo, plain, keep);
   done.set(id, geo);
   return geo;
 }

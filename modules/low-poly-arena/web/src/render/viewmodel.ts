@@ -5,6 +5,7 @@ import {
 import { GeoBuilder } from './geo.ts';
 import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
+import { camoUniforms, patchCamo, setCamoLook } from './camoshader.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
@@ -91,6 +92,9 @@ export class ViewModel {
   private readonly left: Group;
   private readonly right: Group;
   private readonly materials: MeshStandardMaterial[];
+  private readonly camoLook = camoUniforms();
+  private camo = 0;
+  private detail = true;
   private t = 0;
   private sunPower = 1;
   private lit = 1;
@@ -125,6 +129,7 @@ export class ViewModel {
     const accent = std(0.5, 0.2);
     body.name = 'gun-body';
     accent.name = 'gun-accent';
+    for (const m of [dull, metal, body, accent]) patchCamo(m, this.camoLook);
     this.materials = [dull, metal, cloth, body, accent];
     const glow = new MeshBasicMaterial({ vertexColors: true });
     this.scene.add(this.probe, this.sun, this.sun.target, this.rig);
@@ -187,7 +192,15 @@ export class ViewModel {
 
   // Paints every weapon in the hand; 0 takes it off.
   setCamo(id: number): void {
+    this.camo = id;
     for (const g of this.guns) applyCamo(g.group, id);
+    setCamoLook(this.camoLook, id, this.detail);
+  }
+
+  // At low quality the camo is the per-face colours alone; above it, the per-pixel finish.
+  setDetail(on: boolean): void {
+    this.detail = on;
+    setCamoLook(this.camoLook, this.camo, on);
   }
 
   private select(w: number): void {
