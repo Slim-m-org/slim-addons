@@ -62,7 +62,7 @@ try {
         stats.tris = draw[1];
         results[name] = stats;
         problems.push(...expectStats(`look-${QUALITY_NAMES[q] ?? q}`, name, stats));
-        console.log(name, JSON.stringify({ mean: stats.mean, sd: stats.sd, black: stats.black, white: stats.white, calls: stats.calls, tris: stats.tris }));
+        console.log(name, JSON.stringify({ mean: stats.mean, rgb: stats.rgb, sd: stats.sd, black: stats.black, white: stats.white, calls: stats.calls, tris: stats.tris }));
       }
     }
     const errs = errorsOf(page);

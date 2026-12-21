@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 
 // How much brighter than its face a bevelled edge is; a map's finish can change it before the map is built.
-let edgeLift = 1.14;
+export const DEFAULT_EDGE_LIFT = 1.14;
+let edgeLift = DEFAULT_EDGE_LIFT;
 export const setEdgeLift = (v: number): void => {
   edgeLift = v;
 };

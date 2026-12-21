@@ -137,7 +137,7 @@ function split(src: Soup, world: World): Soup {
 class Neighbours {
   private readonly cells = new Map<number, Box[]>();
 
-  constructor(private readonly world: World) {}
+  constructor(private readonly world: World, private readonly keep: (b: Box) => boolean = (b) => !b.hidden && !b.ramp && !b.open && !b.pane && !b.people) {}
 
   private lastKey = NaN;
   private last: Box[] = [];
@@ -149,7 +149,7 @@ class Neighbours {
     if (key === this.lastKey) return this.last;
     let list = this.cells.get(key);
     if (!list) {
-      list = this.world.query(cx * CELL - REACH, cz * CELL - REACH, (cx + 1) * CELL + REACH, (cz + 1) * CELL + REACH).filter((b) => !b.hidden && !b.ramp && !b.open && !b.pane && !b.people);
+      list = this.world.query(cx * CELL - REACH, cz * CELL - REACH, (cx + 1) * CELL + REACH, (cz + 1) * CELL + REACH).filter(this.keep);
       this.cells.set(key, list);
     }
     this.lastKey = key;
@@ -180,126 +180,89 @@ function shut(world: World, near: Neighbours, x: number, y: number, z: number, n
   return 1 - (1 - floor * 0.95) * (1 - Math.min(1, wall) * 0.6);
 }
 
-// Width of the soft contact band on the floor around a box, and how far above the floor it is laid.
+// Width of the soft contact band on the floor around a box, and how high it is laid.
 const BAND_W = 0.95;
-const STRIP_LIFT = 0.006;
-const FLOOR_CELL = 4;
+const DECAL_LIFT = 0.012;
+// Bands shorter than this are not worth a quad, and a band is measured in pieces this long.
+const LEAST_BAND = 0.05;
+const PIECE = 0.25;
 
-// The painted floor triangles (not the dark plate under them), found again by position so a strip can start from the colour it lies on.
-class FloorColours {
-  private readonly cells = new Map<number, number[]>();
-
-  constructor(private readonly pos: Float32Array, private readonly col: Float32Array) {
-    for (let i = 0; i < pos.length; i += 9) {
-      if (Math.max(pos[i + 1], pos[i + 4], pos[i + 7]) > 0.05 || Math.min(pos[i + 1], pos[i + 4], pos[i + 7]) < -0.005) continue;
-      const ux = pos[i + 3] - pos[i];
-      const uz = pos[i + 5] - pos[i + 2];
-      const vx = pos[i + 6] - pos[i];
-      const vz = pos[i + 8] - pos[i + 2];
-      if (uz * vx - ux * vz <= 0) continue;
-      const x0 = Math.floor(Math.min(pos[i], pos[i + 3], pos[i + 6]) / FLOOR_CELL);
-      const x1 = Math.floor(Math.max(pos[i], pos[i + 3], pos[i + 6]) / FLOOR_CELL);
-      const z0 = Math.floor(Math.min(pos[i + 2], pos[i + 5], pos[i + 8]) / FLOOR_CELL);
-      const z1 = Math.floor(Math.max(pos[i + 2], pos[i + 5], pos[i + 8]) / FLOOR_CELL);
-      for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-        const key = cx * 100003 + cz;
-        const list = this.cells.get(key);
-        if (list) list.push(i);
-        else this.cells.set(key, [i]);
-      }
-    }
+// Where a band can go: the distance to the nearest solid thing standing in its way, up to BAND_W.
+function freeAhead(obstacles: Box[], owner: Box, from: number, to: number, face: number, out: number, axisX: boolean): number {
+  let free = BAND_W;
+  for (const o of obstacles) {
+    if (o === owner || o.y0 > 0.5 || o.y1 < 0.05) continue;
+    const [a0, a1, f0, f1] = axisX ? [o.z0, o.z1, o.x0, o.x1] : [o.x0, o.x1, o.z0, o.z1];
+    if (a1 <= from + 0.001 || a0 >= to - 0.001) continue;
+    if (out > 0 ? f1 <= face + 0.001 : f0 >= face - 0.001) continue;
+    free = Math.min(free, Math.max(0, out > 0 ? f0 - face : face - f1));
   }
-
-  // The colour of the floor at a point, or null where there is none.
-  at(x: number, z: number): number[] | null {
-    const list = this.cells.get(Math.floor(x / FLOOR_CELL) * 100003 + Math.floor(z / FLOOR_CELL));
-    if (!list) return null;
-    const { pos, col } = this;
-    let best: number[] | null = null;
-    let area = 0;
-    for (const i of list) {
-      const ax = pos[i];
-      const az = pos[i + 2];
-      const ux = pos[i + 3] - ax;
-      const uz = pos[i + 5] - az;
-      const vx = pos[i + 6] - ax;
-      const vz = pos[i + 8] - az;
-      const det = ux * vz - uz * vx;
-      const a = ((x - ax) * vz - (z - az) * vx) / det;
-      const b = (ux * (z - az) - uz * (x - ax)) / det;
-      if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue;
-      // Painted lines and cracks lie on the tiles, so the biggest triangle is the floor itself.
-      if (Math.abs(det) <= area) continue;
-      area = Math.abs(det);
-      const w = 1 - a - b;
-      best = [0, 1, 2].map((k) => col[i + k] * w + col[i + 3 + k] * a + col[i + 6 + k] * b);
-    }
-    return best;
-  }
+  return free;
 }
 
-// A soft dark band on the floor around the foot of each box, laid just above the floor: the floor tiles are too coarse to carry it.
-export function addContact(source: BufferGeometry, world: World, finish: Required<Finish>): PaintResult {
-  const none = { geometry: source, added: 0 };
-  if (finish.ao <= 0 || world.terrain) return none;
-  const pos0 = source.getAttribute('position').array as Float32Array;
-  const col0 = source.getAttribute('color').array as Float32Array;
-  const floor = new FloorColours(pos0, col0);
-  const near = new Neighbours(world);
+// The floor-contact band as a darkening-only decal: grey at the foot of each box fading to white, to be multiplied into the floor.
+export function contactDecal(world: World, finish: Required<Finish>): BufferGeometry | null {
+  if (finish.ao <= 0 || world.terrain) return null;
+  const near = new Neighbours(world, (b) => !b.open && !b.pane && !b.people);
   const out: number[] = [];
-  const colours: number[] = [];
-  const blocked = (x: number, z: number): boolean => near.near(x, z).some((b) => b.y0 < 0.3 && b.y1 > 0.3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+  const dark = 1 - finish.ao * 0.75;
   const inside = (x: number, z: number): boolean => Math.abs(x) < world.half + 0.5 && Math.abs(z) < world.half + 0.5;
-  const dark = (x: number, z: number, c: number[]): number[] => {
-    const k = Math.max(0.3, 1 - finish.ao * (1.0 + 0.6 * shut(world, near, x, STRIP_LIFT + 0.05, z, 0, 1, 0)));
-    return c.map((v) => v * k);
+  const vert = (x: number, z: number, k: number): void => {
+    out.push(x, DECAL_LIFT, z, k, k, k);
   };
-  const tri = (a: number[], b: number[], c: number[]): void => {
-    const flip = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0;
-    for (const v of flip ? [a, c, b] : [a, b, c]) {
-      out.push(v[0], STRIP_LIFT, v[1]);
-      colours.push(v[2], v[3], v[4]);
-    }
+  const quad = (p: number[][]): void => {
+    const flip = (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) < 0;
+    for (const i of flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) vert(p[i][0], p[i][1], p[i][2]);
   };
   for (const b of world.boxes) {
     if (b.hidden || b.ramp || b.open || b.pane || b.people || b.y0 > 0.1 || b.y1 < 0.6 || b.x1 - b.x0 < 0.3 || b.z1 - b.z0 < 0.3) continue;
-    const w = BAND_W;
-    const corners: Array<[number, number, number, number]> = [[b.x0, b.z0, -1, -1], [b.x1, b.z0, 1, -1], [b.x1, b.z1, 1, 1], [b.x0, b.z1, -1, 1]];
-    for (let s = 0; s < 4; s++) {
-      const [ax, az, adx, adz] = corners[s];
-      const [bx, bz, bdx, bdz] = corners[(s + 1) % 4];
-      const mx = (ax + bx) / 2 + ((adx + bdx) / 2) * w * 0.5;
-      const mz = (az + bz) / 2 + ((adz + bdz) / 2) * w * 0.5;
-      if (!inside(mx, mz) || blocked(mx, mz)) continue;
-      const seen = [floor.at(ax + adx * 0.12, az + adz * 0.12), floor.at(bx + bdx * 0.12, bz + bdz * 0.12), floor.at(ax + adx * w, az + adz * w), floor.at(bx + bdx * w, bz + bdz * w)];
-      const any = seen.find((c) => c !== null);
-      if (!any) continue;
-      const [innerA, innerB, outerA, outerB] = seen.map((c) => c ?? any);
-      const ia = [ax, az, ...dark(ax + adx * 0.1, az + adz * 0.1, innerA)];
-      const ib = [bx, bz, ...dark(bx + bdx * 0.1, bz + bdz * 0.1, innerB)];
-      const oa = [ax + adx * w, az + adz * w, ...outerA];
-      const ob = [bx + bdx * w, bz + bdz * w, ...outerB];
-      tri(ia, ib, ob);
-      tri(ia, ob, oa);
+    const reach: number[][] = [];
+    const sides: Array<[boolean, number, number]> = [[true, b.x1, 1], [true, b.x0, -1], [false, b.z1, 1], [false, b.z0, -1]];
+    for (const [axisX, face, s] of sides) {
+      const [lo, hi] = axisX ? [b.z0, b.z1] : [b.x0, b.x1];
+      const pieces = Math.max(1, Math.ceil((hi - lo) / PIECE));
+      const free: number[] = [];
+      for (let i = 0; i < pieces; i++) {
+        const t0 = lo + ((hi - lo) * i) / pieces;
+        const t1 = lo + ((hi - lo) * (i + 1)) / pieces;
+        const here = axisX ? near.near(face + s * 0.5, (t0 + t1) / 2) : near.near((t0 + t1) / 2, face + s * 0.5);
+        free.push(freeAhead(here, b, t0, t1, face, s, axisX));
+      }
+      let i = 0;
+      while (i < pieces) {
+        const d = free[i];
+        let j = i + 1;
+        while (j < pieces && Math.abs(free[j] - d) < 0.02) j++;
+        const t0 = lo + ((hi - lo) * i) / pieces;
+        const t1 = lo + ((hi - lo) * j) / pieces;
+        const mid = (t0 + t1) / 2;
+        if (d >= LEAST_BAND && inside(axisX ? face + (s * d) / 2 : mid, axisX ? mid : face + (s * d) / 2)) {
+          const pt = (t: number, off: number, k: number): number[] => (axisX ? [face + s * off, t, k] : [t, face + s * off, k]);
+          quad([pt(t0, 0, dark), pt(t1, 0, dark), pt(t1, d, 1), pt(t0, d, 1)]);
+        }
+        i = j;
+      }
+      reach.push([free[0], free[pieces - 1]]);
+    }
+    // A corner patch reaches as far as the bands of both its sides do, and needs both to exist.
+    const corners: Array<[number, number, number, number, number, number]> = [[b.x1, b.z1, 1, 1, reach[0][1], reach[2][1]], [b.x0, b.z1, -1, 1, reach[1][1], reach[2][0]], [b.x0, b.z0, -1, -1, reach[1][0], reach[3][0]], [b.x1, b.z0, 1, -1, reach[0][0], reach[3][1]]];
+    for (const [cx, cz, dx, dz, ex, ez] of corners) {
+      if (ex < LEAST_BAND || ez < LEAST_BAND || !inside(cx + dx * ex * 0.5, cz + dz * ez * 0.5)) continue;
+      quad([[cx, cz, dark], [cx + dx * ex, cz, 1], [cx + dx * ex, cz + dz * ez, 1], [cx, cz + dz * ez, 1]]);
     }
   }
-  if (out.length === 0) return none;
-  const n = pos0.length + out.length;
-  const pos = new Float32Array(n);
-  const nor = new Float32Array(n);
-  const col = new Float32Array(n);
-  pos.set(pos0);
-  nor.set(source.getAttribute('normal').array as Float32Array);
-  col.set(col0);
-  pos.set(out, pos0.length);
-  col.set(colours, pos0.length);
-  for (let i = pos0.length + 1; i < n; i += 3) nor[i] = 1;
+  if (out.length === 0) return null;
+  const pos = new Float32Array(out.length / 2);
+  const col = new Float32Array(out.length / 2);
+  for (let i = 0; i < out.length / 6; i++) {
+    pos.set(out.slice(i * 6, i * 6 + 3), i * 3);
+    col.set(out.slice(i * 6 + 3, i * 6 + 6), i * 3);
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(pos, 3));
-  geometry.setAttribute('normal', new BufferAttribute(nor, 3));
   geometry.setAttribute('color', new BufferAttribute(col, 3));
   geometry.computeBoundingSphere();
-  return { geometry, added: out.length / 9 };
+  return geometry;
 }
 
 export interface PaintResult { geometry: BufferGeometry; added: number }
@@ -328,8 +291,8 @@ export function paintGeometry(source: BufferGeometry, world: World, finish: Requ
       const grey = Math.min(1, dirt * 0.8);
       const dark = 1 - 0.6 * dirt;
       r = (r + (lum - r) * grey) * dark;
-      g = (g + (lum - g) * grey) * dark * 0.99;
-      b = (b + (lum - b) * grey) * dark * 0.95;
+      g = (g + (lum - g) * grey) * dark;
+      b = (b + (lum - b) * grey) * dark;
     }
     if (finish.tint > 0) {
       const drift = (noise(x, y, z, 6, seed) - 0.5) * 2 * finish.tint;
@@ -339,10 +302,15 @@ export function paintGeometry(source: BufferGeometry, world: World, finish: Requ
       b *= 1 + drift - warm;
     }
     if (finish.ao > 0) {
-      const dark = 1 - finish.ao * shut(world, near, x, y, z, nx, ny, nz);
-      r *= dark;
-      g *= dark;
-      b *= dark;
+      const top = Math.max(r, g, b);
+      const sat = top > 0 ? (top - Math.min(r, g, b)) / top : 0;
+      const closed = shut(world, near, x, y, z, nx, ny, nz) * (1 - 0.5 * sat);
+      const dark = 1 - finish.ao * closed;
+      const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const grey = Math.min(0.6, (1 - dark) * 0.9);
+      r = (r + (lum - r) * grey) * dark;
+      g = (g + (lum - g) * grey) * dark;
+      b = (b + (lum - b) * grey) * dark;
     }
     col[i * 3] = r;
     col[i * 3 + 1] = g;

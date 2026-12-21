@@ -17,6 +17,13 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     ...extra, 'about:blank',
   ], { stdio: 'ignore', detached: true });
+  const killGroup = (signal) => { try { process.kill(-proc.pid, signal); } catch { /* already gone */ } };
+  // A browser left running when the test is interrupted would answer the next run on this port.
+  const onExit = () => killGroup('SIGKILL');
+  const onSignal = (signal) => () => { killGroup('SIGKILL'); process.kill(process.pid, signal); };
+  const handlers = ['SIGINT', 'SIGTERM'].map((sig) => [sig, onSignal(sig)]);
+  process.on('exit', onExit);
+  for (const [sig, h] of handlers) process.once(sig, h);
   for (let i = 0; i < 60; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/version`);
@@ -28,8 +35,10 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     port,
     pid: proc.pid,
     async close() {
+      process.off('exit', onExit);
+      for (const [sig, h] of handlers) process.off(sig, h);
       for (const signal of ['SIGTERM', 'SIGKILL']) {
-        try { process.kill(-proc.pid, signal); } catch { /* already gone */ }
+        killGroup(signal);
         await sleep(signal === 'SIGTERM' ? 600 : 100);
       }
       rmSync(dir, { recursive: true, force: true });
