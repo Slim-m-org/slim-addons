@@ -7,7 +7,7 @@ The host's page can run bots, so there is something to play alone.
 ## What is in the box
 
 - Arena: four climbable corner towers, crawl tunnels, hollow containers and a room under the central deck, five minute matches to 25 kills.
-- Pine Ridge: a 200 by 200 metre forest with hills, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
+- Pine Ridge: a 200 by 200 metre forest with hills, a river down the valley with fords and an island, lookouts, cabins, hollow logs, a trench, thickets and a ruined bastion, for 1v1 sniper duels to 7 kills.
   Anyone past the first two watches, and the loser of a match swaps out.
 - Brine Works: a three level salt works in the desert, with three ziplines, a crawl pipe, a sump house and a ledge along the east wall.
 - Tramway Square: the main Long Night map, a snowed-in mountain town at night under open sky, for up to four.

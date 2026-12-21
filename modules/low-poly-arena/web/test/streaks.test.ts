@@ -5,7 +5,7 @@ import { FRAME_BUDGET, MAX_HP, SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
 import { worldOf } from '../src/maps.ts';
 import { ARMOR_MAX, DROP, EARN_AT, RADAR, RADAR_MS, SENTRY, SENTRY_HP, SENTRY_MS } from '../src/streaks.ts';
-import { parseCmd, parseRoster, parseWorld, type ShotClaim } from '../src/wire.ts';
+import { parseCmd, parseRoster, parseWorld, PINE_REV, type ShotClaim } from '../src/wire.ts';
 import { world } from './room.ts';
 
 function mk(w = world): Host {
@@ -207,7 +207,7 @@ test('a sentry cannot be called in while one is out, and there is none in a duel
   assert.equal(h.streaks.use(a, SENTRY), false);
   const d = mk(worldOf(1));
   d.addHuman('a', 'Ada');
-  d.handleState('a', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 2, rc: d.byPeer('a')!.rc, sh: [] });
+  d.handleState('a', { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 2, rc: d.byPeer('a')!.rc, sh: [], pr: PINE_REV });
   const e = d.byPeer('a')!;
   e.ks = { count: 8, ready: 7, radarUntil: 0, armor: 0, autoAt: 0 };
   assert.equal(d.streaks.use(e, RADAR), false);

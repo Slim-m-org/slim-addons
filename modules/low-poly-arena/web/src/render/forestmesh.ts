@@ -7,6 +7,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
+import { creekZ } from '../creek.ts';
 import { creekOf, type CreekWater } from '../creekwater.ts';
 import { Water, streamGeometry } from './water.ts';
 import { birch, blob, pine, snag, soften } from './trees.ts';
@@ -42,29 +43,6 @@ function addRock(g: GeoBuilder, r: Rock): void {
   g.inside = null;
 }
 
-// A trunk that stands in the water keeps its collision, so it gets a bank of stones and mud to stand on.
-function addIslets(g: GeoBuilder, props: ForestProps, creek: CreekWater): void {
-  const rnd = mulberry32(88);
-  const mud = new Color(0x5a5238);
-  for (const t of props.trees) {
-    const d = creek.depthAt(t.x, t.z);
-    if (!(d > 0.05)) continue;
-    const top = creek.surfaceAt(t.x) + 0.16;
-    const rim = t.r + 0.8;
-    const ring = (k: number): number[] => [t.x + Math.cos(k * 0.785) * rim * (0.9 + rnd() * 0.2), top, t.z + Math.sin(k * 0.785) * rim * (0.9 + rnd() * 0.2)];
-    const pts = Array.from({ length: 8 }, (_, k) => ring(k));
-    g.inside = null;
-    for (let k = 0; k < 8; k++) {
-      g.tri([t.x, top + 0.03, t.z], pts[(k + 1) % 8], pts[k], mud.clone().multiplyScalar(0.9 + rnd() * 0.2));
-      const low = [pts[k][0] * 1.0, top - 0.7, pts[k][2]];
-      const low2 = [pts[(k + 1) % 8][0], top - 0.7, pts[(k + 1) % 8][2]];
-      g.tri(pts[k], pts[(k + 1) % 8], low, mud.clone().multiplyScalar(0.8));
-      g.tri(pts[(k + 1) % 8], low2, low, mud.clone().multiplyScalar(0.75));
-      if (k % 2 === 0) blob(g, pts[k][0], top + 0.05, pts[k][2], 0.28 + rnd() * 0.2, 0x8f8f86, rnd);
-    }
-  }
-}
-
 function addLogs(g: GeoBuilder, props: ForestProps): void {
   for (const l of props.logs) {
     const n = 9;
@@ -94,7 +72,6 @@ function addLogs(g: GeoBuilder, props: ForestProps): void {
   }
 }
 
-const creekAt = (x: number): number => 6 * Math.sin(x * 0.05);
 const smooth01 = (t: number): number => {
   const k = Math.min(1, Math.max(0, t));
   return k * k * (3 - 2 * k);
@@ -116,7 +93,7 @@ function addGround(g: GeoBuilder, t: Terrain, creek: CreekWater): BufferGeometry
     col.lerp(needles, Math.max(0, wave(x * 2.3 + 40, z * 2.1) - 0.62) * 1.3);
     col.lerp(soil, Math.min(0.85, Math.max(0, 0.93 - up) * 7));
     const d = creek.depthAt(x, z);
-    if (Number.isNaN(d)) return col.lerp(gravel, 0.7 * (1 - smooth01((Math.abs(z - creekAt(x)) - 1.5) / 2)));
+    if (Number.isNaN(d)) return col.lerp(gravel, 0.7 * (1 - smooth01((Math.abs(z - creekZ(x)) - 1.5) / 2)));
     if (d < -3) return col;
     if (d > 0) return col.lerpColors(gravel, mud, Math.min(1, d / 0.9));
     // Above the waterline: wet mud, then pebbly bank, then grass.
@@ -207,7 +184,6 @@ export class ForestView {
     const s = new GeoBuilder();
     for (const r of props.rocks) addRock(s, r);
     addLogs(s, props);
-    addIslets(s, props, creek);
     const stones = new Mesh(s.build(), solid);
     stones.castShadow = stones.receiveShadow = true;
     this.water = new Water(streamGeometry(creek, world.terrain!), creek);
@@ -268,7 +244,7 @@ export class ForestView {
     const mesh = this.instances(g.build(), mat, n);
     for (let i = 0; i < n; i++) {
       const x = (rnd() * 2 - 1) * world.half;
-      const z = i < n * 0.75 ? creekAt(x) + (rnd() + rnd() + rnd() - 1.5) * 8 : (rnd() * 2 - 1) * world.half;
+      const z = i < n * 0.75 ? creekZ(x) + (rnd() + rnd() + rnd() - 1.5) * 8 : (rnd() * 2 - 1) * world.half;
       const s = 0.07 + rnd() ** 3 * 0.42;
       this.q.setFromAxisAngle(UP, rnd() * 6.28);
       mesh.setMatrixAt(i, this.m.compose(new Vector3(x, world.terrain!.height(x, z), z), this.q, new Vector3(s * (1 + rnd() * 0.6), s * 0.7, s)));
@@ -287,7 +263,7 @@ export class ForestView {
     for (let i = 0; i < n; i++) {
       if (i % 12 === 0) {
         cx = (rnd() * 2 - 1) * (world.half - 4);
-        do cz = (rnd() * 2 - 1) * (world.half - 4); while (Math.abs(cz - creekAt(cx)) < 8);
+        do cz = (rnd() * 2 - 1) * (world.half - 4); while (Math.abs(cz - creekZ(cx)) < 8);
       }
       const x = cx + (rnd() - 0.5) * 5;
       const z = cz + (rnd() - 0.5) * 5;
@@ -320,7 +296,7 @@ export class ForestView {
           const k = 0.65 + rnd() * rnd() * 1.3;
           const spin = rnd() * 6.28;
           const wet = this.creek.depthAt(x, z);
-          if (wet > -0.7 || (Number.isNaN(wet) && Math.abs(z - creekAt(x)) < 2.4 - rnd() * 0.8)) continue;
+          if (wet > -0.7 || (Number.isNaN(wet) && Math.abs(z - creekZ(x)) < 2.4 - rnd() * 0.8)) continue;
           if (world.query(x, z, x, z).some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y0 < t.height(x, z) + 0.4)) continue;
           this.q.setFromAxisAngle(UP, spin);
           mesh.setMatrixAt(n++, this.m.compose(new Vector3(x, t.height(x, z), z), this.q, new Vector3(k, k, k)));

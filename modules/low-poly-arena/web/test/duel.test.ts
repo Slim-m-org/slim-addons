@@ -10,7 +10,7 @@ import { IDLE_INPUT, LocalPlayer } from '../src/player.ts';
 import { QUALITY, renderScale } from '../src/render/scene3d.ts';
 import { horizontalToVertical, zoomedFov, zoomLookScale } from '../src/view.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
-import { parseCmd, parseRoster } from '../src/wire.ts';
+import { parseCmd, parseRoster, PINE_REV } from '../src/wire.ts';
 import { FakeRoom } from './room.ts';
 
 const forest = worldOf(1);
@@ -18,7 +18,7 @@ const mk = (map: number, bots: number): Host => new Host(worldOf(map), { rnd: mu
 const bots = (h: Host): number => [...h.ents.values()].filter((e) => e.kind === 1).length;
 const play = (h: Host, peer: string): HostEnt => {
   const e = h.byPeer(peer) ?? h.addHuman(peer, peer)!;
-  h.handleState(peer, { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: e.rc, sh: [] });
+  h.handleState(peer, { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: e.rc, sh: [], pr: PINE_REV });
   return e;
 };
 const advance = (h: Host, ms: number): void => {

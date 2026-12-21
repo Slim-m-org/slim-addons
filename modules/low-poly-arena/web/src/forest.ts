@@ -1,3 +1,4 @@
+import { creekZ, riverGround, riverSurface, valleyOpen } from './creek.ts';
 import { addCover, BASTION, COVER_PADS, HOLLOWS, STAND, THICKET_H, THICKET_R, thicketBushes, thicketSpots, trenchDrop, type Thicket } from './forestcover.ts';
 import { SHOTGUN, SNIPER } from './combat.ts';
 import { Terrain } from './terrain.ts';
@@ -33,9 +34,9 @@ function hills(x: number, z: number): number {
   const rolling = (wave(x, z) + wave(-x, -z)) / 2;
   const side = z < 0 ? -1 : 1;
   const ridge = 6 * Math.exp(-(((Math.abs(z) - 50) / 17) ** 2)) * (0.7 + 0.3 * Math.cos(x * side * 0.055 + 0.8));
-  const creek = -3.2 * Math.exp(-(((z - 6 * Math.sin(x * 0.05)) / 9) ** 2));
+  const creek = -3.2 * Math.exp(-(((z - creekZ(x)) / 9) ** 2));
   const edge = Math.max(Math.abs(x), Math.abs(z)) - (HALF - 3);
-  return rolling + ridge + creek + trenchDrop(x, z) + trenchDrop(-x, -z) + 20 * smooth(edge / 34);
+  return rolling + ridge + creek + trenchDrop(x, z) + trenchDrop(-x, -z) + 20 * smooth(edge / 34) * (1 - valleyOpen(x, z));
 }
 
 function shaped(x: number, z: number): number {
@@ -46,7 +47,7 @@ function shaped(x: number, z: number): number {
       h += (hills(p.x, p.z) - h) * (1 - smooth((d - p.r) / 8));
     }
   }
-  return h;
+  return riverGround(x, z, h);
 }
 
 // A lookout: legs, a railed deck under a roof, and a ramp up from the side away from the creek.
@@ -122,13 +123,31 @@ export function buildForest(): World {
   claim(BASTION.x, BASTION.z, 4.4);
   claim(BASTION.x, BASTION.z + 6, 3.8);
   const free = (x: number, z: number, r: number): boolean => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r) && Math.hypot(x, z) > r * 2;
+  const dry = (x: number, z: number, r: number): boolean => {
+    for (let k = 0; k < 9; k++) {
+      const [px, pz] = k === 8 ? [x, z] : [x + Math.cos(k * 0.785) * (r + 0.5), z + Math.sin(k * 0.785) * (r + 0.5)];
+      // Past the walls the valley is not mirrored, so the twin is tested too.
+      for (const s of [1, -1]) if (Math.abs(pz * s - creekZ(px * s)) < 20 && ground(px * s, pz * s) < riverSurface(px * s) + 0.2) return false;
+    }
+    return true;
+  };
+  // Anything that would stand in the river is carried up the nearer bank, past whatever is already there.
+  const ashore = (x: number, z: number, r: number): [number, number] => {
+    const side = z >= creekZ(x) ? 1 : -1;
+    for (let step = 0; step < 60; step++) {
+      const pz = z + side * step * 0.5;
+      if (dry(x, pz, r) && (step === 0 || free(x, pz, r))) return [x, pz];
+    }
+    return [x, z];
+  };
   const place = (count: number, r: number, reach: number, keep: (x: number, z: number) => number, put: (x: number, z: number) => void): void => {
     for (let made = 0, tries = 0; made < count && tries < count * 40; tries++) {
       const x = (rnd() * 2 - 1) * reach;
       const z = rnd() * reach;
       if (rnd() > keep(x, z) || !free(x, z, r)) continue;
       claim(x, z, r);
-      put(x, z);
+      // The claim stays where the spot was drawn, so everything placed after it lands where it always has.
+      put(...ashore(x, z, r));
       made++;
     }
   };
@@ -183,7 +202,7 @@ export function buildForest(): World {
       if (solid) boxes.push({ x0: x * s - r, x1: x * s + r, z0: z * s - r, z1: z * s + r, y0: y - 1, y1: y + h * 0.85, color: 0, hidden: true });
     }
   };
-  place(225, 1.5, HALF - 2, (x, z) => (Math.abs(z - 6 * Math.sin(x * 0.05)) < 7 ? 0.08 : lane(x, z) ? 0.07 : clump(x, z)), (x, z) => tree(x, z, true));
+  place(225, 1.5, HALF - 2, (x, z) => (Math.abs(z - creekZ(x)) < 7 ? 0.08 : lane(x, z) ? 0.07 : clump(x, z)), (x, z) => tree(x, z, true));
   place(230, 1.6, EXTENT - 8, (x, z) => (Math.max(Math.abs(x), Math.abs(z)) > HALF + 4 ? 1 : 0), (x, z) => tree(x, z, false));
   place(110, 1.0, HALF - 4, (x, z) => 1.1 - clump(x, z), (x, z) => {
     const size = 0.8 + rnd() * 0.7;
@@ -192,9 +211,10 @@ export function buildForest(): World {
     for (const s of [1, -1]) props.bushes.push({ x: x * s, y: ground(x * s, z * s), z: z * s, s: size, turn, tone });
   });
 
-  for (const [x, z] of thicketSpots()) {
-    if (!free(x, z, THICKET_R)) continue;
-    claim(x, z, THICKET_R);
+  for (const [sx, sz] of thicketSpots()) {
+    if (!free(sx, sz, THICKET_R)) continue;
+    claim(sx, sz, THICKET_R);
+    const [x, z] = ashore(sx, sz, THICKET_R);
     for (const s of [1, -1]) props.thickets.push({ x: x * s, y: ground(x * s, z * s), z: z * s, r: THICKET_R, h: THICKET_H });
     for (const b of thicketBushes({ x, y: 0, z, r: THICKET_R, h: THICKET_H }, rnd)) {
       for (const s of [1, -1]) props.bushes.push({ x: b.x * s, y: ground(b.x * s, b.z * s), z: b.z * s, s: b.s, turn: b.turn, tone: b.tone });

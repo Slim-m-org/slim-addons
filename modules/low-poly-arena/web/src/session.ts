@@ -10,6 +10,7 @@ import { instanceOf, MAP_COUNT, navOf } from './maps.ts';
 import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
 import { levelOf, MODE_BOMB, modeOf } from './modes.ts';
 import { SQUARE_MAP } from './survival/layout.ts';
+import { PINE_MAP } from './creek.ts';
 import { TeamView } from './teamview.ts';
 import type { BombFrame } from './bomb/pack.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
@@ -19,7 +20,7 @@ import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import { Limiter, newer, recToWire, Succession, type Offer } from './succession.ts';
 import {
-  encode, SQUARE_REV, BOMB_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
+  encode, PINE_REV, SQUARE_REV, BOMB_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -600,7 +601,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: SQUARE_REV, bz: BOMB_REV, mk: MAP_COUNT, rl: me.reloads,
+      sq: SQUARE_REV, bz: BOMB_REV, mk: MAP_COUNT, pr: PINE_REV, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useTapped || this.useHeld || this.pickPending ? { v: (this.useTapped || this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
@@ -649,6 +650,12 @@ export class Session {
     if (r.oj === 1 && r.o[2] === MODE_BOMB && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
       this.oldToldAt = this.time;
       this.fx.notice?.('The next 5v5 match moves to Quarry Gate because someone here has an older copy of the game. They need to reload the page to play Kestrel Junction.');
+    }
+    if (r.op === 1 && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
+      this.oldToldAt = this.time;
+      this.fx.notice?.(r.o[0] === PINE_MAP
+        ? 'The next round moves to Arena because someone here has an older copy of the game. They need to reload the page to play Pine Ridge.'
+        : 'Pine Ridge cannot be played while someone here has an older copy of the game. They need to reload the page first.');
     }
   }
 
