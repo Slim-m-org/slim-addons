@@ -93,7 +93,10 @@ test('a hundred thousand triangles build in well under a second', () => {
     const z = rnd() * 200;
     tris.push({ a: [x, 0, z], b: [x + 1, 0, z], c: [x, 1, z + 1], color: 0x808080 });
   }
-  const t0 = performance.now();
+  // CPU time, not wall time: under a parallel suite the wall clock measures the other tests too.
+  const t0 = process.cpuUsage();
   buildBvh(tris);
-  assert.ok(performance.now() - t0 < 1000, `took ${performance.now() - t0} ms`);
+  const used = process.cpuUsage(t0);
+  const ms = (used.user + used.system) / 1000;
+  assert.ok(ms < 1000, `took ${ms} ms of CPU`);
 });

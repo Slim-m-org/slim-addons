@@ -1,5 +1,6 @@
 import { kindOf } from './boxkind.ts';
 import { creekZ } from './creek.ts';
+import { creekOf } from './creekwater.ts';
 import type { Surface } from './surfaces.ts';
 import { PALETTE, type Box, type World } from './world.ts';
 import { YARD_SURFACE } from './yardsurface.ts';
@@ -27,8 +28,8 @@ export const FOREST_MATERIAL: Material = {
     const tall = b.y1 - b.y0;
     return tall > 4 || Math.abs(tall - 1.75) < 0.01 ? 'wood' : 'stone';
   },
-  ground(_w, x, z) {
-    const creek = Math.abs(z - creekZ(x));
-    return creek < 2 ? 'water' : creek < 4.5 ? 'earth' : 'grass';
+  ground(w, x, z) {
+    if (w.terrain && creekOf(w.terrain).wet(x, z)) return 'water';
+    return Math.abs(z - creekZ(x)) < 4.5 ? 'earth' : 'grass';
   },
 };

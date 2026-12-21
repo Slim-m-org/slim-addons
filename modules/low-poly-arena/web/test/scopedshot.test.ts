@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARKSMAN, SHOT_ANGLE, SNIPER } from '../src/combat.ts';
+import { looseness, MARKSMAN, SHOT_ANGLE, SNIPER, WEAPONS } from '../src/combat.ts';
 import { dirFrom } from '../src/util.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
-import { tracerStart } from '../src/shottrace.ts';
+import { muzzleStart, tracerStart } from '../src/shottrace.ts';
 import { world } from './room.ts';
 
 const idle: PlayerInput = { fwd: 0, side: 0, jump: false, sprint: false, crouch: false, fire: false, reload: false, weapon: -1, aim: false };
@@ -87,4 +87,57 @@ test('the tracer of a scoped shot leaves from the line of sight, not below it', 
   const along = rel[0] * f[0] + rel[1] * f[1] + rel[2] * f[2];
   assert.ok(Math.hypot(rel[0] - f[0] * along, rel[1] - f[1] * along, rel[2] - f[2] * along) < 1e-9);
   assert.ok(tracerStart(o, yaw, pitch, 0)[1] < from[1] - 0.05, 'the hip tracer still leaves from the gun');
+});
+
+
+for (const secs of [2, 4]) {
+  for (const off of [3, 6]) {
+    test(`the picture does not jump when the scope is let go until tick ${off} and taken up again after ${secs}s`, () => {
+      const { p, now, rnd } = scoped(SNIPER, secs);
+      let t = now;
+      let [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+      let worst = 0;
+      for (let i = 0; i < 60; i++, t += SIM_DT * 1000) {
+        p.step(world, { ...idle, aim: i < 3 || i > off }, t, SIM_DT, rnd, 0);
+        worst = Math.max(worst, deg(Math.abs(p.viewYaw() - yaw)), deg(Math.abs(p.viewPitch() - pitch)));
+        [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
+      }
+      assert.ok(worst < 0.2, `${worst} degrees in one tick`);
+    });
+  }
+}
+
+for (const secs of [1.5, 2, 3, 4]) {
+  test(`a shot on the tick the scope is let go, after ${secs}s, still goes through the reticle`, () => {
+    const { p, now, rnd } = scoped(SNIPER, secs);
+    const res = p.step(world, { ...idle, aim: false, fire: true }, now, SIM_DT, rnd, 0);
+    assert.ok(p.aim > 0.85, 'the scope is still up');
+    const s = res.shots[0];
+    const [by, bp] = [p.viewYaw(), p.viewPitch()];
+    const off = (Math.hypot((s.yaw / SHOT_ANGLE - by) * Math.cos(bp), s.pitch / SHOT_ANGLE - bp) * 180) / Math.PI;
+    const spread = looseness(WEAPONS[SNIPER], p.aim, 0, true);
+    assert.ok(off <= spread + 0.002, `${off} degrees, spread ${spread}`);
+  });
+}
+
+test('a quick tap off and on of the scope keeps some steadiness, eased rather than snapped', () => {
+  const { p, now, rnd } = scoped(SNIPER, 4);
+  const before = p.steadiness();
+  let t = now;
+  p.step(world, idle, t, SIM_DT, rnd, 0);
+  t += SIM_DT * 1000;
+  p.step(world, { ...idle, aim: true }, t, SIM_DT, rnd, 0);
+  assert.ok(before > 0.5 && p.steadiness() === 0);
+});
+
+test('the tracer leaves the hip muzzle, the line of sight, and halfway between at half aim', () => {
+  const o = [3, 1.6, -2];
+  const [yaw, pitch] = [0.7, 0.1];
+  const f = dirFrom(yaw, pitch);
+  const sight = [o[0] + f[0] * 0.8, o[1] + f[1] * 0.8, o[2] + f[2] * 0.8];
+  const hip = muzzleStart(o, yaw, pitch, 0);
+  const half = tracerStart(o, yaw, pitch, 0.5);
+  half.forEach((v, i) => assert.ok(Math.abs(v - (hip[i] + sight[i]) / 2) < 1e-9));
+  tracerStart(o, yaw, pitch, 0).forEach((v, i) => assert.ok(Math.abs(v - hip[i]) < 1e-9));
+  tracerStart(o, yaw, pitch, 1).forEach((v, i) => assert.ok(Math.abs(v - sight[i]) < 1e-9));
 });

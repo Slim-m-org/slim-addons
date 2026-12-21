@@ -5,36 +5,37 @@ import type { ReloadPlan, WeaponSpec, Cue } from './spec.ts';
 // The magazine comes out over outStart..outEnd, stays away, goes back over inStart..inEnd, and the bolt is worked over pull*.
 export const MAG = { outStart: 0.14, outEnd: 0.32, inStart: 0.5, inEnd: 0.68, pullStart: 0.8, pullPeak: 0.87, pullHold: 0.89, pullEnd: 0.95 } as const;
 
-// Rounds go in one by one, and the action is worked in the last part of the reload.
-export const SHELLS = { pullStart: 0.8, pullPeak: 0.92, pullHold: 0.93, pullEnd: 0.97 } as const;
-
-// A crossbow is cocked and then loaded, once each.
-export const COCK = { reach: 0.1, span: 0.08 } as const;
+// The forend stroke that ends a one-at-a-time reload takes this long and finishes as the reload does.
+export const PUMP_LEN = 0.15;
 
 // The pulled-back action after a shot rises over the first part of its cycle and is home by the last.
 export const CYCLE = { start: 0.32, top: 0.5, hold: 0.58, end: 0.8 } as const;
 
-// When the k-th of n rounds is in, in seconds: the moment the sim credits it, moved earlier only if the reload is cut short of the time the rounds need.
-export function shellTimes(shellSecs: number, secs: number, n: number): number[] {
-  const credit = (k: number): number => SHELL_LEAD + (k + 1) * shellSecs;
-  const over = Math.max(0, credit(n - 1) - secs * SHELLS.pullStart);
-  return Array.from({ length: n }, (_, k) => Math.max(0.05, credit(k) - over));
+// When each of n rounds is heard going in, and the forend stroke that follows. A round goes in at the moment the sim credits it, and the last one just ahead of the stroke, which ends as the reload does. `scale` stretches the reload as the sim does.
+export function shellTimes(shellSecs: number, secs: number, n: number, scale = 1): { rounds: number[]; strokeFrom: number; pump: number } {
+  const len = PUMP_LEN * scale;
+  const strokeFrom = Math.max(0, secs - len);
+  const gap = Math.min(shellSecs, PUMP_LEN) * scale;
+  const rounds = Array.from({ length: n }, (_, k) => Math.min((SHELL_LEAD + (k + 1) * shellSecs) * scale, strokeFrom - (n - 1 - k) * gap));
+  if (n > 0) rounds[n - 1] = strokeFrom;
+  return { rounds, strokeFrom, pump: strokeFrom + len / 2 };
 }
 
 // The same, as the fraction of the reload gone.
-export const shellFracs = (shellSecs: number, secs: number, n: number): number[] => shellTimes(shellSecs, secs, n).map((t) => t / secs);
+export function shellFracs(shellSecs: number, secs: number, n: number): { rounds: number[]; strokeFrom: number; pump: number } {
+  const t = shellTimes(shellSecs, secs, n);
+  return { rounds: t.rounds.map((x) => x / secs), strokeFrom: t.strokeFrom / secs, pump: t.pump / secs };
+}
 
 // Seconds after a shot when the worked action is at its furthest, which is when it is heard.
 export const actionAt = (cycle: number): number => cycle * ((CYCLE.top + CYCLE.hold) / 2);
 
-export function reloadCues(plan: ReloadPlan | null, secs: number, shells: number, shellSecs = 0): Cue[] {
+export function reloadCues(plan: ReloadPlan | null, secs: number, shells: number, shellSecs = 0, scale = 1): Cue[] {
   if (!plan) return [];
   if (plan.kind === 'cock') return [{ sound: 'rack', at: plan.cockAt * secs, gain: 0.3 }, { sound: 'magIn', at: plan.loadAt * secs, gain: 0.3 }];
   if (plan.kind === 'shells') {
-    const out: Cue[] = [];
-    shellTimes(shellSecs, secs, shells).forEach((at) => out.push({ sound: plan.insert, at, gain: 0.34 }));
-    out.push({ sound: plan.finish, at: SHELLS.pullPeak * secs, gain: 0.42 });
-    return out;
+    const t = shellTimes(shellSecs, secs, shells, scale);
+    return [...t.rounds.map((at): Cue => ({ sound: plan.insert, at, gain: 0.34 })), { sound: plan.finish, at: t.pump, gain: 0.42 }];
   }
   const out: Cue[] = [{ sound: 'magOut', at: (MAG.outStart + 0.02) * secs, gain: 0.4 }];
   for (let i = 0; i < (plan.loose ?? 0); i++) out.push({ sound: 'shell', at: (MAG.outEnd + ((MAG.inStart - MAG.outEnd) * (i + 1)) / ((plan.loose ?? 0) + 1)) * secs, gain: 0.22 });

@@ -1,4 +1,5 @@
 import { MATCH_MS, SCORE_LIMIT } from '../consts.ts';
+import { RIFLE, SHOTGUN } from '../combat.ts';
 import { indexBoxes, type MapRules, type PickupDef, type Ramp, type Spawn, type World, type Zipline } from '../world.ts';
 import type { Part } from './parts.ts';
 
@@ -17,7 +18,7 @@ export interface MapSpec {
   ziplines?: Zipline[];
 }
 
-const DEFAULTS = { loadout: [0, 1], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2 };
+const DEFAULTS = { loadout: [RIFLE, SHOTGUN], scoreLimit: SCORE_LIMIT, matchMs: MATCH_MS, duel: false, sight: 70, spawnFar: 30, navSpacing: 2 };
 
 export function compile(spec: MapSpec): World {
   const boxes = spec.parts.flatMap((p) => p.boxes);

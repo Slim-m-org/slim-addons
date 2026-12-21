@@ -32,6 +32,7 @@ No brand, no model number, and no name another game uses.
   The action must be done before the next shot, and a test checks it against the sound's real length.
 - `brass`: when the case is heard to fall.
 - `reload`: `mag` for a magazine (with `rack` set to `'rack'` or `'bolt'` for the closing sound, and `loose` for rounds heard between out and in), or `shells` for rounds fed one at a time.
+  The last round of a `shells` reload is heard `PUMP_LEN` (0.15 s) before the sim credits it, so a shot in that window gets one round fewer.
   The moments come from `src/weapons/phases.ts`, the same constants the view model animates by.
   Change one and both move; do not put a time in the spec.
 - `draw`: the sound of bringing it up.

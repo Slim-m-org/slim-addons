@@ -1,4 +1,5 @@
 import { addRamp, capOf, indexBoxes, paneBox, paneRing, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
+import { RIFLE, SHOTGUN, SNIPER } from '../combat.ts';
 import { AVENUE_X, BAND_Z, SQUARE, SQ_EDGE_X, SQ_EDGE_Z, SQ_WALL_H } from './square.ts';
 import { BOARDS, DOORS, LAMPS, GAP_H, GAP_W, OPENINGS, WALL_T, doorGap, doorSpan, gateOfOpening, spawnYaw } from './layout.ts';
 import { plankBoxes, windowBoxes } from './planks.ts';
@@ -181,7 +182,7 @@ export function buildSquare(opts: { open?: boolean } = {}): World {
   const base = indexBoxes(boxes, SQUARE.fieldHalf);
   const spawns: Spawn[] = SQUARE.hallSpawns.map(([x, z]) => ({ x, y: 0, z, yaw: spawnYaw(x, z) }));
   return withFoeView({
-    id: SQUARE.id, name: SQUARE.name, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
+    id: SQUARE.id, name: SQUARE.name, loadout: [RIFLE, SHOTGUN, SNIPER], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
     boxes, ramps, spawns, pickups: [], ziplines: [], half: SQUARE.fieldHalf, terrain: null, forest: null, live,
     query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
     queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),

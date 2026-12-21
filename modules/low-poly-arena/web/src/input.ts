@@ -4,6 +4,10 @@ import { applyTouch } from './touch/merge.ts';
 import type { TouchPad } from './touch/pad.ts';
 import { DEG_PER_COUNT } from './view.ts';
 
+// The two weapon slots the number keys pick; what sits in them is the loadout's business.
+const SLOT_PRIMARY = 0;
+const SLOT_SECONDARY = 1;
+
 export interface InputHandlers {
   onLockChange(locked: boolean): void;
   onToggleScore(on: boolean): void;
@@ -30,7 +34,7 @@ export class Input {
   private reload = false;
   private melee = false;
   private aim = false;
-  private weapon = -1;
+  private slot = -1;
   private streak = -1;
   private pick = 0;
   private wheel = 0;
@@ -150,9 +154,9 @@ export class Input {
       if (!chord && code === 'KeyX' && !e.repeat) this.zipQueued = true;
       const picks = this.h.picking() && ['Digit1', 'Digit2', 'Digit3'].includes(code);
       if (!chord && !e.repeat && picks) this.pick = Number(code.slice(5));
-      if (!chord && code === 'Digit1' && !picks) this.weapon = 0;
-      if (!chord && code === 'Digit2' && !picks) this.weapon = 1;
-      if (!chord && code === 'KeyQ') this.weapon = -2;
+      if (!chord && code === 'Digit1' && !picks) this.slot = SLOT_PRIMARY;
+      if (!chord && code === 'Digit2' && !picks) this.slot = SLOT_SECONDARY;
+      if (!chord && code === 'KeyQ') this.slot = -2;
       if (!chord && !e.repeat && !picks && ['Digit3', 'Digit4', 'Digit5'].includes(code)) this.streak = Number(code.slice(5)) - 3;
     } else this.keys.delete(code);
   }
@@ -190,7 +194,7 @@ export class Input {
     const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) || g.side;
     const padPick = g.streak >= 0 && this.h.picking();
     if (padPick) this.pick = g.streak + 1;
-    const switchToggle = this.weapon === -2 || g.switchToggle || (touched?.frame.swap ?? false);
+    const switchToggle = this.slot === -2 || g.switchToggle || (touched?.frame.swap ?? false);
     const input: PlayerInput = {
       fwd, side,
       jump: this.jumpQueued || k.has('Space') || g.jump,
@@ -198,7 +202,7 @@ export class Input {
       crouch: k.has('ControlLeft') || k.has('KeyC') || g.crouch,
       fire: this.fire || g.fire,
       reload: this.reload || g.reload,
-      weapon: this.weapon >= 0 ? this.weapon : -1,
+      weapon: this.slot >= 0 ? this.slot : -1,
       aim: this.aim || k.has('KeyE') || g.aim,
       grenade: k.has('KeyG') || g.grenade,
       zip: this.zipQueued || k.has('KeyX') || g.zip,
@@ -208,7 +212,7 @@ export class Input {
     };
     if (touched) applyTouch(input, touched.frame);
     if (g.inspect) this.h.onInspect?.();
-    const watchStep = this.watchEdges(k, input.fire, g.grenade, g.zip, this.weapon === -2);
+    const watchStep = this.watchEdges(k, input.fire, g.grenade, g.zip, this.slot === -2);
     const watchView = k.has('KeyV') && !this.prevV;
     this.prevV = k.has('KeyV');
     const wheel = this.wheel;
@@ -219,7 +223,7 @@ export class Input {
     this.reload = false;
     this.melee = false;
     this.pick = 0;
-    this.weapon = -1;
+    this.slot = -1;
     const tapped = touched && !this.h.picking() ? touched.frame.streak : -1;
     const streak = this.streak >= 0 ? this.streak : tapped >= 0 ? tapped : padPick ? -1 : g.streak;
     this.streak = -1;

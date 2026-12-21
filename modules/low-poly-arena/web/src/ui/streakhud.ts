@@ -19,6 +19,18 @@ const CSS = `
 
 export interface RadarDot { x: number; z: number; sentry: boolean }
 
+export interface ChipView { kind: number; ready: boolean; label: string }
+
+// Only what matters now: every reward that is ready to use, then the next one still to earn once the life has a kill.
+export function chipsFor(count: number, ready: number): ChipView[] {
+  const out: ChipView[] = [];
+  for (let kind = 0; kind < EARN_AT.length; kind++) if (ready & (1 << kind)) out.push({ kind, ready: true, label: 'READY' });
+  if (count < 1) return out;
+  const next = EARN_AT.findIndex((at) => count < at);
+  if (next >= 0) out.push({ kind: next, ready: false, label: `${count} / ${EARN_AT[next]} kills` });
+  return out;
+}
+
 function div(id: string, cls = ''): HTMLDivElement {
   const d = document.createElement('div');
   d.id = id;
@@ -76,14 +88,18 @@ export class StreakHud {
     this.armor.classList.toggle('hidden', !show || armor < 1);
     if (!show) return;
     this.armorBar.style.width = `${Math.min(100, armor * 2)}%`;
+    const shown = chipsFor(count, ready);
+    this.streaks.classList.toggle('hidden', shown.length === 0);
     this.chips.forEach((chip, kind) => {
-      const on = (ready & (1 << kind)) !== 0;
-      chip.classList.toggle('ready', on);
+      const view = shown.find((v) => v.kind === kind);
+      chip.classList.toggle('hidden', !view);
+      if (!view) return;
+      chip.classList.toggle('ready', view.ready);
       const head = chip.firstElementChild as HTMLElement;
       this.text(head.firstElementChild as HTMLElement, String(3 + kind));
       this.text(head.lastElementChild as HTMLElement, ` ${REWARD_NAMES[kind]}`);
       chip.title = REWARD_NAMES[kind];
-      this.text(chip.lastElementChild as HTMLElement, on ? 'READY' : `${Math.min(count, EARN_AT[kind])} / ${EARN_AT[kind]} kills`);
+      this.text(chip.lastElementChild as HTMLElement, view.label);
     });
   }
 

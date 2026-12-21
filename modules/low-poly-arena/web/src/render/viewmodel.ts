@@ -7,8 +7,8 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, reloadSeconds, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
-import { CYCLE, MAG, SHELLS, shellFracs } from '../weapons/phases.ts';
+import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
+import { CYCLE, MAG, shellFracs } from '../weapons/phases.ts';
 import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
@@ -21,6 +21,8 @@ export interface VmState {
   reloadFrac: number;
   // Rounds going in one at a time during a reload, for a gun that loads like that.
   shells?: number;
+  // Rounds in the gun when the reload began, which sets how long the reload is.
+  have?: number;
   dyaw: number;
   dpitch: number;
   alive: boolean;
@@ -103,7 +105,7 @@ export class ViewModel {
   private flashLeft = 0;
   private raise = 1;
   private pump = 1;
-  private weapon = 0;
+  private weapon = RIFLE;
   private clip: { name: Clip; age: number } | null = null;
   private struck = -1;
   // A blow that lands holds the swing still for a moment, which is what makes it feel solid.
@@ -317,7 +319,7 @@ export class ViewModel {
       m.ry + 0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
       m.rz + kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
     );
-    this.animateParts(gun, r, s.shells ?? 4);
+    this.animateParts(gun, r, s.have ?? WEAPONS[this.weapon].mag - (s.shells ?? 4), s.shells ?? 4);
   }
 
   private meleePose(dt: number, blade: boolean): Pose {
@@ -337,20 +339,20 @@ export class ViewModel {
     return pose;
   }
 
-  // The loading hand: how far it is up at a round going in, how far in it reaches, and when the action is worked.
-  private handLoad(r: number, shells: number): { load: number; reach: number; peak: number } {
+  // The loading hand: how far it is up at a round going in, how far in it reaches, and where the forend stroke runs.
+  private handLoad(r: number, have: number, shells: number): { load: number; reach: number; stroke: [number, number, number, number] } {
     const plan = SPECS[this.weapon].reload;
     const bump = (at: number, half: number): number => Math.max(0, 1 - Math.abs(r - at) / half);
-    if (plan?.kind === 'cock') return { load: bump(plan.loadAt, 0.08), reach: hump(r, 0.02, 0.1, 0.8, 0.88), peak: plan.cockAt };
+    if (plan?.kind === 'cock') return { load: bump(plan.loadAt, 0.08), reach: hump(r, 0.02, 0.1, 0.8, 0.88), stroke: [plan.cockAt - 0.08, plan.cockAt, plan.cockAt + 0.01, plan.cockAt + 0.05] };
     const w = WEAPONS[this.weapon];
     const n = Math.max(1, shells);
-    const secs = reloadSeconds(w, w.mag - n);
+    const secs = reloadSeconds(w, have);
     const fr = shellFracs(w.shell ?? 0.3, secs, n);
     const half = (0.5 * (w.shell ?? 0.3)) / secs;
-    return { load: Math.max(...fr.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, fr[n - 1] + half, fr[n - 1] + half + 0.05), peak: SHELLS.pullPeak };
+    return { load: Math.max(...fr.rounds.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, fr.strokeFrom, Math.min(1, fr.strokeFrom + 0.04)), stroke: [fr.strokeFrom, fr.pump - 0.01, fr.pump + 0.01, 1] };
   }
 
-  private animateParts(gun: Gun, r: number, shells: number): void {
+  private animateParts(gun: Gun, r: number, have: number, shells: number): void {
     const l = gun.leftHand;
     this.right.position.set(...gun.rightHand);
     this.left.position.set(...l);
@@ -364,9 +366,9 @@ export class ViewModel {
       this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
       pull = Math.max(pull, hump(r, MAG.pullStart, MAG.pullPeak, MAG.pullHold, MAG.pullEnd));
     } else if (r > 0) {
-      const { load, reach, peak } = this.handLoad(r, shells);
+      const { load, reach, stroke } = this.handLoad(r, have, shells);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
-      pull = Math.max(pull, hump(r, peak - 0.08, peak, peak + 0.01, Math.min(1, peak + 0.05)));
+      pull = Math.max(pull, hump(r, ...stroke));
     } else if (gun.mag) {
       gun.mag.position.set(0, 0, 0);
       gun.mag.visible = true;

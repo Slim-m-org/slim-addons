@@ -4,7 +4,7 @@ import fx from '../../assets/sounds/fx.mp3';
 import guns from '../../assets/sounds/guns.mp3';
 import voice from '../../assets/sounds/voice.mp3';
 import { CLIPS, SHEET_FILES } from './clips.ts';
-import { onsetOf } from './onset.ts';
+import { onsetOf, shotOnsetOf } from './onset.ts';
 
 export interface Clip { buffer: AudioBuffer; start: number; dur: number; rate: number; gain: number; key: string }
 
@@ -14,6 +14,7 @@ const ORDER = ['guns.mp3', 'voice.mp3', 'fx.mp3', 'amb.mp3', 'beds.mp3'];
 // Decoded audio kept in memory may not pass this, counted as 32-bit samples at 48 kHz.
 export const DECODED_LIMIT_BYTES = 40e6;
 
+const SHOT = /^shot\d/;
 const TRIMMED = /^(shot\d|magOut|magIn|rack|pump|bolt|dry)/;
 
 export const hasClips = (name: string): boolean => name in CLIPS;
@@ -71,7 +72,7 @@ export class Samples {
   private lead(key: string, buffer: AudioBuffer, start: number, dur: number): number {
     let v = this.leads.get(key);
     if (v === undefined) {
-      v = onsetOf(buffer.getChannelData(0), buffer.sampleRate, start, dur);
+      v = (SHOT.test(key) ? shotOnsetOf : onsetOf)(buffer.getChannelData(0), buffer.sampleRate, start, dur);
       this.leads.set(key, v);
     }
     return v;

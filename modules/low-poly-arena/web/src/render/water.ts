@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import type { ViewEnt } from '../interp.ts';
-import { creekZ } from '../creek.ts';
+import type { CreekWater } from '../creekwater.ts';
 import type { Terrain } from '../terrain.ts';
 import type { Look } from './looks.ts';
 import { rtu } from './rtshared.ts';
@@ -8,42 +8,36 @@ import { air } from './surface.ts';
 import { WATER_FRAGMENT, WATER_VERTEX } from './waterglsl.ts';
 
 const RIPPLES = 16;
-const ACROSS = 12;
-const ALONG = 1;
-const SURFACE_LIFT = 0.26;
+const ACROSS = 20;
+const MARGIN = 1;
 
-// How far above the creek bed the water stands, along its length; a stretch of bed is averaged so the surface does not shake.
-export function waterLevel(t: Terrain, x: number): number {
-  let low = 0;
-  for (let k = -3; k <= 3; k++) low += t.height(x + k * 1.5, creekZ(x + k * 1.5));
-  return Math.max(low / 7 + SURFACE_LIFT, t.height(x, creekZ(x)) + 0.05);
-}
-
-// A ribbon along the creek, fine across so the depth at each vertex fades the shore smoothly.
-export function streamGeometry(t: Terrain): BufferGeometry {
+// A ribbon along the creek, fine across so the depth at each vertex fades the shore where the water meets the ground.
+export function streamGeometry(creek: CreekWater, t: Terrain): BufferGeometry {
   const pos: number[] = [];
   const depth: number[] = [];
+  const flow: number[] = [];
   const index: number[] = [];
-  const cols = ACROSS * 2 + 1;
-  const rows = Math.floor((t.extent * 2) / ALONG) + 1;
-  for (let r = 0; r < rows; r++) {
-    const x = -t.extent + r * ALONG;
-    const y = waterLevel(t, x);
-    for (let c = 0; c < cols; c++) {
-      const z = creekZ(x) + ((c - ACROSS) / ACROSS) * 6;
-      pos.push(x, y, z);
-      depth.push(Math.max(0, y - t.height(x, z)));
+  const first = new Map<number, number>();
+  creek.rows.forEach((r, i) => {
+    if (!r) return;
+    const [lo, hi] = [r.from, r.to];
+    first.set(i, pos.length / 3);
+    for (let c = 0; c <= ACROSS; c++) {
+      const z = lo - MARGIN + ((hi - lo + 2 * MARGIN) * c) / ACROSS;
+      pos.push(r.x, r.level, z);
+      depth.push(r.level - t.height(r.x, z));
+      flow.push(r.flowX, r.flowZ, r.fade, r.foam);
     }
-  }
-  for (let r = 0; r + 1 < rows; r++) {
-    for (let c = 0; c + 1 < cols; c++) {
-      const a = r * cols + c;
-      index.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
-    }
+  });
+  for (const [i, a] of first) {
+    const b = first.get(i + 1);
+    if (b === undefined) continue;
+    for (let c = 0; c < ACROSS; c++) index.push(a + c, a + c + 1, b + c, a + c + 1, b + c + 1, b + c);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('aDepth', new BufferAttribute(new Float32Array(depth), 1));
+  g.setAttribute('aFlow', new BufferAttribute(new Float32Array(flow), 4));
   g.setIndex(index);
   return g;
 }
@@ -68,7 +62,7 @@ export class Water {
   private last: Vector3 | null = null;
   private walk = 0;
 
-  constructor(geometry: BufferGeometry, private readonly terrain: Terrain | null) {
+  constructor(geometry: BufferGeometry, private readonly creek: CreekWater | null) {
     this.material = new ShaderMaterial({
       vertexShader: WATER_VERTEX,
       fragmentShader: WATER_FRAGMENT,
@@ -113,7 +107,7 @@ export class Water {
   }
 
   surfaceAt(x: number): number {
-    return this.terrain ? waterLevel(this.terrain, x) : 0;
+    return this.creek?.surfaceAt(x) ?? 0;
   }
 
   detach(main: Scene, own: Scene): void {
@@ -123,7 +117,8 @@ export class Water {
   }
 
   depthAt(x: number, z: number): number {
-    return this.terrain ? Math.max(0, waterLevel(this.terrain, x) - this.terrain.height(x, z)) : 0;
+    const d = this.creek?.depthAt(x, z) ?? 0;
+    return d > 0 ? d : 0;
   }
 
   // Ripples spread from where something broke the surface.
