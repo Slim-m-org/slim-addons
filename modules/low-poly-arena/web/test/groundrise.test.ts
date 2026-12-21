@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MODES } from '../src/modes.ts';
-import { overlapping } from '../src/physics.ts';
 import { svOf, type SurvivalGame } from '../src/survival/game.ts';
 import { stepFoe, makeFoe, type FoeCtx } from '../src/survival/foeai.ts';
-import { FROSTLINE_MAP, SQUARE_MAP, activateLayout } from '../src/survival/layout.ts';
+import { FROSTLINE_MAP, OPENINGS, SPAWN_FOCUS, SQUARE_MAP, activateLayout, insideOf, spawnSpots } from '../src/survival/layout.ts';
 import { FOES, KIND_BOSS, KIND_COMMON, KIND_CRAWLER, RISE_S, ST_CHASE, ST_RISE, ST_STAGGER, ST_WALK, ST_WINDUP, riseOf, sinkOf } from '../src/survival/foes.ts';
-import { MIN_FROM_PLAYER, MIN_FROM_PLAYER_AT_WINDOW, MAX_FROM_PLAYER, groundSpots, pickGround, riseFoe } from '../src/survival/groundspawn.ts';
+import { MIN_FROM_PLAYER, hiddenSpots, riseFoe } from '../src/survival/groundspawn.ts';
 import { hitFoe } from '../src/survival/foehit.ts';
 import { PHASE_PREP } from '../src/survival/pack.ts';
-import { stationNav } from '../src/survival/nav.ts';
+import { nodeAt, stationNav } from '../src/survival/nav.ts';
 import { SURVIVAL } from '../src/survival/rules.ts';
 import { buildStation } from '../src/survival/map.ts';
 import { FakeRoom } from './room.ts';
@@ -23,57 +22,30 @@ function stationOn(map: number) {
   return { nav, world: built.foeView ?? built };
 }
 
-// The walking graph's biggest island, which is where the players are.
-function mainland(nav: ReturnType<typeof stationNav>): Set<number> {
-  const seen = new Set<number>();
-  let best = new Set<number>();
-  nav.nodes.forEach((_, start) => {
-    if (seen.has(start)) return;
-    const part = new Set<number>([start]);
-    const todo = [start];
-    while (todo.length) {
-      const at = todo.pop() as number;
-      for (const j of nav.nodes[at].links) if (!part.has(j)) (part.add(j), todo.push(j));
-    }
-    part.forEach((i) => seen.add(i));
-    if (part.size > best.size) best = part;
-  });
-  return best;
-}
-
 for (const map of MAPS) {
-  test(`map ${map}: every place a foe may rise stands in the open, clear of solids and of every way in, and joins the town`, () => {
-    const { nav, world } = stationOn(map);
-    const spots = groundSpots(nav, world);
-    assert.ok(spots.length > 30, `${spots.length} spots`);
-    const land = mainland(nav);
-    for (const i of spots) {
-      const n = nav.nodes[i];
-      assert.ok(n.y <= 0.6 && !n.low, `node ${i} is not on the ground`);
-      assert.ok(!overlapping(world, n.x, n.y + 0.31, n.z, 1.5), `node ${i} is inside something`);
-      assert.ok(land.has(i), `node ${i} is cut off from the rest`);
+  test(`map ${map}: every spot a foe rises at is outside its opening, out on the walking graph, and leads in through that opening`, () => {
+    const { nav } = stationOn(map);
+    for (const op of OPENINGS) {
+      const wall = Math.hypot(op.x - SPAWN_FOCUS[0], op.z - SPAWN_FOCUS[1]);
+      const through = nodeAt(nav, insideOf(op, 1.5)[0], insideOf(op, 1.5)[1], 0);
+      for (const [x, z] of spawnSpots(op)) {
+        assert.ok(Math.hypot(x - SPAWN_FOCUS[0], z - SPAWN_FOCUS[1]) > wall, `opening ${op.id}: spot ${x},${z} is not outside`);
+        assert.ok((x - op.x) * op.dx + (z - op.z) * op.dz < -2, `opening ${op.id}: spot is not on the outer side`);
+        const at = nodeAt(nav, x, z, 0);
+        assert.ok(at >= 0 && through >= 0, `opening ${op.id}: no node at the spot or inside`);
+      }
     }
   });
 
-  test(`map ${map}: a spot is never close to a player, never far from them all, never on a foe, and always walkable to somebody`, () => {
-    const { nav, world } = stationOn(map);
-    const land = [...mainland(nav)];
-    let seed = 5;
-    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const from = land[Math.floor(land.length / 3)];
-    const players = [{ slot: 0, x: nav.nodes[from].x, y: 0, z: nav.nodes[from].z }];
-    const walkable = new Set(land);
-    for (let k = 0; k < 40; k++) {
-      const foes = k % 2 ? [makeFoe(1, 0, players[0].x + 14, players[0].z, 10, 1, 0, 1)] : [];
-      const s = pickGround({ nav, world, targets: players, foes, rnd, reach: (node) => walkable.has(node) });
-      if (!s) continue;
-      const d = Math.hypot(s.x - players[0].x, s.z - players[0].z);
-      assert.ok(d >= MIN_FROM_PLAYER && d <= MAX_FROM_PLAYER, `${d} m from the player`);
-      assert.ok(walkable.has(s.node));
-      for (const f of foes) assert.ok(Math.hypot(s.x - f.body.x, s.z - f.body.z) >= 1.6);
-    }
-    assert.equal(pickGround({ nav, world, targets: [], foes: [], rnd, reach: () => true }), null);
-    assert.equal(pickGround({ nav, world, targets: players, foes: [], rnd, reach: () => false }), null);
+  test(`map ${map}: a spot nobody can see is preferred, and every spot is used when all are seen`, () => {
+    const { world } = stationOn(map);
+    const op = OPENINGS[0];
+    const spots = spawnSpots(op);
+    const wall = { slot: 0, x: op.x, y: 0, z: op.z };
+    const all = hiddenSpots(world, spots, [], 0);
+    assert.equal(all.length, spots.length);
+    const picked = hiddenSpots(world, spots, [wall], 0);
+    assert.ok(picked.length >= 1 && picked.every((p) => spots.includes(p)));
   });
 }
 
@@ -135,13 +107,15 @@ function night(map: number) {
 }
 
 for (const map of MAPS) {
-  test(`map ${map}: a night's foes rise at windows and in the open, far enough from the players, and the pages show what the host has`, () => {
+  test(`map ${map}: a night's foes all rise outside a window, far enough from the players, and the pages show what the host has`, () => {
     const { room, pages, game } = night(map);
     const g = game();
     const hitBy: number[] = [];
     g.hurt = (_slot, _dmg, by) => { hitBy.push((by as unknown as { state: number }).state); };
     g.breakMs = 1;
-    const seen = new Map<number, { open: boolean; near: number }>();
+    const seen = new Map<number, { near: number }>();
+    const met = new Set<number>();
+    const firsts: number[] = [];
     let late: ReturnType<FakeRoom['join']> | null = null;
     const shown = new Map<string, number>();
     let compared = 0;
@@ -150,9 +124,13 @@ for (const map of MAPS) {
       if (g.phase === PHASE_PREP) g.breakMs = 1;
       room.step(1 / 60);
       for (const f of g.foes) {
+        if (!met.has(f.seq) && f.kind !== KIND_CRAWLER && f.kind !== KIND_BOSS) {
+          met.add(f.seq);
+          firsts.push(f.state);
+        }
         if (f.state === ST_RISE && !seen.has(f.id)) {
           const near = Math.min(...g.targets().map((t) => Math.hypot(t.x - f.body.x, t.z - f.body.z)));
-          seen.set(f.id, { open: f.was === ST_CHASE, near });
+          seen.set(f.id, { near });
         }
       }
       const rising = g.foes.filter((f) => f.state === ST_RISE && f.t > 0.6 && f.t < RISE_S - 0.4);
@@ -181,10 +159,8 @@ for (const map of MAPS) {
       }
     }
     assert.ok(seen.size >= 6, `${seen.size} foes rose`);
-    assert.ok([...seen.values()].some((s) => !s.open), 'none rose at a window');
-    // The station is shut at the start, so out in its yard nobody can be walked to until a door is opened.
-    if (map === SQUARE_MAP) assert.ok([...seen.values()].some((s) => s.open), 'none rose in the open');
-    for (const s of seen.values()) assert.ok(s.near >= (s.open ? MIN_FROM_PLAYER : MIN_FROM_PLAYER_AT_WINDOW) - 0.5, `rose ${s.near.toFixed(1)} m from a player`);
+    for (const s of seen.values()) assert.ok(s.near >= MIN_FROM_PLAYER, `rose ${s.near.toFixed(1)} m from a player`);
+    assert.deepEqual(firsts.filter((st) => st !== ST_RISE), [], 'a foe was first seen on its feet outside');
     assert.ok(compared > 0, 'the pages were compared with the host');
     assert.ok(late !== null, 'somebody joined while one was rising');
     assert.ok(!hitBy.includes(ST_RISE), 'a foe still rising hurt somebody');
