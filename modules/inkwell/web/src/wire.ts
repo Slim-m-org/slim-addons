@@ -54,6 +54,8 @@ export interface PublicState {
   settings: Settings;
   // Milliseconds left in this phase.
   left: number;
+  // Milliseconds the drawing turn lasts; a harder word runs longer than the base time.
+  total: number;
   // Underscores for the hidden word, or the word itself once it is revealed.
   pattern: string;
   note: string;
@@ -276,6 +278,7 @@ export function cleanState(raw: unknown): PublicState | null {
     const c = cleanPlayer(p);
     if (c) players.push(c);
   }
+  const settings = cleanSettings(raw.settings);
   const queue = Array.isArray(raw.queue) ? raw.queue.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, MAX_PLAYERS) : [];
   return {
     phase: raw.phase as Phase,
@@ -284,8 +287,9 @@ export function cleanState(raw: unknown): PublicState | null {
     drawer: text(raw.drawer, 64) ?? '',
     players,
     queue,
-    settings: cleanSettings(raw.settings),
+    settings,
     left: isFiniteInt(raw.left, 0, 1e7) ? raw.left : 0,
+    total: isFiniteInt(raw.total, 1, 1e7) ? raw.total : settings.drawSec * 1000,
     pattern: text(raw.pattern, 60) ?? '',
     note: text(raw.note, 120) ?? '',
     host: text(raw.host, 64) ?? '',

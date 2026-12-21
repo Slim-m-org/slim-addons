@@ -28,7 +28,7 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     async close() {
       proc.kill('SIGTERM');
       await sleep(300);
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
 }

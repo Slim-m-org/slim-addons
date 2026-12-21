@@ -4,7 +4,7 @@ import { Board, type Chunk } from './board.ts';
 import { awards, emptyTally, type Tally } from './awards.ts';
 import { ALL_GUESSED_GRACE_MS, CHOOSE_MS, CHOOSE_QUICK_MS, MAX_CHAT, MAX_HINTS, MAX_PLAYERS, MIN_PLAYERS, HOLD_MS, RESULTS_MS, REVEAL_MS } from './consts.ts';
 import { isClose, isMatch, nextHint, pattern } from './guess.ts';
-import { pickChoices } from './pick.ts';
+import { drawMsFor, pickChoices } from './pick.ts';
 import { drawerPoints, explain, explainDrawer, guessBreakdown } from './scoring.ts';
 import { cleanName, clip } from './util.ts';
 import type { Carry, FromHost, Phase, PlayerView, PublicState, Settings } from './wire.ts';
@@ -44,6 +44,7 @@ export class Game {
   options: string[] = [];
   endsAt = 0;
   startedAt = 0;
+  turnMs = 0;
   waitingForWord = false;
   dirty = true;
   // Words played in this room, kept across games so a long evening does not repeat.
@@ -80,7 +81,8 @@ export class Game {
     g.players = s.players.map(({ hints, ...p }) => ({ ...p, hints: new Array<number>(hints).fill(-1) }));
     const left = Math.max(1500, s.left);
     g.endsAt = now + left;
-    g.startedAt = now - Math.max(0, s.settings.drawSec * 1000 - left);
+    g.turnMs = s.total;
+    g.startedAt = now - Math.max(0, s.total - left);
     if (s.phase === 'choose') g.rechoose(now);
     if (s.phase === 'draw') {
       g.waitingForWord = true;
@@ -104,7 +106,7 @@ export class Game {
     if (this.phase !== 'draw' || !this.waitingForWord || from !== this.drawer) return;
     this.word = w;
     this.waitingForWord = false;
-    this.endsAt = this.startedAt + this.settings.drawSec * 1000;
+    this.endsAt = this.startedAt + this.turnMs;
     if (this.endsAt < now + 5000) this.endsAt = now + 5000;
     this.dirty = true;
     const held = this.pending;
@@ -341,7 +343,8 @@ export class Game {
   private beginDraw(now: number): void {
     this.phase = 'draw';
     this.startedAt = now;
-    this.endsAt = now + this.settings.drawSec * 1000;
+    this.turnMs = drawMsFor(this.settings.drawSec, this.word);
+    this.endsAt = now + this.turnMs;
     this.used.add(this.word);
     this.out.to(this.drawer, { t: 'mine', w: this.word });
     this.shareCarry();
@@ -349,7 +352,7 @@ export class Game {
   }
 
   private total(): number {
-    return this.settings.drawSec * 1000;
+    return this.turnMs || this.settings.drawSec * 1000;
   }
 
   private guessers(): P[] {
@@ -545,6 +548,7 @@ export class Game {
       players: this.players.map(({ hints, ...v }) => ({ ...v, name: names.get(v.id) ?? v.name, hints: hints.length, ...(this.phase === 'results' ? { why: '', gain: 0 } : {}) })),
       queue: this.queue.slice(),
       settings: this.settings,
+      total: this.total(),
       left: this.phase === 'lobby' ? 0 : Math.max(0, Math.round(this.endsAt - now)),
       pattern: shown,
       note: this.note,
