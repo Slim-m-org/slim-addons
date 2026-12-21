@@ -14,11 +14,11 @@ import { worldHashes } from './fixtures.ts';
 const plain = (boxes: Box[]): Box[] => boxes.map(({ tag: _tag, ...b }) => b);
 
 test('map ids are wire ids: the registry order, labels and duel maps are pinned', () => {
-  assert.deepEqual(REGISTRY.map((d) => d.id), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(MAP_LABELS, ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)', 'Tramway Square (co-op waves)', 'Quarry Gate (5v5)']);
-  assert.equal(MAP_COUNT, 6);
+  assert.deepEqual(REGISTRY.map((d) => d.id), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(MAP_LABELS, ['Arena', 'Pine Ridge (1v1 sniper)', 'Brine Works', 'Frostline Station (co-op waves)', 'Tramway Square (co-op waves)', 'Quarry Gate (5v5)', 'Kestrel Junction (5v5)']);
+  assert.equal(MAP_COUNT, 7);
   assert.deepEqual(DUEL_MAP_IDS, [1]);
-  assert.deepEqual(REGISTRY.map((d) => d.rules), ['ffa', 'duel', 'ffa', 'survival', 'survival', 'bomb']);
+  assert.deepEqual(REGISTRY.map((d) => d.rules), ['ffa', 'duel', 'ffa', 'survival', 'survival', 'bomb', 'bomb']);
 });
 
 test('worldOf, instanceOf and navOf answer as they did', () => {

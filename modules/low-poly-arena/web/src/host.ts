@@ -18,6 +18,8 @@ import { chooseKit } from './loadout.ts';
 import { acceptsMap, levelOf, mapOwner, modeOf, MODE_BOMB, MODE_FFA, type GameMode } from './modes.ts';
 import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
+import { BOMB_MAP } from './bomb/map.ts';
+import { JUNCTION_MAP } from './bomb/junction.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
 import { EMPTY_STREAKS, streakJson, type StreakFrame } from './streakwire.ts';
 import { MAX_DMG, MAX_SPEED, WIRE_SLACK } from './consts.ts';
@@ -25,7 +27,7 @@ import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_SQUARE, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_JUNCTION, PROTO_SQUARE, MAPS_BEFORE_MK, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -69,6 +71,8 @@ export interface HostEnt {
   stated?: boolean;
   sq?: boolean;
   bz?: boolean;
+  // How many maps the page knows, by wire id.
+  mk?: number;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -190,8 +194,21 @@ export class Host {
     return this.humans().some((e) => e.stated === true && e.bz !== true);
   }
 
+  // Every seated or watching page that has spoken knows this map.
+  allKnow(id: number): boolean {
+    return this.humans().every((e) => e.stated !== true || (e.mk ?? MAPS_BEFORE_MK) > id);
+  }
+
   private playable(id: number): number {
-    return id === SQUARE_MAP && this.oldPageHere() ? FROSTLINE_MAP : id;
+    if (id === SQUARE_MAP && this.oldPageHere()) return FROSTLINE_MAP;
+    return id === JUNCTION_MAP && !this.allKnow(JUNCTION_MAP) ? BOMB_MAP : id;
+  }
+
+  // The version the roster says: the map's own when an older page cannot follow it, else the mode's.
+  private protoNow(): number {
+    if (this.world.id === SQUARE_MAP) return PROTO_SQUARE;
+    if (this.world.id === JUNCTION_MAP) return PROTO_JUNCTION;
+    return this.rules.proto ?? PROTO;
   }
 
   humans(): HostEnt[] {
@@ -577,8 +594,9 @@ export class Host {
     ent.stated = true;
     ent.sq = msg.sq === SQUARE_REV;
     ent.bz = msg.bz === BOMB_REV;
-    // A page that cannot show the Square stands in it without anybody at the keys, so nothing waits for it.
-    ent.away = this.world.id === SQUARE_MAP && !ent.sq;
+    ent.mk = msg.mk ?? MAPS_BEFORE_MK;
+    // A page that cannot show the map stands in it without anybody at the keys, so nothing waits for it.
+    ent.away = (this.world.id === SQUARE_MAP && !ent.sq) || ent.mk <= this.world.id;
     this.rules.onState?.(this, ent, msg);
     const dtMs = Math.max(this.t - ent.lastStateT, 16);
     ent.lastStateT = this.t;
@@ -825,6 +843,11 @@ export class Host {
       this.setMap(FROSTLINE_MAP, true);
       return;
     }
+    // The same for a 5v5 match on Kestrel Junction: the match under way finishes, and the next is on Quarry Gate.
+    if (this.world.id === JUNCTION_MAP && !this.allKnow(JUNCTION_MAP)) {
+      this.setMap(BOMB_MAP, true);
+      return;
+    }
     if (this.mode === MODE_BOMB && this.bombWaits()) {
       this.modeChangedAt = -1e9;
       this.setMode(MODE_FFA);
@@ -1026,7 +1049,7 @@ export class Host {
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : this.rules.proto ?? PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.protoNow(), nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), ...(this.mode === MODE_BOMB && !this.allKnow(JUNCTION_MAP) ? { oj: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.

@@ -9,7 +9,8 @@ import { BombBoard } from './board.ts';
 import { BuyMenu } from './buymenu.ts';
 import { BOMB_CSS } from './css.ts';
 import { BombHud, siteColor, type Mark } from './hud.ts';
-import { SITES } from './map.ts';
+import type { BombLayout } from './layout.ts';
+import { bombLayoutOf } from './layouts.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, type BombFrame } from './pack.ts';
 import { ATTACK, beepGap, END_BLAST } from './rules.ts';
 import { loadoutOf } from './shop.ts';
@@ -69,6 +70,10 @@ export class BombClient {
     return this.session.mode === MODE_BOMB ? this.session.rounds : null;
   }
 
+  private get layout(): BombLayout {
+    return bombLayoutOf(this.session.world.id);
+  }
+
   private get side(): number {
     const f = this.frame;
     return f ? sideIn(f, this.session.teams.teamOf(this.session.mySlot)) : -1;
@@ -78,7 +83,7 @@ export class BombClient {
     const f = this.frame;
     const me = this.session.me;
     if (!f || !me.alive || !me.placed) return 0;
-    return buyLeft(f, this.side, me.body.x, me.body.z, this.session.clockLeftMs());
+    return buyLeft(f, this.side, me.body.x, me.body.z, this.session.clockLeftMs(), this.layout);
   }
 
   private openMenu(): void {
@@ -206,7 +211,7 @@ export class BombClient {
     const secs = this.buySecs();
     if (secs <= 0 && this.menu.open) this.closeMenu(true);
     if (this.menu.open && kit) this.menu.update(kit, side, secs);
-    const action = me.alive && me.placed ? useAction(f, s.mySlot, side, me.body) : null;
+    const action = me.alive && me.placed ? useAction(f, s.mySlot, side, me.body, this.layout) : null;
     s.useIdle = action === null && f.wk?.[0] !== s.mySlot;
     s.useOnce = false;
     const wk = f.wk;
@@ -214,7 +219,7 @@ export class BombClient {
       frame: f, myTeam, clockMs: s.clockLeftMs(), alive, size, kit,
       carrying: f.car === s.mySlot && f.ph === PH_LIVE, buyLeft: secs, menuOpen: this.menu.open, action,
       work: wk && workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) !== 'foe' ? { label: wk[1] === 0 ? 'Planting the charge' : 'Defusing', pct: wk[2], who: workKind(wk[0], s.mySlot, s.teams.allied(s.mySlot, wk[0])) === 'mine' ? 'mine' : 'team' } : null,
-      placed: me.placed && v.playing, boardUp: v.showBoard,
+      placed: me.placed && v.playing, boardUp: v.showBoard, layout: this.layout,
     });
     this.hud.drawMarks(this.marks(f, side, v));
     this.board.show(v.showBoard);
@@ -226,12 +231,13 @@ export class BombClient {
     const out: Mark[] = [];
     const me = this.session.me.body;
     const ahead = (x: number, z: number): boolean => -(x - v.eye.x) * Math.sin(v.eye.yaw) - (z - v.eye.z) * Math.cos(v.eye.yaw) > 0.5;
-    SITES.forEach((site, i) => {
+    const layout = this.layout;
+    layout.sites.forEach((site, i) => {
       if (f.pl && f.pl[0] !== i) return;
       const p = v.project(site.at.x, 3.2, site.at.z);
       if (!p.visible || !ahead(site.at.x, site.at.z)) return;
       const d = Math.round(Math.hypot(site.at.x - me.x, site.at.z - me.z));
-      out.push({ x: p.x, y: p.y, kind: 'site', label: site.name, color: siteColor(i), note: this.session.me.placed ? `${d} m` : '' });
+      out.push({ x: p.x, y: p.y, kind: 'site', label: site.name, color: siteColor(layout, i), note: this.session.me.placed ? `${d} m` : '' });
     });
     const charge = f.pl ? [f.pl[1], f.pl[2], f.pl[3]] : f.drop && side === ATTACK ? f.drop : null;
     if (charge) {

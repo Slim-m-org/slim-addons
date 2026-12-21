@@ -28,6 +28,8 @@ export interface StateMsg {
   sq?: number;
   // The page knows the 5v5 mode's rooms.
   bz?: number;
+  // How many maps the page knows; pages from before Kestrel Junction leave it out and know six.
+  mk?: number;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
   // Reloads begun so far; pages from before it was added leave this out.
@@ -40,6 +42,12 @@ export const PROTO = 9;
 // A Square run says 11, raised when its streets were laid out anew, which an old page reads as another version and says so; new pages take either.
 export const PROTO_SQUARE = 11;
 
+// A room on Kestrel Junction says 13, which a page from before the map reads as another version; new pages take it.
+export const PROTO_JUNCTION = 13;
+
+// The maps a page knows when it does not say: Arena to Quarry Gate.
+export const MAPS_BEFORE_MK = 6;
+
 // What a page says about the Square it knows. Pages up to 0.9 say 1, for streets that are no longer there.
 export const SQUARE_REV = 2;
 
@@ -48,7 +56,7 @@ export const BOMB_REV = 1;
 
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;
-  return pv === PROTO || pv === PROTO_SQUARE || pv === PROTO_BOMB;
+  return pv === PROTO || pv === PROTO_SQUARE || pv === PROTO_BOMB || pv === PROTO_JUNCTION;
 };
 
 const pair = (v: unknown): [number, number] => {
@@ -122,6 +130,8 @@ export interface RosterMsg {
   // Sent by a host that knows the Square, and whether a page that cannot play it is in the room.
   nh?: 1;
   ol?: 1;
+  // A page in the room cannot play Kestrel Junction, so the 5v5 mode stays on Quarry Gate.
+  oj?: 1;
   sv?: SvSave;
   // What a mode of rounds keeps for a host that takes over; its own parser reads it.
   rs?: unknown;
@@ -161,7 +171,7 @@ export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = WEAPONS.length - 1;
-const MAX_MAP = 5;
+const MAX_MAP = 6;
 const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
@@ -236,6 +246,7 @@ export function parseState(d: unknown): StateMsg | null {
       ...(d.z === 1 ? { z: 1 as const } : {}),
       ...(typeof d.sq === 'number' ? { sq: int(d.sq, 0, 99) } : {}),
       ...(typeof d.bz === 'number' ? { bz: int(d.bz, 0, 99) } : {}),
+      ...(typeof d.mk === 'number' ? { mk: int(d.mk, 0, 99) } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
       ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };
@@ -382,6 +393,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       ...(d.dl === undefined ? {} : { dl: int(d.dl, 0, 2) }),
       ...(d.nh === 1 ? { nh: 1 as const } : {}),
       ...(d.ol === 1 ? { ol: 1 as const } : {}),
+      ...(d.oj === 1 ? { oj: 1 as const } : {}),
       ...(d.rw === undefined ? {} : { rw: int(d.rw, -1, MAX_SLOTS - 1) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),

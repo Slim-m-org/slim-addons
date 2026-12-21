@@ -3,6 +3,7 @@ import type { GameMode } from '../modes.ts';
 import { PLAYING_BIT, returnedToTeam, setTeamOfEnt, teamOfEnt } from '../teams.ts';
 import type { RosterMsg } from '../wire.ts';
 import { BOMB_MAP } from './map.ts';
+import { BOMB_MAPS } from './layouts.ts';
 import { BombMatch } from './match.ts';
 import { frameToWire, parseBombSave, saveToWire } from './pack.ts';
 import { TEAM_SIZE } from './rules.ts';
@@ -20,6 +21,7 @@ const place = (host: Host, ent: HostEnt): void => placeOnTeam(host, ent, matchOf
 export const BOMB_5V5: GameMode = {
   label: 'Bomb 5v5',
   map: BOMB_MAP,
+  maps: [...BOMB_MAPS],
   noDuel: true,
   seats: TEAM_SIZE * 2,
   botFill: TEAM_SIZE * 2,

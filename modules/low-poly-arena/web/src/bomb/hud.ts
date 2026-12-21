@@ -1,6 +1,6 @@
 import { TEAM_DEFS } from '../teamdefs.ts';
 import { teamMark } from '../ui/teamhud.ts';
-import { SITES } from './map.ts';
+import type { BombLayout } from './layout.ts';
 import { PH_BUY, PH_OVER, PH_PLANTED, type BombFrame } from './pack.ts';
 import { endLines, money, phaseLine, SIDE_NAMES, sideIn } from './view.ts';
 import type { Kit5 } from './shop.ts';
@@ -34,6 +34,7 @@ export interface HudState {
   // This player's or a teammate's work on the charge; the other team's is never shown.
   work: { label: string; pct: number; who: 'mine' | 'team' } | null;
   placed: boolean;
+  layout: BombLayout;
 }
 
 export interface Mark { x: number; y: number; kind: 'site' | 'charge'; label: string; color: string; note: string }
@@ -109,7 +110,7 @@ export class BombHud {
     const secs = Math.ceil(s.clockMs / 1000);
     setText(this.clock, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
     this.clock.classList.toggle('hot', f.ph === PH_PLANTED || (f.ph !== PH_BUY && f.ph !== PH_OVER && secs <= 10));
-    setText(this.line, phaseLine(f));
+    setText(this.line, phaseLine(f, s.layout));
     this.line.classList.toggle('planted', f.ph === PH_PLANTED);
     this.money.hidden = !s.kit;
     if (s.kit) {
@@ -167,4 +168,4 @@ export class BombHud {
   }
 }
 
-export const siteColor = (i: number): string => `#${SITES[i].color.toString(16).padStart(6, '0')}`;
+export const siteColor = (layout: BombLayout, i: number): string => `#${layout.sites[i].color.toString(16).padStart(6, '0')}`;

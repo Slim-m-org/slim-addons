@@ -17,6 +17,8 @@ import { buildStation } from '../survival/map.ts';
 import { FROSTLINE_MAP, insideOf, layoutOf, SQUARE_MAP } from '../survival/layout.ts';
 import { buildWorld, type Spawn, type World } from '../world.ts';
 import { ATTACK_SPAWNS, buildGate, DEFEND_SPAWNS, SITES } from '../bomb/map.ts';
+import { buildJunction, JUNCTION_LAYOUT } from '../bomb/junction.ts';
+import { buildJunctionMeshes, JUNCTION_MATERIAL } from '../render/junctionmesh.ts';
 import type { Objective, RuleSet, Symmetry } from './spec.ts';
 
 // Where the flight before the first spawn circles: a ring of `radius` at `height` over the ground (or over the floor where there is no terrain).
@@ -109,6 +111,11 @@ export const REGISTRY: readonly MapDef[] = [
     id: 5, label: 'Quarry Gate (5v5)', build: buildGate, fresh: false, duel: false, rules: 'bomb', symmetry: 'none', fairness: { min: 1, max: 3 }, teams: () => [ATTACK_SPAWNS, DEFEND_SPAWNS],
     objectives: () => SITES.map((s) => ({ name: `site ${s.name}`, x: s.at.x, y: 0, z: s.at.z, kind: 'site' as const })), budgets: { boxes: 50, navNodes: 1000 },
     material: ARENA_MATERIAL, render: { meshes: (w) => apart(buildGateMeshes(w)), surround: country, overview: { radius: 30, height: 24, pitch: -0.62, overTerrain: false } },
+  },
+  {
+    id: 6, label: 'Kestrel Junction (5v5)', build: buildJunction, fresh: false, duel: false, rules: 'bomb', symmetry: 'none', fairness: { min: 1, max: 3 }, teams: () => [JUNCTION_LAYOUT.attack, JUNCTION_LAYOUT.defend],
+    objectives: () => JUNCTION_LAYOUT.sites.map((s) => ({ name: `site ${s.name}`, x: s.at.x, y: 0, z: s.at.z, kind: 'site' as const })), budgets: { boxes: 850, navNodes: 2600 },
+    material: JUNCTION_MATERIAL, render: { meshes: (w) => apart(buildJunctionMeshes(w)), surround: country, overview: { radius: 52, height: 34, pitch: -0.6, overTerrain: false } },
   },
 ];
 

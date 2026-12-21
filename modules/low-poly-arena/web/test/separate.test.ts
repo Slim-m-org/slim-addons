@@ -8,7 +8,7 @@ import { fightsIn, separate } from '../src/render/separate.ts';
 
 const geos = (m: MapMeshes): Array<MapMeshes['dull']> => [m.dull, m.metal, m.glow];
 // Square metres of flicker left on each map; it only comes down.
-const LEFT = [0.6, 0.6, 0.6, 0.6, 0.6, 0];
+const LEFT = [0.6, 0.6, 0.6, 0.6, 0.6, 0, 0];
 
 for (const [id, label] of Object.entries(MAP_LABELS)) {
   test(`${label}: no two colours are drawn at the same depth`, () => {
