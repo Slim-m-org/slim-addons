@@ -11,7 +11,7 @@ test('the carried charge stands against the back at every heading', () => {
     const axis = (v: Vector3): Vector3 => v.applyQuaternion(g.quaternion);
     const back = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     assert.ok(axis(new Vector3(0, 1, 0)).distanceTo(back) < 1e-6, `flat side faces back at yaw ${yaw}`);
-    assert.ok(Math.abs(axis(new Vector3(0, 0, 1)).y) > 1 - 1e-6, `the long side stands upright at yaw ${yaw}`);
+    assert.ok(Math.abs(axis(new Vector3(0, 0, 1)).y) > 1 - 1e-6, `the slab's depth axis stands upright at yaw ${yaw}`);
     assert.ok(Math.abs(axis(new Vector3(1, 0, 0)).y) < 1e-6, `it is level across the shoulders at yaw ${yaw}`);
     assert.ok(Math.abs(g.position.x - (5 + back.x * 0.3)) < 1e-9 && Math.abs(g.position.z - (-3 + back.z * 0.3)) < 1e-9, `it sits behind the carrier at yaw ${yaw}`);
   }

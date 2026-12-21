@@ -13,6 +13,8 @@ export const BLAST_MAX = 130;
 export const STEP_S = 1 / 60;
 // The number shown for a grenade in a kill, outside every weapon number; on the wire it travels as weapon 15 with a flag.
 export const GRENADE_KILL = 255;
+/** The weapon number a grenade kill is sent as; older pages read it as their own grenade id. */
+export const GRENADE_WIRE_W = 15;
 
 const GRAVITY = 20;
 const RADIUS = 0.11;
