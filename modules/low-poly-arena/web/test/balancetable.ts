@@ -1,22 +1,10 @@
 // The balance table: every number comes from the weapon table and the same damage, falloff and pellet code the host runs.
-import { cadence, damageAt, partMul, pelletDirs, shotGap, WEAPONS, type WeaponDef } from '../src/combat.ts';
+import { cadence, damageAt, partMul, pelletDirs, reloadFor, WEAPONS } from '../src/combat.ts';
+import { gapAfter, HP, wearing, wound } from './balance.ts';
+import { AIM, CHEST, partAt, type Wear } from './target.ts';
 
-const HP = 100;
 export const BANDS = [5, 15, 30, 60] as const;
-
-// The target as the hit box draws it, in metres from the ground: the head, the chest and the legs.
-const HEAD = { y: 1.62, r: 0.155 };
-const CHEST = { x: 0.23, y0: 0.86, y1: 1.47 };
-const LEGS = { x: 0.19, y0: 0, y1: 0.86 };
-const AIM = { body: 1.2, head: HEAD.y };
 const SEEDS = 48;
-
-const partAt = (x: number, y: number): 'head' | 'body' | 'limb' | null => {
-  if (Math.hypot(x, y - HEAD.y) <= HEAD.r) return 'head';
-  if (Math.abs(x) <= CHEST.x && y >= CHEST.y0 && y <= CHEST.y1) return 'body';
-  if (Math.abs(x) <= LEGS.x && y >= LEGS.y0 && y < LEGS.y1) return 'limb';
-  return null;
-};
 
 // What one pull does to a target `d` metres away, aimed at its chest or head: a bullet lands on the point, pellets fall where their pattern puts them.
 export function perShot(wi: number, d: number, at: 'body' | 'head'): number {
@@ -35,21 +23,26 @@ export function perShot(wi: number, d: number, at: 'body' | 'head'): number {
   return sum / SEEDS;
 }
 
-const gapAfter = (w: WeaponDef, n: number): number => shotGap(w, n + 1, w.burst ? w.burst - 1 - (n % w.burst) : 0);
-
-export function shotsToKill(wi: number, d: number, at: 'body' | 'head'): number {
+// Shots to put down somebody wearing this, every one landing: the shop's own armour and the host's own rounding, wearing through included.
+export function shotsToKill(wi: number, d: number, at: 'body' | 'head', wear: Wear = 'none'): number {
   const per = perShot(wi, d, at);
-  return per < 0.5 ? Infinity : Math.ceil(HP / per - 1e-9);
+  if (per < 0.5) return Infinity;
+  const kit = wearing(wear);
+  let hp = HP;
+  for (let n = 1; ; n++) {
+    hp -= wound(kit, per, at === 'head');
+    if (hp <= 0) return n;
+  }
 }
 
 // Seconds from the first shot to the kill with every shot landing, magazine changes included.
-export function ttk(wi: number, d: number, at: 'body' | 'head'): number {
+export function ttk(wi: number, d: number, at: 'body' | 'head', wear: Wear = 'none'): number {
   const w = WEAPONS[wi];
-  const shots = shotsToKill(wi, d, at);
+  const shots = shotsToKill(wi, d, at, wear);
   if (!Number.isFinite(shots)) return Infinity;
   let t = 0;
-  for (let n = 0; n < shots - 1; n++) t += gapAfter(w, n);
-  return t + w.reload * Math.floor((shots - 1) / w.mag);
+  for (let n = 0; n < shots - 1; n++) t += (n + 1) % w.mag === 0 ? Math.max(reloadFor(w, 0), gapAfter(w, n % w.mag)) : gapAfter(w, n % w.mag);
+  return t;
 }
 
 // Damage a second over a held trigger, ignoring reloads.
@@ -72,10 +65,19 @@ export function effectiveRange(wi: number): number {
 
 const fmt = (s: number): string => (Number.isFinite(s) ? s.toFixed(2) : '-');
 
-// The rows of the table in the weapon doc, one per weapon a player can hold.
+// The rows of the tables in the weapon doc, one per weapon a player can hold: first nobody armoured, then with what the 5v5 shop sells.
+// Armour alone never helps the head and a helmet never helps the body, so these two numbers cover every kit.
 export function tableRows(ids: readonly number[]): string[] {
-  const head = `| Weapon | ${BANDS.map((d) => `${d} m body / head`).join(' | ')} | Damage a magazine (15 m) | Effective range |`;
-  const rule = `|---|${BANDS.map(() => '---').join('|')}|---|---|`;
-  const rows = ids.map((i) => `| ${WEAPONS[i].name} | ${BANDS.map((d) => `${fmt(ttk(i, d, 'body'))} / ${fmt(ttk(i, d, 'head'))}`).join(' | ')} | ${Math.round(perMag(i, 15))} | ${effectiveRange(i)} m |`);
-  return [head, rule, ...rows];
+  const row = (cells: string[]): string => `| ${cells.join(' | ')} |`;
+  const rule = (n: number): string => `|${'---|'.repeat(n)}`;
+  const both = (i: number, d: number, body: Wear, head: Wear): string => `${fmt(ttk(i, d, 'body', body))} / ${fmt(ttk(i, d, 'head', head))}`;
+  return [
+    row(['Weapon', ...BANDS.map((d) => `${d} m body / head`), 'Damage a magazine (15 m)', 'Effective range']),
+    rule(BANDS.length + 3),
+    ...ids.map((i) => row([WEAPONS[i].name, ...BANDS.map((d) => both(i, d, 'none', 'none')), `${Math.round(perMag(i, 15))}`, `${effectiveRange(i)} m`])),
+    '',
+    row(['Weapon', ...BANDS.map((d) => `${d} m armoured body / helmeted head`)]),
+    rule(BANDS.length + 1),
+    ...ids.map((i) => row([WEAPONS[i].name, ...BANDS.map((d) => both(i, d, 'armour', 'helmet'))])),
+  ];
 }

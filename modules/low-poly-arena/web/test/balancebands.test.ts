@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { ANVIL, COMET, CINDER, HUSH, LMG, MARKSMAN, PISTOL, RIFLE, SHOTGUN, SMG, SNIPER, SPINDLE, SUNLANCE, TRIAD, WEAPONS } from '../src/combat.ts';
 import { ITEMS } from '../src/bomb/shop.ts';
 import { PRIMARIES, SECONDARIES } from '../src/loadout.ts';
+import { WEAPON_LINES } from '../src/weaponlines.ts';
 import { sim } from './balance.ts';
+import type { Wear } from './target.ts';
 import { BANDS, dps, perShot, shotsToKill, tableRows, ttk } from './balancetable.ts';
 
 // What a player can pick or buy; the crate guns are prizes in the zombie mode and never meet a player.
@@ -12,11 +14,18 @@ const CHOSEN = [...PRIMARIES, ...SECONDARIES, SNIPER].filter((w) => !WEAPONS[w].
 const AUTOS = [RIFLE, SMG, TRIAD, LMG, SPINDLE];
 const PISTOLS = [PISTOL, ANVIL];
 
-test('the SMG kills faster than the rifle inside 10 m, the rifle faster past 30 m, with every shot landing and with real aim', () => {
-  for (const d of [3, 5, 8, 10]) assert.ok(ttk(SMG, d, 'body') < ttk(RIFLE, d, 'body'), `${d} m`);
-  for (const d of [30, 45, 60, 90]) assert.ok(ttk(RIFLE, d, 'body') < ttk(SMG, d, 'body'), `${d} m`);
-  assert.ok(sim(SMG, 6, true, false, 1500) < sim(RIFLE, 6, true, false, 1500), 'moving at 6 m');
-  assert.ok(sim(RIFLE, 30, false, true, 1500) < sim(SMG, 30, false, true, 1500), 'aimed at 30 m');
+const WEARS: Wear[] = ['none', 'armour', 'helmet'];
+
+test('the SMG beats the rifle by a tenth or more inside 10 m, and the rifle is faster past 30 m', (t) => {
+  for (const wear of WEARS) {
+    const lead = [4, 6, 8, 10].map((d) => 1 - sim(SMG, d, true, false, 2000, wear) / sim(RIFLE, d, true, false, 2000, wear));
+    t.diagnostic(`${wear.padEnd(6)} lead at 4, 6, 8 and 10 m: ${lead.map((v) => `${Math.round(v * 100)} %`).join(', ')}`);
+    // A helmet takes away the head hits a spray lives on, so there the lead only has to hold at arm's reach.
+    (wear === 'helmet' ? lead.slice(0, 2) : lead).forEach((v, k) => assert.ok(v >= 0.1, `${wear} at ${4 + k * 2} m: ${v.toFixed(2)}`));
+    for (const d of [4, 6, 8, 10]) assert.ok(ttk(SMG, d, 'body', wear) <= ttk(RIFLE, d, 'body', wear) * 0.9, `${wear} every shot landing at ${d} m`);
+    for (const d of [30, 45, 60, 90]) assert.ok(ttk(RIFLE, d, 'body', wear) < ttk(SMG, d, 'body', wear), `${wear} at ${d} m`);
+    assert.ok(sim(RIFLE, 30, false, true, 1500, wear) < sim(SMG, 30, false, true, 1500, wear), `${wear} aimed at 30 m`);
+  }
 });
 
 test('only the bolt sniper, the crate rifle and a blast at arm reach kill with one body shot', () => {
@@ -70,17 +79,44 @@ test('nothing a player can choose is the best in every band, head or body, up cl
   assert.ok(wins.size >= 3, 'at least three different weapons win somewhere');
 });
 
-test('in the 5v5 bomb shop no cheaper gun beats a dearer one everywhere', () => {
+// Where a cheaper gun may win, by class: the cheap one, the dear one (-1 is any) and up to how many metres.
+const CLASS_RULES: Array<[cheap: number, dear: number, upTo: number]> = [
+  [SMG, -1, 15],
+  [SHOTGUN, -1, 7],
+  [SMG, SHOTGUN, Infinity],
+  [-1, SNIPER, 15],
+  [RIFLE, MARKSMAN, 10],
+];
+
+test('in the 5v5 shop a cheaper gun beats a dearer one only where a class rule says so, whatever the target wears', () => {
   const guns = ITEMS.filter((i) => i.weapon !== undefined && i.kind === 'prim');
-  const strength = (w: number): number[] => [sim(w, 5, true, false, 800), sim(w, 15, true, false, 800), ...[30, 60].map((d) => ttk(w, d, 'body'))];
-  const s = new Map(guns.map((g) => [g.weapon!, strength(g.weapon!)]));
-  for (const cheap of guns) {
-    for (const dear of guns.filter((g) => g.price > cheap.price)) {
-      const a = s.get(cheap.weapon!)!;
-      const b = s.get(dear.weapon!)!;
-      assert.ok(a.some((v, k) => v > b[k] * 1.02), `${cheap.name} (${cheap.price}) beats ${dear.name} (${dear.price}) at every range`);
+  const allowed = (cheap: number, dear: number, d: number): boolean => CLASS_RULES.some(([c, e, upTo]) => (c < 0 || c === cheap) && (e < 0 || e === dear) && d <= upTo);
+  for (const wear of WEARS) {
+    for (const d of BANDS) {
+      const s = new Map(guns.map((g) => [g.weapon!, [ttk(g.weapon!, d, 'body', wear), sim(g.weapon!, d, d < 10, d >= 10, 1200, wear)]]));
+      for (const cheap of guns) {
+        for (const dear of guns.filter((g) => g.price > cheap.price && !allowed(cheap.weapon!, g.weapon!, d))) {
+          s.get(cheap.weapon!)!.forEach((v, k) => {
+            const w = s.get(dear.weapon!)![k];
+            assert.ok(!Number.isFinite(w) || v >= w * 0.9, `${cheap.name} (${v.toFixed(2)}) beats ${dear.name} (${w.toFixed(2)}) at ${d} m, ${wear}, ${k ? 'with real aim' : 'every shot landing'}`);
+          });
+        }
+      }
     }
   }
+});
+
+test('the marksman rifle is worth its price over the rifle at range, most of all against armour', () => {
+  for (const wear of WEARS) {
+    for (const d of BANDS) assert.ok(ttk(MARKSMAN, d, 'body', wear) < ttk(RIFLE, d, 'body', wear), `${wear} at ${d} m`);
+    assert.ok(sim(MARKSMAN, 60, false, true, 1500, wear) < sim(RIFLE, 60, false, true, 1500, wear) * 0.8, `${wear} aimed at 60 m`);
+  }
+});
+
+test('armour saves its wearer from one chest shot of the bolt sniper but not from a head shot', () => {
+  for (const wear of ['armour', 'helmet'] as Wear[]) assert.equal(shotsToKill(SNIPER, 30, 'body', wear), 2);
+  assert.equal(shotsToKill(SNIPER, 30, 'head', 'helmet'), 1);
+  assert.match(WEAPON_LINES[SNIPER], /armour/);
 });
 
 test('the table in the weapon doc is the one the numbers give', () => {
