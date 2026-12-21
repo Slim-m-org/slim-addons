@@ -49,6 +49,11 @@ export const LOOKS: Look[] = [
     sunAt: [-12, 30, -40], sun: [0.42, 0.52, 0.8], zenith: [0.004, 0.007, 0.02], horizon: [0.06, 0.075, 0.11], glow: [0.12, 0.15, 0.24], bounce: [0.2, 0.23, 0.32],
     cover: 0.85, haze: 0.03, hazeFall: 0.1, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0,
   },
+  {
+    // Late afternoon over a quarry: a warm, fairly high sun from the south-west, so both sites get light and long but not blinding shadows.
+    sunAt: [-38, 34, 26], sun: [11.2, 8.3, 5.4], zenith: [0.17, 0.33, 0.72], horizon: [0.9, 0.94, 1.0], glow: [1.9, 1.25, 0.7], bounce: [0.46, 0.38, 0.28],
+    cover: 0.32, haze: 0.0018, hazeFall: 0.016, exposure: 0.57, hillsFrom: 72, hillsLevel: -0.1, hillsTall: 1.1, shafts: 0.4,
+  },
 ];
 
 const unit = (v: Rgb): Rgb => {

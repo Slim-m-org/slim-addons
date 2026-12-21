@@ -1,7 +1,7 @@
 import type { Host, HostEnt } from './host.ts';
 import { MAX_HUMANS, MAX_SLOTS } from './consts.ts';
 import { DUEL_MAP_IDS, MAP_COUNT } from './maps.ts';
-import { MODES, acceptsMap } from './modes.ts';
+import { MODES, MODE_BOMB, acceptsMap } from './modes.ts';
 
 // What the room plays next, as one choice: the parts only make sense together.
 export interface Plan { mode: number; map: number; bots: number; level: number }
@@ -34,7 +34,7 @@ export class Ballots {
 
   suggest(ent: HostEnt, plan: Plan): void {
     const h = this.host;
-    if (this.open || !playable(plan) || samePlan(plan, h.plan()) || h.t < (this.retryAt.get(ent.peer) ?? 0)) return;
+    if (this.open || !playable(plan) || (plan.mode === MODE_BOMB && h.bombWaits()) || samePlan(plan, h.plan()) || h.t < (this.retryAt.get(ent.peer) ?? 0)) return;
     if (!this.seeded) this.seed();
     this.open = { id: this.nextId++ & 0xffff, by: ent.slot, plan, until: h.t + BALLOT_MS, yes: new Set([ent.slot]), no: new Set() };
     this.settle();

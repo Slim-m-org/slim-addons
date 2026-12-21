@@ -31,6 +31,9 @@ const BOT_RATE = 1.8;
 
 interface Track { x: number; z: number; speed: number }
 
+// Where the mode wants a bot. An urgent order is kept while fighting: the bot shoots on the way and never chases or hides.
+export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean }
+
 // A bot is only a brain: the owner applies its inputs with the same movement and shot code as a person.
 export class BotBrain {
   yaw: number;
@@ -64,6 +67,8 @@ export class BotBrain {
   // Its own stream, so choosing to throw never changes how the bot moves and aims.
   private readonly nadeRnd: () => number;
   private nadeLeft: number;
+  // Set by the mode before each think; with none the bot roams.
+  order: BotOrder | null = null;
 
   constructor(private readonly world: World, nav: NavNode[], private readonly rnd: () => number, skill: number, yaw = 0, level = LEVEL_NORMAL) {
     this.skill = skill;
@@ -144,6 +149,8 @@ export class BotBrain {
       this.cover = null;
       this.coverCooldown = 7;
     }
+    const urgent = this.order?.urgent === true ? this.order : null;
+    if (urgent) this.cover = null;
 
     if (visible && tgt) {
       const dx = tgt.x - me.x;
@@ -169,7 +176,14 @@ export class BotBrain {
       if (weapon === BLADE) along = dist > 1.2 ? 1 : 0;
       else if (dist > 20) along = sniping ? 0 : 1;
       else if (dist < 7) along = -1;
-      if (this.cover && !this.atCover(me)) {
+      if (urgent) {
+        const there = this.atOrder(me);
+        if (!there) this.walker.goTo(me, urgent.x, urgent.y, urgent.z);
+        const s = there ? null : this.walker.steer(dt, me);
+        moveX = s?.dir[0] ?? 0;
+        moveZ = s?.dir[1] ?? 0;
+        zip = s?.zip ?? false;
+      } else if (this.cover && !this.atCover(me)) {
         const s = this.walker.steer(dt, me);
         moveX = s.dir[0];
         moveZ = s.dir[1];
@@ -199,13 +213,17 @@ export class BotBrain {
     } else {
       this.burst(dt, false, weapon);
       const held = this.cover !== null && this.atCover(me);
+      const posted = this.cover === null && this.atOrder(me);
       if (held && this.cover) {
         crouch = true;
         if (this.lastSeen) wantYaw = Math.atan2(-(this.lastSeen.x - me.x), -(this.lastSeen.z - me.z));
+      } else if (posted && this.order) {
+        wantYaw = Math.atan2(-(this.order.look.x - me.x), -(this.order.look.z - me.z));
+        wantPitch = 0;
       } else {
         const wantsHealth = me.hp < 45 && !this.cover ? nearestSpot(health, me) : null;
-        const chase = this.lastSeen !== null && this.lastSeenAge < 4 && !this.mission ? this.lastSeen : null;
-        const goal = this.cover ? this.cover.spot : wantsHealth ?? chase;
+        const chase = this.lastSeen !== null && this.lastSeenAge < 4 && !this.mission && !urgent ? this.lastSeen : null;
+        const goal = this.cover ? this.cover.spot : wantsHealth ?? chase ?? this.order;
         if (goal) this.walker.goTo(me, goal.x, goal.y, goal.z);
         else this.walker.roam(me);
         const s = this.walker.steer(dt, me);
@@ -300,6 +318,14 @@ export class BotBrain {
     if (!spot) return;
     this.cover = { spot, hold: 2.2 + this.rnd() * 1.5 };
     this.walker.goTo(me, spot.x, spot.y, spot.z, true);
+  }
+
+  // At the mode's spot, or as near as the walking graph gets to it.
+  private atOrder(me: SelfView): boolean {
+    const o = this.order;
+    if (!o) return false;
+    const d = Math.hypot(o.x - me.x, o.z - me.z);
+    return d < o.near || (d < 2.5 && !this.walker.hasPath && this.walker.goal !== null);
   }
 
   private atCover(me: SelfView): boolean {

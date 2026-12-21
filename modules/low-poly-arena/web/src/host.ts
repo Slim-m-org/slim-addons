@@ -15,7 +15,7 @@ import { Seats } from './seats.ts';
 import { Limiter } from './succession.ts';
 import { setTeamOfEnt, teamOfEnt } from './teams.ts';
 import { chooseKit } from './loadout.ts';
-import { acceptsMap, levelOf, mapOwner, modeOf, MODE_FFA, type GameMode } from './modes.ts';
+import { acceptsMap, levelOf, mapOwner, modeOf, MODE_BOMB, MODE_FFA, type GameMode } from './modes.ts';
 import { activateLayout, FROSTLINE_MAP, SQUARE_MAP } from './survival/layout.ts';
 import { instanceOf, navOf } from './maps.ts';
 import { Streaks, type KsState, type Sentry } from './streaks.ts';
@@ -25,7 +25,7 @@ import { newBody, overlapping, bodyHeight, type Body } from './physics.ts';
 import { dirFrom, cleanName, lerpAngle, TAU, wrapAngle } from './util.ts';
 import { mulberry32, lerp } from '../../../../web-shared/src/util.ts';
 import {
-  encode, PROTO, PROTO_SQUARE, SQUARE_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
+  encode, PROTO, PROTO_SQUARE, SQUARE_REV, BOMB_REV, FLAG_ZIP, GRENADE_SHIFT, throwToWire, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_BOT, FLAG_CROUCH, FLAG_GROUND, FLAG_PROTECT, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, shotToWire,
   type CmdMsg, type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type StateMsg,
 } from './wire.ts';
 import { groundAt, type World } from './world.ts';
@@ -68,6 +68,7 @@ export interface HostEnt {
   // Whether the page has sent a state yet, and whether it said it can play the Square.
   stated?: boolean;
   sq?: boolean;
+  bz?: boolean;
   rejects: number;
   seen: number[];
   reloading: boolean;
@@ -107,6 +108,9 @@ const SLOW_GUN_SLACK_MS = 300;
 
 export interface HostOptions { rnd?: () => number; bots?: number; level?: number }
 
+// How far a frozen body may seem to drift in a state before the state is refused.
+const FROZEN_SLACK = 0.5;
+
 export class Host {
   t = 0;
   readonly ents = new Map<number, HostEnt>();
@@ -135,7 +139,7 @@ export class Host {
   private readonly bombs = new Bombs({
     now: () => this.t,
     world: () => this.world,
-    open: () => this.phase === 0 && !this.rules.fixedLoadout,
+    open: () => this.phase === 0 && !this.rules.fixedLoadout && this.rules.frozen?.(this) !== true,
     ents: () => this.ents.values(),
     blast: (by, at) => {
       this.rules.blast?.(this, by, at);
@@ -179,6 +183,11 @@ export class Host {
   // A seated or watching page that has spoken and does not know the Square, so Long Night has to stay on Frostline for it.
   oldPageHere(): boolean {
     return this.humans().some((e) => e.stated === true && e.sq !== true);
+  }
+
+  // A page from before the 5v5 mode cannot read its rooms, so the mode is not started while one is here.
+  bombWaits(): boolean {
+    return this.humans().some((e) => e.stated === true && e.bz !== true);
   }
 
   private playable(id: number): number {
@@ -278,9 +287,15 @@ export class Host {
     return [...this.ents.values()].filter((e) => e.kind === 1).length;
   }
 
-  private dropBots(n: number): void {
-    const bots = [...this.ents.values()].filter((e) => e.kind === 1).sort((a, b) => a.kills - b.kills);
-    for (const b of bots.slice(0, n)) this.ents.delete(b.slot);
+  // Returns how many went; a mode of rounds keeps the bots it cannot lose mid-round for later.
+  private dropBots(n: number): number {
+    const rank = (e: HostEnt): number | null => (this.rules.botDropRank ? this.rules.botDropRank(this, e) : 0);
+    const bots = [...this.ents.values()]
+      .filter((e) => e.kind === 1 && rank(e) !== null)
+      .sort((a, b) => (rank(b) ?? 0) - (rank(a) ?? 0) || a.kills - b.kills)
+      .slice(0, n);
+    for (const b of bots) this.ents.delete(b.slot);
+    return bots.length;
   }
 
   private wantedBots(): number {
@@ -290,7 +305,8 @@ export class Host {
     const extra = this.stress && !this.world.duel ? STRESS_BOTS : 0;
     if (this.bots === BOTS_OFF || (this.bots === BOTS_ALONE && playing > 1)) return extra;
     if (this.world.duel) return Math.max(0, DUEL_SEATS - Math.max(1, playing));
-    return Math.max(0, BOT_FILL_TOTAL - people.length) + extra;
+    const here = this.rules.fillByPlayers ? people.filter((e) => !e.waiting && !e.queued).length : people.length;
+    return Math.max(0, (this.rules.botFill ?? BOT_FILL_TOTAL) - here) + extra;
   }
 
   // Seats people in the order they pressed Play. A duel that gets a new pair of people starts over for them.
@@ -306,7 +322,7 @@ export class Host {
     for (const e of playing.filter((p) => p.queued).slice(0, Math.max(0, seats - seated.length))) {
       e.queued = false;
       called++;
-      this.spawn(e);
+      this.enter(e);
     }
     this.rebalanceBots();
     if (called > 0 && this.world.duel && this.phase === 0) this.newRound();
@@ -346,6 +362,7 @@ export class Host {
 
   // `onMap` is the map the change is for, when it is a mode's map other than its first.
   setMode(mode: number, onMap?: number): void {
+    if (mode === MODE_BOMB && this.bombWaits()) return;
     this.later = null;
     if (this.mode === mode) return;
     const ready = this.modeChangedAt + MAP_COOLDOWN_MS;
@@ -405,7 +422,7 @@ export class Host {
     const want = this.wantedBots();
     let have = this.botCount();
     while (have > want) {
-      this.dropBots(1);
+      if (this.dropBots(1) === 0) break;
       have--;
     }
     while (have < want) {
@@ -423,7 +440,7 @@ export class Host {
     const nm = name ?? free[Math.floor(this.rnd() * free.length)] ?? `Bot${slot}`;
     const ent = this.makeEnt(1, '', nm, slot);
     ent.brain = this.newBrain();
-    this.spawn(ent);
+    this.enter(ent);
     return ent;
   }
 
@@ -481,6 +498,10 @@ export class Host {
       if (ent) chooseKit(this, ent, cmd.p, cmd.s, cmd.h);
     }
     else if (cmd.c === 'level') this.setLevel(cmd.v);
+    else if (cmd.c === 'buy') {
+      const ent = this.byPeer(peer);
+      if (ent) this.rules.buy?.(this, ent, cmd.v);
+    }
     else if (cmd.c === 'streak') {
       const ent = this.byPeer(peer);
       if (ent) this.streaks.use(ent, cmd.v);
@@ -500,15 +521,24 @@ export class Host {
     return scored[Math.floor(this.rnd() * Math.min(3, scored.length))].i;
   }
 
+  // Somebody new to the match: on their feet at once, or out until the next round in a mode of rounds.
+  private enter(ent: HostEnt): void {
+    if (this.rules.lateSpawn?.(this) === false) {
+      ent.alive = false;
+      return;
+    }
+    this.spawn(ent);
+  }
+
   spawn(ent: HostEnt): void {
-    const s = this.world.spawns[this.pickSpawn(ent)];
+    const s = this.rules.spawnAt?.(this, ent) ?? this.world.spawns[this.pickSpawn(ent)];
     ent.body = newBody(s.x, s.y, s.z);
     ent.yaw = s.yaw;
     ent.pitch = 0;
     ent.hp = MAX_HP;
     ent.weapon = this.rules.weaponFor?.(this, ent) ?? ent.weapon;
     ent.alive = true;
-    ent.protectUntil = this.t + PROTECT_MS;
+    ent.protectUntil = this.rules.noRespawn ? 0 : this.t + PROTECT_MS;
     ent.rc = (ent.rc + 1) & 255;
     ent.mag = WEAPONS.map((w) => w.mag);
     ent.spent = false;
@@ -521,6 +551,7 @@ export class Host {
     ent.stance = { ...UPRIGHT };
     ent.rejects = 0;
     ent.brain?.respawn(s.yaw);
+    this.rules.spawned?.(this, ent);
   }
 
   // One sender's commands and states are limited; the excess is dropped, never queued.
@@ -545,6 +576,7 @@ export class Host {
     if (!ent) return;
     ent.stated = true;
     ent.sq = msg.sq === SQUARE_REV;
+    ent.bz = msg.bz === BOMB_REV;
     // A page that cannot show the Square stands in it without anybody at the keys, so nothing waits for it.
     ent.away = this.world.id === SQUARE_MAP && !ent.sq;
     this.rules.onState?.(this, ent, msg);
@@ -555,7 +587,7 @@ export class Host {
       ent.waiting = false;
       ent.seatOrder = ++this.seatSeq;
       if (this.world.duel) ent.queued = true;
-      else this.spawn(ent);
+      else this.enter(ent);
       this.reseat();
       this.rosterDirty = true;
       return;
@@ -585,6 +617,10 @@ export class Host {
     const x = msg.p[0] / 100;
     const y = msg.p[1] / 100;
     const z = msg.p[2] / 100;
+    if (this.rules.frozen?.(this) === true) {
+      this.holdFrozen(ent, msg, crouch, x, y, z);
+      return;
+    }
     // Only somebody hanging within reach of a cable may move at its speed; the posts and the cable's own pull are why the body test is skipped.
     const rider = msg.z === 1 && onCable(this.world, x, y, z);
     const rate = rider ? Math.max(MAX_SPEED * 1.1, ZIP_SPEED * 1.2) : MAX_SPEED * 1.1;
@@ -596,11 +632,7 @@ export class Host {
     const bad = moved > maxH || moved > ent.ground || Math.abs(y - ent.body.y) > maxV
       || Math.abs(x) > this.world.half || Math.abs(z) > this.world.half || y < groundAt(this.world, x, z) - 0.5 || (!rider && overlapping(this.world, x, y + 0.05, z, bodyHeight({ crouch }) - 0.1, WIRE_SLACK));
     if (bad) {
-      this.stats.stateRejected++;
-      if (++ent.rejects >= 4) {
-        ent.rc = (ent.rc + 1) & 255;
-        ent.rejects = 0;
-      }
+      this.rejectState(ent);
       return;
     }
     ent.rejects = 0;
@@ -615,8 +647,28 @@ export class Host {
     ent.pitch = msg.p[4] / 1000;
   }
 
+  private rejectState(ent: HostEnt): void {
+    this.stats.stateRejected++;
+    if (++ent.rejects >= 4) {
+      ent.rc = (ent.rc + 1) & 255;
+      ent.rejects = 0;
+    }
+  }
+
+  // While a mode freezes everyone the body stays where it is; only looking round is taken, and a claim of movement is refused like any other.
+  private holdFrozen(ent: HostEnt, msg: StateMsg, crouch: boolean, x: number, y: number, z: number): void {
+    if (Math.hypot(x - ent.body.x, z - ent.body.z) > FROZEN_SLACK || Math.abs(y - ent.body.y) > FROZEN_SLACK) {
+      this.rejectState(ent);
+      return;
+    }
+    ent.rejects = 0;
+    ent.body.crouch = crouch;
+    ent.yaw = msg.p[3] / 1000;
+    ent.pitch = msg.p[4] / 1000;
+  }
+
   private handleShot(ent: HostEnt, claim: ShotClaim): void {
-    if (!ent.alive || this.phase !== 0 || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
+    if (!ent.alive || this.phase !== 0 || this.rules.frozen?.(this) === true || ent.seen.includes(claim.n) || (claim.w !== MELEE && !this.loadoutOf(ent).includes(claim.w === STAB ? BLADE : claim.w))) return;
     ent.seen.push(claim.n);
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
@@ -716,7 +768,7 @@ export class Host {
 
   private damage(victim: HostEnt, amount: number, attacker: HostEnt, wi: number, head: boolean, o: [number, number, number]): void {
     if (!victim.alive || this.phase !== 0 || this.t < victim.protectUntil || this.allied(attacker, victim)) return;
-    const dmg = Math.max(1, Math.round(this.streaks.absorb(victim, amount)));
+    const dmg = Math.max(1, Math.round(this.rules.absorb?.(this, victim, amount, head) ?? this.streaks.absorb(victim, amount)));
     victim.hp = Math.max(0, victim.hp - dmg);
     if (attacker !== victim) this.events.push({ k: 'hit', shooter: attacker.slot, victim: victim.slot, dmg: Math.min(MAX_DMG, dmg), head });
     this.events.push({ k: 'hurt', victim: victim.slot, attacker: attacker.slot, dmg: Math.min(MAX_DMG, dmg), ox: Math.round(o[0] * 100), oz: Math.round(o[2] * 100) });
@@ -733,6 +785,11 @@ export class Host {
     this.rules.onKill?.(this, attacker, victim, wi);
     this.streaks.onKill(attacker, victim, wi);
     if (this.rules.won?.(this, attacker) ?? attacker.kills >= this.world.scoreLimit) this.endRound(attacker);
+  }
+
+  // The charge of a mode of rounds going off: the victim's own blast, so nobody is paid for it.
+  blast(victim: HostEnt, amount: number, at: [number, number, number]): void {
+    this.damage(victim, amount, victim, GRENADE_KILL, false, at);
   }
 
   private rank(e: HostEnt): number {
@@ -766,6 +823,11 @@ export class Host {
     // A run on the Square is not cut short for an old page that joined, but the next one is played where it can join in.
     if (this.world.id === SQUARE_MAP && this.oldPageHere()) {
       this.setMap(FROSTLINE_MAP, true);
+      return;
+    }
+    if (this.mode === MODE_BOMB && this.bombWaits()) {
+      this.modeChangedAt = -1e9;
+      this.setMode(MODE_FFA);
       return;
     }
     if (this.phase === 1) this.rotateDuel();
@@ -808,7 +870,7 @@ export class Host {
     this.ballots.step();
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
-    if (this.clockMs <= 0) {
+    if (this.clockMs <= 0 && !(this.phase === 0 && this.rules.ownClock)) {
       if (this.phase === 0) this.endRound();
       else this.newRound();
     }
@@ -816,7 +878,7 @@ export class Host {
     const others: Other[] = list.filter((e) => e.alive).map((e) => ({ slot: e.slot, x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch }));
     const health = this.world.pickups.filter((p, i) => p.kind === 0 && this.pkAvail[i]);
     for (const e of list) {
-      if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0) this.spawn(e);
+      if (!e.alive && !e.waiting && !e.queued && this.t >= e.respawnAt && this.phase === 0 && !this.rules.noRespawn) this.spawn(e);
       if (e.kind === 1 && e.alive) this.stepBot(e, dt, others.filter((o) => o.slot !== e.slot && !this.alliedSlots(e.slot, o.slot)), health);
     }
     this.stepPickups(list);
@@ -829,7 +891,9 @@ export class Host {
 
   private stepBot(e: HostEnt, dt: number, others: Other[], health: Array<{ x: number; y: number; z: number }>): void {
     const brain = e.brain!;
-    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true }, others, health);
+    if (this.rules.frozen?.(this) === true) return;
+    brain.order = this.rules.botOrder?.(this, e) ?? null;
+    const out = brain.think(dt, { x: e.body.x, y: e.body.y, z: e.body.z, crouch: e.body.crouch, hp: e.hp, weapon: e.weapon, mag: e.mag[e.weapon], nades: this.phase === 0 ? e.nades : 0, fixed: this.rules.fixedLoadout === true || this.rules.keepWeapon === true }, others, health);
     if (out.lob) this.botThrow(e, out.lob);
     brain.move(e.body, out, dt);
     e.zip = brain.riding;
@@ -927,7 +991,8 @@ export class Host {
     const sk = streakJson(this.streaks.snapshot());
     const z = this.rules.frame?.(this);
     const ts = this.rules.teamScores?.(this);
-    const zText = (z === undefined ? '' : `,"z":${encode(z)}`) + (ts ? `,"ts":${encode(ts)}` : '');
+    const rf = this.rules.roundFrame?.(this);
+    const zText = (z === undefined ? '' : `,"z":${encode(z)}`) + (ts ? `,"ts":${encode(ts)}` : '') + (rf === undefined ? '' : `,"rf":${encode(rf)}`);
     const extra = encode(ev).length + encode(sh).length + encode(gr).length + sk.length + zText.length + 7;
     const chunks: string[][] = [[]];
     let size = extra + 140;
@@ -955,12 +1020,13 @@ export class Host {
     const ts = this.rules.teamScores?.(this);
     const pt = this.pkRespawn.map((r, i) => (this.pkAvail[i] ? 0 : Math.max(1, Math.round(r - this.t))));
     const sv = this.rules.save?.(this);
+    const rs = this.rules.roundSave?.(this);
     const bl = this.ballots.save();
     const rt = this.ballots.saveRetry();
     const cm = list.map(camoOf);
     const mb = list.map((e) => (e.kind === 0 ? this.seats.keyOf(e.peer) : ''));
     const aw = this.seats.toWire();
-    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(tm ? { tm, ts } : {}) });
+    return encode({ t: 'r', pv: this.world.id === SQUARE_MAP ? PROTO_SQUARE : this.rules.proto ?? PROTO, nh: 1, ...(this.oldPageHere() ? { ol: 1 } : {}), k: this.tick, ep: this.epoch, s, m: [this.phase, Math.max(0, Math.round(this.clockMs)), Math.min(this.round, ROUND_MAX)], pt, x: this.stress ? 1 : 0, o: [this.world.id, this.bots, this.mode], ...(this.level === LEVEL_NORMAL ? {} : { dl: this.level }), ...(this.phase === 1 ? { rw: this.roundWinner } : {}), ...(bl ? { bl } : {}), ...(rt ? { rt } : {}), ...(cm.some((c) => c > 0) ? { cm } : {}), ...(mb.some((k) => k !== '') ? { mb } : {}), ...(aw.length > 0 ? { aw } : {}), ...(sv === undefined ? {} : { sv }), ...(rs === undefined ? {} : { rs }), ...(tm ? { tm, ts } : {}) });
   }
 
   // The next host rebuilds the room from the last roster and the last positions it saw.
@@ -1019,6 +1085,8 @@ export class Host {
       }
     }
     this.rules.adoptedRoster?.(this, roster);
+    // The round comes back before anybody is seated, so seating never sees a match that has not begun.
+    if (roster.rs !== undefined) this.rules.roundAdopted?.(this, roster.rs, elapsedMs);
     this.seats.restore((roster.aw ?? []).map(([mb, name, kills, deaths, level, team]) => ({ mb, name, kills, deaths, level, team })));
     this.streaks.restore(streaks);
     for (const [peer, name] of peers) if (!this.byPeer(peer)) this.addHuman(peer, name);

@@ -76,7 +76,7 @@ export class Spectator {
 }
 
 // What the line at the top says: who is watched, and when the watcher is back.
-export function watchLine(name: string | null, out: boolean): string {
-  if (name === null) return out ? 'Out - back next wave' : 'Waiting for the next wave';
-  return out ? `Watching ${name} - back next wave` : `Watching ${name} - in next wave`;
+export function watchLine(name: string | null, out: boolean, unit = 'wave'): string {
+  if (name === null) return out ? `Out - back next ${unit}` : `Waiting for the next ${unit}`;
+  return out ? `Watching ${name} - back next ${unit}` : `Watching ${name} - in next ${unit}`;
 }

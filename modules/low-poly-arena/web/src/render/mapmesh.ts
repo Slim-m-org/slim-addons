@@ -7,11 +7,13 @@ import { HOLLOW_BARK, HOLLOWS } from '../forestcover.ts';
 import { GeoBuilder } from './geo.ts';
 import { separate } from './separate.ts';
 import { buildStationMeshes } from './stationmesh.ts';
+import { buildGateMeshes } from './gatemesh.ts';
+import { BOMB_MAP } from '../bomb/map.ts';
 
 // Everything built, sorted by how it takes light: dull, metal, or giving off light itself.
 export interface MapMeshes { dull: BufferGeometry; metal: BufferGeometry; glow: BufferGeometry }
 
-interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
+export interface Parts { dull: GeoBuilder; metal: GeoBuilder; glow: GeoBuilder }
 
 const DARK = 0x2b3038;
 const CONCRETE = 0xa7a69f;
@@ -64,7 +66,8 @@ function rampTrim(p: Parts, r: World['ramps'][number], rails: number): void {
   }
 }
 
-function floor(p: Parts, half: number, rnd: () => number): void {
+// Concrete tiles over the whole map, with a drain grate here and there.
+export function tiles(p: Parts, half: number, rnd: () => number, tint?: (x: number, z: number) => [number, number, number]): void {
   const n = 16;
   const s = (half * 2) / n;
   const gap = 0.025;
@@ -75,7 +78,10 @@ function floor(p: Parts, half: number, rnd: () => number): void {
     for (let j = 0; j < n; j++) {
       const x0 = -half + i * s;
       const z0 = -half + j * s;
-      flat(x0 + gap, z0 + gap, x0 + s - gap, z0 + s - gap, 0, base.clone().multiplyScalar(0.92 + rnd() * 0.15));
+      const tile = base.clone().multiplyScalar(0.92 + rnd() * 0.15);
+      const t = tint?.(x0 + s / 2, z0 + s / 2);
+      if (t) tile.multiply(new Color(t[0], t[1], t[2]));
+      flat(x0 + gap, z0 + gap, x0 + s - gap, z0 + s - gap, 0, tile);
       if (rnd() < 0.12) {
         const cx = x0 + s / 2;
         const cz = z0 + s / 2;
@@ -84,7 +90,11 @@ function floor(p: Parts, half: number, rnd: () => number): void {
       }
     }
   }
-  // Paint: a ring road around the deck and a warning border at its foot.
+}
+
+// Paint: a ring road around the deck and a warning border at its foot.
+function arenaPaint(p: Parts): void {
+  const flat = (x0: number, z0: number, x1: number, z1: number, y: number, c: Color): void => p.dull.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], c);
   const paint = (x0: number, z0: number, x1: number, z1: number, hex: number): void => flat(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), 0.008, new Color(hex).multiplyScalar(0.8));
   for (const k of [-1, 1]) {
     for (const [a, b] of [[-19.6, -2.6], [2.6, 19.6]]) {
@@ -307,7 +317,7 @@ function forestBuildings(p: Parts, world: World, rnd: () => number): void {
   }
 }
 
-function arenaBuildings(p: Parts, world: World): void {
+export function arenaBuildings(p: Parts, world: World, spawnPads = true): void {
   let wall = 0;
   for (const b of world.boxes) {
     if (b.ramp || b.hidden) continue;
@@ -325,10 +335,11 @@ function arenaBuildings(p: Parts, world: World): void {
     else p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.04);
   }
   masts(p, world.half);
-  pads(p, world);
+  if (spawnPads) pads(p, world);
 }
 
 export function buildMap(world: World): MapMeshes {
+  if (world.id === BOMB_MAP) return apart(buildGateMeshes(world));
   return apart(isSurvivalMap(world.id) ? buildStationMeshes(world) : buildOpenMap(world));
 }
 
@@ -343,7 +354,8 @@ function buildOpenMap(world: World): MapMeshes {
   const p: Parts = { dull: new GeoBuilder(), metal: new GeoBuilder(), glow: new GeoBuilder() };
   if (world.terrain) forestBuildings(p, world, rnd);
   else {
-    floor(p, world.half, rnd);
+    tiles(p, world.half, rnd);
+    arenaPaint(p);
     arenaBuildings(p, world);
   }
   for (const r of world.ramps) {

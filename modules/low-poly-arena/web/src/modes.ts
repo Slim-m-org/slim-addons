@@ -1,9 +1,12 @@
 import { ARMS_RACE } from './armsrace.ts';
+import { BOMB_5V5 } from './bomb/mode.ts';
+import type { BotOrder } from './bot.ts';
 import { kitAdopted, kitLoadout, kitWeapon } from './loadout.ts';
 import { TEAM_DEATHMATCH } from './teams.ts';
 import type { Host, HostEnt } from './host.ts';
 import { SURVIVAL } from './survival/rules.ts';
 import type { RosterMsg, StateMsg } from './wire.ts';
+import type { Spawn } from './world.ts';
 
 // What a game mode may change about a match. Every hook runs on the host only; leave one out for the usual rules.
 export interface GameMode {
@@ -64,12 +67,39 @@ export interface GameMode {
   frame?(host: Host): unknown;
   save?(host: Host): unknown;
   adopted?(host: Host, saved: unknown, seen: unknown): void;
+  // A mode of rounds inside the match: it sets the clock itself, nobody comes back until the next round, and the round's state goes out as `rf` and `rs`.
+  ownClock?: boolean;
+  noRespawn?: boolean;
+  // Whether somebody who arrives now walks straight in, or waits for the next round.
+  lateSpawn?(host: Host): boolean;
+  spawnAt?(host: Host, ent: HostEnt): Spawn | undefined;
+  spawned?(host: Host, ent: HostEnt): void;
+  // Nobody may move or fire, as at the start of a round.
+  frozen?(host: Host): boolean;
+  // What is left of a hit after the victim's armour.
+  absorb?(host: Host, victim: HostEnt, amount: number, head: boolean): number;
+  buy?(host: Host, ent: HostEnt, item: number): void;
+  botOrder?(host: Host, ent: HostEnt): BotOrder | null;
+  // Whether the host may drop this bot to make room now, as a rank (the highest goes first), or null to keep it for now.
+  botDropRank?(host: Host, ent: HostEnt): number | null;
+  // Bots keep the weapon they were handed.
+  keepWeapon?: boolean;
+  // How many players bots fill the room up to, when not the usual.
+  botFill?: number;
+  // Bots fill only the seats of people who are playing, not those still on the start screen or watching.
+  fillByPlayers?: boolean;
+  roundFrame?(host: Host): unknown;
+  roundSave?(host: Host): unknown;
+  roundAdopted?(host: Host, saved: unknown, elapsedMs: number): void;
+  // The protocol number a room of this mode says, so a page too old for it says so instead of failing quietly.
+  proto?: number;
 }
 
 export const MODE_FFA = 0;
 // The order is the number on the wire: add new modes at the end.
-export const MODES: GameMode[] = [{ label: 'Free for all', streaks: true, kits: true, weaponFor: kitWeapon, loadoutFor: kitLoadout, adoptedEnt: kitAdopted }, ARMS_RACE, SURVIVAL, TEAM_DEATHMATCH];
+export const MODES: GameMode[] = [{ label: 'Free for all', streaks: true, kits: true, weaponFor: kitWeapon, loadoutFor: kitLoadout, adoptedEnt: kitAdopted }, ARMS_RACE, SURVIVAL, TEAM_DEATHMATCH, BOMB_5V5];
 export const MODE_TDM = 3;
+export const MODE_BOMB = 4;
 
 // A weapon's place on the mode's ladder, or -1 when the mode has none.
 export const levelOf = (rules: GameMode, weapon: number): number => (rules.ladder ? Math.max(0, rules.ladder.indexOf(weapon)) : -1);

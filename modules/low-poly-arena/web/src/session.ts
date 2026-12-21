@@ -11,6 +11,7 @@ import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
 import { levelOf, modeOf } from './modes.ts';
 import { SQUARE_MAP } from './survival/layout.ts';
 import { TeamView } from './teamview.ts';
+import type { BombFrame } from './bomb/pack.ts';
 import { EMPTY_STREAKS, type StreakFrame, type StreakRec } from './streakwire.ts';
 import type { NavNode } from './nav.ts';
 import { SvMirror, type FoeView } from './survival/mirror.ts';
@@ -18,7 +19,7 @@ import { LocalPlayer, type PlayerInput } from './player.ts';
 import { cleanName, wrapAngle } from './util.ts';
 import { Limiter, newer, recToWire, Succession, type Offer } from './succession.ts';
 import {
-  encode, SQUARE_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
+  encode, SQUARE_REV, BOMB_REV, GRENADE_SHIFT, throwClaimToWire, type ThrowRec, FLAG_ALIVE, FLAG_PLAYING, FLAG_WATCH, FLAG_CROUCH, FLAG_GROUND, FLAG_QUEUE, FLAG_RELOAD, FLAG_SCOPE, parseCmd, parseRoster, parseState, parseWorld, claimToWire, sameVersion, parseRecs,
   type EntRec, type GameEvent, type RosterMsg, type ShotClaim, type ShotRec, type WorldMsg,
 } from './wire.ts';
 import type { World } from './world.ts';
@@ -95,6 +96,9 @@ export class Session {
   // What the survival mode has told this page.
   readonly sv = new SvMirror();
   readonly teams = new TeamView();
+  // What a mode of rounds last told this page, and when.
+  rounds: BombFrame | null = null;
+  roundsAt = 0;
   // The weapons this player wants; they are held from the next spawn.
   kit: Kit = [...DEFAULT_KIT];
   camo = 0;
@@ -379,6 +383,7 @@ export class Session {
   private useMap(id: number): void {
     this.world = instanceOf(id);
     this.sv.reset();
+    this.rounds = null;
     this.tracks.clear();
     this.lastRecs.clear();
     this.pendingShots = [];
@@ -392,6 +397,7 @@ export class Session {
   // A new mode may hand out weapons or ammo differently, so the player starts over under it.
   private useMode(mode: number): void {
     this.mode = mode;
+    this.rounds = null;
     this.me.infiniteAmmo = modeOf(mode).infiniteAmmo === true;
     this.me.equip(this.world.loadout);
   }
@@ -442,6 +448,12 @@ export class Session {
     const cmd = { c: 'kit' as const, p: this.kit[0], s: this.kit[1], ...held };
     if (this.host) this.host.handleCmd(this.selfId, cmd);
     else this.opts.transport.send('host', encode({ t: 'c', ...cmd }));
+  }
+
+  // Asks the host for an item off the buy menu; the host checks the money and the moment.
+  buy(item: number): void {
+    if (this.host) this.host.handleCmd(this.selfId, { c: 'buy', v: item });
+    else this.opts.transport.send('host', encode({ t: 'c', c: 'buy', v: item }));
   }
 
   // Calls in a killstreak reward; the host checks it is earned.
@@ -588,7 +600,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: SQUARE_REV, rl: me.reloads,
+      sq: SQUARE_REV, bz: BOMB_REV, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useTapped || this.useHeld || this.pickPending ? { v: (this.useTapped || this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
@@ -665,6 +677,10 @@ export class Session {
         this.tracks.set(rec.slot, t);
       }
       if (rec.slot === this.mySlot) this.applyMine(rec);
+    }
+    if (w.rf) {
+      this.rounds = w.rf;
+      this.roundsAt = this.time;
     }
     if (w.z) {
       this.sv.apply(w.T, w.z);

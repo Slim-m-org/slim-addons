@@ -6,6 +6,8 @@ import { FUSE_MS, GRENADE_KILL, type GrenadeThrow } from './grenades.ts';
 import { MODES } from './modes.ts';
 import { KIND_COUNT, parseStreakFrame, type StreakFrame } from './streakwire.ts';
 import { parseFrame, parseSave, type SvFrame, type SvSave } from './survival/pack.ts';
+import { parseBombFrame, type BombFrame } from './bomb/pack.ts';
+import { PROTO_BOMB } from './bomb/mode.ts';
 
 // Every peer message is hostile input: these parsers return a clean value or null, and never throw.
 
@@ -24,6 +26,8 @@ export interface StateMsg {
   z?: 0 | 1;
   // This page can play Tramway Square; pages from before it was added leave this out.
   sq?: number;
+  // The page knows the 5v5 mode's rooms.
+  bz?: number;
   // Bit 0 is the use key held; the bits above it say which of three offered cards the player is pressing for.
   v?: number;
   // Reloads begun so far; pages from before it was added leave this out.
@@ -39,9 +43,12 @@ export const PROTO_SQUARE = 11;
 // What a page says about the Square it knows. Pages up to 0.9 say 1, for streets that are no longer there.
 export const SQUARE_REV = 2;
 
+// Sent by every page that can read a 5v5 room, so a host knows when the mode would lose somebody.
+export const BOMB_REV = 1;
+
 export const sameVersion = (roster: unknown): boolean => {
   const pv = (roster as { pv?: unknown } | null)?.pv;
-  return pv === PROTO || pv === PROTO_SQUARE;
+  return pv === PROTO || pv === PROTO_SQUARE || pv === PROTO_BOMB;
 };
 
 const pair = (v: unknown): [number, number] => {
@@ -49,7 +56,7 @@ const pair = (v: unknown): [number, number] => {
   return [int(a[0], 0, MAX_WEAPON), int(a[1], 0, MAX_WEAPON)];
 };
 
-export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] } | { c: 'camo'; v: number } | { c: 'vis'; v: 0 | 1 }
+export type CmdMsg = { c: 'stress'; v: 0 | 1 } | { c: 'map' | 'bots' | 'mode' | 'streak' | 'level' | 'buy'; v: number } | { c: 'kit'; p: number; s: number; h?: [number, number] } | { c: 'camo'; v: number } | { c: 'vis'; v: 0 | 1 }
   | { c: 'suggest'; plan: Plan } | { c: 'vote'; id: number; yes: boolean }
 
 export interface EntRec {
@@ -96,6 +103,8 @@ export interface WorldMsg {
   ts?: number[];
   // What the game mode adds to each frame.
   z?: SvFrame;
+  // The state of a mode of rounds.
+  rf?: BombFrame;
 }
 
 export interface RosterEntry { slot: number; kind: 0 | 1; ref: string }
@@ -114,6 +123,8 @@ export interface RosterMsg {
   nh?: 1;
   ol?: 1;
   sv?: SvSave;
+  // What a mode of rounds keeps for a host that takes over; its own parser reads it.
+  rs?: unknown;
   // In a team mode: each roster entry's team, in the roster's order, and the teams' scores.
   tm?: number[];
   ts?: number[];
@@ -150,7 +161,7 @@ export const GRENADE_SHIFT = 10;
 
 const MAX_COORD = 12000;
 const MAX_WEAPON = WEAPONS.length - 1;
-const MAX_MAP = 4;
+const MAX_MAP = 5;
 const MAX_MODE = MODES.length - 1;
 const MAX_YAW = 4 * SHOT_ANGLE;
 const MAX_PITCH = 1.6 * SHOT_ANGLE;
@@ -224,6 +235,7 @@ export function parseState(d: unknown): StateMsg | null {
       ...(g.length ? { g } : {}),
       ...(d.z === 1 ? { z: 1 as const } : {}),
       ...(typeof d.sq === 'number' ? { sq: int(d.sq, 0, 99) } : {}),
+      ...(typeof d.bz === 'number' ? { bz: int(d.bz, 0, 99) } : {}),
       ...(d.v === undefined ? {} : { v: int(d.v, 0, 7) }),
       ...(d.rl === undefined ? {} : { rl: int(d.rl, 0, 255) }),
     };
@@ -241,6 +253,7 @@ export function parseCmd(d: unknown): CmdMsg | null {
     if (d.c === 'streak') return { c: 'streak', v: int(d.v, 0, KIND_COUNT - 1) };
     if (d.c === 'bots') return { c: 'bots', v: int(d.v, 0, 2) };
     if (d.c === 'level') return { c: 'level', v: int(d.v, 0, 2) };
+    if (d.c === 'buy') return { c: 'buy', v: int(d.v, 0, 31) };
     if (d.c === 'suggest') return { c: 'suggest', plan: readPlan(d.v, int, MAX_MODE, MAX_MAP) };
     if (d.c === 'vote') return { c: 'vote', id: int(d.id, 0, 0xffff), yes: int(d.v, 0, 1) === 1 };
     if (d.c !== 'stress') throw new Error('cmd');
@@ -339,6 +352,7 @@ export function parseWorld(d: unknown): WorldMsg | null {
       streaks: parseStreakFrame(d),
       ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),
       ...(d.z === undefined ? {} : { z: parseFrame(d.z) }),
+      ...(d.rf === undefined ? {} : { rf: parseBombFrame(d.rf) }),
     };
   });
 }
@@ -371,6 +385,7 @@ export function parseRoster(d: unknown): RosterMsg | null {
       ...(d.rw === undefined ? {} : { rw: int(d.rw, -1, MAX_SLOTS - 1) }),
       ...(d.bl === undefined ? {} : { bl: readBallot(d.bl, int, MAX_MODE, MAX_MAP) }),
       ...(d.sv === undefined ? {} : { sv: parseSave(d.sv) }),
+      ...(d.rs === undefined ? {} : { rs: d.rs }),
       ...(d.tm === undefined ? {} : { tm: arr(d.tm, MAX_SLOTS).map((x) => int(x, 0, 1)) }),
       ...(d.ts === undefined ? {} : { ts: parseScores(d.ts) }),
       ...(d.cm === undefined ? {} : { cm: arr(d.cm, MAX_SLOTS).map((x) => int(x, 0, CAMO_MAX)) }),
