@@ -51,7 +51,7 @@ export const BOLT_SNIPER: GunLook = {
     { part: 'bipod', z0: -0.54, z1: -0.36, y: -0.045, spread: 0.008, drop: 0.017 },
     { part: 'sight', kind: 'scope', y: 0.078, z0: -0.2, z1: 0.08, r: 0.0155, lens: 0x3a6fb0 },
     { part: 'magazine', kind: 'box', z0: -0.14, z1: -0.05, top: -0.045, bottom: -0.1, hw: 0.016, color: BLACK },
-    { part: 'action', kind: 'bolt', z0: 0.05, z1: 0.065, y0: 0.004, y1: 0.024, x: 0.03, travel: 0.075 },
+    { part: 'action', kind: 'bolt', z0: 0.05, z1: 0.065, y0: 0.004, y1: 0.024, x: 0.022, travel: 0.075 },
   ],
   leftHand: [-0.004, -0.072, -0.38], rightHand: [0.002, -0.095, 0.085], port: [0.03, 0.03, -0.02],
 };
