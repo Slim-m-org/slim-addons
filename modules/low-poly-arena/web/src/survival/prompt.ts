@@ -70,9 +70,9 @@ export function promptFor(at: { x: number; z: number; y: number }, me: SvPlayer,
   if (s.kind === 'ammo') return stocked ? full() : buy('Refill your guns', ammoPrice(me.owned, me.cards));
   if (s.kind === 'wall') {
     const have = (me.owned & (1 << s.item)) !== 0;
-    if (have && WEAPONS[s.item].melee === true) return no(`${s.label} owned`);
+    if (have && WEAPONS[s.item].melee === true) return no(`${WEAPONS[s.item].name} owned`);
     if (have) return stocked ? full() : buy('Refill your guns', Math.round((s.cost / 2) * ammoMul(me.cards)));
-    return buy(s.label, s.cost, -1, swapWhy(swapsOut(me.owned, held, s.item)));
+    return buy(WEAPONS[s.item].name, s.cost, -1, swapWhy(swapsOut(me.owned, held, s.item)));
   }
   if (s.kind === 'crate') {
     if (me.box === BOX_ROLLING) return { ...make('The crate is picking', { at: spot }), key: '' };

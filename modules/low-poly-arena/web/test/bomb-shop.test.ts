@@ -4,7 +4,7 @@ import { PISTOL } from '../src/combat.ts';
 import { ATTACK, DEFEND } from '../src/bomb/rules.ts';
 import { absorb, afterDeath, ARMOR_ITEM, botShopping, buy, freshKit, HELMET_ITEM, ITEMS, KIT_ITEM, loadoutOf, NADE_ITEM, owned, refusal } from '../src/bomb/shop.ts';
 
-const rifle = ITEMS.findIndex((i) => i.name.includes('VX-7'));
+const rifle = ITEMS.findIndex((i) => i.name.includes('7.62 Assault'));
 
 test('every item has its own key and a price, and sells a weapon the game has', () => {
   assert.equal(new Set(ITEMS.map((i) => i.key)).size, ITEMS.length);

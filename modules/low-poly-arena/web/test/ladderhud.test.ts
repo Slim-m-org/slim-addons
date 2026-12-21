@@ -32,8 +32,8 @@ test('somebody who is only watching, or queued, does not count', () => {
 });
 
 test('the ladder names its weapons and the last one is the blade', () => {
-  assert.equal(ladderWeaponName(ARMS_ORDER, N - 1), 'Kestrel Blade');
-  assert.equal(ladderWeaponName(ARMS_ORDER, 0), 'Tern Pistol');
+  assert.equal(ladderWeaponName(ARMS_ORDER, N - 1), 'Combat Knife');
+  assert.equal(ladderWeaponName(ARMS_ORDER, 0), '9mm Pistol');
   assert.equal(ladderWeaponName(ARMS_ORDER, N), '');
   assert.deepEqual([1, 2, 3, 4, 11, 12, 21].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '21st']);
 });

@@ -1,13 +1,13 @@
-import { ANVIL, BLADE, HUSH, LMG, MARKSMAN, PISTOL, SMG, SPINDLE, TRIAD } from './combat.ts';
+import { ANVIL, BLADE, HUSH, LMG, MARKSMAN, PISTOL, RIFLE, SHOTGUN, SMG, SPINDLE, TRIAD } from './combat.ts';
 import type { Host, HostEnt } from './host.ts';
 
 // A player's two weapons: the one in hand at a spawn, and the one on the other key.
 export type Kit = [number, number];
 
-export const PRIMARIES: readonly number[] = [0, SMG, TRIAD, MARKSMAN, SPINDLE, LMG];
-export const SECONDARIES: readonly number[] = [1, PISTOL, ANVIL, HUSH, BLADE];
+export const PRIMARIES: readonly number[] = [RIFLE, SMG, TRIAD, MARKSMAN, SPINDLE, LMG];
+export const SECONDARIES: readonly number[] = [SHOTGUN, PISTOL, ANVIL, HUSH, BLADE];
 // The Arena's own two weapons, so a player who never chooses plays what they always did.
-export const DEFAULT_KIT: Kit = [0, 1];
+export const DEFAULT_KIT: Kit = [RIFLE, SHOTGUN];
 
 export function validKit(primary: number, secondary: number): boolean {
   return PRIMARIES.includes(primary) && SECONDARIES.includes(secondary);

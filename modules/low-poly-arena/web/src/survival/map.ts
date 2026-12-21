@@ -1,4 +1,5 @@
 import { addRamp, indexBoxes, paneBox, paneRing, withFoeView, type Box, type LiveGates, type Ramp, type Spawn, type World } from '../world.ts';
+import { RIFLE, SHOTGUN, SNIPER } from '../combat.ts';
 import { activateLayout, layoutId, FROSTLINE_MAP, BOARDS, DOORS, EDGE_X, EDGE_Z, FIELD_HALF, GAP_H, GAP_W, HALL_SPAWNS, MAP_NAME, OPENINGS, WALL_H, WALL_T, doorGap, gateOfOpening, spawnYaw } from './layout.ts';
 import { exitPen, plankBoxes, windowBoxes } from './planks.ts';
 import { buildSquare } from './squaremap.ts';
@@ -91,7 +92,7 @@ export function buildStation(opts: { open?: boolean; id?: number } = {}): World 
   const base = indexBoxes(boxes, FIELD_HALF);
   const spawns: Spawn[] = HALL_SPAWNS.map(([x, z]) => ({ x, y: 0, z, yaw: spawnYaw(x, z) }));
   return withFoeView({
-    id: FROSTLINE_MAP, name: MAP_NAME, loadout: [0, 1, 2], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
+    id: FROSTLINE_MAP, name: MAP_NAME, loadout: [RIFLE, SHOTGUN, SNIPER], scoreLimit: 99999, matchMs: 3000000, duel: false, sight: 30, spawnFar: 12, navSpacing: 1.5, navRise: 0.8, navRobust: true,
     boxes, ramps, spawns, pickups: [], ziplines: [], half: FIELD_HALF, terrain: null, forest: null, live,
     query: (a, b, c, d) => base.query(a, b, c, d).filter(solid),
     queryRay: (a, b, c, d, e) => base.queryRay(a, b, c, d, e).filter(solid),

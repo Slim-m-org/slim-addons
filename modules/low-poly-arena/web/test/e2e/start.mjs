@@ -49,8 +49,8 @@ try {
   await go(ada, 'Match setup');
   await ada.shot(`${SHOTS}/start-setup.png`);
   check(await ada.eval(`!!document.querySelector('[aria-label="Bots"]')`), 'weapons and bots are set before a match');
-  await ada.eval(`${radio('Primary weapon', 'Bulwark LMG')}.click()`);
-  await ada.eval(`${radio('Secondary weapon', 'Tern Pistol')}.click()`);
+  await ada.eval(`${radio('Primary weapon', 'Belt-fed LMG')}.click()`);
+  await ada.eval(`${radio('Secondary weapon', '9mm Pistol')}.click()`);
   await waitFor(ada, 'JSON.stringify([__arena.settings().primary, __arena.settings().secondary]) === "[6,3]"', 8000, 50);
   check(JSON.stringify(await ada.eval('[__arena.settings().primary, __arena.settings().secondary]')) === '[6,3]', 'the weapon choice is in the saved settings');
   await go(ada, 'Back');

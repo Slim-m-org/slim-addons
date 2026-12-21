@@ -7,7 +7,9 @@ import { NadeView, type NadeVm } from './nadeview.ts';
 import { applyCamo } from './camo.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
-import { BLADE, CINDER, COMET, HUSH, SPINDLE, SUNLANCE } from '../combat.ts';
+import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
+import { CYCLE, MAG, shellFracs } from '../weapons/phases.ts';
+import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
 import { clamp } from '../../../../../web-shared/src/util.ts';
@@ -19,6 +21,8 @@ export interface VmState {
   reloadFrac: number;
   // Rounds going in one at a time during a reload, for a gun that loads like that.
   shells?: number;
+  // Rounds in the gun when the reload began, which sets how long the reload is.
+  have?: number;
   dyaw: number;
   dpitch: number;
   alive: boolean;
@@ -37,15 +41,12 @@ export interface VmState {
 }
 
 const SCALE = 0.6;
-export const HIP: Array<[number, number, number]> = [[0.1, -0.105, -0.36], [0.1, -0.1, -0.37], [0.105, -0.12, -0.36], [0.09, -0.1, -0.32], [0.1, -0.1, -0.34], [0.105, -0.115, -0.36], [0.105, -0.12, -0.38], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.3], [0.1, -0.1, -0.35], [0.095, -0.09, -0.33], [0.1, -0.1, -0.34], [0.105, -0.125, -0.38], [0.105, -0.115, -0.36], [0.105, -0.12, -0.34], [0.1, -0.11, -0.34]];
-export const AIM_Z = [-0.15, -0.16, -0.14, -0.14, -0.15, -0.15, -0.15, -0.2, -0.2, -0.2, -0.2, -0.15, -0.24, -0.15, -0.16, -0.16, -0.14, -0.15];
-// Kick scale, and whether the action is worked after each shot.
-export const HEAVY = [1, 4.4, 2.6, 1.5, 0.8, 2.1, 1.4, 3, 1, 1, 1, 1.1, 3.8, 1.3, 0.7, 2.4, 2.8, 0.8];
-const CYCLES = [false, true, true, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false];
-// Seconds the action takes to come back, where it is not the default.
-const CYCLE_SECS: Record<number, number> = { 1: 0.5, 2: 1.05, [HUSH]: 0.8 };
-// How big the muzzle flash is drawn, 0 for a weapon that does not flash.
-const FLASH: Record<number, number> = { 1: 2.1, 3: 0.8, 4: 0.7, 6: 1.2, [HUSH]: 0, [CINDER]: 1.9, [COMET]: 1.6, [SUNLANCE]: 0.7 };
+export const HIP: Array<[number, number, number]> = SPECS.map((w) => w.view.hip);
+export const AIM_Z = SPECS.map((w) => w.view.aimZ);
+// Kick scale.
+export const HEAVY = SPECS.map((w) => w.view.heavy);
+const CYCLES = SPECS.map((w) => w.action !== undefined);
+const CYCLE_SECS = SPECS.map((w) => w.action?.cycle ?? 0.7);
 
 // How long after a shot a running player lowers the gun again.
 const LOWER_AFTER = 0.6;
@@ -104,7 +105,7 @@ export class ViewModel {
   private flashLeft = 0;
   private raise = 1;
   private pump = 1;
-  private weapon = 0;
+  private weapon = RIFLE;
   private clip: { name: Clip; age: number } | null = null;
   private struck = -1;
   // A blow that lands holds the swing still for a moment, which is what makes it feel solid.
@@ -209,7 +210,7 @@ export class ViewModel {
     this.kickP.push((heavy > 1 ? 1.5 : 0.5) * heavy * 0.55);
     this.kickR.push((Math.random() - 0.5) * 1.6 * heavy);
     if (weapon === BLADE) return;
-    const size = FLASH[weapon] ?? (heavy > 1.4 ? 1.35 : 0.8);
+    const size = SPECS[weapon].view.flash ?? (heavy > 1.4 ? 1.35 : 0.8);
     this.flashLeft = size > 0 ? 0.05 : 0;
     this.flash.rotation.z = Math.random() * 6.28;
     this.flash.scale.setScalar(size * (0.8 + Math.random() * 0.5));
@@ -273,7 +274,7 @@ export class ViewModel {
     if (s.reloadFrac > 0 || s.aim > 0.1 || s.sprinting || s.sliding || s.climbing || !s.alive || (s.nade !== undefined && s.nade.phase !== 'idle')) this.putDown();
     const gun = this.guns[this.weapon];
     this.raise = Math.min(1, this.raise + dt * 3.2);
-    this.pump = Math.min(1, this.pump + dt / (CYCLE_SECS[this.weapon] ?? 0.7));
+    this.pump = Math.min(1, this.pump + dt / CYCLE_SECS[this.weapon]);
     this.spinV *= Math.exp(-dt * 1.7);
     const spinner = this.guns[SPINDLE].spin;
     if (spinner) spinner.rotation.z += this.spinV * dt * 38;
@@ -318,7 +319,7 @@ export class ViewModel {
       m.ry + 0.045 * (1 - aim) + sx * 2.2 + run * 0.62 + tilt * 0.22 + bobX * 2,
       m.rz + kr * 0.02 * (1 - aim * 0.5) - sx * 2 + tilt * -0.42 + run * 0.16 + slide * 0.34,
     );
-    this.animateParts(gun, r, s.shells ?? 4);
+    this.animateParts(gun, r, s.have ?? WEAPONS[this.weapon].mag - (s.shells ?? 4), s.shells ?? 4);
   }
 
   private meleePose(dt: number, blade: boolean): Pose {
@@ -338,33 +339,44 @@ export class ViewModel {
     return pose;
   }
 
-  private animateParts(gun: Gun, r: number, shells: number): void {
+  // The loading hand: how far it is up at a round going in, how far in it reaches, and where the forend stroke runs.
+  private handLoad(r: number, have: number, shells: number): { load: number; reach: number; stroke: [number, number, number, number] } {
+    const plan = SPECS[this.weapon].reload;
+    const bump = (at: number, half: number): number => Math.max(0, 1 - Math.abs(r - at) / half);
+    if (plan?.kind === 'cock') return { load: bump(plan.loadAt, 0.08), reach: hump(r, 0.02, 0.1, 0.8, 0.88), stroke: [plan.cockAt - 0.08, plan.cockAt, plan.cockAt + 0.01, plan.cockAt + 0.05] };
+    const w = WEAPONS[this.weapon];
+    const n = Math.max(1, shells);
+    const secs = reloadSeconds(w, have);
+    const fr = shellFracs(w.shell ?? 0.3, secs, n);
+    const half = (0.5 * (w.shell ?? 0.3)) / secs;
+    return { load: Math.max(...fr.rounds.map((f) => bump(f, half))), reach: hump(r, 0.02, 0.1, fr.strokeFrom, Math.min(1, fr.strokeFrom + 0.04)), stroke: [fr.strokeFrom, fr.pump - 0.01, fr.pump + 0.01, 1] };
+  }
+
+  private animateParts(gun: Gun, r: number, have: number, shells: number): void {
     const l = gun.leftHand;
     this.right.position.set(...gun.rightHand);
     this.left.position.set(...l);
     let pull = 0;
-    if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, 0.32, 0.5, 0.58, 0.8);
+    if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, CYCLE.start, CYCLE.top, CYCLE.hold, CYCLE.end);
     if (r > 0 && gun.mag) {
-      const out = hump(r, 0.14, 0.32, 0.5, 0.68);
+      const out = hump(r, MAG.outStart, MAG.outEnd, MAG.inStart, MAG.inEnd);
       gun.mag.position.set(0, -0.34 * out, 0.05 * out);
-      gun.mag.visible = r < 0.32 || r > 0.5;
+      gun.mag.visible = r < MAG.outEnd || r > MAG.inStart;
       const reach = hump(r, 0.04, 0.16, 0.72, 0.84);
       this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
-      pull = Math.max(pull, hump(r, 0.8, 0.87, 0.89, 0.95));
+      pull = Math.max(pull, hump(r, MAG.pullStart, MAG.pullPeak, MAG.pullHold, MAG.pullEnd));
     } else if (r > 0) {
-      // Shells go in one by one from below.
-      const load = Math.abs(Math.sin(clamp((r - 0.12) / 0.68, 0, 1) * Math.PI * Math.max(1, shells)));
-      const reach = hump(r, 0.02, 0.12, 0.8, 0.88);
+      const { load, reach, stroke } = this.handLoad(r, have, shells);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);
-      pull = Math.max(pull, hump(r, 0.86, 0.91, 0.92, 0.98));
+      pull = Math.max(pull, hump(r, ...stroke));
     } else if (gun.mag) {
       gun.mag.position.set(0, 0, 0);
       gun.mag.visible = true;
     }
     if (!gun.action) return;
     gun.action.position.z = pull * gun.travel;
-    if (this.weapon === 1) this.left.position.z += pull * gun.travel;
-    if (this.weapon === 2 && pull > 0) this.right.position.set(0.05, 0.0, 0.07 + pull * gun.travel);
+    if (this.weapon === SHOTGUN) this.left.position.z += pull * gun.travel;
+    if (this.weapon === SNIPER && pull > 0) this.right.position.set(0.05, 0.0, 0.07 + pull * gun.travel);
   }
 
   resize(aspect: number, fov: number): void {

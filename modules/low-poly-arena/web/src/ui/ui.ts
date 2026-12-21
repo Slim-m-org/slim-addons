@@ -133,7 +133,7 @@ export class Ui {
     this.hud.append(this.leftCol, this.overlay, this.fatalBox, this.perfBox);
     this.perfBox.append(this.perfText, document.createElement('br'), this.stressBtn);
     this.hpnum.textContent = '100';
-    this.setAmmo(30, 150, 'VX-7 Rifle', 0);
+    this.setAmmo(30, 150, '7.62 Assault Rifle', 0);
   }
 
   private buildOverlay(onSettings: () => void): void {

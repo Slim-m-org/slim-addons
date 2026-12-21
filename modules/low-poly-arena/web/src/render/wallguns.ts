@@ -2,9 +2,9 @@ import { Box3, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, 
 import type { Station } from '../survival/layout.ts';
 import { GeoBuilder } from './geo.ts';
 import { GUN_MAKERS } from './guns2.ts';
+import { BLADE } from '../combat.ts';
 import { dress } from './surface.ts';
 
-const BLADE = 7;
 const CHALK = 0xe4dfce;
 const IRON = 0x24282d;
 

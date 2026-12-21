@@ -8,7 +8,7 @@ import { parseWorld } from '../src/wire.ts';
 import { PLAYING_BIT, teamOfEnt } from '../src/teams.ts';
 import { bombHost, onTeam, run, stand } from './bombmatch.ts';
 
-const rifle = ITEMS.findIndex((i) => i.name.includes('VX-7'));
+const rifle = ITEMS.findIndex((i) => i.name.includes('7.62 Assault'));
 
 // Two people, one on each side, and nobody else: every move in these tests is made by hand.
 function duel() {

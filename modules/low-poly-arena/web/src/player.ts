@@ -1,4 +1,5 @@
-import { BLADE, breathSteady, kickScale, MELEE, SHOT_ANGLE, STAB, WEAPONS, eyeHeight, loadedBy, looseness, reloadSeconds, shotGap, type WeaponDef } from './combat.ts';
+import { SIM_DT } from './consts.ts';
+import { BLADE, breathSteady, breathSway, eyeHeight, kickScale, loadedBy, looseness, MELEE, reloadSeconds, RIFLE, SHOT_ANGLE, shotGap, SHOTGUN, STAB, type WeaponDef, WEAPONS } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
 import { BLADE_PACE, lungeOf, LUNGE_CONE, LUNGE_SEEK, Melee } from './melee.ts';
@@ -51,6 +52,9 @@ export interface StepResult {
 // A press made this soon before the gun is ready still fires, so a quick tap on a slow weapon is not lost.
 const FIRE_BUFFER_MS = 220;
 
+// The most the shown steadiness may change in a second.
+const STEADY_PACE = 2;
+
 export class LocalPlayer {
   body: Body = newBody(0, 0, 0);
   prev = { x: 0, y: 0, z: 0 };
@@ -70,8 +74,8 @@ export class LocalPlayer {
   // The nearest enemy on this page's screen, set each frame, so a swing can pull towards them.
   lungeAt: { x: number; z: number } | null = null;
   swingKind = 0;
-  weapon = 0;
-  loadout = [0, 1];
+  weapon = RIFLE;
+  loadout = [RIFLE, SHOTGUN];
   mag = WEAPONS.map((w) => w.mag);
   reserve = WEAPONS.map((w) => w.reserve);
   // A mode with no ammo shortage: reloads never use up the reserve.
@@ -99,6 +103,9 @@ export class LocalPlayer {
   private readyAtMs = 0;
   private burstLeft = 0;
   private aimedFor = 0;
+  private aimClock = 0;
+  // The steadiness the picture shows, and every shot leaves along the picture: the real one, eased at a bounded pace both ways so the view never snaps.
+  private shownSteady = 0;
   private pressedMs = -1e9;
   // How long the current reload has run.
   private reloadedFor = 0;
@@ -110,12 +117,18 @@ export class LocalPlayer {
     return this.reloadLeft > 0;
   }
 
-  viewYaw(): number {
-    return this.yaw + this.punchY;
+  // `alpha` is how far between the last tick and the next the picture is; a shot is read at the tick itself.
+  viewYaw(alpha = 1): number {
+    return this.yaw + this.punchY + this.sway(alpha, this.shownSteady)[0];
   }
 
-  viewPitch(): number {
-    return clamp(this.pitch + this.punchP, -1.55, 1.55);
+  viewPitch(alpha = 1): number {
+    return clamp(this.pitch + this.punchP + this.sway(alpha, this.shownSteady)[1], -1.55, 1.55);
+  }
+
+  private sway(alpha: number, steady: number): [number, number] {
+    const w = WEAPONS[this.weapon];
+    return w.breath ? breathSway(w, this.aim, steady, this.aimClock - (1 - alpha) * SIM_DT) : [0, 0];
   }
 
   eye(): [number, number, number] {
@@ -233,12 +246,17 @@ export class LocalPlayer {
     });
   }
 
-  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
+  private followSteady(dt: number): void {
+    if (this.aim <= 0) this.shownSteady = 0;
+    else this.shownSteady += clamp(this.steadiness() - this.shownSteady, -STEADY_PACE * dt, STEADY_PACE * dt);
+  }
+
   // 1 when a scoped weapon is held still, 0 when it is drifting.
   steadiness(): number {
     return breathSteady(this.aimedFor);
   }
 
+  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
   private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
     const handling = kickScale(w, this.burst, sinceLast);
@@ -299,7 +317,7 @@ export class LocalPlayer {
     this.readyAtMs = nowMs + shotGap(w, this.burst, this.burstLeft) * 1000;
     this.pressedMs = -1e9;
     const o = this.muzzleLine();
-    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround, this.steadiness()) * Math.PI) / 180;
+    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
     const turn = rnd() * Math.PI * 2;
     const miss = Math.sqrt(rnd()) * loose;
     res.shots.push({
@@ -329,6 +347,8 @@ export class LocalPlayer {
     const aiming = input.aim && WEAPONS[this.weapon].zoom.length > 0 && this.reloadLeft === 0 && this.switchLeft === 0 && !this.melee.busy;
     this.aim = clamp(this.aim + (aiming ? dt : -dt) / (WEAPONS[this.weapon].aimSecs ?? AIM_SECONDS), 0, 1);
     this.aimedFor = aiming && this.aim >= 1 ? this.aimedFor + dt : 0;
+    this.aimClock = this.aim > 0 ? this.aimClock + dt : 0;
+    this.followSteady(dt);
     const pace = (aiming ? AIM_SPEED : 1) * this.crawl;
     const boost = this.weapon === BLADE ? BLADE_PACE : WEAPONS[this.weapon].pace ?? 1;
 
