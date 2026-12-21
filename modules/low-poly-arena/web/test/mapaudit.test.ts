@@ -7,11 +7,14 @@ import { drawnNotSolid, drawnTris, shotDisagreements, solidNotDrawn, walkIntoWal
 // Ceilings are what each map measures today; they only come down. Brine Works was 472 clusters, 480 shots on a drawn wall that was not there and 59 deep clips before the rim and fixtures were fixed.
 // Pine Ridge gained a hollow timber, a stand and a bastion, whose bevelled blocks add undrawn solid edge faces and nothing floating.
 // The Arena was rebuilt with cheap box drawings, so its ceilings came down; Brine Works gained a culvert and a sump house whose crate and pipe faces add solid faces drawn as one block.
+// Tramway Square and Quarry Gate start at what they measured when they were first audited; Quarry Gate's drawn-front shots are the figure to bring down first.
 const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: number; clips: number; solid: number; shots: number }> = [
   { id: 0, name: 'Arena', clusters: 4, drawnFront: 0, clips: 0, solid: 110, shots: 40 },
   { id: 1, name: 'Pine Ridge', clusters: 0, drawnFront: 0, clips: 0, solid: 92, shots: 4 },
   { id: 2, name: 'Brine Works', clusters: 60, drawnFront: 10, clips: 7, solid: 455, shots: 190 },
   { id: 3, name: 'Frostline Station', clusters: 102, drawnFront: 17, clips: 4, solid: 250, shots: 336 },
+  { id: 4, name: 'Tramway Square', clusters: 109, drawnFront: 41, clips: 12, solid: 73, shots: 138 },
+  { id: 5, name: 'Quarry Gate', clusters: 80, drawnFront: 67, clips: 24, solid: 27, shots: 105 },
 ];
 
 for (const l of LIMITS) {

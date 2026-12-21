@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { instanceOf } from '../src/maps.ts';
+import { buildNav, type NavNode } from '../src/nav.ts';
+import { instanceOf, worldOf } from '../src/maps.ts';
+import { REGISTRY, type MapDef } from '../src/mapkit/registry.ts';
+import { validateMap, type Report } from '../src/mapkit/validate.ts';
 import type { Box, World } from '../src/world.ts';
 
 export const HASH_PARTS = ['rules', 'boxes', 'ramps', 'spawns', 'pickups', 'ziplines', 'gates'] as const;
@@ -27,3 +30,27 @@ export function worldHashes(w: World): Record<HashPart, string> {
 
 // The map as the host and every page build it, gates shut.
 export const freshWorld = (id: number): World => instanceOf(id);
+
+// Every registered map with its rule set, so a test written once runs on a map added later.
+export const allMaps = (): readonly MapDef[] => REGISTRY;
+
+// The world a map is audited as: survival maps with every door open, as the foes walk them.
+export const auditWorld = (d: MapDef): World => (d.audit ? (audits.get(d.id) ?? audits.set(d.id, d.audit()).get(d.id)!) : worldOf(d.id));
+const audits = new Map<number, World>();
+const navs = new Map<number, NavNode[]>();
+
+// The walking graph of a map, built once per test file because it is the slow part of every check.
+export function cachedNav(d: MapDef): NavNode[] {
+  let n = navs.get(d.id);
+  if (!n) navs.set(d.id, (n = buildNav(auditWorld(d))));
+  return n;
+}
+
+const reports = new Map<number, Report>();
+
+// What the validator says about a registered map, computed once per test file.
+export function reportOf(d: MapDef): Report {
+  let r = reports.get(d.id);
+  if (!r) reports.set(d.id, (r = validateMap(auditWorld(d), { rules: d.rules, symmetry: d.symmetry, teams: d.teams?.(), objectives: d.objectives?.(), fairness: d.fairness, nav: cachedNav(d) })));
+  return r;
+}

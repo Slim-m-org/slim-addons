@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HASH_PARTS, freshWorld, worldHashes } from './fixtures.ts';
 
-// Collision, spawns, pickups, ziplines and gates are shared by host and every page, so a change here desyncs a room that runs old and new builds.
-// If a change is on purpose, bump the protocol or accept the mismatch knowingly, then update the table below.
+// Host and every page share these, so a change desyncs a mixed room: bump the protocol or accept that on purpose, then update the table.
 const PINNED: Record<number, Record<string, string>> = {
   0: { rules: '000185fc95bf', boxes: 'b3fa83bc2717', ramps: '42978aac6f13', spawns: '02ce69fe8ebe', pickups: 'e7b851d9784c', ziplines: '0d1befc96a24', gates: '74234e98afe7' },
   1: { rules: '1b60e560b880', boxes: 'cf2cc03a766d', ramps: 'd9627df36b06', spawns: '0a4d353e68ce', pickups: '248cfc0b44b7', ziplines: 'e3b0c44298fc', gates: '74234e98afe7' },
