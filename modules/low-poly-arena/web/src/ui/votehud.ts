@@ -10,7 +10,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 };
 
 export const MODE_TITLES: Record<number, string> = { 0: 'Free for all', 1: 'Arms race', 2: 'Long Night', 3: 'Team deathmatch', 4: 'Bomb 5v5' };
-export const MAP_TITLES = ['Arena', 'Pine Ridge', 'Brine Works', 'Frostline Station', 'Tramway Square', 'Quarry Gate'];
+export const MAP_TITLES = ['Arena', 'Pine Ridge', 'Brine Works', 'Frostline Station', 'Tramway Square', 'Quarry Gate', 'Kestrel Junction'];
 const BOT_WORDS = ['no bots', 'bots when alone', 'bots in empty spots'];
 
 // Says only what would change, beyond the mode and the map.

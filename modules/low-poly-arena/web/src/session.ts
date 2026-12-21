@@ -6,9 +6,9 @@ import { Host } from './host.ts';
 import { GRENADES_PER_LIFE, type GrenadeThrow } from './grenades.ts';
 import { NadeField, type NadeHooks } from './nadefield.ts';
 import { Track, type ViewEnt } from './interp.ts';
-import { instanceOf, navOf } from './maps.ts';
+import { instanceOf, MAP_COUNT, navOf } from './maps.ts';
 import { DEFAULT_KIT, validKit, type Kit } from './loadout.ts';
-import { levelOf, modeOf } from './modes.ts';
+import { levelOf, MODE_BOMB, modeOf } from './modes.ts';
 import { SQUARE_MAP } from './survival/layout.ts';
 import { TeamView } from './teamview.ts';
 import type { BombFrame } from './bomb/pack.ts';
@@ -600,7 +600,7 @@ export class Session {
       f: flags, w: me.weapon, rc: me.rc,
       ...(this.pendingShots.length ? { sh: this.pendingShots.splice(0, 6).map(claimToWire) } : {}),
       ...(this.pendingThrows.length ? { g: this.pendingThrows.splice(0, 2).map(throwClaimToWire) } : {}),
-      sq: SQUARE_REV, bz: BOMB_REV, rl: me.reloads,
+      sq: SQUARE_REV, bz: BOMB_REV, mk: MAP_COUNT, rl: me.reloads,
       ...(me.rope.active ? { z: 1 } : {}),
       ...(this.useTapped || this.useHeld || this.pickPending ? { v: (this.useTapped || this.useHeld ? 1 : 0) | (this.pickPending << 1) } : {}),
     };
@@ -645,6 +645,10 @@ export class Session {
     if (r.ol === 1 && r.o[0] !== SQUARE_MAP && modeOf(r.o[2]).coop && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
       this.oldToldAt = this.time;
       this.fx.notice?.('Long Night is on Frostline Station because someone here has an older copy of the game. They need to reload the page to play Tramway Square.');
+    }
+    if (r.oj === 1 && r.o[2] === MODE_BOMB && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
+      this.oldToldAt = this.time;
+      this.fx.notice?.('The next 5v5 match moves to Quarry Gate because someone here has an older copy of the game. They need to reload the page to play Kestrel Junction.');
     }
   }
 

@@ -16,6 +16,7 @@ const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
   { dull: 105000, metal: 12400, glow: 1100 },
   { dull: 99400, metal: 4800, glow: 5400 },
   { dull: 55000, metal: 15000, glow: 2763 },
+  { dull: 80900, metal: 13350, glow: 1450 },
 ];
 
 // Painting may add this share of triangles, and may take this long a map under a loaded test run; the real cost is about 50 ms.

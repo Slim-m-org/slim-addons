@@ -24,6 +24,7 @@ export const MAP_INFO: MapInfo[] = [
   { id: 4, title: 'Tramway Square', line: 'Hillside market', color: '#b5503a' },
   { id: 3, title: 'Frostline Station', line: 'Frozen harbour', color: '#9bbcd6' },
   { id: 5, title: 'Quarry Gate', line: 'Two sites, 5v5', color: '#a8794a' },
+  { id: 6, title: 'Kestrel Junction', line: 'Rail town, 5v5', color: '#8c4a3a' },
 ];
 
 // Maps that seat two at a time; a test checks this against the maps themselves.

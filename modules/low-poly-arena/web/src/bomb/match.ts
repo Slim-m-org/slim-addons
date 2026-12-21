@@ -3,7 +3,8 @@ import { teamOfEnt } from '../teams.ts';
 import { WEAPONS } from '../combat.ts';
 import type { Spawn } from '../world.ts';
 import { dropSpot } from './dropspot.ts';
-import { ATTACK_SPAWNS, DEFEND_SPAWNS, siteAt, SPAWN_CENTRES } from './map.ts';
+import { siteIn, type BombLayout } from './layout.ts';
+import { bombLayoutOf } from './layouts.ts';
 import { PH_BUY, PH_LIVE, PH_OVER, PH_PLANTED, PH_WAIT, type BombFrame, type BombSave, type KitRec } from './pack.ts';
 import { BotOrders } from './orders.ts';
 import {
@@ -50,6 +51,11 @@ export class BombMatch {
   private cashAtStart: [number, number] | null = null;
 
   constructor(private readonly host: Host) {}
+
+  // The map's sites and spawns, read each time since the room can move between the mode's maps.
+  get layout(): BombLayout {
+    return bombLayoutOf(this.host.world.id);
+  }
 
   kitOf(ent: HostEnt): Kit5 {
     let k = this.kits.get(ent);
@@ -106,7 +112,7 @@ export class BombMatch {
 
   spawnFor(ent: HostEnt): Spawn {
     const side = this.sideOfEnt(ent);
-    const list = side === DEFEND ? DEFEND_SPAWNS : ATTACK_SPAWNS;
+    const list = side === DEFEND ? this.layout.defend : this.layout.attack;
     const mates = membersOf(this.host, teamOfEnt(ent));
     const i = Math.max(0, mates.indexOf(ent));
     // Somebody who joins in the buy phase finds the spots already taken, so they get the next free one.
@@ -140,7 +146,7 @@ export class BombMatch {
     const side = this.sideOfEnt(ent);
     if (!ent.alive || side < 0) return false;
     if (this.phase === PH_BUY) return true;
-    const c = SPAWN_CENTRES[side];
+    const c = this.layout.centres[side];
     return this.phase === PH_LIVE && this.liveMs < BUY_AFTER_MS && Math.hypot(ent.body.x - c.x, ent.body.z - c.z) < BUY_RADIUS;
   }
 
@@ -286,7 +292,7 @@ export class BombMatch {
     const holds = (e: HostEnt): boolean => (e.kind === 1 ? true : this.using.has(e.slot));
     if (this.phase === PH_LIVE) {
       const c = host.ents.get(this.carrier);
-      return c && c.alive && this.grounded(c) && siteAt(c.body.x, c.body.z) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
+      return c && c.alive && this.grounded(c) && siteIn(this.layout, c.body.x, c.body.z, c.body.y) >= 0 && holds(c) ? { ent: c, kind: 0 } : null;
     }
     const p = this.planted;
     if (!p) return null;
@@ -328,7 +334,7 @@ export class BombMatch {
   }
 
   private plant(e: HostEnt): void {
-    this.planted = { x: e.body.x, y: e.body.y, z: e.body.z, site: siteAt(e.body.x, e.body.z) };
+    this.planted = { x: e.body.x, y: e.body.y, z: e.body.z, site: siteIn(this.layout, e.body.x, e.body.z, e.body.y) };
     this.plantedBy = e.slot;
     this.carrier = -1;
     this.phase = PH_PLANTED;

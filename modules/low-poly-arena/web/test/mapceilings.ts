@@ -26,4 +26,8 @@ export const CEILINGS: Record<number, Ceilings> = {
     max: { boxes: 48, navNodes: 975, strandedNodes: 24, islands: 13, lowNodes: 0, deadEnds: 0, oneWayLinks: 2, spawnsStranded: 0, spawnsOffNav: 0, spawnsOutside: 0, spawnsOffFloor: 0, spawnsBlocked: 0, spawnSight: 36, objectivesStranded: 0, pickupsBad: 0, ledgesTooHigh: 0, ledgesJump: 0, sealedNodes: 0, rampsBlocked: 0, rampsOneWay: 0, trapNodes: 0, outOfBounds: 0, openWallTops: 0, sightMax: 80, sightP90: 76, sightOverCap: 23, symmetryMismatch: 0, objectiveSeconds: 9.3 },
     min: { mainNodes: 951, coverShare: 0.196, spawnMinGap: 4, spawnPathMin: 62, pickupMinGap: -1 },
   },
+  6: {
+    max: { boxes: 870, navNodes: 2460, strandedNodes: 68, islands: 31, lowNodes: 0, deadEnds: 7, oneWayLinks: 18, spawnsStranded: 0, spawnsOffNav: 0, spawnsOutside: 0, spawnsOffFloor: 0, spawnsBlocked: 0, spawnSight: 0, objectivesStranded: 0, pickupsBad: 0, ledgesTooHigh: 0, ledgesJump: 78, sealedNodes: 0, rampsBlocked: 0, rampsOneWay: 0, trapNodes: 0, outOfBounds: 0, openWallTops: 0, sightMax: 82, sightP90: 62, sightOverCap: 3, symmetryMismatch: 0, objectiveSeconds: 21.3 },
+    min: { mainNodes: 2392, coverShare: 0.187, spawnMinGap: 4, spawnPathMin: 124, pickupMinGap: -1 },
+  },
 };

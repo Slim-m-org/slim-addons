@@ -32,10 +32,10 @@ const reach = (from: number, blocked: (n: NavNode) => boolean = () => false): Se
 const at = (x: number, y: number, z: number): number => nearestNode(nav, x, y, z);
 
 test('the yard is map 2 and the wire accepts it', () => {
-  assert.equal(MAP_COUNT, 6);
+  assert.equal(MAP_COUNT, 7);
   assert.equal(yard.id, 2);
   assert.deepEqual(parseCmd({ t: 'c', c: 'map', v: 2 }), { c: 'map', v: 2 });
-  assert.equal(parseCmd({ t: 'c', c: 'map', v: 6 }), null);
+  assert.equal(parseCmd({ t: 'c', c: 'map', v: 7 }), null);
 });
 
 test('at least twelve spawns, each clear of every wall and floating at the right height', () => {

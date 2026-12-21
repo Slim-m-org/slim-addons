@@ -1,6 +1,6 @@
 import { SIM_DT } from '../src/consts.ts';
 import { Host, type HostEnt } from '../src/host.ts';
-import { worldOf } from '../src/maps.ts';
+import { MAP_COUNT, worldOf } from '../src/maps.ts';
 import { MODE_BOMB } from '../src/modes.ts';
 import { matchOf } from '../src/bomb/mode.ts';
 import type { BombMatch } from '../src/bomb/match.ts';
@@ -16,7 +16,7 @@ export function bombHost(bots: number, ...names: string[]): { h: Host; m: BombMa
   const ents: HostEnt[] = [];
   for (const n of names) {
     h.addHuman(n, n);
-    h.handleState(n, { n: 1, p: [0, 0, 0, 0, 0], f: PLAYING_BIT, w: 0, rc: h.byPeer(n)!.rc, sh: [], bz: BOMB_REV });
+    h.handleState(n, { n: 1, p: [0, 0, 0, 0, 0], f: PLAYING_BIT, w: 0, rc: h.byPeer(n)!.rc, sh: [], bz: BOMB_REV, mk: MAP_COUNT });
     ents.push(h.byPeer(n)!);
   }
   h.setMode(MODE_BOMB);

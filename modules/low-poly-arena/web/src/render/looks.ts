@@ -78,6 +78,11 @@ export const LOOKS: Look[] = [
     sunAt: [-38, 34, 26], sun: [11.2, 8.3, 5.4], zenith: [0.17, 0.33, 0.72], horizon: [0.9, 0.94, 1.0], glow: [1.9, 1.25, 0.7], bounce: [0.46, 0.38, 0.28],
     cover: 0.32, haze: 0.0018, hazeFall: 0.016, exposure: 0.57, hillsFrom: 72, hillsLevel: -0.1, hillsTall: 1.1, shafts: 0.4,
   },
+  {
+    // A clear morning over a rail town: a cooler sun from the south-east, so the station front and both sites' open sides catch it.
+    sunAt: [30, 36, 34], sun: [10.6, 8.6, 6.4], zenith: [0.16, 0.33, 0.74], horizon: [0.86, 0.94, 1.04], glow: [1.6, 1.2, 0.8], bounce: [0.42, 0.36, 0.3],
+    cover: 0.38, haze: 0.0022, hazeFall: 0.018, exposure: 0.58, hillsFrom: 100, hillsLevel: -0.1, hillsTall: 1.1, shafts: 0.35,
+  },
 ];
 
 const unit = (v: Rgb): Rgb => {
