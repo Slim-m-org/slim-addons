@@ -68,13 +68,15 @@ export async function agree(pages, patch) {
   await waitFor(pages[0], `!${s}.ballot`, 5000);
 }
 
-// Polls an expression in the page until it is truthy; resolves to its value, or null after `ms`.
+// Polls an expression in the page until it is truthy; resolves to its value, or null after `ms`; WAITLOG=1 prints the waits over 1.5 s and the timeouts.
 export async function waitFor(page, expr, ms = 10000, step = 100) {
+  const t0 = Date.now();
   for (let t = 0; t < ms; t += step) {
     const v = await page.eval(expr);
-    if (v) return v;
+    if (v) { if (process.env.WAITLOG && Date.now() - t0 > 1500) console.log(`WAIT ${Date.now() - t0} ms ${expr.slice(0, 90)}`); return v; }
     await sleep(step);
   }
+  if (process.env.WAITLOG) console.log(`WAIT TIMEOUT ${ms} ms ${expr.slice(0, 90)}`);
   return null;
 }
 
@@ -88,6 +90,18 @@ export async function ready(page, ms = 30000) {
   await frames(page, 3);
   if ((await page.eval('__arena.frameCount()')) <= before) throw new Error('the page stopped drawing');
 }
+
+// The page is drawing and the host has given it a seat: the wait that follows opening a page.
+export async function seated(page, ms = 30000) {
+  await ready(page, ms);
+  if (!(await waitFor(page, '__arena.session().mySlot >= 0', ms, 50))) throw new Error('the page never got a seat');
+}
+
+// The page has spawned: alive, and standing where the host put it.
+export const spawned = (page, ms = 20000) => waitFor(page, '__arena.session().me.alive && __arena.session().me.placed', ms, 50);
+
+// Two pages that both see each other in the roster, so a vote or a host change has someone to reach.
+export const together = (page, n = 2, ms = 20000) => waitFor(page, `__arena.session().humanCount() >= ${n}`, ms, 50);
 
 // Decodes an 8 bit PNG from the browser into { w, h, px } with four bytes a pixel.
 export function decodePng(buf) {

@@ -1,7 +1,7 @@
 // Opens each screen state of Long Night on two pages, shoots it, counts the words on it and, with CHECK=1, fails when two HUD slots overlap.
 // SIZE=1280x720 TAG=after TOUCH=1 for phones. GPU=1 draws with the graphics card.
 import { mkdirSync } from 'node:fs';
-import { agree, SHOTS, rig, sleep } from './lib.mjs';
+import { agree, frames, SHOTS, rig, seated, waitFor } from './lib.mjs';
 
 const OUT = process.env.SHOTS ?? SHOTS;
 mkdirSync(OUT, { recursive: true });
@@ -51,7 +51,7 @@ const SLOTS = `(() => {
 })()`;
 
 async function state(page, name, { checkIt = true } = {}) {
-  await sleep(500);
+  await frames(page, 8);
   await page.shot(`${OUT}/${TAG}-${W}x${H}-${name}.png`);
   const w = await page.eval(WORDS);
   const s = await page.eval(SLOTS);
@@ -70,7 +70,7 @@ const clickText = (page, text) => page.eval(`(() => { const b = [...document.que
 try {
   const a = await r.open('ui10', 'u1', 'Ada', { width: W, height: H, touch: !!process.env.TOUCH });
   const b = await r.open('ui10', 'u2', 'Bea', { width: W, height: H, touch: !!process.env.TOUCH });
-  await sleep(4000);
+  await Promise.all([seated(a), seated(b)]);
   const mainWords = await state(b, 'menu-main');
   await clickText(b, 'Settings');
   await state(b, 'menu-main-settings');
@@ -82,53 +82,56 @@ try {
   const host = hostsA ? a : b;
   const guest = hostsA ? b : a;
   await agree([host, guest], { mode: 2, map: MAP, bots: 0 });
-  for (let i = 0; i < 40 && await guest.eval('__arena.session().world.id') !== MAP; i++) await sleep(500);
+  await waitFor(guest, `__arena.session().world.id === ${MAP}`, 20000, 50);
   for (const p of [host, guest]) await p.eval('__arena.start()');
   await host.eval('__arena.setQuality(2)');
   const sv = (code) => host.eval(`(() => { const sv = __arena.session().host.ext.survival; ${code} })()`);
   const mine = await guest.eval('__arena.session().mySlot');
   await sv('sv.breakMs = 600000; return 0;');
-  for (let i = 0; i < 40 && !(await sv(`return sv.players.has(${mine});`)); i++) await sleep(500);
+  await waitFor(host, `__arena.session().host.ext.survival.players.has(${mine})`, 20000, 50);
   await sv(`sv.players.get(${mine}).upg = 7; return 0;`);
-  await sleep(1500);
+  await frames(guest, 20);
   await state(guest, 'prep');
   await sv('sv.breakMs = 18000; sv.wave = 3; return 0;');
   await state(guest, 'countdown');
   await sv(`const p = sv.players.get(${mine}); p.offer = [7, 2, 5]; return 0;`);
   await state(guest, 'cards');
   await host.eval(`(() => { const s = __arena.session(); s.suggest({ mode: s.mode, map: ${MAP === 4 ? 3 : 4}, bots: s.bots, level: s.level }); })()`);
-  await sleep(900);
+  await waitFor(guest, "!document.querySelector('#vote').classList.contains('hidden')", 8000, 50);
   await state(guest, 'cards-and-vote');
   await sv(`sv.players.get(${mine}).offer = []; sv.breakMs = 100; return 0;`);
-  await sleep(9000);
+  await waitFor(host, '__arena.session().host.ext.survival.phase === 1', 20000, 50);
   await sv('sv.queue = [4]; sv.spawnFoe(4); return 0;');
-  await sleep(1500);
+  await waitFor(host, '__arena.session().host.ext.survival.foes.some((f) => f.kind === 4)', 8000, 50);
+  await frames(guest, 30);
   await state(guest, 'boss-and-vote');
   await guest.eval(`(() => { const s = __arena.session(); if (s.ballot) s.vote(s.ballot.id, false); })()`);
   await host.eval(`(() => { const s = __arena.session(); if (s.ballot) s.vote(s.ballot.id, false); })()`);
-  await sleep(1500);
+  await waitFor(host, '!__arena.session().ballot', 8000, 50);
   await sv('sv.queue = []; sv.foes = sv.foes.filter((f) => f.kind !== 4); sv.boards.fill(0); __arena.session().host.world.live.apply(sv.doors, sv.boards); return 0;');
   await sv('sv.phase = 1; sv.breakMs = 600000; sv.queue = [0, 0, 0]; return 0;');
-  await sleep(1500);
+  await frames(guest, 30);
   await state(guest, 'fight');
   await sv(`sv.queue = []; sv.foes = []; for (const e of __arena.session().host.ents.values()) if (e.slot !== ${mine}) e.protectUntil = 1e12; sv.players.get(${mine}).lives = 0; return 0;`);
   await guest.key('Tab');
   await state(guest, 'fight-tab', { checkIt: false });
   await guest.key('Tab', 'keyUp');
   await sv(`const e = __arena.session().host.ents.get(${mine}); e.hp = 0; sv.hurt(${mine}, 5, { body: { x: 0, z: 0 } }); return 0;`);
-  await sleep(1200);
+  await waitFor(host, `__arena.session().host.ext.survival.players.get(${mine}).st !== 0`, 8000, 50);
+  await frames(guest, 30);
   await state(guest, 'down');
   await sv(`const p = sv.players.get(${mine}); p.down = 0.01; return 0;`);
-  await sleep(2500);
+  await waitFor(host, `__arena.session().host.ext.survival.players.get(${mine}).st === 2`, 15000, 50);
+  await frames(guest, 30);
   await state(guest, 'out');
   await guest.eval('__arena.overlay(true)');
-  await sleep(600);
+  await frames(guest, 10);
   const pauseWords = await state(guest, 'menu-pause');
   await clickText(guest, 'Return to main menu');
   await state(guest, 'menu-pause-main');
   await guest.eval('__arena.overlay(false)');
   await guest.eval('__arena.overlay(true)');
-  await sleep(400);
+  await frames(guest, 8);
   await clickText(guest, 'Settings');
   await state(guest, 'menu-pause-settings');
   await clickText(guest, 'Back');
