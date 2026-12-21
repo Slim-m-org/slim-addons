@@ -204,3 +204,12 @@ export const pillar = (cx: number, cz: number, h = 5, size = 1.6, color: number 
 };
 
 export const merge = (...ps: Part[]): Part => part(ps.flatMap((p) => p.boxes), ps.flatMap((p) => p.ramps));
+
+// The part as seen in a mirror across x = 0, so a map that declares `mirrorX` writes each side once.
+export const mirrorX = (p: Part): Part => ({
+  boxes: p.boxes.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0 })),
+  ramps: p.ramps.map((r) => ({ ...r, x0: -r.x1, x1: -r.x0, hiAt: r.axis === 'x' ? -r.hiAt : r.hiAt })),
+});
+
+// A part and its mirror image.
+export const both = (p: Part): Part => merge(p, mirrorX(p));
