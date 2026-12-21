@@ -11,6 +11,7 @@ import { Prefs, DEFAULTS, type Settings } from './prefs.ts';
 import { watchVisibility } from './presence.ts';
 import { Scene3D } from './render/scene.ts';
 import { Session, type Fx, type KartView } from './session.ts';
+import { isWhatsNewOpen, startWhatsNew, type SeenStore } from '../../../../web-shared/src/whatsnew.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 import { TRACKS } from './trackdefs.ts';
 import { fmtTime, ordinal } from './util.ts';
@@ -52,6 +53,7 @@ const store = createStore((frame: unknown) => {
   net.store(frame);
 });
 const kv = (): typeof store | null => (store.limits ? store : null);
+startWhatsNew({ store: () => kv() as unknown as SeenStore | null, atMenu: () => session.phase === PHASE_LOBBY && screen === 'start' });
 const stats = new Stats(() => kv() as unknown as CareerStore | null);
 
 let scene: Scene3D;
@@ -186,6 +188,7 @@ const fx: Fx = {
 const session = new Session({ send: (to, d) => (net ? net.send(to, d) : false) }, fx);
 
 function onNav(n: Nav): void {
+  if (isWhatsNewOpen()) return;
   sound.unlock();
   const m = menus.modalOpen;
   if (n === 'back' && m) {

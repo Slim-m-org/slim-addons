@@ -314,6 +314,31 @@ def without_changelog(manifest):
     return {k: v for k, v in manifest.items() if k != "changelog"}
 
 
+# Kept equal to WHATS_NEW_VERSIONS in web-shared/build/whatsnew.mjs; a unit test compares the two.
+BAKED_CHANGELOG_ENTRIES = 3
+
+
+# Exactly what JavaScript's String.prototype.trim removes, which is not what str.strip removes.
+JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
+def js_trim(text):
+    return text.strip(JS_SPACE)
+
+
+def baked_changelog(manifest):
+    """The entries the page bakes in, cleaned the way web-shared/build/whatsnew.mjs cleans them."""
+    log = manifest.get("changelog")
+    entries = []
+    for e in log if isinstance(log, list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("version"), str) or not isinstance(e.get("changes"), list):
+            continue
+        changes = [js_trim(c) for c in e["changes"] if isinstance(c, str) and js_trim(c)]
+        if changes:
+            entries.append({"version": e["version"], "changes": changes})
+    return entries[:BAKED_CHANGELOG_ENTRIES]
+
+
 index = json.loads((root / "index.json").read_text())
 listed = {}
 for row in index["modules"]:
@@ -389,9 +414,11 @@ def check_against_base(ref):
         if len(parts) == 3 and parts[2] == "manifest.json" and parts[1] != "_template":
             old = json.loads(at_base(ref, path))
             now = root / path
-            # Release notes are read fresh from the registry, so editing only them needs no version bump.
+            # Release notes are read fresh from the registry, so editing only them needs no bump, unless the page bakes them in.
             if now.is_file() and without_changelog(json.loads(now.read_text())) != without_changelog(old) and json.loads(now.read_text())["version"] == old["version"]:
                 fail(parts[1], f"manifest changed but version {old['version']} did not")
+            elif now.is_file() and "web_app" in old and json.loads(now.read_text())["version"] == old["version"] and baked_changelog(json.loads(now.read_text())) != baked_changelog(old):
+                fail(parts[1], f"the newest {BAKED_CHANGELOG_ENTRIES} changelog entries are built into the page's What's new note, so editing one needs a new version, but version {old['version']} did not change")
 
 
 if "--base" in sys.argv:

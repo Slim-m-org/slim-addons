@@ -17,9 +17,11 @@ src/dom.ts           h, svg, setText, toggle and syncList for the games that bui
 src/leavebutton.ts   the Leave game button
 src/prefs.ts         Prefs: keeps a settings object on the server through the save and stored frames
 src/prefsstore.ts    PrefsStore: the same for settings plus totals; a game adds its own way to count
+src/whatsnew.ts      startWhatsNew(): the "What's new" note a player sees once after an update, from the changelog the build bakes in
 src/sound.ts         Sound: the cue and chord-loop player; a game hands in its cues
 src/synth.ts         Synth: the oscillator and noise engine with a music loop; a game adds its own `play`
 build/page.mjs       the page builder every game's build/build.mjs calls
+build/whatsnew.mjs   whatsNewDefine(): the manifest's version and newest changelog entries, as the define the note reads
 test/                tests of the above, run by `npm test` here and by the web-apps CI job
 ```
 

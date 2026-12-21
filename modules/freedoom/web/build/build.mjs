@@ -8,6 +8,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
 import { SIDEWAYS_DEFINE, sideways } from '../../../../web-shared/build/sideways.mjs';
+import { whatsNewDefine } from '../../../../web-shared/build/whatsnew.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -30,7 +31,7 @@ const result = await build({
   charset: 'ascii',
   legalComments: 'none',
   loader: { '.z': 'base64' },
-  define: { ...SIDEWAYS_DEFINE, __DATA_ID__: JSON.stringify(dataId), __WAD_BYTES__: String(record.trimmedBytes), __WASM_BYTES__: String(statSync(resolve(root, 'vendor/doom.wasm')).size) },
+  define: { ...SIDEWAYS_DEFINE, ...whatsNewDefine(resolve(root, '../manifest.json')), __DATA_ID__: JSON.stringify(dataId), __WAD_BYTES__: String(record.trimmedBytes), __WASM_BYTES__: String(statSync(resolve(root, 'vendor/doom.wasm')).size) },
   banner: { js: engine },
   logLevel: 'warning',
 });

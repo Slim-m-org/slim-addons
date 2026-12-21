@@ -11,6 +11,7 @@ import { Prefs } from '../../../../web-shared/src/prefs.ts';
 import { listSaves, loadSave, recoverTable, sat, Saver, type SharedLike } from './save.ts';
 import { Session } from './session.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
+import { startWhatsNew, type SeenStore } from '../../../../web-shared/src/whatsnew.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
 import { BIRD_INDEX } from './data/index.ts';
 import { themeOf } from './theme.ts';
@@ -72,6 +73,7 @@ const store = createStore((frame: unknown) => {
 });
 const shared = (): SharedLike | null => (store.limits?.shared ? (store.shared as unknown as SharedLike) : null);
 const saver = new Saver(shared, () => Date.now());
+startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screenFor() === 'start' });
 
 const session = new Session({
   transport: { send: (to, json) => (net ? net.send(to, json) : false) },

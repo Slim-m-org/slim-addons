@@ -9,6 +9,8 @@ import { firstSpot, needsFirstTower } from './hint.ts';
 import { Input } from './input.ts';
 import { LEVELS, cellFree } from './levels.ts';
 import { Net } from '../../../../web-shared/src/net.ts';
+import { createStore } from '../../../../web-shared/src/store.js';
+import { startWhatsNew, type SeenStore } from '../../../../web-shared/src/whatsnew.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { parseParams } from './params.ts';
 import type { Params } from './params.ts';
@@ -69,6 +71,13 @@ const audio = new Audio();
 const demo = new Demo();
 const session = new Session({ send: (to, json) => (net ? net.send(to, json) : false), fx: (e) => { if (!document.hidden) fx.events(e); }, now: () => performance.now() });
 const fx = new Fx({ sound: (n, x) => { if (!quiet) audio.play(n, x); }, slot: () => session.slot(), tower: (id) => towerAt.get(id) });
+// The settings travel in the save frame; the store carries only the "What's new" marker.
+const store = createStore((frame: unknown) => {
+  if (!net) throw new Error('offline');
+  net.store(frame);
+});
+startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screen === 'start' });
+
 const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; });
 if (reduced) prefs.prefs = { ...DEFAULT_PREFS, shake: 0 };
 
@@ -179,6 +188,8 @@ function startNet(): void {
     onHost: (id) => { session.onHost(id); uiDirty = true; },
     onMsg: (from, d) => session.onMsg(from, d),
     onSaved: (d) => prefs.onSaved(d),
+    onFrame: (o) => { store.receive(o); },
+    onDown: () => store.closed(),
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
   }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();

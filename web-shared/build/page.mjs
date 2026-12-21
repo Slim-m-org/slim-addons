@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { SIDEWAYS_DEFINE, sideways } from './sideways.mjs';
+import { whatsNewDefine } from './whatsnew.mjs';
 
 const DEFAULT_VIEWPORT = 'width=device-width,initial-scale=1,viewport-fit=cover';
 
@@ -45,7 +46,7 @@ export async function buildApp({ build, root, title, entry = 'src/main.ts', view
     write: false,
     charset: 'ascii',
     legalComments: 'none',
-    define: { 'process.env.NODE_ENV': '"production"', ...(turn ? SIDEWAYS_DEFINE : {}) },
+    define: { 'process.env.NODE_ENV': '"production"', ...(turn ? SIDEWAYS_DEFINE : {}), ...whatsNewDefine(resolve(root, '../manifest.json')) },
     loader,
     logLevel: 'warning',
   });

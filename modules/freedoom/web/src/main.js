@@ -9,6 +9,7 @@ import { inflate } from './inflate.js';
 import { createInput } from './input.js';
 import { KEY } from './keys.js';
 import { createPauseMenu } from './pausemenu.js';
+import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { createAsk } from './progressask.js';
 import { announceEnd, createFailureNotice, createProgress } from './progress.js';
 import { createPrefsSync } from './prefsync.js';
@@ -31,6 +32,8 @@ document.documentElement.dataset.theme = params.get('theme') === 'light' ? 'ligh
 let custom = null;
 let prepared = null;
 let mode = 'start';
+// True from the tap on Play, Continue or Load until the game is running, however long the waits in between are.
+let launching = false;
 let touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 let hiddenPaused = false;
 
@@ -62,6 +65,29 @@ const relay = openRelay({
   },
 });
 const saves = createSaveStore(relay);
+const failed = (a) => {
+  if (a.error || a.ok === false) throw new Error('store unavailable');
+};
+const UPDATE_TRIES = 3;
+const seenStore = {
+  get: async (key) => {
+    const a = await relay.storeRead(key);
+    failed(a);
+    return { value: a.d };
+  },
+  // Writes only if nothing has written since the read, like the store helper's update.
+  update: async (key, change) => {
+    for (let tries = 1; ; tries++) {
+      const a = await relay.storeRead(key);
+      failed(a);
+      const value = change(a.d);
+      const w = await relay.storeWrite(key, value, a.ver);
+      if (w.ok) return value;
+      if (w.error !== 'changed' || tries === UPDATE_TRIES) throw new Error('store unavailable');
+    }
+  },
+};
+startWhatsNew({ store: () => (relay.storeLimits ? seenStore : null), atMenu: () => mode === 'start' && !$('start').hidden && !launching });
 const progress = createProgress({ saves, ready: firstRead });
 if (!relay.available) firstReadDone();
 const ask = createAsk({ root: $('ask'), text: $('ask-text'), yes: $('ask-yes'), no: $('ask-no') });
@@ -332,9 +358,11 @@ document.addEventListener('visibilitychange', () => {
 async function starting(run) {
   const buttons = [$('play'), $('continue'), $('loadsave')];
   for (const b of buttons) b.disabled = true;
+  launching = true;
   try {
     await run();
   } finally {
+    launching = false;
     for (const b of buttons) b.disabled = false;
   }
 }

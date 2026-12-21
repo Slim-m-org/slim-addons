@@ -230,7 +230,7 @@ export function startServer(opts = {}) {
     }
     if (store && msg.t === 'store') {
       const answer = store.answer(p, msg);
-      if (answer) sendTo(p, answer);
+      if (answer) store.delayMs > 0 ? setTimeout(() => sendTo(p, answer), store.delayMs) : sendTo(p, answer);
       return;
     }
     if (msg.t !== 'send') return;
@@ -395,6 +395,7 @@ export function startServer(opts = {}) {
     server,
     stats,
     rooms,
+    store,
     listen: (port = 0) => new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server.address().port))),
     close: () => {
       for (const s of sockets) s.destroy();

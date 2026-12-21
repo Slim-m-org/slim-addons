@@ -7,8 +7,8 @@ Each part keeps its own notices, listed here.
 
 Corresponding source
 --------------------
-The exact source of this page is the tag freedoom-v0.2.0 of the slim-addons repository:
-https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.2.0/modules/freedoom
+The exact source of this page is the tag freedoom-v0.2.1 of the slim-addons repository:
+https://github.com/Slim-m-org/slim-addons/tree/freedoom-v0.2.1/modules/freedoom
 It holds everything needed to build the page again, under modules/freedoom:
 
   engine/   the engine sources, our additions, and build.sh (docker, pinned emscripten image)
