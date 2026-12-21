@@ -87,6 +87,8 @@ jobs:
         run: |
           node --version
           node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=7)?0:1)'
+      - name: Install ffmpeg for the recorded-sound checks
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Check the pinned page was built from this source
         run: python3 scripts/check-web-builds.py
       - name: Typecheck and test every module's web app
