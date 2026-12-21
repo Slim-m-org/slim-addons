@@ -55,6 +55,8 @@ import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
 import { SurvivalClient } from './survival/client.ts';
 import { BombClient } from './bomb/client.ts';
+import { SPECS } from './weapons/specs.ts';
+import { opticColor } from './ui/reticle.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -801,7 +803,9 @@ function frame(nowMs: number): void {
   }
   if (!me.alive) audio.silenceGun();
   const gun = WEAPONS[me.weapon];
-  const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const optic = SPECS[me.weapon].view.optic;
+  const sighting = me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const sniping = (optic === 'scope' || optic === 'sniper') && sighting;
   const scoped = sniping && me.aim > 0.85;
   const scopeFade = sniping ? clamp((me.aim - 0.55) / 0.3, 0, 1) : 0;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
@@ -815,7 +819,8 @@ function frame(nowMs: number): void {
     name: (by >= 0 && session.scoreboard().find((row) => row.slot === by)?.name) || 'Somebody', now: { mode: session.mode, map: session.world.id, bots: session.bots, level: session.level },
   });
   ui.setKit(session.kit, session.usesKits);
-  ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
+  ui.setScope(scopeFade > 0 && (optic === 'scope' || optic === 'sniper') ? optic : null, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
+  ui.setReflex(optic === 'dot' || optic === 'holo' ? optic : null, opticColor(SPECS[me.weapon]), sighting ? clamp((me.aim - 0.7) / 0.25, 0, 1) : 0);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 

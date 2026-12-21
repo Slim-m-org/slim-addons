@@ -21,6 +21,8 @@ import { SLOTS_CSS } from './slots.ts';
 import { ladderWeaponName } from './ladderhud.ts';
 import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
+import { lensSvg, reflexSvg } from './reticle.ts';
+import type { Optic } from '../weapons/spec.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -41,6 +43,9 @@ export class Ui {
   readonly names = el('canvas', 'names');
   private readonly cross = el('div', 'cross');
   private readonly scope = el('div', 'scope', 'hidden');
+  private readonly reflex = el('div', 'reflex', 'hidden');
+  private lens: Optic | null = null;
+  private reflexLook = '';
   private readonly zoomTag = el('span');
   readonly board = new Board();
   private readonly start: StartScreen;
@@ -119,8 +124,8 @@ export class Ui {
     this.topCol.append(match, this.banner);
     this.cornerL.append(vitals);
     this.cornerR.append(ammo);
-    this.scope.append(el('i'), el('i'), this.zoomTag);
-    this.hud.append(this.scope, this.vig, this.prot, this.cross, this.topCol, this.cornerL, this.cornerR, this.feed, this.notice, this.death, this.medal, this.score, this.end);
+    this.scope.append(this.zoomTag);
+    this.hud.append(this.scope, this.reflex, this.vig, this.prot, this.cross, this.topCol, this.cornerL, this.cornerR, this.feed, this.notice, this.death, this.medal, this.score, this.end);
     for (const [n, slot] of [[this.topCol, 'top'], [this.cornerL, 'vitals'], [this.cornerR, 'ammo'], [this.feed, 'feed'], [this.notice, 'notice'], [this.death, 'death'], [this.vitals, 'health'], [this.ammo, 'weapon'], [match, 'match'], [this.banner, 'banner']] as const) n.dataset.slot = slot;
     this.medal.dataset.layer = 'pop';
     this.hud.append(this.extras);
@@ -261,11 +266,29 @@ export class Ui {
     this.start.syncKit(kit, shown);
   }
 
-  setScope(on: boolean, zoom: number, hideCross: boolean, fade = 1): void {
-    this.scope.classList.toggle('hidden', !on);
+  // A magnified sight fills the screen with its lens; `null` puts it away.
+  setScope(optic: 'scope' | 'sniper' | null, zoom: number, hideCross: boolean, fade = 1): void {
+    this.scope.classList.toggle('hidden', !optic);
     this.scope.style.opacity = String(fade);
     this.cross.classList.toggle('hidden', hideCross);
-    if (on) setText(this.zoomTag, `${zoom}x`);
+    if (!optic) return;
+    if (optic !== this.lens) {
+      this.lens = optic;
+      this.scope.querySelector('svg')?.remove();
+      this.scope.insertAdjacentHTML('afterbegin', lensSvg(optic));
+    }
+    setText(this.zoomTag, `${zoom}x`);
+  }
+
+  // A reflex or holographic sight's mark, drawn sharp over the gun's own emitter as the sights come up.
+  setReflex(optic: 'dot' | 'holo' | null, color: number, alpha: number): void {
+    this.reflex.classList.toggle('hidden', !optic || alpha <= 0);
+    if (!optic || alpha <= 0) return;
+    this.reflex.style.opacity = alpha.toFixed(2);
+    const look = `${optic}:${color}`;
+    if (look === this.reflexLook) return;
+    this.reflexLook = look;
+    this.reflex.innerHTML = reflexSvg(optic, color);
   }
 
   onOverlayClick(fn: () => void): void {
