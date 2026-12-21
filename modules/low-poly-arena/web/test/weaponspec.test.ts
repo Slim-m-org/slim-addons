@@ -227,10 +227,12 @@ test('each shell is heard at the sim credit, the last just ahead of a forend str
       assert.equal(cues.length, n + 1);
       const last = cues[n - 1].at;
       assert.ok(Math.abs(last - (secs - PUMP_LEN)) < 1e-9, `${w.name} last round of ${n} at ${last} of ${secs}`);
+      const gap = Math.min(w.shell, PUMP_LEN);
       cues.slice(0, n - 1).forEach((c, k) => {
         const credit = SHELL_LEAD + (k + 1) * w.shell!;
-        assert.ok(c.at >= credit - 1e-9 && loadedBy(w, have, c.at + 1e-6) >= k + 1, `${w.name} round ${k + 1} of ${n} at ${c.at}, credited at ${credit}`);
-        assert.ok(c.at <= last, `${w.name} round ${k + 1} before the last`);
+        const want = Math.min(credit, secs - PUMP_LEN - (n - 1 - k) * gap);
+        assert.ok(Math.abs(c.at - want) < 1e-9, `${w.name} round ${k + 1} of ${n} at ${c.at}, wanted ${want}`);
+        assert.ok(c.at <= credit + 1e-9 && c.at <= last, `${w.name} round ${k + 1} no later than its credit or the last round`);
       });
       const pump = cues[n].at;
       assert.ok(pump > last && pump + PUMP_LEN / 2 <= secs + 1e-9, `${w.name} pump at ${pump} of ${secs}`);
@@ -250,6 +252,30 @@ test('the view model strokes the forend inside the reload and shows as many roun
       }
     }
   }
+});
+
+test('rounds are never stacked: every one is at least a gap after the one before, at any pace', () => {
+  for (const i of GUNS) {
+    const w = WEAPONS[i];
+    if (!w.shell) continue;
+    for (const scale of [1, 0.75, 0.5]) {
+      for (let n = 1; n <= w.mag; n++) {
+        const secs = reloadSeconds(w, w.mag - n) * scale;
+        const rounds = reloadCues(SPECS[i].reload, secs, n, w.shell, scale).slice(0, n).map((c) => c.at);
+        const gap = Math.min(w.shell, PUMP_LEN) * scale;
+        rounds.slice(1).forEach((at, k) => assert.ok(at - rounds[k] >= gap - 1e-9, `${w.name} ${n} rounds at x${scale}: ${rounds[k]} then ${at}`));
+      }
+    }
+  }
+});
+
+test('a reload with fewer rounds than the magazine has room for is timed by the rounds in the gun, and its last round goes in ahead of the stroke', () => {
+  const w = WEAPONS[1];
+  const secs = reloadSeconds(w, 3);
+  assert.ok(Math.abs(secs - 1.25) < 1e-9);
+  const cues = reloadCues(SPECS[1].reload, secs, 1, w.shell);
+  assert.ok(Math.abs(cues[0].at - (1.25 - PUMP_LEN)) < 1e-9, `${cues[0].at}`);
+  assert.ok(Math.abs(cues[1].at - (1.25 - PUMP_LEN / 2)) < 1e-9, `${cues[1].at}`);
 });
 
 test('a slowed reload stretches the cues with it, and fewer rounds in reserve mean fewer cues', () => {
@@ -290,4 +316,22 @@ test('with few rounds in reserve the loading hand rises at the one round that go
     return (vm as unknown as { left: { position: { y: number } } }).left.position.y;
   };
   assert.ok(handAt(at) - handAt(at - 0.12) > 0.03, `${handAt(at)} ${handAt(at - 0.12)}`);
+});
+
+test('the forend travels out and home inside the reload, and is still at the end of it', () => {
+  const w = WEAPONS[1];
+  const have = 0;
+  const n = 6;
+  const secs = reloadSeconds(w, have);
+  const strokeFrom = (secs - PUMP_LEN) / secs;
+  const STILL: VmState = { speed: 0, onGround: true, weapon: 1, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, sliding: false, climbing: false, aim: 0, walked: 0, sunlit: 1, motion: 1 };
+  const slide = (r: number): number => {
+    const vm = new ViewModel();
+    vm.update(1 / 60, { ...STILL, reloadFrac: r, have, shells: n }, new Quaternion());
+    const gun = (vm as unknown as { guns: Array<{ action?: { position: { z: number } } }> }).guns[1];
+    return gun.action?.position.z ?? 0;
+  };
+  assert.ok(Math.abs(slide(strokeFrom - 0.02)) < 1e-6, 'home before the stroke');
+  assert.ok(slide(strokeFrom + (1 - strokeFrom) / 2) > 0.02, 'drawn back mid stroke');
+  assert.ok(Math.abs(slide(0.999)) < 0.01, 'home as the reload ends');
 });

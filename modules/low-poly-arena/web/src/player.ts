@@ -104,7 +104,7 @@ export class LocalPlayer {
   private burstLeft = 0;
   private aimedFor = 0;
   private aimClock = 0;
-  // The steadiness the picture shows: the real one while aiming, then eased away while the scope comes down so the view does not snap.
+  // The steadiness the picture shows, and every shot leaves along the picture: the real one, eased at a bounded pace both ways so the view never snaps.
   private shownSteady = 0;
   private pressedMs = -1e9;
   // How long the current reload has run.
@@ -124,15 +124,6 @@ export class LocalPlayer {
 
   viewPitch(alpha = 1): number {
     return clamp(this.pitch + this.punchP + this.sway(alpha, this.shownSteady)[1], -1.55, 1.55);
-  }
-
-  // Where a shot leaves: the real steadiness, never the eased one the picture shows after the scope comes down.
-  private shotYaw(): number {
-    return this.yaw + this.punchY + this.sway(1, this.steadiness())[0];
-  }
-
-  private shotPitch(): number {
-    return clamp(this.pitch + this.punchP + this.sway(1, this.steadiness())[1], -1.55, 1.55);
   }
 
   private sway(alpha: number, steady: number): [number, number] {
@@ -248,16 +239,15 @@ export class LocalPlayer {
     res.shots.push({
       n: ++this.shotN & 0xffffff, w,
       o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-      yaw: Math.round(wrapAngle(this.shotYaw()) * SHOT_ANGLE),
-      pitch: Math.round(clamp(this.shotPitch() + (this.sight?.pitch ?? 0), -1.55, 1.55) * SHOT_ANGLE),
+      yaw: Math.round(wrapAngle(this.viewYaw()) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0), -1.55, 1.55) * SHOT_ANGLE),
       seed: Math.floor(rnd() * 0xffffffff),
       at: seenAt,
     });
   }
 
-  private followSteady(aiming: boolean, dt: number): void {
+  private followSteady(dt: number): void {
     if (this.aim <= 0) this.shownSteady = 0;
-    else if (aiming) this.shownSteady = this.steadiness();
     else this.shownSteady += clamp(this.steadiness() - this.shownSteady, -STEADY_PACE * dt, STEADY_PACE * dt);
   }
 
@@ -334,8 +324,8 @@ export class LocalPlayer {
       n: ++this.shotN & 0xffffff,
       w: this.weapon,
       o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-      yaw: Math.round(wrapAngle(this.shotYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
-      pitch: Math.round(clamp(this.shotPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
+      yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
       seed: Math.floor(rnd() * 0xffffffff),
       at: seenAt,
     });
@@ -358,7 +348,7 @@ export class LocalPlayer {
     this.aim = clamp(this.aim + (aiming ? dt : -dt) / (WEAPONS[this.weapon].aimSecs ?? AIM_SECONDS), 0, 1);
     this.aimedFor = aiming && this.aim >= 1 ? this.aimedFor + dt : 0;
     this.aimClock = this.aim > 0 ? this.aimClock + dt : 0;
-    this.followSteady(aiming, dt);
+    this.followSteady(dt);
     const pace = (aiming ? AIM_SPEED : 1) * this.crawl;
     const boost = this.weapon === BLADE ? BLADE_PACE : WEAPONS[this.weapon].pace ?? 1;
 

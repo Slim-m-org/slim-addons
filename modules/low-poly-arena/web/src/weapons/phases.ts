@@ -15,7 +15,8 @@ export const CYCLE = { start: 0.32, top: 0.5, hold: 0.58, end: 0.8 } as const;
 export function shellTimes(shellSecs: number, secs: number, n: number, scale = 1): { rounds: number[]; strokeFrom: number; pump: number } {
   const len = PUMP_LEN * scale;
   const strokeFrom = Math.max(0, secs - len);
-  const rounds = Array.from({ length: n }, (_, k) => Math.min((SHELL_LEAD + (k + 1) * shellSecs) * scale, strokeFrom));
+  const gap = Math.min(shellSecs, PUMP_LEN) * scale;
+  const rounds = Array.from({ length: n }, (_, k) => Math.min((SHELL_LEAD + (k + 1) * shellSecs) * scale, strokeFrom - (n - 1 - k) * gap));
   if (n > 0) rounds[n - 1] = strokeFrom;
   return { rounds, strokeFrom, pump: strokeFrom + len / 2 };
 }
