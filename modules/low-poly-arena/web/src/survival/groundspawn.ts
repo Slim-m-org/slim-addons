@@ -26,7 +26,7 @@ export function pickSpot(c: SpotCtx, options: Spot[], ordered = false): Spot | n
   const far = options.filter((s) => c.targets.every((t) => flat(s[0], s[1], t) >= MIN_FROM_PLAYER));
   const reach = far.length ? far : options;
   const roomy = reach.filter((s) => gap(s) >= FROM_FOE);
-  if (roomy.length === 0) return reach.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+  if (roomy.length === 0) return reach.reduce((a, b) => (gap(b) > gap(a) ? b : a), reach[0]);
   const unseen = roomy.filter((s) => !c.targets.some((t) => lineOfSight(c.world, t.x, t.y + eyeHeight(false), t.z, s[0], MOUND_Y, s[1])));
   const pool = unseen.length ? unseen : roomy;
   const here = ordered ? pool.filter((s) => s[2] === pool[0][2]) : pool;

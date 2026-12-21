@@ -66,14 +66,14 @@ export class CreekWater {
     const w = riverHalf(x) + 0.5;
     let from = Infinity;
     let to = -Infinity;
-    let start = NaN;
+    let start = Number.NaN;
     for (let z = c - SCAN; z <= c + SCAN + 1e-6; z += ACROSS) {
       const wet = t.height(x, z) < level;
       if (wet && Number.isNaN(start)) start = z;
       if ((!wet || z + ACROSS > c + SCAN) && !Number.isNaN(start)) {
         const end = wet ? z : z - ACROSS;
         if (end >= c - w && start <= c + w) [from, to] = [Math.min(from, start), Math.max(to, end)];
-        start = NaN;
+        start = Number.NaN;
       }
     }
     if (from > to) return null;
@@ -94,18 +94,18 @@ export class CreekWater {
   // Height of the water above the bed here: positive is under water, negative is how far the ground stands over it; NaN away from the river.
   depthAt(x: number, z: number): number {
     const r = this.rowAt(x);
-    if (!r || z < r.from - 3 || z > r.to + 3) return NaN;
+    if (!r || z < r.from - 3 || z > r.to + 3) return Number.NaN;
     return r.level - this.t.height(x, z);
   }
 
   // How far this spot is from the water's reach along the ground; 0 within it, NaN away from the river.
   awayAt(x: number, z: number): number {
     const r = this.rowAt(x);
-    return r ? Math.max(0, r.from - z, z - r.to) : NaN;
+    return r ? Math.max(0, r.from - z, z - r.to) : Number.NaN;
   }
 
   surfaceAt(x: number): number {
-    return this.rowAt(x)?.level ?? NaN;
+    return this.rowAt(x)?.level ?? Number.NaN;
   }
 
   // True where water stands over the ground at this spot.
