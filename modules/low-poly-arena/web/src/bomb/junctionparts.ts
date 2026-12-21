@@ -1,8 +1,9 @@
-import { openRails, PALETTE, type Box } from '../world.ts';
+import { capOf, openRails, PALETTE, type Box } from '../world.ts';
 import { merge, wallRun, type Gap, type Part, type Rect } from '../mapkit/parts.ts';
 
 // Walls one storey high on the sides of a rectangle that are named by the edge they stand on; `base` is the floor the storey stands on, and gaps are measured from it.
-export interface StoreySpec { rect: Rect; base: number; h: number; color: number; t?: number; sides: Partial<Record<'z0' | 'z1' | 'x0' | 'x1', Gap[]>> }
+// `top` marks the highest storey, whose wall tops get panes so nobody stands on them; a storey with a floor over it leaves them bare.
+export interface StoreySpec { rect: Rect; base: number; h: number; color: number; t?: number; top?: boolean; sides: Partial<Record<'z0' | 'z1' | 'x0' | 'x1', Gap[]>> }
 
 export const lift = (p: Part, dy: number): Part => ({ boxes: p.boxes.map((b) => ({ ...b, y0: b.y0 + dy, y1: b.y1 + dy })), ramps: p.ramps.map((r) => ({ ...r, yLo: r.yLo + dy, yHi: r.yHi + dy })) });
 
@@ -12,7 +13,7 @@ export function storey(s: StoreySpec): Part {
   const runs: Part[] = [];
   const side = (key: 'z0' | 'z1' | 'x0' | 'x1', fixed: number, from: number, to: number, alongX: boolean): void => {
     const gaps = s.sides[key];
-    if (gaps) runs.push(lift(wallRun({ fixed, from, to, alongX, h, t, color, gaps, cap: false }), s.base));
+    if (gaps) runs.push(lift(wallRun({ fixed, from, to, alongX, h, t, color, gaps, cap: s.top === true }), s.base));
   };
   side('z0', r.z0, r.x0, r.x1, true);
   side('z1', r.z1, r.x0, r.x1, true);
@@ -37,5 +38,5 @@ export function railing(fixed: number, from: number, to: number, alongX: boolean
   const box: Box = alongX ? { x0: from, x1: to, z0: fixed - w, z1: fixed + w, y0: y, y1: y + h, color } : { x0: fixed - w, x1: fixed + w, z0: from, z1: to, y0: y, y1: y + h, color };
   const boxes = [box];
   openRails(boxes, color);
-  return { boxes: boxes.map((b) => ({ ...b, tag: 'rail' })), ramps: [] };
+  return { boxes: [...boxes.map((b) => ({ ...b, tag: 'rail' })), { ...capOf(box), tag: 'cap' }], ramps: [] };
 }

@@ -128,7 +128,7 @@ function station(): Part {
   const up: Ramp = { x0: -2.4, x1: 2.4, z0: -3, z1: 6, axis: 'z', hiAt: -3, yHi: UP, yLo: 0, color: COLORS.timber };
   return merge(
     storey({ rect: r, base: 0, h: UP, color: c, sides: { z1: [{ at: -10, kind: 'door', w: 2 }, { at: -5, kind: 'window', w: 1.6 }, { at: 0, kind: 'window', w: 1.6 }, { at: 6, kind: 'door', w: 2 }, { at: 10, kind: 'window', w: 1.4 }], x0: [{ at: 2, kind: 'window', w: 1.4 }], x1: [{ at: 2, kind: 'window', w: 1.4 }] } }),
-    storey({ rect: r, base: UP, h: 3.2, color: c, sides: { z1: [{ at: -12, kind: 'window', w: 1.6 }, { at: -6, kind: 'window', w: 1.6 }, { at: 6, kind: 'window', w: 1.6 }, { at: 10, kind: 'window', w: 1.4 }], z0: [{ at: -10, kind: 'window', w: 1.6 }, { at: 0, kind: 'door', w: 2 }, { at: 8, kind: 'door', w: 2 }], x0: [{ at: 2, kind: 'window', w: 1.4 }], x1: [{ at: 2, kind: 'window', w: 1.4 }] } }),
+    storey({ rect: r, base: UP, h: 3.2, color: c, top: true, sides: { z1: [{ at: -12, kind: 'window', w: 1.6 }, { at: -6, kind: 'window', w: 1.6 }, { at: 6, kind: 'window', w: 1.6 }, { at: 10, kind: 'window', w: 1.4 }], z0: [{ at: -10, kind: 'window', w: 1.6 }, { at: 0, kind: 'door', w: 2 }, { at: 8, kind: 'door', w: 2 }], x0: [{ at: 2, kind: 'window', w: 1.4 }], x1: [{ at: 2, kind: 'window', w: 1.4 }] } }),
     slab([{ x0: r.x0, x1: -2.4, z0: r.z0, z1: r.z1 }, { x0: 2.4, x1: r.x1, z0: r.z0, z1: r.z1 }, { x0: -2.4, x1: 2.4, z0: r.z0, z1: -3 }], UP, SLAB, COLORS.floor, 'deck'),
     slab([r], UP + 3.5, SLAB, COLORS.slate, 'roof'),
     stairs(up),
@@ -145,7 +145,7 @@ function signalBox(): Part {
   const up: Ramp = { x0: -38, x1: -29, z0: -44, z1: -41, axis: 'x', hiAt: -38, yHi: UP, yLo: 0, color: COLORS.timber };
   return merge(
     storey({ rect: r, base: 0, h: UP, color: c, sides: { x0: [{ at: -38, kind: 'door', w: 2 }], x1: [{ at: -34, kind: 'door', w: 2 }], z0: [], z1: [] } }),
-    storey({ rect: r, base: UP, h: 3, color: c, sides: { x0: [{ at: -40, kind: 'door', w: 2 }, { at: -36, kind: 'window', w: 3 }], x1: [{ at: -36, kind: 'window', w: 1.6 }], z1: [{ at: -34, kind: 'door', w: 2 }], z0: [{ at: -34, kind: 'window', w: 1.6 }] } }),
+    storey({ rect: r, base: UP, h: 3, color: c, top: true, sides: { x0: [{ at: -40, kind: 'door', w: 2 }, { at: -36, kind: 'window', w: 3 }], x1: [{ at: -36, kind: 'window', w: 1.6 }], z1: [{ at: -34, kind: 'door', w: 2 }], z0: [{ at: -34, kind: 'window', w: 1.6 }] } }),
     slab([{ x0: r.x0, x1: r.x1, z0: -41, z1: r.z1 }, { x0: r.x0, x1: -38, z0: r.z0, z1: -41 }], UP, SLAB, COLORS.floor, 'deck'),
     slab([r], UP + 3.3, SLAB, COLORS.slate, 'roof'),
     stairs(up),
@@ -167,7 +167,7 @@ function shed(): Part {
   const up: Ramp = { x0: 40.2, x1: 43, z0: -55, z1: -46, axis: 'z', hiAt: -46, yHi: UP, yLo: 0, color: COLORS.timber };
   const dock: Ramp = { x0: 48, x1: 52, z0: -56, z1: -52, axis: 'z', hiAt: -56, yHi: 1.2, yLo: 0, color: COLORS.stone };
   return merge(
-    storey({ rect: r, base: 0, h: roofH, color: c, sides: { z1: [{ at: 44, kind: 'door', w: 2 }, { at: 50, kind: 'window', w: 2 }, { at: 56, kind: 'door', w: 4, head: 3.4 }, { at: 63, kind: 'window', w: 2 }], x0: [{ at: -58, kind: 'door', w: 2 }, { at: -50, kind: 'window', w: 1.6 }], z0: [{ at: 44, kind: 'door', w: 2 }, { at: 58, kind: 'window', w: 2, sill: 2 }] } }),
+    storey({ rect: r, base: 0, h: roofH, color: c, top: true, sides: { z1: [{ at: 44, kind: 'door', w: 2 }, { at: 50, kind: 'window', w: 2 }, { at: 56, kind: 'door', w: 4, head: 3.4 }, { at: 63, kind: 'window', w: 2 }], x0: [{ at: -58, kind: 'door', w: 2 }, { at: -50, kind: 'window', w: 1.6 }], z0: [{ at: 44, kind: 'door', w: 2 }, { at: 58, kind: 'window', w: 2, sill: 2 }] } }),
     slab(strips, roofH + 0.3, 0.3, COLORS.slate, 'roof'),
     storey({ rect: office, base: 0, h: UP, color: COLORS.plaster, sides: { z0: [{ at: 46, kind: 'door', w: 2 }], x1: [{ at: -42, kind: 'window', w: 1.6 }] } }),
     slab([office], UP, SLAB, COLORS.floor, 'deck'),
@@ -226,7 +226,7 @@ function railway(): Part {
     wagon(-14, -6, -16.4), hut({ x0: 4, x1: 7, z0: -14, z1: -10 }, 2.6, UP, COLORS.iron),
     wagon(12, 20, -10.4), wagon(30, 38, -16.4), wagon(40, 48, -16.4), hut({ x0: 26, x1: 29, z0: -14, z1: -10 }, 2.6, UP, COLORS.iron), hut({ x0: 44, x1: 46, z0: -7.8, z1: -6 }, 2.6, UP),
     hut({ x0: -26, x1: -24, z0: -18, z1: -16.2 }, 2.6, UP), hut({ x0: 22, x1: 24, z0: -18, z1: -16.2 }, 2.6, UP),
-    lift(barrier({ x0: -10, x1: -6, z0: -11.6, z1: -11 }), UP), lift(crate(10, -14.4, 1.4, COLORS.timber), UP), lift(stack(-58, -12, 1.6, COLORS.sleeper, COLORS.timber), UP),
+    lift(barrier({ x0: -10, x1: -6, z0: -11.6, z1: -11 }), UP), lift(crate(10, -14.4, 1.4, COLORS.timber), UP), lift(crate(-58, -12, 1.6, COLORS.sleeper), UP),
     lift(crate(56, -9, 1.6, COLORS.sleeper), UP), lift(barrier({ x0: -64, x1: -60, z0: -9.3, z1: -8.7 }), UP), lift(crate(62, -14, 1.6, COLORS.sleeper), UP),
   );
 }

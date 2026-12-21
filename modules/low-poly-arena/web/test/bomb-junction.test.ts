@@ -37,7 +37,7 @@ test('both sites are open ground inside their zones, and a charge on an upper fl
   for (const [i, s] of SITES.entries()) {
     assert.ok(isOpen(s.at.x, s.at.z), `site ${s.name} is in a block`);
     assert.equal(siteIn(L, s.at.x, s.at.z), i);
-    assert.equal(siteIn(L, s.at.x, s.at.z, s.at.z > 0 ? 0 : UP + 1), -1);
+    assert.equal(siteIn(L, s.at.x, s.at.z, UP + 1), -1);
   }
   assert.ok(Math.hypot(SITES[0].at.x - SITES[1].at.x, SITES[0].at.z - SITES[1].at.z) > 60);
 });

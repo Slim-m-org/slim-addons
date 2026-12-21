@@ -130,7 +130,7 @@ export interface RosterMsg {
   // Sent by a host that knows the Square, and whether a page that cannot play it is in the room.
   nh?: 1;
   ol?: 1;
-  // A page in the room cannot play Kestrel Junction, so the 5v5 mode stays on Quarry Gate.
+  // A page in the room cannot play Kestrel Junction, so the next 5v5 match is on Quarry Gate.
   oj?: 1;
   sv?: SvSave;
   // What a mode of rounds keeps for a host that takes over; its own parser reads it.

@@ -114,7 +114,7 @@ export const REGISTRY: readonly MapDef[] = [
   },
   {
     id: 6, label: 'Kestrel Junction (5v5)', build: buildJunction, fresh: false, duel: false, rules: 'bomb', symmetry: 'none', fairness: { min: 1, max: 3 }, teams: () => [JUNCTION_LAYOUT.attack, JUNCTION_LAYOUT.defend],
-    objectives: () => JUNCTION_LAYOUT.sites.map((s) => ({ name: `site ${s.name}`, x: s.at.x, y: 0, z: s.at.z, kind: 'site' as const })), budgets: { boxes: 850, navNodes: 2600 },
+    objectives: () => JUNCTION_LAYOUT.sites.map((s) => ({ name: `site ${s.name}`, x: s.at.x, y: 0, z: s.at.z, kind: 'site' as const })), budgets: { boxes: 900, navNodes: 2600 },
     material: JUNCTION_MATERIAL, render: { meshes: (w) => apart(buildJunctionMeshes(w)), surround: country, overview: { radius: 52, height: 34, pitch: -0.6, overTerrain: false } },
   },
 ];

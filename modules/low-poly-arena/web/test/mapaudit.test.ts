@@ -15,7 +15,7 @@ const LIMITS: Array<{ id: number; name: string; clusters: number; drawnFront: nu
   { id: 3, name: 'Frostline Station', clusters: 73, drawnFront: 13, clips: 3, solid: 128, shots: 124 },
   { id: 4, name: 'Tramway Square', clusters: 74, drawnFront: 40, clips: 9, solid: 73, shots: 138 },
   { id: 5, name: 'Quarry Gate', clusters: 0, drawnFront: 0, clips: 0, solid: 27, shots: 0 },
-  { id: 6, name: 'Kestrel Junction', clusters: 0, drawnFront: 0, clips: 0, solid: 42, shots: 0 },
+  { id: 6, name: 'Kestrel Junction', clusters: 0, drawnFront: 0, clips: 0, solid: 43, shots: 0 },
 ];
 
 for (const l of LIMITS) {

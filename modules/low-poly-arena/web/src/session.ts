@@ -648,7 +648,7 @@ export class Session {
     }
     if (r.oj === 1 && r.o[2] === MODE_BOMB && this.time - this.oldToldAt > VERSION_NOTICE_MS) {
       this.oldToldAt = this.time;
-      this.fx.notice?.('Bomb 5v5 stays on Quarry Gate because someone here has an older copy of the game. They need to reload the page to play Kestrel Junction.');
+      this.fx.notice?.('The next 5v5 match moves to Quarry Gate because someone here has an older copy of the game. They need to reload the page to play Kestrel Junction.');
     }
   }
 

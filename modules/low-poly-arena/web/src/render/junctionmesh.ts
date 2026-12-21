@@ -46,7 +46,9 @@ function wall(p: Parts, b: Box): void {
 
 // A floor of boards over joists: the deck seen from under it is dark timber, its top laid in planks.
 function boards(p: Parts, b: Box): void {
-  p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color === COLORS.timber ? 0x5e4430 : 0x6e5a46);
+  const under = Math.min(0.03, (b.y1 - b.y0) / 4);
+  p.dull.box(b.x0, b.y0 + under, b.z0, b.x1, b.y1, b.z1, b.color === COLORS.timber ? 0x5e4430 : 0x6e5a46);
+  p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y0 + under, b.z1, 0x2a211a);
   const alongX = b.x1 - b.x0 < b.z1 - b.z0;
   const span = alongX ? b.z1 - b.z0 : b.x1 - b.x0;
   for (let a = 0.9; a < span - 0.1; a += 0.9) {
@@ -73,7 +75,7 @@ function ironRail(p: Parts, b: Box): void {
 // A slate roof slab, and over the station a hipped roof on top of it.
 function roof(p: Parts, b: Box): void {
   p.dull.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 0x55595c);
-  p.dull.box(b.x0 - 0.04, b.y1 - 0.12, b.z0 - 0.04, b.x1 + 0.04, b.y1, b.z1 + 0.04, 0x3f4549);
+  p.dull.box(b.x0 - 0.04, b.y1 - 0.135, b.z0 - 0.04, b.x1 + 0.04, b.y1 - 0.015, b.z1 + 0.04, 0x3f4549);
   if (inside(b, STATION) && b.y1 > UP + 1) hippedRoof(p.dull, STATION, b.y1, 2.4, 0x7a4636, 0.04);
 }
 
