@@ -1,5 +1,4 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { raycastWorld } from '../src/combat.ts';
 import { EYE_STAND } from '../src/mapkit/limits.ts';
@@ -12,7 +11,8 @@ import { allMaps, auditWorld, cachedNav, reportOf } from './fixtures.ts';
 import { Canvas, type Rgb } from './pngdraw.ts';
 
 // Top-down validator pictures, one PNG per map: nav classes, longest sight lines, cover, and walking time from each side's spawns. Run by hand, never by the suite.
-const OUT = join(process.env.SHOTS ?? join(homedir(), '.slimm-scratch/pa-shots'), 'laneA');
+if (!process.env.SHOTS) throw new Error('set SHOTS to the folder the pictures go in');
+const OUT = join(process.env.SHOTS, 'laneA');
 const PANEL = 560;
 const CLASS_COLOUR = { main: [90, 200, 120], trap: [240, 160, 50], perch: [240, 220, 90], sealed: [230, 70, 70] } as const;
 

@@ -5,7 +5,7 @@ import { DUEL_MAP_IDS, instanceOf, MAP_COUNT, MAP_LABELS, navOf, worldOf } from 
 import { buildGate, GATE_HALF, OPEN } from '../src/bomb/map.ts';
 import { REGISTRY } from '../src/mapkit/registry.ts';
 import { CLIMB_MAX, JUMP_APEX, STEP_H } from '../src/mapkit/limits.ts';
-import { perimeter, solidFromOpen, stairs, wallRun, crate, stack } from '../src/mapkit/parts.ts';
+import { perimeter, solidFromOpen, stairs, wallRun, crate, stack, deck, room, corridor, merge, pillar, type Part } from '../src/mapkit/parts.ts';
 import { compile } from '../src/mapkit/spec.ts';
 import { newBody, stepBody } from '../src/physics.ts';
 import { PALETTE, type Box } from '../src/world.ts';
@@ -86,4 +86,48 @@ test('a wall run leaves a doorway a body fits through and a window it does not',
   assert.ok(through(3), 'through the door');
   assert.ok(!through(7), 'not through the window');
   assert.ok(!through(5), 'not through the wall');
+});
+
+const walkTo = (w: ReturnType<typeof compile>, x: number, z: number, yaw: number, ticks = 240): { x: number; z: number } => {
+  const b = newBody(x, 0, z);
+  for (let i = 0; i < ticks; i++) stepBody(w, b, { fwd: 1, side: 0, yaw, jump: false, sprint: false, crouch: false }, SIM_DT);
+  return b;
+};
+const world = (parts: Part[]) => compile({ rules: { id: 95, name: 'Part' }, half: 30, parts, spawns: [] });
+
+test('a deck has its slab and an open rail, and the rail leaves the gaps it is given', () => {
+  const rect = { x0: 0, x1: 8, z0: 0, z1: 8 };
+  const closed = deck({ rect, y: 1, thick: 1, color: PALETTE.deck, rail: { color: PALETTE.rail, h: 1.1 } });
+  const gapped = deck({ rect, y: 1, thick: 1, color: PALETTE.deck, rail: { color: PALETTE.rail, h: 1.1, gapsAt: [{ side: 's', at: 4, w: 2 }] } });
+  assert.equal(closed.boxes.filter((b) => b.tag === 'rail').length, 4);
+  assert.equal(gapped.boxes.filter((b) => b.tag === 'rail').length, 5);
+  assert.ok(closed.boxes.filter((b) => b.tag === 'rail').every((b) => b.open));
+  assert.equal(closed.boxes.find((b) => b.tag === 'deck')!.y1, 1);
+  const south = gapped.boxes.filter((b) => b.tag === 'rail' && b.z1 < 1);
+  assert.ok(south.length === 2 && south.every((b) => b.x1 <= 3 || b.x0 >= 5), 'nothing across x 3 to 5 on the south edge');
+});
+
+test('a room has walls, a door a body fits through and a roof', () => {
+  const r = room({ rect: { x0: -5, x1: 5, z0: -5, z1: 5 }, h: 3, color: PALETTE.wall, doors: { s: [{ at: 0, kind: 'door' }] }, roof: { y: 3, thick: 0.3, color: PALETTE.wall } });
+  assert.ok(r.boxes.some((b) => b.tag === 'roof') && r.boxes.some((b) => b.tag === 'lintel'));
+  const w = world([r]);
+  assert.ok(walkTo(w, 0, -9, Math.PI).z > 3, 'in through the door');
+  assert.ok(walkTo(w, 3, -9, Math.PI).z < -4, 'stopped by the wall beside it');
+});
+
+test('a corridor walks end to end between its walls and keeps its roof', () => {
+  const c = corridor({ from: -10, to: 10, at: 0, alongX: true, width: 2, h: 3, color: PALETTE.wall, roof: true });
+  assert.ok(c.boxes.some((b) => b.tag === 'roof'));
+  const w = world([c]);
+  const end = walkTo(w, -12, 0, -Math.PI / 2, 300);
+  assert.ok(end.x > 9, `reached x ${end.x}`);
+  assert.ok(Math.abs(end.z) < 1);
+});
+
+test('merge puts the boxes and the ramps of several parts together in order', () => {
+  const flight = stairs({ x0: 0, x1: 2, z0: 0, z1: 8, axis: 'z', hiAt: 0, yHi: 3, yLo: 0, color: PALETTE.ramp });
+  const m = merge(crate(0, 0), pillar(5, 5), flight);
+  assert.equal(m.boxes.length, 1 + 1 + flight.boxes.length);
+  assert.equal(m.ramps.length, 1);
+  assert.deepEqual(m.boxes.slice(0, 2).map((b) => b.tag), ['crate', 'pillar']);
 });

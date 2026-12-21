@@ -133,7 +133,8 @@ function spawnChecks(w: World, o: ValidateOpts, nodes: NavNode[], snap: Snap, in
     if (i >= 0) m.spawnPathMin = Math.min(m.spawnPathMin, d[i]);
   }
   m.spawnPathMin = Number.isFinite(m.spawnPathMin) ? Math.round(m.spawnPathMin) : -1;
-  if (m.spawnPathMin < (o.minSpawnPath ?? 40)) add('spawn-path', 'error', `the spawns of two sides are only ${m.spawnPathMin} m apart on foot`);
+  if (m.spawnPathMin < 0) add('spawn-path', 'error', 'the spawns of two sides have no walk between them');
+  else if (m.spawnPathMin < (o.minSpawnPath ?? 40)) add('spawn-path', 'error', `the spawns of two sides are only ${m.spawnPathMin} m apart on foot`);
 }
 
 function objectiveChecks(w: World, view: World, o: ValidateOpts, nodes: NavNode[], snap: Snap, inMain: (i: number) => boolean, m: Metrics, add: Add): void {
@@ -155,7 +156,12 @@ function objectiveChecks(w: World, view: World, o: ValidateOpts, nodes: NavNode[
       continue;
     }
     const seconds = dist.map((d) => Math.round(secondsAt(d[i]) * 10) / 10);
-    const ratio = seconds.length > 1 ? Math.round((seconds[0] / seconds[1]) * 100) / 100 : 1;
+    if (seconds.some((t) => !Number.isFinite(t))) {
+      m.objectivesStranded++;
+      add('objective-unreachable', 'error', `${ob.name} cannot be walked to from every side's spawns`, at);
+      continue;
+    }
+    const ratio = seconds.length > 1 && seconds[1] > 0 ? Math.round((seconds[0] / seconds[1]) * 100) / 100 : 1;
     m.objectives.push({ name: ob.name, seconds, ratio });
     if (o.fairness && (ratio < o.fairness.min || ratio > o.fairness.max)) add('objective-fair', 'error', `${ob.name} takes the sides ${seconds.join(' s and ')} s: ratio ${ratio} is outside ${o.fairness.min} to ${o.fairness.max}`, at);
   }
@@ -163,15 +169,15 @@ function objectiveChecks(w: World, view: World, o: ValidateOpts, nodes: NavNode[
 
 function pickupChecks(w: World, view: World, snap: Snap, inMain: (i: number) => boolean, m: Metrics, add: Add): void {
   m.pickupsBad = 0;
-  const bad = (p: PickupDef, why: string): void => void (m.pickupsBad++, add('pickup', 'error', `a pickup ${why}`, { x: p.x, y: p.y, z: p.z }));
+  const bad = (p: PickupDef, check: string, why: string): void => void (m.pickupsBad++, add(check, 'error', `a pickup ${why}`, { x: p.x, y: p.y, z: p.z }));
   for (const p of w.pickups) {
-    if (Math.abs(p.y - floorUnder(view, p.x, p.y, p.z)) > 0.15) bad(p, 'does not rest on a floor');
-    else if (overlapping(view, p.x, p.y + 0.31, p.z, STAND_H - 0.31)) bad(p, 'is inside a wall');
-    else if (!inMain(snap(p.x, p.y, p.z))) bad(p, 'cannot be walked to');
+    if (Math.abs(p.y - floorUnder(view, p.x, p.y, p.z)) > 0.15) bad(p, 'pickup-floor', 'does not rest on a floor');
+    else if (overlapping(view, p.x, p.y + 0.31, p.z, STAND_H - 0.31)) bad(p, 'pickup-blocked', 'is inside a wall');
+    else if (!inMain(snap(p.x, p.y, p.z))) bad(p, 'pickup-island', 'cannot be walked to');
   }
   const gap = gapMin(w.pickups);
   m.pickupMinGap = Number.isFinite(gap) ? Math.round(gap * 100) / 100 : -1;
-  if (m.pickupMinGap >= 0 && m.pickupMinGap < 2) add('pickup', 'error', `two pickups ${m.pickupMinGap} m apart`);
+  if (m.pickupMinGap >= 0 && m.pickupMinGap < 2) add('pickup-gap', 'error', `two pickups ${m.pickupMinGap} m apart`);
 }
 
 // Islands a body can still reach by jumping up from the main floor beside them: a crate top or a ledge, not a sealed room.
@@ -247,6 +253,6 @@ function geometryChecks(w: World, nodes: NavNode[], comp: Int32Array, main: numb
   if (m.ledgesTooHigh > 0) add('ledge-too-high', 'warn', `${m.ledgesTooHigh} ledges taller than a jump and a mantle (${CLIMB_MAX.toFixed(2)} m) between floor and something stranded above it`);
   m.outOfBounds = nodes.filter((n) => Math.abs(n.x) > w.half + 0.01 || Math.abs(n.z) > w.half + 0.01).length;
   if (m.outOfBounds > 0) add('out-of-bounds', 'error', `${m.outOfBounds} standable spots outside the map`);
-  m.openWallTops = openWallTops(w, nodes, mainIdx);
+  m.openWallTops = openWallTops(w, nodes, nodes.map((_, i) => i).filter((i) => comp[i] === main || perch.has(comp[i])));
   if (m.openWallTops > 0) add('wall-top', 'error', `${m.openWallTops} edge walls whose top a jump reaches and nothing caps`);
 }

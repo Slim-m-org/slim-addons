@@ -76,6 +76,8 @@ export interface RunSpec { fixed: number; from: number; to: number; alongX: bool
 export const DOOR_W = 1.5;
 export const DOOR_H = 2.4;
 export const WINDOW_SILL = 0.9;
+// Well under a crouched body, so no jump or crouch gets through a window.
+export const WINDOW_H = 0.8;
 
 // A straight wall cut by doors and windows, the way a building's walls are made.
 export function wallRun(run: RunSpec): Part {
@@ -91,7 +93,7 @@ export function wallRun(run: RunSpec): Part {
   for (const g of [...(run.gaps ?? [])].sort((p, q) => p.at - q.at)) {
     const w = g.w ?? DOOR_W;
     const bottom = g.kind === 'window' ? (g.sill ?? WINDOW_SILL) : 0;
-    const top = g.head ?? (g.kind === 'window' ? bottom + 1.2 : DOOR_H);
+    const top = g.head ?? (g.kind === 'window' ? bottom + WINDOW_H : DOOR_H);
     put(at, g.at - w / 2, 0, run.h, run.color, 'wall');
     if (bottom > 0) put(g.at - w / 2, g.at + w / 2, 0, bottom, run.color, 'sill');
     put(g.at - w / 2, g.at + w / 2, top, run.h, g.color ?? lintel, 'lintel');
@@ -148,21 +150,29 @@ export function stairs(ramp: Ramp, rail: number = PALETTE.rail): Part {
   return part([...tagged(acc.boxes, 'stairs'), ...tagged(rails, 'rail')], acc.ramps);
 }
 
-export interface DeckSpec { rect: Rect; y: number; thick: number; color: number; rail?: { color: number; h: number; gapsAt?: number[] } }
+export interface DeckSpec { rect: Rect; y: number; thick: number; color: number; rail?: { color: number; h: number; gapsAt?: Array<{ side: 'n' | 's' | 'e' | 'w'; at: number; w: number }> } }
 
-// A raised slab, with a rail round its edge when asked; people step on and off where the ramps meet it.
+// A raised slab, with a rail round its edge that leaves a gap wherever a ramp or stair meets it.
 export function deck(spec: DeckSpec): Part {
   const { rect: r } = spec;
   const boxes: Box[] = [{ ...r, y0: spec.y - spec.thick, y1: spec.y, color: spec.color, tag: 'deck' }];
   if (spec.rail) {
     const { color, h } = spec.rail;
     const w = 0.15;
-    const rail: Box[] = [
-      { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z0 + 2 * w, y0: spec.y, y1: spec.y + h, color },
-      { x0: r.x0, x1: r.x1, z0: r.z1 - 2 * w, z1: r.z1, y0: spec.y, y1: spec.y + h, color },
-      { x0: r.x0, x1: r.x0 + 2 * w, z0: r.z0, z1: r.z1, y0: spec.y, y1: spec.y + h, color },
-      { x0: r.x1 - 2 * w, x1: r.x1, z0: r.z0, z1: r.z1, y0: spec.y, y1: spec.y + h, color },
-    ];
+    const edges: Record<'n' | 's' | 'e' | 'w', { from: number; to: number; alongX: boolean; lo: number; hi: number }> = {
+      s: { from: r.x0, to: r.x1, alongX: true, lo: r.z0, hi: r.z0 + 2 * w }, n: { from: r.x0, to: r.x1, alongX: true, lo: r.z1 - 2 * w, hi: r.z1 },
+      w: { from: r.z0, to: r.z1, alongX: false, lo: r.x0, hi: r.x0 + 2 * w }, e: { from: r.z0, to: r.z1, alongX: false, lo: r.x1 - 2 * w, hi: r.x1 },
+    };
+    const rail: Box[] = [];
+    for (const [side, e] of Object.entries(edges) as Array<['n' | 's' | 'e' | 'w', (typeof edges)['n']]>) {
+      const gaps = (spec.rail.gapsAt ?? []).filter((g) => g.side === side).sort((p, q) => p.at - q.at);
+      let at = e.from;
+      for (const g of [...gaps, { at: e.to + 1, w: 0 }]) {
+        const stop = Math.min(e.to, g.at - g.w / 2);
+        if (stop - at > 0.01) rail.push(e.alongX ? { x0: at, x1: stop, z0: e.lo, z1: e.hi, y0: spec.y, y1: spec.y + h, color } : { x0: e.lo, x1: e.hi, z0: at, z1: stop, y0: spec.y, y1: spec.y + h, color });
+        at = Math.max(at, g.at + g.w / 2);
+      }
+    }
     openRails(rail, color);
     boxes.push(...tagged(rail, 'rail'));
   }

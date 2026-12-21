@@ -2,7 +2,7 @@ import { raycastWorld } from '../combat.ts';
 import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { NavNode } from '../nav.ts';
 import type { Box, World } from '../world.ts';
-import { CLIMB_MAX, EYE_STAND, FULL_COVER, HALF_COVER } from './limits.ts';
+import { EYE_STAND, FULL_COVER, HALF_COVER, WALL_SAFE } from './limits.ts';
 
 const solid = (b: Box): boolean => !b.pane && !b.hidden && !b.open && !b.ramp;
 const RAYS = 32;
@@ -86,16 +86,16 @@ export function asymmetric(w: World, kind: keyof typeof IMAGE): { cells: number;
   return { cells, mismatched };
 }
 
-// A wall on the edge whose top a jump from the floor beside it reaches, with nothing over it to stop a body: a way out of the map.
+// A wall (a box running out past the field edge) shorter than WALL_SAFE above a spot a body can stand (main floor or a perch), with nothing over it to stop a body: a way out of the map.
 export function openWallTops(w: World, nodes: NavNode[], pool: number[]): number {
-  const edge = (b: Box): boolean => solid(b) && b.y1 > 1 && (b.x0 >= w.half - 0.01 || b.x1 <= -w.half + 0.01 || b.z0 >= w.half - 0.01 || b.z1 <= -w.half + 0.01);
+  const edge = (b: Box): boolean => solid(b) && b.y1 > 1 && (b.x1 > w.half + 0.01 || b.x0 < -w.half - 0.01 || b.z1 > w.half + 0.01 || b.z0 < -w.half - 0.01);
   const flagged = new Set<Box>();
   for (const i of pool) {
     const n = nodes[i];
-    if (Math.abs(n.x) < w.half - 3.5 && Math.abs(n.z) < w.half - 3.5) continue;
+    if (Math.abs(n.x) < w.half - 5 && Math.abs(n.z) < w.half - 5) continue;
     const near = w.query(n.x - 1.4, n.z - 1.4, n.x + 1.4, n.z + 1.4);
     for (const b of near) {
-      if (!edge(b) || b.y1 <= n.y || b.y1 - n.y > CLIMB_MAX + 0.1) continue;
+      if (!edge(b) || b.y1 <= n.y || b.y1 - n.y >= WALL_SAFE) continue;
       if (!near.some((c) => c.pane && c.y0 < b.y1 && c.x0 <= b.x1 && c.x1 >= b.x0 && c.z0 <= b.z1 && c.z1 >= b.z0)) flagged.add(b);
     }
   }

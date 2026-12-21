@@ -1,7 +1,7 @@
 import { buildForest } from '../forest.ts';
 import { buildYard } from '../yard.ts';
 import { buildStation } from '../survival/map.ts';
-import { activateLayout, EXIT_PAD, FROSTLINE_MAP, insideOf, OPENINGS, SQUARE_MAP } from '../survival/layout.ts';
+import { FROSTLINE_MAP, insideOf, layoutOf, SQUARE_MAP } from '../survival/layout.ts';
 import { buildWorld, type Spawn, type World } from '../world.ts';
 import { ATTACK_SPAWNS, buildGate, DEFEND_SPAWNS, SITES } from '../bomb/map.ts';
 import type { Objective, RuleSet, Symmetry } from './spec.ts';
@@ -29,9 +29,9 @@ export interface MapDef {
 }
 
 const survivalSites = (id: number): Objective[] => {
-  activateLayout(id);
-  const pad = EXIT_PAD;
-  return [...OPENINGS.map((o) => ({ name: `opening ${o.id}`, x: insideOf(o, 1.35)[0], y: 0, z: insideOf(o, 1.35)[1], kind: 'opening' as const })), { name: 'exit pad', x: pad.x, y: 0, z: pad.z, kind: 'pad' as const }];
+  const { openings, exitPad } = layoutOf(id);
+  const inside = openings.map((o) => ({ o, at: insideOf(o, 1.35) }));
+  return [...inside.map(({ o, at }) => ({ name: `opening ${o.id}`, x: at[0], y: 0, z: at[1], kind: 'opening' as const })), { name: 'exit pad', x: exitPad.x, y: 0, z: exitPad.z, kind: 'pad' as const }];
 };
 
 export const REGISTRY: readonly MapDef[] = [
