@@ -75,7 +75,7 @@ try {
           await sleep(120);
           const f = `${OUT}/cells/camo-q${q}-w${w}-c${c}.png`;
           await a.shot(f);
-          execFileSync('magick', [f, '-crop', '500x290+460+250', '+repage', f]);
+          execFileSync('magick', [f, '-crop', '600x330+360+210', '+repage', f]);
           label(f, `camo ${c}`);
           cells.push(f);
         }
