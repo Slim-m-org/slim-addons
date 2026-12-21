@@ -60,10 +60,14 @@ const onOuterSide = (b: { x0: number; x1: number; z0: number; z1: number }, side
   return Math.sign(o) === side && Math.abs(o) > 18;
 };
 
+// A window is up to 0.55 wide and its trim a little more, so it keeps out of a bay it would reach into.
+const WINDOW_REACH = 0.8;
+
 // Windows keep out of the bays that carry the marks of a house.
 const scarred = (b: { x0: number; x1: number; z0: number; z1: number }) => (t: number, side: -1 | 1): boolean => {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0;
-  return hasScar(alongX, Math.round((alongX ? b.z0 + b.z1 : b.x0 + b.x1) * 5), Math.round(Math.floor(t / 6)), side);
+  const fixed = Math.round((alongX ? b.z0 + b.z1 : b.x0 + b.x1) * 5);
+  return [t - WINDOW_REACH, t, t + WINDOW_REACH].some((u) => hasScar(alongX, fixed, Math.floor(u / 6), side));
 };
 
 function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
@@ -76,8 +80,8 @@ function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
       trimAt(b, 0.08, b.y1 - 0.12, b.y1 + 0.08, 0x6f655a);
       trimAt(b, 0.05, 0, 0.5, 0x5a5248);
       if (b.y1 - b.y0 > 4) {
-        battlements(p, b, rnd);
-        for (const side of [-1, 1] as const) rampartFace(p, b, side, onOuterSide(b, side));
+        battlements(p, b);
+        for (const side of [-1, 1] as const) if (!onOuterSide(b, side)) rampartFace(p, b, side);
       }
     } else if (b.color === KIND.wall) {
       const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.5);
@@ -88,13 +92,15 @@ function walls(p: Parts, world: World, rnd: () => number, style: Style): void {
       trimAt(b, 0.06, 0, 1.1, look ? 0x4a4038 : 0x5a5044);
       trimAt(b, 0.08, 1.1, 1.2, 0x3a322c);
       if (b.y1 - b.y0 > 3 && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3.5) {
-        timber(p, b, trim);
         const tall = b.y0 < 0.1 && b.y1 > 6;
         const pane = home || !tall ? {} : { pool: BLIND, blind: scarred(b) };
         openings(p, b, rnd, trim, 0, pane);
         if (tall) openings(p, b, upstairs, trim, 1, pane);
         if (tall && !home) for (const side of [-1, 1] as const) ghostFace(p, b, side);
-        else wallDressing(p, b, rnd);
+        else {
+          timber(p, b, trim);
+          wallDressing(p, b, rnd);
+        }
       }
     } else if (b.color === KIND.lintel) {
       const home = houseAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.6);

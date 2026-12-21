@@ -1,3 +1,4 @@
+import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import { SQ_WALL_H } from '../survival/square.ts';
 import { blk, cellHash, type Slab } from './squaredetail.ts';
 import type { Parts } from './night/kit.ts';
@@ -7,6 +8,8 @@ const BAY = 6;
 const PAPER = [0x7c6a58, 0x6b7466, 0x7a5f5a, 0x626b78, 0x84775a];
 const SOOT = 0x1d1916;
 const BRICK = 0x7a4a3c;
+// How far a pilaster stands off the wall: more and a shot at the wall foot meets a drawn face that is not solid.
+const PILASTER = 0.07;
 
 interface Frame { alongX: boolean; from: number; to: number; mid: number; half: number }
 
@@ -43,36 +46,40 @@ export function ghostFace(p: Parts, b: Slab, side: -1 | 1): void {
     onFace(p, f, side, u0, u1, 3.28, 3.34, 0.04, 0x3a2c20);
     const flue = u0 + (u1 - u0) * (0.3 + (h % 3) * 0.2);
     onFace(p, f, side, flue, flue + 0.55, 0.3, SQ_WALL_H - 0.4, 0.03, SOOT);
-    onFace(p, f, side, flue - 0.15, flue + 0.7, 0.3, 1.1, 0.03, 0x2a2520);
-    for (let i = 0; i < 5; i++) onFace(p, f, side, u0 + i * 0.5, u0 + i * 0.5 + 0.5, 5.4 + i * 0.4 - (h % 3) * 0.3, 5.9 + i * 0.4 - (h % 3) * 0.3, 0.04, BRICK);
+    onFace(p, f, side, flue - 0.15, flue + 0.7, 0.3, 1.1, 0.045, 0x2a2520);
+    for (let i = 0; i < 5; i++) {
+      const y0 = 5.4 + i * 0.4 - (h % 3) * 0.3;
+      onFace(p, f, side, u0 + i * 0.5, u0 + i * 0.5 + 0.5, y0, Math.min(SQ_WALL_H - 0.1, y0 + 0.5), 0.04, BRICK);
+    }
   }
 }
 
-// An old town wall: a buttress every bay on its outside, stone bands, and a blind arch between some of them.
-export function rampartFace(p: Parts, b: Slab, side: -1 | 1, outer: boolean): void {
+// An old town wall seen from the square: a pilaster at each bay's edge, a stone band, and a blind arch between the pilasters.
+export function rampartFace(p: Parts, b: Slab, side: -1 | 1): void {
   const f = frameOf(b);
   const fixed = Math.round(f.mid * 10);
-  const out = 0.09;
-  for (let a = Math.floor(f.from / BAY) * BAY; a < f.to; a += BAY) {
-    const c = a + BAY / 2;
-    if (outer && c - 0.5 > f.from && c + 0.5 < f.to) {
-      onFace(p, f, side, c - 0.45, c + 0.45, 0, SQ_WALL_H - 1.2, out, 0x6e7078);
-      onFace(p, f, side, c - 0.55, c + 0.55, SQ_WALL_H - 1.4, SQ_WALL_H - 1.2, out, 0x8a8c92);
+  for (let a = Math.floor(f.from / BAY) * BAY; a <= f.to; a += BAY) {
+    const u0 = Math.max(a - 0.4, f.from);
+    const u1 = Math.min(a + 0.4, f.to);
+    if (u1 - u0 > 0.3) {
+      onFace(p, f, side, u0, u1, 0, SQ_WALL_H - 0.3, PILASTER, 0x6e7078);
+      onFace(p, f, side, u0 - 0.1, u1 + 0.1, SQ_WALL_H - 0.5, SQ_WALL_H - 0.3, PILASTER + 0.015, 0x8a8c92);
     }
-    const u0 = Math.max(a + 1.1, f.from + 0.4);
-    const u1 = Math.min(a + BAY - 1.1, f.to - 0.4);
-    if (u1 - u0 > 1.6 && cellHash(a, fixed + side) % 3 !== 0) {
-      onFace(p, f, side, u0, u1, 0.6, 3.6, 0.015, 0x4d5057);
-      onFace(p, f, side, u0 + 0.12, u1 - 0.12, 0.6, 3.4, 0.03, 0x34373d);
+    const c0 = Math.max(a + 1.1, f.from + 0.4);
+    const c1 = Math.min(a + BAY - 1.1, f.to - 0.4);
+    if (c1 - c0 > 1.6 && cellHash(a, fixed + side) % 3 !== 0) {
+      onFace(p, f, side, c0, c1, 0.6, 3.6, 0.015, 0x4d5057);
+      onFace(p, f, side, c0 + 0.12, c1 - 0.12, 0.6, 3.4, 0.03, 0x34373d);
     }
   }
   onFace(p, f, side, f.from, f.to, 3.0, 3.14, 0.08, 0x8a8c92);
 }
 
 // The top of a town wall: a row of merlons, some of them broken off.
-export function battlements(p: Parts, b: Slab, rnd: () => number): void {
+export function battlements(p: Parts, b: Slab): void {
   const f = frameOf(b);
-  const t = (f.half + 0.06) * 2;
+  const rnd = mulberry32(Math.round(f.mid * 100 + f.from));
+  const t = f.half * 2;
   for (let u = f.from + 0.3; u < f.to - 1; u += 2.2) {
     if (rnd() < 0.22) continue;
     const w = 1 + rnd() * 0.3;
