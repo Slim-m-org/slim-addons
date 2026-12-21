@@ -33,7 +33,7 @@ import { QUALITY, Renderer3D } from './render/scene3d.ts';
 import { Session, type ScoreRow, type SessionFx } from './session.ts';
 import { GearHud, type Threat } from './ui/gearhud.ts';
 import { LUNGE_SEEK } from './melee.ts';
-import { swingTrace, traceRay, type Trace, type TraceScene } from './shottrace.ts';
+import { swingTrace, traceRay, tracerStart, type Trace, type TraceScene } from './shottrace.ts';
 import { Feedback } from './ui/feedback.ts';
 import { DamageArcs, DamageNumbers, KillLine } from './ui/hitextras.ts';
 import { LadderHud, LadderWatch } from './ui/ladderhud.ts';
@@ -355,10 +355,7 @@ function onShot(rec: ShotRec, mine: boolean): void {
   let from = o;
   if (mine) {
     const f = dirFrom(yaw, pitch);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
-    const side = 0.07 * (1 - session.me.aim);
-    from = [o[0] + f[0] * 0.8 + rx * side, o[1] + f[1] * 0.8 - 0.07, o[2] + f[2] * 0.8 + rz * side];
+    from = tracerStart(o, yaw, pitch, session.me.aim);
     if (!w.melee) r.fx.puff(from, [f[0] * 1.5, f[1] * 1.5 + 0.3, f[2] * 1.5], 0.1, 0.35, [0.75, 0.74, 0.72], w.damage < 30 && w.pellets === 1 ? 0.1 : 0.28);
   } else if (rec.w !== SENTRY_GUN) {
     const shooter = views.find((v) => v.slot === rec.slot);
@@ -826,7 +823,7 @@ function frame(nowMs: number): void {
     { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: w.mag - me.mag[me.weapon], dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.steadiness()), fovNow);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
   updateHud(w.name);
   bomb.frameUpdate({ views, eye: { x: cam.x, z: cam.z, yaw: cam.yaw }, project: (x, y, z) => r.project(x, y, z), playing: started && !ui.overlayVisible(), showBoard: showScore && session.match.phase === 0 });
   updateStreakHud(cam.yaw, nowMs);

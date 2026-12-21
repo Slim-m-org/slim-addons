@@ -176,11 +176,10 @@ export function pelletDirs(yaw: number, pitch: number, seed: number, w: WeaponDe
 }
 
 // How far from the crosshair a shot may land, in degrees, before the weapon's own spread. The crosshair draws the same number.
-export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean, steady = 1): number {
-  const drift = (w.breath ?? 0) * aim * (1 - steady);
+export function looseness(w: WeaponDef, aim: number, speed: number, onGround: boolean): number {
   const hip = w.hipDeg * (onGround ? 1 - aim : 1);
   const move = w.moveDeg * (Math.min(1, speed / SPRINT) * (1 - 0.7 * aim) + (onGround ? 0 : 1));
-  return hip + move + drift;
+  return hip + move;
 }
 
 // A swing lands on whatever is near the line of sight, so it is tested along a small cross of rays and counted once.
@@ -232,6 +231,12 @@ export function breathSteady(aimedFor: number): number {
   if (aimedFor <= 0.2) return 0;
   if (aimedFor < BREATH_SETTLE) return (aimedFor - 0.2) / (BREATH_SETTLE - 0.2);
   return aimedFor < BREATH_SETTLE + BREATH_HOLD ? 1 : Math.max(0, 1 - (aimedFor - BREATH_SETTLE - BREATH_HOLD) / 1.2);
+}
+
+// Where a scoped weapon's sight has wandered to, in radians (yaw, pitch): the view itself moves, so the reticle and the shot never part.
+export function breathSway(w: WeaponDef, aim: number, steady: number, clock: number): [number, number] {
+  const amp = (((w.breath ?? 0) * aim * (1 - steady)) * Math.PI) / 180;
+  return [amp * Math.sin(clock * 2.3 + 0.6), amp * Math.sin(clock * 1.7)];
 }
 
 // Scales a shot's kick for the handling the weapon asks for: a settled trigger, or a measured pace.

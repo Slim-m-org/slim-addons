@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANVIL, HUSH, breathSteady, cadence, kickScale, looseness, LMG, MARKSMAN, PISTOL, SMG, SNIPER, SPINDLE, TRIAD, WEAPONS } from '../src/combat.ts';
+import { ANVIL, HUSH, breathSteady, breathSway, cadence, kickScale, looseness, LMG, MARKSMAN, PISTOL, SMG, SNIPER, SPINDLE, TRIAD, WEAPONS } from '../src/combat.ts';
 import { SIM_DT } from '../src/consts.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { WEAPON_LINES } from '../src/ui/start.ts';
@@ -51,9 +51,11 @@ test('the longbow drifts until the breath is held, holds for a few seconds, then
   assert.equal(breathSteady(0), 0);
   assert.equal(breathSteady(1), 1);
   assert.ok(breathSteady(6) < 0.2);
-  assert.ok(looseness(w, 1, 0, true, 0) > looseness(w, 1, 0, true, 1) + 1);
-  assert.equal(looseness(w, 0, 0, true, 0), looseness(w, 0, 0, true, 1), 'drift only matters through the scope');
-  assert.equal(looseness(WEAPONS[0], 1, 0, true, 0), looseness(WEAPONS[0], 1, 0, true, 1), 'other guns do not drift');
+  const [yaw, pitch] = breathSway(w, 1, 0, 1.3);
+  assert.ok(Math.hypot(yaw, pitch) > 0.005, 'an unsteady scope wanders');
+  assert.equal(Math.abs(breathSway(w, 1, 1, 1.3)[0]), 0, 'a held breath is still');
+  assert.equal(Math.abs(breathSway(w, 0, 0, 1.3)[0]), 0, 'drift only matters through the scope');
+  assert.equal(Math.abs(breathSway(WEAPONS[0], 1, 0, 1.3)[0]), 0, 'other guns do not drift');
 });
 
 test('a player aiming the longbow steadies after a moment and loses it on letting go', () => {
