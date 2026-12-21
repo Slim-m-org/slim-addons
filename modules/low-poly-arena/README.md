@@ -35,13 +35,13 @@ The host's page can run bots, so there is something to play alone.
   A quick melee with a gun in hand counts as a kill there but gives no level.
 - Killstreak rewards at 3, 5 and 8 kills in free for all and team deathmatch: radar, supply drop, guard sentry.
 - Two grenades per life, and lifetime stats with a leaderboard for the space.
-- A choice of main gun (rifle, SMG, Triad burst rifle, marksman rifle, Spindle, LMG) and sidearm (Scatter shotgun, pistol, Anvil revolver, Hush crossbow, blade) in free for all and team deathmatch.
-  Scatter kills with one blast inside about 6 m and loses badly past 12 m.
-  Triad fires three shot bursts, Anvil kills in two hits and kicks hard, Hush is silent and a head shot kills, Spindle starts slow and spins up the longer you hold it.
+- A choice of main gun (7.62 assault rifle, 9mm SMG, 5.56 burst carbine, 7.62 marksman rifle, rotary chaingun, belt-fed LMG) and sidearm (12-gauge pump, 9mm pistol, .50 hand cannon, crossbow, combat knife) in free for all and team deathmatch.
+  The pump kills with one blast inside about 6 m and loses badly past 12 m.
+  The burst carbine fires three shot bursts, the hand cannon kills in two hits and kicks hard, the crossbow is silent and a head shot kills, the chaingun starts slow and spins up the longer you hold it.
 - A quick melee with any weapon.
 - Shared choices: with more than one person in the game, a new map, mode or bot setting is put to a vote.
 - Bots in three skill levels, which use ramps and ziplines.
-- A Longbow sniper in the forest, with a 4x and 8x scope; a head shot kills.
+- A .338 bolt sniper in the forest, with a 4x and 8x scope; a head shot kills.
 - Health and ammo pickups, a kill feed, a Tab scoreboard, an end screen and an automatic restart.
 - Weapon camos: twelve unlocked by lifetime kills (four bot kills count as one), and eight from one free crate a day, with the odds shown in the menu.
   The camo you pick shows on your gun and on what other players see in your hands. Nothing is bought.

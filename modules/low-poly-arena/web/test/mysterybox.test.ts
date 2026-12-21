@@ -53,7 +53,7 @@ test('the prompt at the crate offers, waits, then names the gun, what it replace
   const ask = (): NonNullable<ReturnType<typeof promptFor>> => {
     const f = sv.frame();
     sv.doors = 255;
-    return promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y }, f.players[0], f, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0)!;
+    return promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y }, f.players[0], f, sv.useState(), () => 'Ada', '7.62 Assault Rifle', 0)!;
   };
   p.points = 5000;
   assert.equal(ask().price, 900);
@@ -61,9 +61,9 @@ test('the prompt at the crate offers, waits, then names the gun, what it replace
   assert.deepEqual([ask().key, ask().price], ['', null], 'nothing to press while it picks');
   Object.assign(p, { box: 16, boxT: 8, owned: 1 | (1 << 4) });
   const held = ask();
-  assert.equal(held.action, 'Take the Comet');
+  assert.equal(held.action, 'Take the .50 Heavy Rifle');
   assert.equal(held.price, null, 'it is paid already');
-  assert.equal(held.why, 'swaps your VX-7 Rifle');
+  assert.equal(held.why, 'swaps your 7.62 Assault Rifle');
   assert.match(held.about!, /Walk away to leave it, 8 s/);
 });
 
@@ -73,7 +73,7 @@ test('every perk bench says what its perk does', () => {
   sv.doors = 255;
   for (const s of STATIONS.filter((o) => o.kind === 'bench')) {
     const f = sv.frame();
-    const said = promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y }, f.players[0], f, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+    const said = promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y }, f.players[0], f, sv.useState(), () => 'Ada', '7.62 Assault Rifle', 0);
     assert.equal(said?.about, UPGRADES[s.item].text);
   }
 });

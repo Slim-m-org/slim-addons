@@ -2,7 +2,7 @@ import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { BLADE, cadence, damageAt, eyeHeight, lineOfSight, loadedBy, MELEE, pelletDirs, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, cadence, damageAt, eyeHeight, lineOfSight, loadedBy, MELEE, MELEE_KINDS, pelletDirs, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
 import { BACKSTAB_DAMAGE, swingTarget } from './meleehit.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
@@ -673,7 +673,7 @@ export class Host {
     if (ent.seen.length > 24) ent.seen.shift();
     const w = WEAPONS[claim.w];
     // The blade and the quick strike are one pair of hands.
-    const tat = Math.max(w.melee ? Math.max(ent.fireTat[BLADE], ent.fireTat[MELEE], ent.fireTat[STAB]) : ent.fireTat[claim.w], this.t);
+    const tat = Math.max(w.melee ? Math.max(...MELEE_KINDS.map((k) => ent.fireTat[k])) : ent.fireTat[claim.w], this.t);
     const slack = w.melee ? MELEE_SLACK_MS : cadence(w) > 0.5 ? SLOW_GUN_SLACK_MS : FIRE_SLACK_MS;
     const o: [number, number, number] = [claim.o[0] / 100, claim.o[1] / 100, claim.o[2] / 100];
     const eye = { x: ent.body.x, y: ent.body.y + eyeHeight(ent.body.crouch), z: ent.body.z };
@@ -700,7 +700,7 @@ export class Host {
     ent.row = row;
     ent.lastFire[claim.w] = this.t;
     const gap = w.spool ? shotGap(w, row, 0) : cadence(w);
-    for (const i of w.melee ? [BLADE, MELEE, STAB] : [claim.w]) ent.fireTat[i] = tat + gap * 1000 * 0.8;
+    for (const i of w.melee ? MELEE_KINDS : [claim.w]) ent.fireTat[i] = tat + gap * 1000 * 0.8;
     this.stats.shotsAccepted++;
     this.shots.push({ slot: ent.slot, w: claim.w, o: claim.o, yaw: claim.yaw, pitch: claim.pitch, seed: claim.seed });
     this.resolveShot(ent, o, claim.yaw / SHOT_ANGLE, claim.pitch / SHOT_ANGLE, claim.seed, claim.w, claim.at);

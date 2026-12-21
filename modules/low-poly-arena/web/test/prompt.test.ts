@@ -30,7 +30,7 @@ function setup(): { ask: (x: number, z: number, points: number) => ReturnType<ty
     const f = sv.frame();
     const me = f.players[0];
     const use = sv.useState();
-    return promptFor({ x, z, y: STATIONS.find((s) => Math.hypot(s.x - x, s.z - z) < 1)?.y ?? 0 }, me, f, use, () => 'Ada', 'VX-7 Rifle', 0);
+    return promptFor({ x, z, y: STATIONS.find((s) => Math.hypot(s.x - x, s.z - z) < 1)?.y ?? 0 }, me, f, use, () => 'Ada', '7.62 Assault Rifle', 0);
   };
   return { ask, sv };
 }
@@ -97,7 +97,7 @@ test('the generator says what it does, what needs it says so, and the crate and 
 
 test('a wall for a blade you own never offers ammunition', () => {
   const { ask, sv } = setup();
-  const wall = STATIONS.find((s) => s.kind === 'wall' && s.label === 'Kestrel Blade');
+  const wall = STATIONS.find((s) => s.kind === 'wall' && WEAPONS[s.item].name === 'Combat Knife');
   if (!wall) return;
   const p = [...sv.players.values()][0];
   p.owned |= 1 << wall.item;
@@ -116,7 +116,7 @@ test('a trap says it needs power while the generator is off', () => {
   const f = sv.frame();
   f.power = 0;
   const me = f.players[0];
-  const got = promptFor({ x: trap.x - Math.sin(trap.yaw) * 0.9, z: trap.z - Math.cos(trap.yaw) * 0.9, y: 0 }, me, f, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+  const got = promptFor({ x: trap.x - Math.sin(trap.yaw) * 0.9, z: trap.z - Math.cos(trap.yaw) * 0.9, y: 0 }, me, f, sv.useState(), () => 'Ada', '7.62 Assault Rifle', 0);
   assert.equal(got?.why, 'needs power');
   assert.equal(got?.ok, false);
 });
@@ -129,7 +129,7 @@ test('the lanterns and the rope say what is left to do, and nothing once the bel
   const lantern = quest.find((s) => s.item === 1)!;
   const me = sv.frame().players[0];
   const say = (s: (typeof quest)[number], over: object): ReturnType<typeof promptFor> =>
-    promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y ?? 0 }, me, { ...sv.frame(), ...over }, sv.useState(), () => 'Ada', 'VX-7 Rifle', 0);
+    promptFor({ x: s.x - Math.sin(s.yaw) * 0.9, z: s.z - Math.cos(s.yaw) * 0.9, y: s.y ?? 0 }, me, { ...sv.frame(), ...over }, sv.useState(), () => 'Ada', '7.62 Assault Rifle', 0);
   assert.equal(say(lantern, { power: 0 })?.why, 'needs power');
   assert.equal(say(lantern, { power: 1 })?.ok, true);
   assert.equal(say(lantern, { power: 1, lanterns: 1 }), null);
@@ -152,5 +152,5 @@ test('a gun that takes the place of another says which one goes', () => {
   p.owned = 1;
   assert.equal(ask(at[0], at[1], 9000)!.why, null);
   p.owned = 1 | (1 << other);
-  assert.equal(ask(at[0], at[1], 9000)!.why, 'swaps your VX-7 Rifle');
+  assert.equal(ask(at[0], at[1], 9000)!.why, 'swaps your 7.62 Assault Rifle');
 });

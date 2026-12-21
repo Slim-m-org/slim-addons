@@ -1,4 +1,4 @@
-import { PISTOL } from '../combat.ts';
+import { PISTOL, RIFLE } from '../combat.ts';
 import { PALETTE, type Spawn, type World } from '../world.ts';
 import { barrier, container, crate, merge, perimeter, pillar, solidBlocksOf, solidFromOpen, isOpenIn, stack, type Part, type Rect } from '../mapkit/parts.ts';
 import { compile } from '../mapkit/spec.ts';
@@ -80,7 +80,7 @@ export const HALL: Rect = { x0: 29, x1: 35, z0: -2, z1: 6 };
 export function buildGate(): World {
   const hall: Part = { boxes: [{ ...HALL, y0: 3.6, y1: 4.0, color: PALETTE.gantry, tag: 'roof' }], ramps: [] };
   return compile({
-    rules: { id: BOMB_MAP, name: 'Quarry Gate', loadout: [0, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2 },
+    rules: { id: BOMB_MAP, name: 'Quarry Gate', loadout: [RIFLE, PISTOL], scoreLimit: 999, matchMs: 3600000, duel: false, sight: 70, spawnFar: 30, navSpacing: 2, navHalf: H - 2 },
     half: H,
     parts: [perimeter(H, WALL_H, 1.5, PALETTE.wall), solidFromOpen(OPEN, H, BLOCK_H, PALETTE.bunker), hall, cover()],
     spawns: [...ATTACK_SPAWNS, ...DEFEND_SPAWNS],

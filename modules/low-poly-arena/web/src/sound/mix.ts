@@ -1,5 +1,8 @@
 // Every level of the mix in one place, so a test can measure what the player hears at the default settings.
 
+import { BLADE, MELEE, STAB } from '../combat.ts';
+import { SPECS } from '../weapons/specs.ts';
+
 export const DEFAULT_VOLUME = 0.7;
 export const DEFAULT_AMBIENCE = 0.5;
 
@@ -17,10 +20,10 @@ export const BEDS: BedSpec[][] = [
 export const DUCK = { depth: 0.3, attack: 0.04, hold: 0.7, release: 0.5 };
 
 // Own weapons first, by weapon index: each lands near the same punch once rendered.
-export const SHOT_GAIN = [0.66, 0.72, 0.78, 0.58, 0.72, 0.66, 0.7, 0.85, 0.66, 0.9, 0.95, 0.7, 0.92, 0.7, 0.8, 0.74, 0.82, 0.68];
+export const SHOT_GAIN: number[] = SPECS.map((s) => s.mix.gain);
 
 // The sound a weapon's shot is made of: the quick strike is a swing of the arm.
-export const shotName = (weapon: number): string => (weapon === 9 ? 'swing' : weapon === 10 ? 'shot7' : `shot${weapon}`);
+export const shotName = (weapon: number): string => (weapon === MELEE ? 'swing' : weapon === STAB ? `shot${BLADE}` : `shot${weapon}`);
 
 // The smack of a strike that lands.
 export const THWACK_GAIN = 0.8;

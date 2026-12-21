@@ -1,9 +1,11 @@
-import { ANVIL, BLADE, HUSH, MELEE, SNIPER, SPINDLE, TRIAD, WEAPONS } from './combat.ts';
+import { BLADE, MELEE, SPINDLE, WEAPONS } from './combat.ts';
 import { render, SOUNDS, takesOf } from './sound/bank.ts';
 import { BEDS, DEFAULT_AMBIENCE, DEFAULT_VOLUME, DUCK, LIMITER, SHOT_GAIN, shotName, STEP_OTHER, STEP_OWN } from './sound/mix.ts';
 import { aliasOf, FALLBACK } from './sound/aliases.ts';
 import { Loops } from './sound/loops.ts';
-import { reloadPlan } from './sound/reload.ts';
+import { Pending } from './sound/pending.ts';
+import { drawCue, reloadCues, shotCues } from './weapons/phases.ts';
+import { SPECS } from './weapons/specs.ts';
 import { behindOpen, hallOf } from './sound/place.ts';
 import { Samples } from './sound/samples.ts';
 import { bindCues } from './sound/cues.ts';
@@ -35,8 +37,6 @@ export interface Voice { src: AudioBufferSourceNode; stop: (fade?: number) => vo
 
 const MAX_VOICES = 56;
 const REAL_SOUND = 343;
-const SHOT_NEAR: Record<number, number> = { 1: 10, 2: 26, 5: 18, 6: 12, 11: 8, 12: 14, 13: 3.5, 14: 10 };
-const ECHO: Record<number, number> = { [SNIPER]: 0.75, [ANVIL]: 0.6 };
 const ACTION = /^(shot|boom|hit|head|kill|armor|foe|hurt|thwack|swing|sv-(strike|slam|burst)|zm-die)/;
 
 export class Audio3 {
@@ -61,7 +61,8 @@ export class Audio3 {
   private birdLeft = 3;
   private heartLeft = 0;
   private stepAt = 0;
-  private reloading: AudioBufferSourceNode[] = [];
+  private readonly reloading = new Pending<AudioBufferSourceNode>();
+  private readonly acting = new Pending<AudioBufferSourceNode>();
   private spinRun = 0;
   private spinLast = 0;
   private zipVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -388,17 +389,12 @@ export class Audio3 {
 
   shot(weapon: number, at: Spot | null, muffled: boolean): void {
     const d = at ? this.distance(at) : 0;
-    const gain = SHOT_GAIN[weapon] ?? 0.6;
-    const near = SHOT_NEAR[weapon] ?? (weapon === BLADE || weapon === MELEE ? 3 : 7);
+    const spec = SPECS[weapon];
     // A rifle heard across the valley arrives after the bullet does.
-    const spin = weapon === SPINDLE ? this.spinUp() : 1;
-    this.play(shotName(weapon), { at: at ?? undefined, gain, near, muffled: muffled && d > 6, echo: ECHO[weapon] ?? 0.4, delay: weapon === SNIPER ? d / REAL_SOUND : 0, rate: spin });
+    const spin = spec.spools ? this.spinUp() : 1;
+    this.play(shotName(weapon), { at: at ?? undefined, gain: spec.mix.gain, near: spec.mix.near, muffled: muffled && d > 6, echo: spec.mix.echo, delay: spec.mix.late ? d / REAL_SOUND : 0, rate: spin });
     if (at || weapon === BLADE || weapon === MELEE) return;
-    if (weapon === 1) this.play('pump', { gain: 0.4, delay: 0.2, echo: 0.1 });
-    if (weapon === SNIPER) this.play('bolt', { gain: 0.36, delay: 0.36, echo: 0.1 });
-    if (weapon === HUSH) this.play('rack', { gain: 0.3, delay: 0.3, echo: 0.1 });
-    if (weapon === ANVIL || weapon === SPINDLE || weapon === HUSH || weapon === 1) return;
-    this.play('brass', { gain: 0.1, delay: (weapon === 0 || weapon === TRIAD ? 0.42 : 0.75) + Math.random() * 0.15, echo: 0.15 });
+    for (const cue of shotCues(spec)) this.acting.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at + (cue.sound === 'brass' ? Math.random() * 0.15 : 0), echo: cue.sound === 'brass' ? 0.15 : 0.1 }));
   }
 
   // The spindle climbs in pitch as it spools up and drops back when it has been quiet.
@@ -413,21 +409,25 @@ export class Audio3 {
   reload(weapon: number, secs: number, shells = 0): void {
     if (weapon === BLADE) return;
     this.cancelReload();
-    for (const [name, k, gain] of reloadPlan(weapon, secs, shells)) {
-      const src = this.play(name, { gain, delay: k * secs, echo: 0.08 });
-      if (src) this.reloading.push(src);
-    }
+    for (const cue of reloadCues(SPECS[weapon].reload, secs, shells, WEAPONS[weapon].shell ?? 0)) this.reloading.add(this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.08 }));
+  }
+
+  // The weapon in hand changed: nothing of the old one's reload or action may still sound, and the new one is heard coming up.
+  drawn(weapon: number): void {
+    this.silenceGun();
+    const cue = drawCue(SPECS[weapon], WEAPONS[weapon].draw ?? 0.35);
+    this.play(cue.sound, { gain: cue.gain, delay: cue.at, echo: 0.05 });
   }
 
   // A shot into a one-at-a-time reload leaves the rounds still to come unloaded.
+  // Everything scheduled for the gun in hand, called off.
+  silenceGun(): void {
+    this.reloading.stopAll();
+    this.acting.stopAll();
+  }
+
   cancelReload(): void {
-    for (const src of this.reloading.splice(0)) {
-      try {
-        src.stop();
-      } catch {
-        // Already finished.
-      }
-    }
+    this.reloading.stopAll();
   }
 
   impact(kind: 'stone' | 'metal' | 'wood' | 'earth' | 'body', at: Spot): void {
