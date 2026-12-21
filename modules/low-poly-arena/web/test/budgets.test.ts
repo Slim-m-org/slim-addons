@@ -4,7 +4,7 @@ import { instanceOf, MAP_COUNT } from '../src/maps.ts';
 import { LOOKS, finishOf } from '../src/render/looks.ts';
 import { MapMaterials } from '../src/render/materials.ts';
 import { buildMap } from '../src/render/mapmesh.ts';
-import { paintGeometry } from '../src/render/paint.ts';
+import { contactDecal, paintGeometry } from '../src/render/paint.ts';
 import { buildYardMesh } from '../src/render/yardmesh.ts';
 import { LIGHT_BUDGET } from '../src/render/night/lights.ts';
 import { FROSTLINE_MAP as FROSTLINE, SQUARE_MAP as SQUARE, layoutOf } from '../src/survival/layout.ts';
@@ -24,6 +24,8 @@ const CEILING: Array<{ dull: number; metal: number; glow: number }> = [
 // Painting may add this share of triangles, and may take this long a map under a loaded test run; the real cost is about 50 ms.
 const MAX_GROWTH = 0.15;
 const MAX_PAINT_MS = 1500;
+// The contact decal is its own mesh, so it counts separately, as a share of the map's triangles.
+const MAX_BAND = 0.1;
 
 const tris = (g: { getAttribute(n: string): { count: number } }): number => g.getAttribute('position').count / 3;
 
@@ -43,16 +45,19 @@ for (let id = 0; id < MAP_COUNT; id++) {
     assert.ok(got.dull > 1000, 'a map with no walls is a broken build');
     const grew = (dull.added + metal.added) / 3 / (tris(raw.dull) + tris(raw.metal));
     assert.ok(grew <= MAX_GROWTH, `painting added ${(grew * 100).toFixed(1)}% triangles`);
+    const decal = contactDecal(world, finish);
+    const bandTris = decal ? tris(decal) : 0;
+    assert.ok(bandTris / (tris(raw.dull) + tris(raw.metal)) <= MAX_BAND, `the contact decal is ${bandTris} triangles`);
     assert.ok(ms < MAX_PAINT_MS, `painting took ${ms.toFixed(0)} ms`);
   });
 }
 
-test('a map is three materials, and the detail switch does not add any', () => {
+test('a map is three materials plus the contact decal, and the detail switch does not add any', () => {
   const mats = new MapMaterials({ terrain: false, finish: finishOf(LOOKS[0]), detail: false });
-  assert.equal(mats.all.length, 3);
+  assert.equal(mats.all.length, 4);
   mats.setDetail(true);
   mats.setDetail(false);
-  assert.equal(mats.all.length, 3);
+  assert.equal(mats.all.length, 4);
 });
 
 // Point lights per night map: every one is paid for by every lit pixel, so the count and the sum of their intensities have a ceiling.
@@ -63,5 +68,26 @@ for (const id of [FROSTLINE, SQUARE]) {
     assert.ok(lamps.length <= budget.count, `${lamps.length} lamps against ${budget.count}`);
     const power = lamps.reduce((sum, l) => sum + l.power, 0);
     assert.ok(power <= budget.power, `${power} intensity against ${budget.power}`);
+  });
+}
+
+for (let id = 0; id < MAP_COUNT; id++) {
+  test(`map ${id}: the contact decal only darkens and never lies inside a solid box`, () => {
+    const world = instanceOf(id);
+    const decal = contactDecal(world, finishOf(LOOKS[id]));
+    if (!decal) return;
+    const pos = decal.getAttribute('position').array;
+    const col = decal.getAttribute('color').array;
+    assert.ok(col.every((v) => v > 0 && v <= 1), 'a decal may only darken');
+    const solid = world.boxes.filter((b) => !b.hidden && !b.open && !b.pane && !b.people && b.y0 < 0.012 && b.y1 > 0.05);
+    for (let i = 0; i < pos.length; i += 9) {
+      const xs = [pos[i], pos[i + 3], pos[i + 6]];
+      const zs = [pos[i + 2], pos[i + 5], pos[i + 8]];
+      const points = [[(xs[0] + xs[1] + xs[2]) / 3, (zs[0] + zs[1] + zs[2]) / 3], ...xs.map((x, k) => [x, zs[k]])];
+      for (const [x, z] of points) {
+        const hit = solid.find((b) => x > b.x0 + 0.02 && x < b.x1 - 0.02 && z > b.z0 + 0.02 && z < b.z1 - 0.02);
+        assert.ok(!hit, `a band triangle at ${x.toFixed(2)}, ${z.toFixed(2)} lies inside box ${JSON.stringify(hit)}`);
+      }
+    }
   });
 }

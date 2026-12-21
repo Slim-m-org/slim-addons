@@ -132,6 +132,8 @@ export function statsOf(png, region = [0, 0, 1, 1]) {
   const grid = Array.from({ length: 16 }, () => [0, 0]);
   let sum = 0;
   let sq = 0;
+  const chan = [0, 0, 0];
+  let chroma = 0;
   let black = 0;
   let white = 0;
   let n = 0;
@@ -140,6 +142,8 @@ export function statsOf(png, region = [0, 0, 1, 1]) {
       const i = (y * png.w + x) * png.bpp;
       const l = (0.2126 * png.px[i] + 0.7152 * png.px[i + 1] + 0.0722 * png.px[i + 2]) / 255;
       sum += l;
+      for (let c = 0; c < 3; c++) chan[c] += png.px[i + c] / 255;
+      chroma += (Math.max(png.px[i], png.px[i + 1], png.px[i + 2]) - Math.min(png.px[i], png.px[i + 1], png.px[i + 2])) / 255;
       sq += l * l;
       n++;
       if (l < 0.02) black++;
@@ -151,7 +155,7 @@ export function statsOf(png, region = [0, 0, 1, 1]) {
   }
   const mean = sum / n;
   const r = (v) => Math.round(v * 1e4) / 1e4;
-  return { mean: r(mean), sd: r(Math.sqrt(Math.max(0, sq / n - mean * mean))), black: r(black / n), white: r(white / n), grid: grid.map(([s, c]) => r(s / Math.max(1, c))) };
+  return { mean: r(mean), rgb: chan.map((v) => r(v / n)), chroma: r(chroma / n), sd: r(Math.sqrt(Math.max(0, sq / n - mean * mean))), black: r(black / n), white: r(white / n), grid: grid.map(([s, c]) => r(s / Math.max(1, c))) };
 }
 
 // Takes a screenshot, optionally saves it, and returns statistics for each region.
@@ -184,6 +188,8 @@ export function expectStats(set, key, stats, tol = TOLERANCE) {
   const over = (what, a, b, t) => { if (Math.abs(a - b) > t) diffs.push(`${key} ${what}: ${a} vs ${b}`); };
   over('mean', stats.mean, want.mean, tol.mean);
   over('sd', stats.sd, want.sd, tol.sd);
+  if (want.rgb) stats.rgb.forEach((v, i) => over(`channel ${i}`, v, want.rgb[i], tol.mean));
+  if (want.chroma !== undefined) over('chroma', stats.chroma, want.chroma, tol.mean);
   over('black', stats.black, want.black, tol.clip);
   over('white', stats.white, want.white, tol.clip);
   stats.grid.forEach((v, i) => over(`cell ${i}`, v, want.grid[i], tol.cell));

@@ -13,10 +13,10 @@ import { Adaptive } from '../perf.ts';
 import { NadeRenderer } from './nades.ts';
 import { buildZiplines } from './zipmesh.ts';
 import type { NadePose } from '../nadefield.ts';
-import { setEdgeLift } from './geo.ts';
+import { DEFAULT_EDGE_LIFT, setEdgeLift } from './geo.ts';
 import { LOOKS, finishOf, skyHarmonics } from './looks.ts';
 import { MapMaterials } from './materials.ts';
-import { paintGeometry } from './paint.ts';
+import { contactDecal, paintGeometry } from './paint.ts';
 import { buildMap } from './mapmesh.ts';
 import { buildYardMesh } from './yardmesh.ts';
 import { buildDesert, buildDust } from './yardscape.ts';
@@ -102,6 +102,7 @@ export class Renderer3D {
   private traceGeo: BufferGeometry[] = [];
   private map = new Group();
   private mats: MapMaterials | null = null;
+  private clockFrozen = false;
   private forest: ForestView | null = null;
   private survival: SurvivalView | null = null;
   private foeViews: FoeView[] = [];
@@ -174,6 +175,8 @@ export class Renderer3D {
     const finish = finishOf(look);
     setEdgeLift(finish.wear);
     const raw = yard ? buildYardMesh(world) : buildMap(world);
+    // Only this map's meshes take the finish's edge lift; guns and props built later keep the default.
+    setEdgeLift(DEFAULT_EDGE_LIFT);
     const built = { dull: paintGeometry(raw.dull, world, finish, world.id).geometry, metal: paintGeometry(raw.metal, world, finish, world.id + 50).geometry, glow: raw.glow };
     for (const g of [raw.dull, raw.metal]) g.dispose();
     this.mats = new MapMaterials({ terrain: !!world.terrain, finish, detail: QUALITY[this.quality].detail });
@@ -181,6 +184,12 @@ export class Renderer3D {
     const metal = new Mesh(built.metal, this.mats.metal);
     const glow = new Mesh(built.glow, this.mats.glow);
     for (const m of [dull, metal]) m.castShadow = m.receiveShadow = true;
+    const decal = contactDecal(world, finish);
+    if (decal) {
+      const band = new Mesh(decal, this.mats.contact);
+      band.renderOrder = 1;
+      this.map.add(band);
+    }
     this.map.add(dull, metal, glow, yard ? buildDesert() : buildSurroundings(world, look), buildZiplines(world));
     if (yard) this.map.add(buildDust());
     this.forest?.water.detach(this.scene, this.waterScene);
@@ -294,6 +303,12 @@ export class Renderer3D {
     this.scene.environmentIntensity = 0.75 * (1 - 0.85 * dark);
   }
 
+  // Stops the shader clock at zero and everything that animates, so that a still picture does not depend on when it was taken.
+  freezeClock(on: boolean): void {
+    this.clockFrozen = on;
+    if (on) air.uTime.value = 0;
+  }
+
   get qualityLevel(): number {
     return this.quality;
   }
@@ -402,7 +417,8 @@ export class Renderer3D {
       this.camera.fov = cam.fov;
       this.camera.updateProjectionMatrix();
     }
-    air.uTime.value += dt;
+    if (!this.clockFrozen) air.uTime.value += dt;
+    const live = !this.clockFrozen;
     this.vm.resize(this.width / this.height, cam.baseFov);
     this.camera.position.set(cam.x, cam.y, cam.z);
     this.camera.rotation.set(cam.pitch, cam.yaw, cam.roll);
@@ -413,12 +429,16 @@ export class Renderer3D {
     this.forest?.update(cam.x, cam.z, grass.grass, Math.min(200, (grass.grassReach * cam.baseFov) / cam.fov));
     this.chars.team = this.teamLookup;
     this.chars.camo = this.camoLookup;
-    this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
-    this.nades.update(this.nadeList, dt, this.camera);
-    this.dim(this.survival?.update(this.foeViews, dt) ?? 0);
+    if (live) {
+      this.chars.update(views, timeMs, dt, cam, (slot, bot) => this.teamColor(slot, bot));
+      this.nades.update(this.nadeList, dt, this.camera);
+    }
+    this.dim(this.survival?.update(this.foeViews, live ? dt : 0) ?? 0);
     this.fx.setView({ x: cam.x, y: cam.y, z: cam.z, fovDeg: this.camera.fov, tall: this.drawnHeight });
-    this.fx.update(dt, mask, timeMs);
-    this.vm.update(dt, vm, this.camera.quaternion);
+    if (live) {
+      this.fx.update(dt, mask, timeMs);
+      this.vm.update(dt, vm, this.camera.quaternion);
+    }
     this.renderer.info.reset();
     this.gpu.begin();
     const water = this.forest?.water;
