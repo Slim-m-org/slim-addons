@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
 import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
+import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
 import { NightWatch } from './survival/nights.ts';
 import { cleanKit, DEFAULT_KIT, type Kit } from './loadout.ts';
@@ -150,6 +151,7 @@ function chooseKit(kit: Kit): void {
 
 const nightWatch = new NightWatch();
 const career = new Career(() => net, (rows, nights) => ui.board.show(rows, nights));
+startWhatsNew({ store: () => career.ownStore(), atMenu: () => !started });
 const camos = new CamoControl(ui, career, () => session, () => renderer, (text) => ui.showNotice(text), Math.random);
 const streakHud = new StreakHud(ui.extras, ui.leftCol);
 const numbers = new DamageNumbers(ui.extras);

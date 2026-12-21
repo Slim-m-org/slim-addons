@@ -4,6 +4,7 @@ import type { Net } from '../../../../web-shared/src/net.ts';
 import { Stats, type Ranked, type SharedStore } from './stats.ts';
 import { NightLog, type NightRow, type NightStore } from './survival/nights.ts';
 import { createStore } from '../../../../web-shared/src/store.js';
+import type { SeenStore } from '../../../../web-shared/src/whatsnew.ts';
 
 const REFRESH_MS = 30000;
 const NIGHT_RETRY_MS = 5000;
@@ -27,6 +28,11 @@ export class Career {
     this.camos = new CamoLocker(() => (this.store.limits ? (this.store as unknown as OwnStore) : null), changed);
     this.stats = new Stats(() => (this.store.limits?.shared ? (this.store.shared as unknown as SharedStore) : null));
     this.nights = new NightLog(() => (this.store.limits?.shared ? (this.store.shared as unknown as NightStore) : null));
+  }
+
+  // The player's own store once the server has answered with its limits.
+  ownStore(): SeenStore | null {
+    return this.store.limits ? (this.store as unknown as SeenStore) : null;
   }
 
   onFrame(frame: Record<string, unknown>): void {
