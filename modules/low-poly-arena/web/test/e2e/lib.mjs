@@ -165,7 +165,7 @@ export async function pixelStats(page, regions = { all: [0, 0, 1, 1] }, file = n
 
 export const BACKEND = process.env.GPU ? 'gpu' : 'soft';
 export const GOLDEN = join(HERE, 'golden', BACKEND);
-export const TOLERANCE = { mean: 0.02, sd: 0.02, clip: 0.02, cell: 0.03 };
+export const TOLERANCE = { mean: 0.01, sd: 0.01, clip: 0.01, cell: 0.03 };
 
 // Compares statistics with the committed ones in golden/<backend>/<set>.json; UPDATE=1 records them instead. Returns the differences.
 export function expectStats(set, key, stats, tol = TOLERANCE) {

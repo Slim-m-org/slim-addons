@@ -14,3 +14,8 @@ test('water gets cheaper at every step down', () => {
   assert.deepEqual(d, [...d].sort());
   assert.equal(QUALITY[0].water.steps, 0);
 });
+
+test('the shader detail is left out at Low only', () => {
+  assert.equal(QUALITY[0].detail, false);
+  assert.ok(QUALITY.slice(1).every((q) => q.detail));
+});
