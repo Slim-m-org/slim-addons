@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import { AnimationMixer, Vector3, type AnimationClip, type Bone, type Object3D, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FIT, SCALE_BASE, ZOMBIE_HIPS, lifted } from '../src/render/foeplan.ts';
-import { KINDS } from '../src/render/foekinds.ts';
+import { KINDS, type Shape } from '../src/render/foekinds.ts';
+import { shapeModel } from '../src/render/foekit.ts';
 import { FOES, KIND_CRAWLER, KIND_SKITTER } from '../src/survival/foes.ts';
 import { HIT_PAD } from '../src/survival/foehit.ts';
 
+const NEUTRAL: Shape = { head: 1, torso: [1, 1], arms: 1, legs: 1, hunch: 0 };
 interface Loaded { scene: Object3D; animations: AnimationClip[] }
 const load = (file: string): Promise<Loaded> => {
   const bytes = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
@@ -24,7 +26,7 @@ function drawn(kind: number, names: string[]): { head: Vector3[]; all: Vector3[]
     scene.updateMatrixWorld(true);
     const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
     const k = scene.getObjectByName('Body')!.getWorldPosition(new Vector3()).y / ZOMBIE_HIPS;
-    (scene.getObjectByName('Head') as Bone).scale.setScalar(cfg.head);
+    shapeModel(scene, cfg.shape);
     const bones = mesh.skeleton.bones.map((b) => b.name);
     const headBone = bones.indexOf('Head');
     const skin = mesh.geometry.getAttribute('skinIndex');
@@ -51,7 +53,7 @@ function drawn(kind: number, names: string[]): { head: Vector3[]; all: Vector3[]
       act.stop();
       mixer.uncacheAction(clip);
     }
-    (scene.getObjectByName('Head') as Bone).scale.setScalar(1);
+    shapeModel(scene, NEUTRAL);
   }
   return out;
 }

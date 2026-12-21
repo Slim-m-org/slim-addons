@@ -1,8 +1,11 @@
 import { BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import { FOES, KIND_BLISTER, ST_CAST, ST_CHARGE, ST_CHASE, ST_CLIMB, ST_DYING, ST_SCALE, ST_STAGGER, ST_STRIKE, ST_STUN, ST_TEAR, ST_WALK, ST_WINDUP, tiltOf, type FoeLimb, type FoeSpec } from '../survival/foes.ts';
 import type { FoeView } from '../survival/mirror.ts';
+import { KINDS } from './foekinds.ts';
+import { fallbackGeometry } from './foekit.ts';
 import { foePose, REST, type FoePoseAnim } from './foepose.ts';
 import { GeoBuilder } from './geo.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SQUARE_MAP, layoutId } from '../survival/layout.ts';
 import { dress } from './surface.ts';
 import { townsfolk } from './townsfolk.ts';
@@ -31,6 +34,15 @@ function drawnParts(kind: number): Array<{ box: number[]; color: number; glow: b
   return FOES[kind].parts.map((p) => ({ box: p.box, color: p.color, glow: p.glow === true, joint: p.joint }));
 }
 
+// The bones of the rigged body that each joint of the boxes stands in for; whatever the kit builds on any other bone rides the body.
+const JOINT_BONES: Record<Joint | 'body', string[]> = { head: ['Head'], armL: ['UpperArmL', 'LowerArmL'], armR: ['UpperArmR', 'LowerArmR'], body: ['Neck', 'Chest', 'Torso', 'Abdomen', 'Hips', 'Body', 'ShoulderL', 'ShoulderR'] };
+
+// What the kit builds on a kind's bones, in the frame of the boxes; carries no hit.
+function kitGeometry(kind: number, glow: boolean, joint?: Joint): BufferGeometry | null {
+  const pv = joint ? FOES[kind].pivots[joint] : [0, 0, 0];
+  return fallbackGeometry(kind, KINDS[kind].scale, pv as [number, number, number], JOINT_BONES[joint ?? 'body'], glow ? 'glow' : 'trim', FOES[kind].parts.map((p) => p.box as number[]));
+}
+
 function bodyGeometry(kind: number, glow: boolean, joint?: Joint): BufferGeometry {
   const g = new GeoBuilder();
   const at = FOES[kind].pivots;
@@ -40,10 +52,12 @@ function bodyGeometry(kind: number, glow: boolean, joint?: Joint): BufferGeometr
     const b = part.box;
     g.box(b[0] - pv[0], b[1] - pv[1], b[2] - pv[2], b[3] - pv[0], b[4] - pv[1], b[5] - pv[2], part.color, 0);
   }
-  return g.build();
+  const kit = kitGeometry(kind, glow, joint);
+  if (!kit) return g.build();
+  return g.empty ? kit : mergeGeometries([g.build(), kit]);
 }
 
-const hasParts = (kind: number, glow: boolean, joint?: Joint): boolean => drawnParts(kind).some((p) => p.glow === glow && p.joint === joint);
+const hasParts = (kind: number, glow: boolean, joint?: Joint): boolean => drawnParts(kind).some((p) => p.glow === glow && p.joint === joint) || kitGeometry(kind, glow, joint) !== null;
 
 function limbGeometry(l: FoeLimb): BufferGeometry {
   const g = new GeoBuilder();
