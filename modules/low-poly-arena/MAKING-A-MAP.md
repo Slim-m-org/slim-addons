@@ -205,13 +205,16 @@ The river is defined in `src/creek.ts`, and everything reads it from there: the 
 The water only ever falls toward +x, and the bed is laid under it as `riverSurface(x) - riverDepth(x)` with `riverDepth` the same at x and -x.
 So what a player meets is mirrored: the depth, the banks above the waterline and the shore are the same on both sides of the duel, and a crouched player in a pool has the same cover on either side; only the absolute height of the bed differs, by under half a metre end to end.
 Near the river (`riverGround`) every grid point a shoreline cell reads comes from the cut, never from the old hollows under it, which is what keeps the shore symmetric.
+The banks follow the water up to 1.4 m above it and blend to mirrored heights by 1.8 m; `SHORE_TOP` adds a ground cell's rise to that, and thickets and the symmetry test both start there.
+By the island the dish under the arms is shallower, so the waterline crosses the bank's steady slope instead of the kink where the floor meets it.
 The pools are about 0.75 m deep and the bars and island arms about 0.25 to 0.3 m.
 It steps down over two rock bars a side and runs fast through the gorges beside the stand and the bastion.
 In the middle an island carries the centre pickup and splits the river into two shallow arms, the easy way across; the downstream bars are shallow fords too.
 The island's sides fall over about 5 m, more than two ground cells, so its waterline crosses a gentle slope instead of stepping along the grid.
 No water a player can stand in is deeper than `EYE_CROUCH - 0.2`, so there is no swimming and nothing is blocked: a player can wade across anywhere.
 Past the walls the valley climbs toward where the river comes from and bends away where it goes, so neither end is ever seen to stop.
-There the banks lie back and the ground paint keeps the slopes green, since a player looks straight at them from inside the walls.
+Upstream the banks lie back as the valley climbs, and at both ends the ground paint keeps the slopes green, since a player looks straight at them from inside the walls.
+Downstream the banks and the ridge beside them stay steep on purpose: a player looking out east faces the low sun, and they hide it.
 
 `src/creekwater.ts` lays the water on that ground as rows across the river: each row's level is `riverSurface`, and it reaches as far to each side as water stands over the ground without a dry gap from the channel.
 The ground paint, the footsteps (`FOREST_MATERIAL` in `src/mapsurface.ts`), the splashes and the creek sound all read the same field.

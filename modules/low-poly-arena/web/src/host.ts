@@ -920,8 +920,8 @@ export class Host {
     this.t += dt * 1000;
     if (this.later && this.t >= this.later.at) this.later.go();
     this.ballots.step();
-    // With nobody to duel the clock never runs, so a room left on Pine Ridge for an old page would never reach its next round.
-    if (this.world.id === PINE_MAP && this.phase === 0 && this.contenders().length <= 1 && this.oldPineHere()) this.setMap(PINE_FALLBACK, true);
+    // With nobody to duel, or only practice bots, a room left on Pine Ridge for an old page waits a whole round or forever.
+    if (this.world.id === PINE_MAP && this.phase === 0 && this.contenders().filter((e) => e.kind === 0).length <= 1 && this.oldPineHere()) this.setMap(PINE_FALLBACK, true);
     // One person alone with the bots off is waiting for company, so the match does not run out.
     if (this.phase === 1 || this.contenders().length > 1) this.clockMs -= dt * 1000;
     if (this.clockMs <= 0 && !(this.phase === 0 && this.rules.ownClock)) {

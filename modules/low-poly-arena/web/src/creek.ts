@@ -15,7 +15,7 @@ const CLIMB = 0.07;
 const RUN_OUT = 0.004;
 const BANK = 0.55;
 const CURVE = 0.05;
-// Past the walls the banks lie back, so the valley ends are grassy slopes rather than cut walls.
+// Upstream past the wall the banks lie back, so the climbing valley is a grassy slope rather than a cut wall.
 const BANK_OUT = 0.28;
 const CURVE_OUT = 0.015;
 const DISH = 0.25;
@@ -73,19 +73,22 @@ function islandTop(x: number, u: number): number {
 const midLevel = (x: number): number => (Math.abs(x) > BOUND ? riverSurface(x) : (riverSurface(x) + riverSurface(-x)) / 2);
 
 // Up to SHORE[0] above the water the banks follow the water, so the shore mirrors; past SHORE[1] they follow the mid level, so everything on them does.
-const SHORE = [1.4, 2.4] as const;
+const SHORE = [1.4, 1.8] as const;
 const FILL = 1.4;
-// How high above the water cover has to stand to be clear of the banks that follow the water.
-export const SHORE_TOP = SHORE[1];
+// How high above the water cover has to stand to be clear of the banks that follow the water, with a ground cell's rise to spare.
+export const SHORE_TOP = SHORE[1] + 1.2;
 
 // The bed and banks across the river at this spot: the ground is cut down to this.
 export function riverCut(x: number, z: number): number {
   const u = Math.abs(z - creekZ(x));
   const w = riverHalf(x);
   const b = riverBed(x);
-  const out = smooth((Math.abs(x) - BOUND) / 12);
+  // Downstream the steep banks and their trees stay, since they hide the low sun from a player looking out east.
+  const out = x < 0 ? smooth((-x - BOUND) / 12) : 0;
   const [bank, curve] = [BANK + (BANK_OUT - BANK) * out, CURVE + (CURVE_OUT - CURVE) * out];
-  const cut = u <= w ? b + DISH * (u / w) ** 2 : b + DISH + (u - w) * bank + curve * (u - w) ** 2;
+  // By the island the arms are shallow, so the flat floor would meet the bank right at the waterline; a shallower dish lets the waterline cross the bank instead.
+  const dish = DISH - 0.2 * smooth(1 - Math.abs(x) / (ISLAND.half + 6));
+  const cut = u <= w ? b + dish * (u / w) ** 2 : b + dish + (u - w) * bank + curve * (u - w) ** 2;
   const s = riverSurface(x);
   const mid = midLevel(x);
   const h = Math.max(cut, islandTop(x, u)) - s;
@@ -104,4 +107,4 @@ export function riverGround(x: number, z: number, natural: number): number {
 }
 
 // How much the edge hills give way to the valley, so the river is seen to come in and go out past the walls.
-export const valleyOpen = (x: number, z: number): number => Math.exp(-(((z - creekZ(x)) / 24) ** 2));
+export const valleyOpen = (x: number, z: number): number => Math.exp(-(((z - creekZ(x)) / (24 - 5 * smooth((x - 100) / 10))) ** 2));

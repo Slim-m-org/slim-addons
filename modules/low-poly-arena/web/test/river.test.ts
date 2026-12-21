@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creekZ, PINE_MAP, riverDepth, riverSurface } from '../src/creek.ts';
+import { creekZ, PINE_MAP, riverDepth, riverSurface, SHORE_TOP } from '../src/creek.ts';
 import { creekOf } from '../src/creekwater.ts';
 import { BOTS_ALONE, EYE_CROUCH, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
@@ -17,7 +17,7 @@ test('one river runs the whole valley: water at every step from wall to wall, ne
   for (let x = -100; x <= 100; x += 0.5) {
     const r = rowOf(x);
     assert.ok(r && r.fade === 1, `no water at ${x}`);
-    assert.ok(r.to - r.from > 3 && r.to - r.from < 16, `width ${r.to - r.from} at ${x}`);
+    assert.ok(r.to - r.from > 3 && r.to - r.from < 18, `width ${r.to - r.from} at ${x}`);
   }
 });
 
@@ -45,6 +45,21 @@ test('inside the walls the water is as deep at x as at -x, and the ground away f
       if (Math.abs(d) > 24) assert.ok(Math.abs(t.height(x, z) - t.height(-x, -z)) < 2e-3, `ground at ${x},${z}`);
     }
   }
+});
+
+// Cover on the banks, the cabins and the bastion stand here, so a seat's ground must not be higher than its twin's.
+test('inside the walls, ground standing well above the water is the same height at x and -x', () => {
+  let checked = 0;
+  for (let x = -99; x <= 99; x += 0.7) {
+    for (let d = -24; d <= 24; d += 0.35) {
+      const z = creekZ(x) + d;
+      const [a, b] = [t.height(x, z), t.height(-x, -z)];
+      if (a - riverSurface(x) <= SHORE_TOP || b - riverSurface(-x) <= SHORE_TOP) continue;
+      checked++;
+      assert.ok(Math.abs(a - b) < 2e-3, `ground ${a} against ${b} at ${x},${z}`);
+    }
+  }
+  assert.ok(checked > 4000, `only ${checked} points checked`);
 });
 
 test('no water anywhere a player can walk is deep enough to reach a crouched eye, and the pools are real', () => {
@@ -173,15 +188,18 @@ test('a vote that only changes bots or level keeps a round on Pine Ridge going w
   assert.equal(h.world.id, 0);
 });
 
-test('a host alone on Pine Ridge with an old page in the menu moves to Arena, since no round would ever end there', () => {
-  const h = new Host(worldOf(0), { rnd: mulberry32(5), bots: 0 });
-  h.addHuman('new', 'New');
-  state(h, 'new', PINE_REV);
-  h.setMap(PINE_MAP, true);
-  state(h, 'new', PINE_REV);
-  h.addHuman('old', 'Old');
-  state(h, 'old', undefined, 0);
-  assert.equal(h.byPeer('old')!.waiting, true, 'the old page is still in the menu');
-  h.step(SIM_DT);
-  assert.equal(h.world.id, 0);
-});
+for (const bots of [0, BOTS_ALONE]) {
+  test(`a host alone on Pine Ridge (bots ${bots}) with an old page in the menu moves to Arena rather than wait out a round`, () => {
+    const h = new Host(worldOf(0), { rnd: mulberry32(5), bots });
+    h.addHuman('new', 'New');
+    state(h, 'new', PINE_REV);
+    h.setMap(PINE_MAP, true);
+    state(h, 'new', PINE_REV);
+    h.addHuman('old', 'Old');
+    state(h, 'old', undefined, 0);
+    assert.equal(h.byPeer('old')!.waiting, true, 'the old page is still in the menu');
+    assert.equal([...h.ents.values()].some((e) => e.kind === 1), bots !== 0, 'the practice bots are there when asked for');
+    for (let i = 0; i < 3 && h.world.id === PINE_MAP; i++) h.step(SIM_DT);
+    assert.equal(h.world.id, 0);
+  });
+}
