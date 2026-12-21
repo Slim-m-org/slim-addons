@@ -16,7 +16,7 @@ export function pickChoices(s: Pick<Settings, 'words' | 'theme' | 'custom'>, use
 // A harder word gets the drawer more time; custom words and easy ones run the base time.
 export const LEVEL_TIME = { easy: 1, medium: 1.25, hard: 1.5 } as const;
 
-export function drawMsFor(drawSec: number, word: string): number {
-  const level = levelOf(word);
+export function drawMsFor(drawSec: number, word: string, custom: readonly string[] = []): number {
+  const level = custom.includes(word) ? undefined : levelOf(word);
   return Math.round(drawSec * 1000 * (level ? LEVEL_TIME[level] : 1));
 }

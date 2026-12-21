@@ -1,6 +1,7 @@
 import type { Board } from '../board.ts';
 import { CHOOSE_MS, HINT_COST, MAX_HINTS, REVEAL_MS } from '../consts.ts';
 import type { Session } from '../session.ts';
+import type { PublicState } from '../wire.ts';
 import { drawMsFor } from '../pick.ts';
 import { levelOf } from '../words.ts';
 import { CanvasView } from './canvasview.ts';
@@ -10,7 +11,12 @@ import { h, setText, svg, syncList, toggle } from '../../../../../web-shared/src
 import { newBrush, Toolbar, type Brush } from './toolbar.ts';
 import type { Actions, View } from './types.ts';
 
-const difficulty = (w: string, drawSec: number): string => `${levelOf(w) ?? 'your word'}, ${Math.round(drawMsFor(drawSec, w) / 1000)} s`;
+// A host that sends no total runs the base time, so the label says so.
+const difficulty = (w: string, st: PublicState): string => {
+  const custom = st.settings.custom.includes(w);
+  const ms = st.total === undefined ? st.settings.drawSec * 1000 : drawMsFor(st.settings.drawSec, w, st.settings.custom);
+  return `${custom ? 'your word' : levelOf(w) ?? 'your word'}, ${Math.round(ms / 1000)}s`;
+};
 
 export type { Brush };
 
@@ -37,6 +43,7 @@ export class PlayScreen {
   private readonly hintBtn = h('button', { class: 'ui-btn ui-btn--sm hintbtn' });
   private fed = 0;
   private pinned = true;
+  private feedH = 0;
   private overKey = '';
 
   constructor(private readonly a: Actions, board: Board, session: () => Session) {
@@ -74,8 +81,16 @@ export class PlayScreen {
       if (e.key === 'Enter') this.submit();
     });
     this.hintBtn.addEventListener('click', () => this.a.hint());
+    const unpin = (): void => {
+      this.pinned = false;
+    };
+    this.feed.addEventListener('wheel', (e) => e.deltaY < 0 && unpin(), { passive: true });
+    this.feed.addEventListener('keydown', (e) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && unpin());
+    let touchY = 0;
+    this.feed.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? 0; }, { passive: true });
+    this.feed.addEventListener('touchmove', (e) => (e.touches[0]?.clientY ?? 0) > touchY && unpin(), { passive: true });
     this.feed.addEventListener('scroll', () => {
-      if (this.feed.clientHeight > 0) this.pinned = this.feed.scrollHeight - this.feed.scrollTop - this.feed.clientHeight < 40;
+      if (this.feed.clientHeight > 0) this.pinned = this.feed.scrollHeight - this.feed.scrollTop - this.feed.clientHeight < 2;
     });
   }
 
@@ -138,7 +153,7 @@ export class PlayScreen {
       setText(this.word, st.pattern);
     }
     if (phase !== 'choose') this.word.style.letterSpacing = '';
-    const total = phase === 'choose' ? CHOOSE_MS : phase === 'reveal' ? REVEAL_MS : st.total;
+    const total = phase === 'choose' ? CHOOSE_MS : phase === 'reveal' ? REVEAL_MS : st.total ?? st.settings.drawSec * 1000;
     const left = s.left();
     setText(this.timerNum, String(Math.ceil(left / 1000)));
     this.timer.style.setProperty('--p', `${Math.max(0, Math.min(100, (left / total) * 100))}%`);
@@ -208,7 +223,7 @@ export class PlayScreen {
     if (choosing) {
       if (s.isDrawer) {
         this.overChoose.replaceChildren(h('h3', { text: 'Pick a word to draw' }),
-          h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'ui-choice choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w, st.settings.drawSec) }), w))),
+          h('div', { class: 'choices' }, ...s.choices.map((w, i) => h('button', { class: 'ui-choice choice', on: { click: () => this.a.pick(i) } }, h('small', { text: difficulty(w, st) }), w))),
           h('div', { class: 'ui-muted', text: s.board.limit === Infinity ? 'Draw it any way you like.' : 'Erasing and undo give your ink back.' }));
       } else {
         this.overChoose.replaceChildren(avatar(st.drawer, s.nameOf(st.drawer), 48), h('h3', { text: `${s.nameOf(st.drawer)} is choosing a word` }), ...this.whileWaiting(s, gallery));
@@ -277,7 +292,7 @@ export class PlayScreen {
     this.trimFeed();
     const fresh = s.chatSeq - this.fed;
     if (fresh <= 0) {
-      this.followFeed();
+      if (this.feed.clientHeight !== this.feedH) this.followFeed();
       return;
     }
     const lines = s.chat.slice(Math.max(0, s.chat.length - fresh));
@@ -298,6 +313,7 @@ export class PlayScreen {
 
   // A reader at the bottom stays there through new lines, a hidden chat, and a resize; one who scrolled up keeps their place.
   private followFeed(): void {
+    this.feedH = this.feed.clientHeight;
     if (this.pinned && this.feed.clientHeight > 0) this.feed.scrollTop = this.feed.scrollHeight;
   }
 }

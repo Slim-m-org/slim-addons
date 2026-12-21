@@ -55,7 +55,7 @@ export interface PublicState {
   // Milliseconds left in this phase.
   left: number;
   // Milliseconds the drawing turn lasts; a harder word runs longer than the base time.
-  total: number;
+  total?: number;
   // Underscores for the hidden word, or the word itself once it is revealed.
   pattern: string;
   note: string;
@@ -289,7 +289,7 @@ export function cleanState(raw: unknown): PublicState | null {
     queue,
     settings,
     left: isFiniteInt(raw.left, 0, 1e7) ? raw.left : 0,
-    total: isFiniteInt(raw.total, 1, 1e7) ? raw.total : settings.drawSec * 1000,
+    ...(isFiniteInt(raw.total, 1, 1e7) ? { total: raw.total } : {}),
     pattern: text(raw.pattern, 60) ?? '',
     note: text(raw.note, 120) ?? '',
     host: text(raw.host, 64) ?? '',

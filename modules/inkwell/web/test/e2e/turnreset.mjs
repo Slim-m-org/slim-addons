@@ -21,7 +21,7 @@ try {
   await sleep(500);
   const labels = await drawer.eval('[...document.querySelectorAll(".choice small")].map((e) => e.textContent)');
   console.log('choices', labels.join(' | '));
-  if (labels.join() !== 'easy, 120 s,medium, 150 s,hard, 180 s') fail(`choice labels are ${labels.join()}`);
+  if (labels.join() !== 'easy, 120s,medium, 150s,hard, 180s') fail(`choice labels are ${labels.join()}`);
   await drawer.shot(`${SHOTS}/turnreset-choose.png`);
   await drawer.eval('window.__inkwell.actions.pick(2)');
   await until(async () => (await state(drawer))?.phase === 'draw');
@@ -46,6 +46,19 @@ try {
   console.log('drawer feed', dt, dh, dc, dn, 'gap', dh - dt - dc);
   if (dh - dt - dc > 40) fail(`drawer feed not at bottom: gap ${dh - dt - dc}`);
   await guest.shot(`${SHOTS}/turnreset-feed.png`);
+  if ((await tool()) !== 'eraser|false') fail(`tool changed mid-turn to ${await tool()}`);
+  // small upward wheel steps (a touchpad) must leave the reader where they scrolled to
+  const fr = await guest.eval('(() => { const r = document.querySelector(".feed").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()');
+  for (let i = 0; i < 12; i++) {
+    await guest.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: fr[0], y: fr[1], deltaX: 0, deltaY: -10 });
+    await sleep(60);
+  }
+  await sleep(300);
+  const [wt, wh, wc] = await feed(guest);
+  console.log('guest feed after 12 small wheel steps up, gap', wh - wt - wc);
+  if (wh - wt - wc <= 40) fail(`small wheel steps up were snapped back: gap ${wh - wt - wc}`);
+  await guest.eval('document.querySelector(".feed").scrollTop = 1e6');
+  await sleep(200);
   // lines that arrive while the chat is hidden (a drawer on a short phone) must still be followed once it shows
   await drawer.eval('document.querySelector(".chat").style.display = "none"');
   for (let i = 0; i < 25; i++) await guest.eval(`window.__inkwell.session.guess("hidden ${i}")`), await sleep(1100);
@@ -62,7 +75,6 @@ try {
   const [rt] = await feed(guest);
   if (rt > 5) fail(`reader was pulled from scrollTop 0 to ${rt}`);
   await guest.eval('document.querySelector(".feed").scrollTop = 1e6');
-  await drawer.eval('window.__inkwell.session.hold && 0');
   // end the turn by letting the guest solve it
   const word = await drawer.eval('window.__inkwell.session.myWord');
   await guest.eval(`window.__inkwell.session.guess(${JSON.stringify(word)})`);

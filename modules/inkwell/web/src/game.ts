@@ -81,8 +81,8 @@ export class Game {
     g.players = s.players.map(({ hints, ...p }) => ({ ...p, hints: new Array<number>(hints).fill(-1) }));
     const left = Math.max(1500, s.left);
     g.endsAt = now + left;
-    g.turnMs = s.total;
-    g.startedAt = now - Math.max(0, s.total - left);
+    g.turnMs = s.total ?? s.settings.drawSec * 1000;
+    g.startedAt = now - Math.max(0, g.turnMs - left);
     if (s.phase === 'choose') g.rechoose(now);
     if (s.phase === 'draw') {
       g.waitingForWord = true;
@@ -334,16 +334,16 @@ export class Game {
     if (this.drawer) this.out.to(this.drawer, { t: 'wd', words: this.options });
   }
 
-  pick(from: string, i: number, now: number): void {
+  pick(from: string, i: number, now: number, auto = false): void {
     if (this.phase !== 'choose' || from !== this.drawer || !this.options[i]) return;
     this.word = this.options[i];
-    this.beginDraw(now);
+    this.beginDraw(now, auto);
   }
 
-  private beginDraw(now: number): void {
+  private beginDraw(now: number, auto: boolean): void {
     this.phase = 'draw';
     this.startedAt = now;
-    this.turnMs = drawMsFor(this.settings.drawSec, this.word);
+    this.turnMs = auto ? this.settings.drawSec * 1000 : drawMsFor(this.settings.drawSec, this.word, this.settings.custom);
     this.endsAt = now + this.turnMs;
     this.used.add(this.word);
     this.out.to(this.drawer, { t: 'mine', w: this.word });
@@ -524,7 +524,7 @@ export class Game {
 
   tick(now: number): void {
     if (this.phase === 'lobby' || now < this.endsAt) return;
-    if (this.phase === 'choose') this.pick(this.drawer, Math.floor(this.rnd() * this.options.length), now);
+    if (this.phase === 'choose') this.pick(this.drawer, Math.floor(this.rnd() * this.options.length), now, true);
     else if (this.phase === 'draw') {
       if (this.waitingForWord) {
         this.waitingForWord = false;

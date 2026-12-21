@@ -199,7 +199,7 @@ function track(): void {
   }
   if (me?.guessed && !wasGuessed && st.phase === 'draw') {
     wasGuessed = true;
-    const elapsed = st.total - session.left();
+    const elapsed = (st.total ?? st.settings.drawSec * 1000) - session.left();
     career.stats.solved(me.gain, Math.round(elapsed / 100));
   }
   if (st.phase !== lastPhase) {
