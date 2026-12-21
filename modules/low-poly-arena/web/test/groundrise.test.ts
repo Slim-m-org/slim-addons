@@ -259,6 +259,28 @@ for (const map of MAPS) {
     const crawler = g.spawnFoe(KIND_CRAWLER)!;
     putFoeBack(g, crawler);
     assert.ok(VENTS.some((v) => Math.hypot(v.base[0] - crawler.body.x, v.base[1] - crawler.body.z) < 4), 'a crawler was put at a window');
+    const { PUT_BACK_CLEAR } = await import('../src/survival/gamesteps.ts');
+    const { areaOpen } = await import('../src/survival/layout.ts');
+    const realTargets = g.targets.bind(g);
+    let crowded = 0;
+    const realDoors = g.doors;
+    g.doors = (1 << 30) - 1;
+    for (const near of VENTS) {
+      const player = { slot: 0, x: near.base[0], y: 0, z: near.base[1] };
+      g.targets = () => [player] as never;
+      const clear = VENTS.filter((v) => areaOpen(v.area, g.doors) && Math.hypot(v.base[0] - player.x, v.base[1] - player.z) >= PUT_BACK_CLEAR);
+      if (!clear.length) continue;
+      if (clear.length < VENTS.filter((v) => areaOpen(v.area, g.doors)).length) crowded++;
+      for (let k = 0; k < 6; k++) {
+        const c = g.spawnFoe(KIND_CRAWLER)!;
+        putFoeBack(g, c);
+        assert.ok(clear.some((v) => v.id === c.vent), `a crawler put back beside a player came out of vent ${c.vent}`);
+        assert.ok(Math.hypot(c.body.x - player.x, c.body.z - player.z) >= PUT_BACK_CLEAR - 4, 'a crawler was put back within sight');
+      }
+    }
+    g.targets = realTargets;
+    g.doors = realDoors;
+    assert.ok(crowded > 0, `no vent was ever near the player (${VENTS.length} vents, doors ${g.doors})`);
     g.foes = [];
     const op = OPENINGS[0];
     const inside = { kind: KIND_COMMON, state: ST_RISE, x: op.x + op.dx * 2, y: 0, z: op.z + op.dz * 2, yaw: 0, hp: 15, ph: 4 };
