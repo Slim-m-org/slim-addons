@@ -11,6 +11,7 @@ import { HitFeel } from './hitfeel.ts';
 import { HIT_GAIN, THWACK_GAIN } from './sound/mix.ts';
 import { modeOf } from './modes.ts';
 import { TEAM_DEFS, TEAM_LIMIT } from './teamdefs.ts';
+import { BombCharge } from './render/bombcharge.ts';
 import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
@@ -95,6 +96,7 @@ const settings: Settings = { sens: 3, zoomSens: 1, touchSens: 1, fov: 105, volum
 const audio = new Audio3();
 let renderer: Renderer3D | null = null;
 let props: Props | null = null;
+let bombCharge: BombCharge | null = null;
 let readyBefore = 0;
 let input: Input;
 let started = false;
@@ -512,6 +514,7 @@ function boot(): void {
   renderer.teamLookup = (slot) => session.teams.teamOf(slot);
   renderer.camoLookup = (slot) => session.camoOf(slot);
   props = new Props(renderer.scene, (slot) => renderer!.teamColor(slot, false));
+  bombCharge = new BombCharge(renderer.scene);
   renderer.chars.onStep = (v) => audio.step(surfaceAt(session.world, v.x, v.y - 0.01, v.z), [v.x, v.y + 0.1, v.z], heardThroughWalls(v.x, v.y + 0.5, v.z), v.crouch ? 0.25 : 1);
   hitFeel = new HitFeel({
     marker: (shape, guess, power) => ui.hitMarker(shape, guess, power),
@@ -827,6 +830,7 @@ function frame(nowMs: number): void {
   const w = WEAPONS[me.weapon];
   r.showNades(session.nades.poses(session.time));
   updateGear(cam.yaw, speed, dt);
+  bombCharge?.update(bomb.active ? session.rounds : null, views, session.mySlot, session.time, bomb.beepAt);
   props?.update(session.streaks.sy, session.streaks.cr, session.time - session.streaksAt, session.time);
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },

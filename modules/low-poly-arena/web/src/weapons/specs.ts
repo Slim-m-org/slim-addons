@@ -123,7 +123,7 @@ export const SPECS: WeaponSpec[] = [
     view: { hip: [0.105, -0.125, -0.38], aimZ: -0.16, heavy: 0.7, look: look.CHAINGUN },
   },
   {
-    id: 15, cls: 'shotgun', voice: { kind: 'gun', secs: 0.9, crack: 2, body: [2.6, 800, 0.08], thump: [2.8, 105, 0.12], tail: [1.1, 1300, 0.16], drive: 2.2, peak: 0.95, action: false },
+    id: 15, cls: 'shotgun', killPay: 600, voice: { kind: 'gun', secs: 0.9, crack: 2, body: [2.6, 800, 0.08], thump: [2.8, 105, 0.12], tail: [1.1, 1300, 0.16], drive: 2.2, peak: 0.95, action: false },
     mix: { gain: 0.74, near: 7, echo: 0.4 },
     brass: { at: 0.5 },
     reload: { kind: 'mag', rack: 'rack' },

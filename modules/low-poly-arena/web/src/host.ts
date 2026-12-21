@@ -8,7 +8,7 @@ import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
   PICKUP_RESPAWN_MS, PROTECT_MS, RESPAWN_MS, REWIND_MS, SIM_DT, STRESS_BOTS,
 } from './consts.ts';
-import { GRENADE_KILL, GRENADES_PER_LIFE, lobTo, type GrenadeThrow } from './grenades.ts';
+import { GRENADE_KILL, GRENADE_WIRE_W, GRENADES_PER_LIFE, lobTo, type GrenadeThrow } from './grenades.ts';
 import { easeStance, rayEntity, STRIDE, UPRIGHT, type Pose, type Stance } from './hitbox.ts';
 import { camoOf, setCamo } from './camowire.ts';
 import { Seats } from './seats.ts';
@@ -1137,7 +1137,8 @@ function shotlessRec(r: EntRec): number[] {
 
 export function eventToWire(e: GameEvent): number[] {
   switch (e.k) {
-    case 'kill': return [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
+    // Flag 2 marks a grenade kill; an older page ignores the flag and reads weapon 15 as its own grenade id.
+    case 'kill': return e.w === GRENADE_KILL ? [1, e.killer, e.victim, GRENADE_WIRE_W, 2] : [1, e.killer, e.victim, e.w, e.head ? 1 : 0];
     case 'hit': return [2, e.shooter, e.victim, e.dmg, e.post ? 4 : (e.head ? 1 : 0) + (e.kill ? 2 : 0)];
     case 'hurt': return [3, e.victim, e.attacker, e.dmg, e.ox, e.oz];
     case 'pickup': return [4, e.idx, e.slot];

@@ -299,7 +299,7 @@ function parseEvent(v: unknown): GameEvent {
   const a = arr(v, 8);
   const slot = (x: unknown): number => int(x, 0, MAX_SLOTS - 1);
   switch (a[0]) {
-    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: int(a[3], 0, GRENADE_KILL), head: a[4] === 1 };
+    case 1: return { k: 'kill', killer: slot(a[1]), victim: slot(a[2]), w: a[4] === 2 ? GRENADE_KILL : int(a[3], 0, MAX_WEAPON), head: a[4] === 1 };
     case 2: return { k: 'hit', shooter: slot(a[1]), victim: slot(a[2]), dmg: int(a[3], 0, MAX_DMG), head: a[4] === 1 || a[4] === 3, ...(a[4] === 2 || a[4] === 3 ? { kill: true } : {}), ...(a[4] === 4 ? { post: true } : {}) };
     case 3: return { k: 'hurt', victim: slot(a[1]), attacker: slot(a[2]), dmg: int(a[3], 0, MAX_DMG), ox: int(a[4], -MAX_COORD, MAX_COORD), oz: int(a[5], -MAX_COORD, MAX_COORD) };
     case 4: return { k: 'pickup', idx: int(a[1], 0, 63), slot: slot(a[2]) };

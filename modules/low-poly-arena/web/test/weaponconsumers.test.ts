@@ -116,9 +116,9 @@ test('the crate never deals the starting gun, the sidearm or what is never held'
   assert.deepEqual(SPECS.flatMap((s, i) => (s.noCrate ? [i] : [])), [0, 3, 8, 9, 10]);
 });
 
-test('what a kill pays is what it paid', () => {
-  assert.deepEqual([BLADE, MELEE, STAB].map(killPay), [1000, 1000, 1000]);
-  assert.deepEqual([SHOTGUN, SMG, SNIPER, PISTOL].map(killPay), [600, 500, 150, 300]);
+test('what a kill pays follows the competitive reward table', () => {
+  assert.deepEqual([BLADE, MELEE, STAB].map(killPay), [1500, 1500, 1500]);
+  assert.deepEqual([SHOTGUN, SMG, SNIPER, PISTOL].map(killPay), [900, 600, 100, 300]);
 });
 
 test('the sound names of the strike and the thrust are what they were', () => {

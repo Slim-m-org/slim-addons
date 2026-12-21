@@ -33,7 +33,9 @@ const BOT_RATE = 1.8;
 interface Track { x: number; z: number; speed: number }
 
 // Where the mode wants a bot. An urgent order is kept while fighting: the bot shoots on the way and never chases or hides.
-export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean }
+export interface BotOrder { x: number; y: number; z: number; look: { x: number; z: number }; near: number; urgent?: boolean;
+  // An enemy the mode wants dealt with first, by slot, wherever the nearest one is.
+  prey?: number }
 
 // A bot is only a brain: the owner applies its inputs with the same movement and shot code as a person.
 export class BotBrain {
@@ -367,8 +369,9 @@ export class BotBrain {
   private pickTarget(me: SelfView, others: Other[]): void {
     let best = -1;
     let bd = Infinity;
+    const prey = this.order?.prey;
     for (const o of others) {
-      const d = Math.hypot(o.x - me.x, o.z - me.z);
+      const d = Math.hypot(o.x - me.x, o.z - me.z) - (o.slot === prey ? 1000 : 0);
       if (d < bd && this.sees(me, o)) {
         bd = d;
         best = o.slot;

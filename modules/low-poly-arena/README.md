@@ -25,10 +25,10 @@ The host's page can run bots, so there is something to play alone.
   Somebody who is out watches a team mate until the next wave.
 - Team deathmatch: two teams, no friendly fire, first to 40 kills.
 - Bomb 5v5 on Quarry Gate: two teams of five, bots in the empty seats, one side carries a charge to site A or B and the other stops it or defuses it.
-  Each round has a 10 second buy phase, 1:55 on the clock, a 3 second plant, a 40 second charge and a 10 second defuse (5 with a defuse kit).
+  Each round has a 15 second buy phase, 1:55 on the clock, a 3 second plant, a 40 second charge and a 10 second defuse (5 with a defuse kit).
   A round ends on a wipe, the blast, a defuse, or the clock; with no charge down, time is on the defenders' side.
-  First to 13 of 24 rounds, sides swap after 12, and a 12-12 tie goes to overtime: first to four of six, with sides swapped after three, again until somebody wins.
-  Money comes from kills, round wins and losses (more for each loss in a row), and planting or defusing; survivors keep their gear into the next round, and it all starts over at each swap.
+  First to 13 rounds wins, sides swap after 12 rounds, and a 12-12 tie goes to overtime: first to four of six, with sides swapped after three, again until somebody wins.
+  Money comes from kills, round wins and losses (more for each loss in a row, and one step less after a win), and planting or defusing; survivors keep their gear into the next round, and it all starts over at each swap.
   Nobody comes back inside a round; the fallen watch their team mates.
 - Quarry Gate: the map for Bomb 5v5, a walled quarry yard with two marked sites, a long middle street, a long lane to each site and a covered hall on the B side.
 - Arms Race: twelve weapons in order, one kill each, with a blade kill to win.

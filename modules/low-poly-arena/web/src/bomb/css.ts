@@ -21,6 +21,8 @@ export const BOMB_CSS = `
 .bz-money b{font:600 var(--fs-heading)/1.1 var(--mono);color:#8fe39b;font-variant-numeric:tabular-nums}
 .bz-money small{font-size:var(--fs-caption);color:rgba(234,242,255,.9)}
 .bz-money small.carry{color:#ffb53c;font-weight:600}
+.bz-money small.carry::before{content:'';display:inline-block;width:22px;height:11px;margin-right:8px;vertical-align:-1px;border-radius:2px;background:linear-gradient(90deg,#c8b27a 0 30%,#23272e 30% 34%,#c8b27a 34% 64%,#23272e 64% 68%,#c8b27a 68%);box-shadow:inset 0 -3px #3c4a3a,0 0 0 1px #15181c;animation:bz-led 1.2s steps(1) infinite}
+@keyframes bz-led{0%{outline:2px solid #ff2a18}50%{outline:2px solid transparent}}
 .bz-work{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:240px;text-align:center;font-size:var(--fs-body);text-shadow:var(--hud-shadow)}
 .bz-work div{height:5px;margin-top:5px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
 .bz-work div i{display:block;height:100%;background:var(--accent)}

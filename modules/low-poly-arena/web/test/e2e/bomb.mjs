@@ -14,6 +14,8 @@ const myKit = async (p) => {
   return f?.k.find((k) => k.slot === slot)?.kit ?? null;
 };
 const aim = (from, to) => ({ x: from[0], y: from[1], z: from[2], yaw: Math.atan2(-(to[0] - from[0]), -(to[2] - from[2])), pitch: Math.atan2(to[1] - from[1], Math.hypot(to[0] - from[0], to[2] - from[2])) });
+// Pins run inside the host step, before and after it, so a tick under load never sees the body away from its spot.
+const HOOK = `window.hookStep = (h, pin) => { const orig = h.step; h.step = function (dt) { pin(); const r = orig.call(this, dt); pin(); return r; }; return () => { h.step = orig; }; }`;
 const VIEWS = {
   'map-overview': [[0, 62, 46], [0, 0, -8]],
   'map-site-a': [[-21, 9, -13], [-30, 0, -28]],
@@ -104,23 +106,28 @@ try {
   console.log('this player is on side', hostSide);
   await p.eval(`(() => { const m = ${S}.host.ext.bomb; for (const e of ${S}.host.ents.values()) e.protectUntil = 1e15; m.leftMs = 50; })()`);
   await waitFor(p, `${S}.rounds.ph === 2`, 3000);
+  await p.eval(HOOK);
   await p.eval(`(() => {
     const h = ${S}.host; const m = h.ext.bomb; const c = [...h.ents.values()].find((e) => e.alive && e.kind === 1 && m.sideOfEnt(e) === 0);
     m.carrier = c.slot; window.__planter = c.slot;
-    window.__hold = setInterval(() => { const e = h.ents.get(window.__planter); e.body.x = -28; e.body.z = -26; e.body.y = 0; e.body.vx = 0; e.body.vz = 0; e.body.onGround = true; m.using.add(e.slot); }, 5);
+    const pin = () => { const e = h.ents.get(window.__planter); e.body.x = -28; e.body.z = -26; e.body.y = 0; e.body.vx = 0; e.body.vz = 0; e.body.onGround = true; m.using.add(e.slot); };
+    window.__unhook = hookStep(h, pin);
   })()`);
-  check(await waitFor(p, `${S}.rounds.ph === 3`, 6000), 'a charge goes down on site A');
-  await p.eval('clearInterval(window.__hold)');
+  const planted = await waitFor(p, `${S}.rounds.ph === 3`, 6000);
+  await p.eval('window.__unhook()');
+  check(planted, 'a charge goes down on site A');
+  if (!planted) throw new Error('no charge planted on site A');
   await p.eval(`__arena.camera(${JSON.stringify(aim([-22, 4, -20], [-28, 0.5, -26]))})`);
   await frames(p, 12);
   await p.shot(`${SHOTS}/bomb-charge-1280.png`);
   await p.eval('__arena.camera(null)');
   await p.eval(`(() => {
     const h = ${S}.host; const m = h.ext.bomb; const d = [...h.ents.values()].find((e) => e.alive && e.kind === 1 && m.sideOfEnt(e) === 1);
-    window.__hold = setInterval(() => { d.body.x = m.planted.x + 0.5; d.body.z = m.planted.z; d.body.y = 0; d.body.vx = 0; d.body.vz = 0; d.body.onGround = true; m.using.add(d.slot); }, 5);
+    const pin = () => { d.body.x = m.planted.x + 0.5; d.body.z = m.planted.z; d.body.y = 0; d.body.vx = 0; d.body.vz = 0; d.body.onGround = true; m.using.add(d.slot); };
+    window.__unhook = hookStep(h, pin);
   })()`);
   const defused = await waitFor(p, `${S}.rounds.ph === 4 && JSON.stringify(${S}.rounds.end)`, 13000);
-  await p.eval('clearInterval(window.__hold)');
+  await p.eval('window.__unhook()');
   check(defused && JSON.parse(defused)[1] === 2, `the charge is defused: ${defused}`);
   await p.shot(`${SHOTS}/bomb-defused-1280.png`);
 

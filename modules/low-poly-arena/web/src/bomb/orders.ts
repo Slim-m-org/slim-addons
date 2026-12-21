@@ -1,7 +1,7 @@
 import type { BotOrder } from '../bot.ts';
 import type { HostEnt } from '../host.ts';
 import { teamOfEnt } from '../teams.ts';
-import { planFor, PUSH_BY_MS, STAGE_REACH, STAGES, THREAT_REACH } from './botplan.ts';
+import { planFor, PUSH_BY_MS, STAGE_REACH, STAGES, STOP_REACH, THREAT_REACH } from './botplan.ts';
 import { siteAt, SITES } from './map.ts';
 import type { BombMatch } from './match.ts';
 
@@ -23,7 +23,12 @@ export class BotOrders {
     const d = m.dropped;
     const far = (e: HostEnt): number => (d ? Math.hypot(e.body.x - d.x, e.body.z - d.z) : 0);
     const fetcher = d ? m.alive(m.attackers).filter((e) => e.kind === 1).sort((a, b) => far(a) - far(b))[0] : undefined;
+    const w = m.work;
+    const p = m.planted;
+    const defuser = w && w.kind === 1 && p ? { slot: w.slot } : null;
+    const reach = p !== null && Math.hypot(ent.body.x - p.x, ent.body.z - p.z) < STOP_REACH;
     return planFor({
+      defuser, reach,
       side, index: Math.max(0, mates.indexOf(ent)), carrier: ent.slot === m.carrier, site: m.site,
       planted: m.planted, dropped: d, fetch: fetcher === ent, threat: this.threat(), push: this.pushing(),
     });
