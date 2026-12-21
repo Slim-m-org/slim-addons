@@ -25,7 +25,7 @@ function nextRound(h: Host, m: ReturnType<typeof matchOf>): void {
   assert.equal(m.phase, PH_BUY);
 }
 const press = (h: Host, peer: string, bz: number | null = BOMB_REV) => h.handleState(peer, { n: 1, p: [0, 0, 0, 0, 0], f: PLAYING_BIT, w: 0, rc: h.byPeer(peer)!.rc, sh: [], ...(bz === null ? {} : { bz }) });
-const rifle = ITEMS.findIndex((i) => i.name.includes('VX-7'));
+const rifle = ITEMS.findIndex((i) => i.name.includes('7.62 Assault'));
 const smg = ITEMS.findIndex((i) => i.weapon === SMG);
 
 function duel() {

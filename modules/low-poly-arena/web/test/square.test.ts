@@ -175,7 +175,7 @@ test('nothing behind a shut gate can be bought through the wall, and the cheapes
     if (got?.kind === 'station') assert.equal(areaAt(STATIONS[got.id].x, STATIONS[got.id].z), 0, `station ${got.id} from ${x}, ${z}`);
   }
   const near = STATIONS.filter((s) => areaAt(s.x, s.z) === 0).map((s) => s.label);
-  for (const label of ['Wasp SMG', 'Scatter', 'Rail current']) assert.ok(near.includes(label), label);
+  for (const label of ['9mm SMG', '12-Gauge Pump', 'Rail current']) assert.ok(near.includes(label), label);
 });
 
 test('every shop of both towns can be used from the side it faces', () => {

@@ -60,7 +60,7 @@ test('the sight point is where the sight really is on the model, not just where 
   for (const w of GUNS) {
     const { inner } = settle(w, 1);
     const gun = inner.guns[w];
-    // The Longbow is looked along through its scope, whose tube runs at this height.
+    // The sniper is looked along through its scope, whose tube runs at this height.
     const truth = w === 2 ? { y: 0.078, found: true } : modelledSight(gun.group, gun.sightZ);
     assert.ok(truth.found, `weapon ${w} has something to aim along at ${gun.sightZ}`);
     assert.ok(Math.abs(truth.y - gun.sight) <= 0.0025, `weapon ${w} aims at ${gun.sight} but its sight is at ${truth.y.toFixed(4)}`);

@@ -91,7 +91,7 @@ const kills = (i: number, rounds: number): number => rounds * Math.min(1, (WEAPO
 const GUNS = [0, 1, SNIPER, PISTOL, SMG, MARKSMAN, LMG, TRIAD, ANVIL, HUSH, SPINDLE];
 
 test('every gun is inside the same band of seconds of fire and kills per full load', (t) => {
-  // Deliberate exceptions: big magazines for the LMG and Spindle, shells for the Scatter, one round for the crossbow.
+  // Deliberate exceptions: big magazines for the LMG and chaingun, shells for the pump, one round for the crossbow.
   const bigMag = [LMG, SPINDLE];
   const shells = [1, HUSH];
   for (const i of GUNS) {

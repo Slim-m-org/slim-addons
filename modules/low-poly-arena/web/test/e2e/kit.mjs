@@ -9,15 +9,15 @@ try {
   const ada = await r.open('kit', 'u1', 'Ada');
   const bea = await r.open('kit', 'u2', 'Bea');
   await sleep(3000);
-  await ada.eval(radio('Primary weapon', 'Wasp SMG'));
-  await ada.eval(radio('Secondary weapon', 'Tern Pistol'));
+  await ada.eval(radio('Primary weapon', '9mm SMG'));
+  await ada.eval(radio('Secondary weapon', '9mm Pistol'));
   await sleep(1500);
   await ada.close();
   await sleep(500);
   const again = await r.open('kit', 'u1', 'Ada');
   await sleep(3000);
   check(JSON.stringify(await again.eval('[__arena.settings().primary, __arena.settings().secondary]')) === '[4,3]', 'the choice came back with the saved settings');
-  check(await again.eval(`document.querySelector('[aria-label="Primary weapon"] [aria-checked=true]').textContent.startsWith('Wasp SMG')`), 'and the screen shows it');
+  check(await again.eval(`document.querySelector('[aria-label="Primary weapon"] [aria-checked=true]').textContent.startsWith('9mm SMG')`), 'and the screen shows it');
   await again.eval('__arena.start()');
   await bea.eval('__arena.start()');
   await sleep(5000);

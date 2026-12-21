@@ -54,28 +54,28 @@ export interface WeaponDef {
 }
 
 export const WEAPONS: WeaponDef[] = [
-  { name: 'VX-7 Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.3, moveDeg: 0.7 },
-  { name: 'Scatter', damage: 12, pellets: 14, spreadDeg: 2.7, interval: 0.6, mag: 6, reserve: 42, reload: 2, range: 40, headMul: 1.4, kick: 5, climb: 0, sway: 0.9, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6, shell: 0.3, fall: [6, 11, 18] },
-  { name: 'Longbow Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2, breath: 1.4, draw: 0.5 },
-  { name: 'Tern Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9, pace: 1.05, aimSecs: 0.1, draw: 0.12 },
-  { name: 'Wasp SMG', damage: 9, pellets: 1, spreadDeg: 0.7, interval: 0.065, mag: 45, reserve: 225, reload: 1.2, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7, pace: 1.12, aimSecs: 0.1, draw: 0.2 },
-  { name: 'Heron Marksman', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6, calm: 0.55 },
-  { name: 'Bulwark LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2, pace: 0.88, aimSecs: 0.3, draw: 0.75, steady: { steps: 18, cut: 0.55 } },
-  { name: 'Kestrel Blade', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.7, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 46 },
+  { name: '7.62 Assault Rifle', damage: 14, pellets: 1, spreadDeg: 0.12, interval: 0.11, mag: 30, reserve: 150, reload: 1.7, range: 140, headMul: 2, kick: 0.42, climb: 0.05, sway: 0.3, auto: true, zoom: [1.35], hipDeg: 0.3, moveDeg: 0.7 },
+  { name: '12-Gauge Pump', damage: 12, pellets: 14, spreadDeg: 2.7, interval: 0.6, mag: 6, reserve: 42, reload: 2, range: 40, headMul: 1.4, kick: 5, climb: 0, sway: 0.9, auto: false, zoom: [1.15], hipDeg: 0.3, moveDeg: 0.6, shell: 0.3, fall: [6, 11, 18] },
+  { name: '.338 Bolt Sniper', damage: 75, pellets: 1, spreadDeg: 0, interval: 1.25, mag: 5, reserve: 30, reload: 2.6, range: 400, headMul: 2, kick: 4.2, climb: 0, sway: 0.5, auto: false, zoom: [4, 8], hipDeg: 4, moveDeg: 2, breath: 1.4, draw: 0.5 },
+  { name: '9mm Pistol', damage: 22, pellets: 1, spreadDeg: 0.15, interval: 0.2, mag: 12, reserve: 72, reload: 1.3, range: 90, headMul: 2, kick: 1.15, climb: 0.1, sway: 0.35, auto: false, zoom: [1.2], hipDeg: 0.5, moveDeg: 0.9, pace: 1.05, aimSecs: 0.1, draw: 0.12 },
+  { name: '9mm SMG', damage: 9, pellets: 1, spreadDeg: 0.7, interval: 0.065, mag: 45, reserve: 225, reload: 1.2, range: 60, headMul: 1.7, kick: 0.3, climb: 0.04, sway: 0.5, auto: true, zoom: [1.2], hipDeg: 0.8, moveDeg: 0.7, pace: 1.12, aimSecs: 0.1, draw: 0.2 },
+  { name: '7.62 Marksman Rifle', damage: 38, pellets: 1, spreadDeg: 0.03, interval: 0.32, mag: 10, reserve: 60, reload: 2, range: 220, headMul: 2, kick: 1.9, climb: 0, sway: 0.4, auto: false, zoom: [2.2], hipDeg: 2, moveDeg: 1.6, calm: 0.55 },
+  { name: 'Belt-fed LMG', damage: 17, pellets: 1, spreadDeg: 0.5, interval: 0.14, mag: 80, reserve: 240, reload: 4.2, range: 110, headMul: 1.5, kick: 0.55, climb: 0.09, sway: 0.7, auto: true, zoom: [1.2], hipDeg: 1.2, moveDeg: 2, pace: 0.88, aimSecs: 0.3, draw: 0.75, steady: { steps: 18, cut: 0.55 } },
+  { name: 'Combat Knife', damage: 60, pellets: 1, spreadDeg: 0, interval: 0.45, mag: 1, reserve: 0, reload: 0, range: 2.7, headMul: 1, kick: 2.2, climb: 0, sway: 0.5, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 46 },
   // Fired by a sentry; no player can hold it.
-  { name: 'Sentry', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
+  { name: 'Sentry Gun', damage: 7, pellets: 1, spreadDeg: 1.1, interval: 0.2, mag: 1, reserve: 0, reload: 0, range: 45, headMul: 1, kick: 0, climb: 0, sway: 0, auto: true, zoom: [], hipDeg: 0, moveDeg: 0 },
   // The quick strike on its own key, available whatever is in hand. Never carried: only its shots exist.
-  { name: 'Strike', damage: 55, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 1, reserve: 0, reload: 0, range: 2.5, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 38 },
+  { name: 'Quick Strike', damage: 55, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 1, reserve: 0, reload: 0, range: 2.5, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 38 },
   // The blade's heavy thrust on the aim button: slower, a little longer, and it kills.
-  { name: 'Blade Stab', damage: 150, pellets: 1, spreadDeg: 0, interval: 0.95, mag: 1, reserve: 0, reload: 0, range: 3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 40 },
-  { name: 'Triad', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07 },
-  { name: 'Anvil', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
-  { name: 'Hush Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
-  { name: 'Spindle', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
+  { name: 'Knife Thrust', damage: 150, pellets: 1, spreadDeg: 0, interval: 0.95, mag: 1, reserve: 0, reload: 0, range: 3, headMul: 1, kick: 0, climb: 0, sway: 0, auto: false, zoom: [], hipDeg: 0, moveDeg: 0, melee: true, arc: 40 },
+  { name: '5.56 Burst Carbine', damage: 18, pellets: 1, spreadDeg: 0.25, interval: 0.34, mag: 24, reserve: 144, reload: 1.9, range: 150, headMul: 1.9, kick: 1.7, climb: 0.85, sway: 0.25, auto: false, zoom: [1.6], hipDeg: 0.7, moveDeg: 1.2, burst: 3, burstGap: 0.07 },
+  { name: '.50 Hand Cannon', damage: 50, pellets: 1, spreadDeg: 0.05, interval: 0.62, mag: 6, reserve: 36, reload: 2.4, range: 130, headMul: 2, kick: 5.4, climb: 0, sway: 0.9, auto: false, zoom: [1.3], hipDeg: 0.7, moveDeg: 1.5 },
+  { name: 'Crossbow', damage: 85, pellets: 1, spreadDeg: 0, interval: 0.7, mag: 1, reserve: 24, reload: 0.6, range: 170, headMul: 2, kick: 1.4, climb: 0, sway: 0.2, auto: false, zoom: [2.2], hipDeg: 1.6, moveDeg: 1.4, quiet: true },
+  { name: 'Rotary Chaingun', damage: 12, pellets: 1, spreadDeg: 1.2, interval: 0.045, mag: 120, reserve: 240, reload: 4.6, range: 80, headMul: 1.4, kick: 0.22, climb: 0.02, sway: 1.1, auto: true, zoom: [1.25], hipDeg: 1.7, moveDeg: 3, spool: { slow: 0.15, steps: 9 } },
   // Three guns that no wall and no kit has: only the mystery crate gives them.
-  { name: 'Cinder', damage: 13, pellets: 11, spreadDeg: 3, interval: 0.3, mag: 14, reserve: 98, reload: 2.2, range: 40, headMul: 1.4, kick: 3, climb: 0.1, sway: 0.7, auto: true, zoom: [1.15], hipDeg: 0.4, moveDeg: 0.6, fall: [7, 12, 20] },
-  { name: 'Comet', damage: 190, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 10, reserve: 70, reload: 2.1, range: 300, headMul: 2.2, kick: 3, climb: 0, sway: 0.3, auto: false, zoom: [2], hipDeg: 0.6, moveDeg: 1 },
-  { name: 'Sunlance', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7 },
+  { name: 'Auto Shotgun', damage: 13, pellets: 11, spreadDeg: 3, interval: 0.3, mag: 14, reserve: 98, reload: 2.2, range: 40, headMul: 1.4, kick: 3, climb: 0.1, sway: 0.7, auto: true, zoom: [1.15], hipDeg: 0.4, moveDeg: 0.6, fall: [7, 12, 20] },
+  { name: '.50 Heavy Rifle', damage: 190, pellets: 1, spreadDeg: 0, interval: 0.6, mag: 10, reserve: 70, reload: 2.1, range: 300, headMul: 2.2, kick: 3, climb: 0, sway: 0.3, auto: false, zoom: [2], hipDeg: 0.6, moveDeg: 1 },
+  { name: 'Energy Rifle', damage: 34, pellets: 1, spreadDeg: 0.2, interval: 0.095, mag: 70, reserve: 350, reload: 2, range: 140, headMul: 1.8, kick: 0.26, climb: 0.02, sway: 0.25, auto: true, zoom: [1.35], hipDeg: 0.4, moveDeg: 0.7 },
 ];
 
 export const SNIPER = 2;

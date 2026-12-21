@@ -22,14 +22,14 @@ export interface Item { name: string; price: number; kind: ItemKind; weapon?: nu
 
 // The buy menu, in the order it is drawn. Each row has its own key, so a keyboard can buy without the mouse.
 export const ITEMS: readonly Item[] = [
-  { name: 'Anvil', price: 600, kind: 'sec', weapon: ANVIL, key: '1' },
-  { name: 'Hush Crossbow', price: 900, kind: 'sec', weapon: HUSH, key: '2' },
-  { name: 'Wasp SMG', price: 1200, kind: 'prim', weapon: SMG, key: '3' },
-  { name: 'Scatter', price: 1300, kind: 'prim', weapon: 1, key: '4' },
-  { name: 'Triad', price: 2000, kind: 'prim', weapon: TRIAD, key: '5' },
-  { name: 'VX-7 Rifle', price: 2700, kind: 'prim', weapon: 0, key: '6' },
-  { name: 'Heron Marksman', price: 3100, kind: 'prim', weapon: MARKSMAN, key: '7' },
-  { name: 'Longbow Sniper', price: 4700, kind: 'prim', weapon: SNIPER, key: '8' },
+  { name: '.50 Hand Cannon', price: 600, kind: 'sec', weapon: ANVIL, key: '1' },
+  { name: 'Crossbow', price: 900, kind: 'sec', weapon: HUSH, key: '2' },
+  { name: '9mm SMG', price: 1200, kind: 'prim', weapon: SMG, key: '3' },
+  { name: '12-Gauge Pump', price: 1300, kind: 'prim', weapon: 1, key: '4' },
+  { name: '5.56 Burst Carbine', price: 2000, kind: 'prim', weapon: TRIAD, key: '5' },
+  { name: '7.62 Assault Rifle', price: 2700, kind: 'prim', weapon: 0, key: '6' },
+  { name: '7.62 Marksman Rifle', price: 3100, kind: 'prim', weapon: MARKSMAN, key: '7' },
+  { name: '.338 Bolt Sniper', price: 4700, kind: 'prim', weapon: SNIPER, key: '8' },
   { name: 'Armour', price: 650, kind: 'armor', key: '9' },
   { name: 'Helmet', price: 350, kind: 'helmet', key: '0' },
   { name: 'Grenade', price: 300, kind: 'nade', key: '-' },
