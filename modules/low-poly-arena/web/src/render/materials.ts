@@ -37,3 +37,26 @@ export class MapMaterials {
     if (!first) for (const m of [this.dull, this.metal]) m.needsUpdate = true;
   }
 }
+
+// The foes' materials, one per role and shared by every foe in the room: `skin` for bodies and what is built on them (flat shaded, with a cool rim on the night map so that they read against the dark), `glow` for embers and spires, `eye` that fog does not dim, and `hot` for the flash of a hit.
+export class FoeMaterials {
+  readonly skin = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  readonly glow = new MeshBasicMaterial({ vertexColors: true, color: new Color(2.4, 2.4, 2.4) });
+  readonly eye = new MeshBasicMaterial({ vertexColors: true, color: new Color(2.2, 2.2, 2.2), fog: false });
+  readonly hot = new MeshBasicMaterial({ vertexColors: true, color: new Color(2.6, 2.6, 2.6) });
+
+  constructor(night: boolean) {
+    dress(this.skin, { grain: 0.15 });
+    if (!night) return;
+    const before = this.skin.onBeforeCompile.bind(this.skin);
+    this.skin.onBeforeCompile = (shader, renderer): void => {
+      before(shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.34, 0.4, 0.52) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.2) * 0.55 + diffuseColor.rgb * 0.12 + vec3(0.02, 0.024, 0.034);');
+    };
+    this.skin.customProgramCacheKey = (): string => 'foe-skin-rim';
+  }
+
+  get all(): Material[] {
+    return [this.skin, this.glow, this.eye, this.hot];
+  }
+}
