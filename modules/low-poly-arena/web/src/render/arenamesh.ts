@@ -196,22 +196,29 @@ function pads(p: Parts, world: World): void {
   }
 }
 
+// One box dressed by its kind, for every kind but the outer wall, which needs to know its neighbours.
+export function dressBox(p: Parts, b: Box): void {
+  switch (kindOf(b)) {
+    case 'crate': if (b.color === PALETTE.crateLite) liteCrate(p, b); else if (b.color === PALETTE.crateTeal) alloyCrate(p, b); else crate(p, b, ARENA_CRATE); break;
+    case 'container': containerShell(p, b, b.color); break;
+    case 'roof': gantrySlab(p, b); break;
+    case 'block': case 'parapet': concreteWall(p, b, b.color === PALETTE.parapet); break;
+    case 'pillar': pillar(p, b); break;
+    case 'barrier': barrier(p, b); break;
+    case 'rail': rail(p, b); break;
+    case 'deck': deck(p, b); break;
+    default: p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.04);
+  }
+}
+
 export function arenaBuildings(p: Parts, world: World, spawnPads = true, clear: Array<[number, number]> = []): void {
   let wall = 0;
   for (const b of world.boxes) {
     if (b.ramp || b.hidden) continue;
-    switch (kindOf(b)) {
-      case 'perimeter': perimeter(p, b, wall, freePlates(world, b, wall, clear), spawnPads); wall++; break;
-      case 'crate': if (b.color === PALETTE.crateLite) liteCrate(p, b); else if (b.color === PALETTE.crateTeal) alloyCrate(p, b); else crate(p, b, ARENA_CRATE); break;
-      case 'container': containerShell(p, b, b.color); break;
-      case 'roof': gantrySlab(p, b); break;
-      case 'block': case 'parapet': concreteWall(p, b, b.color === PALETTE.parapet); break;
-      case 'pillar': pillar(p, b); break;
-      case 'barrier': barrier(p, b); break;
-      case 'rail': rail(p, b); break;
-      case 'deck': deck(p, b); break;
-      default: p.dull.block(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, 0.04);
-    }
+    if (kindOf(b) === 'perimeter') {
+      perimeter(p, b, wall, freePlates(world, b, wall, clear), spawnPads);
+      wall++;
+    } else dressBox(p, b);
   }
   masts(p, world.half);
   if (spawnPads) pads(p, world);
