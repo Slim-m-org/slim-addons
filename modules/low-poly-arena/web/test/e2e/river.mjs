@@ -29,7 +29,7 @@ try {
     ford: { x: 6, z: cz(6) + 10, up: 1.7, yaw: 0.25, pitch: -0.18 },
     bar: { x: 20, z: cz(20) + 8, up: 1.7, yaw: -0.9, pitch: -0.2 },
     rapids: { x: 63, z: cz(63) - 7, up: 1.7, yaw: -2.2, pitch: -0.2 },
-    edge: { x: -36, z: cz(-36) + 5, abs: -2.5, yaw: 1.0, pitch: -0.04 },
+    edge: { x: -36, z: cz(-36) + 3.5, abs: -2.55, yaw: 1.0, pitch: -0.04 },
     waterline: { x: -78, z: cz(-78) + 4, abs: -2.45, yaw: 1.0, pitch: -0.02 },
     upstream: { x: -88, z: cz(-88) + 6, up: 1.7, yaw: 1.35, pitch: -0.02 },
     downstream: { x: 88, z: cz(88) - 6, up: 1.7, yaw: -1.4, pitch: -0.02 },

@@ -202,17 +202,21 @@ Every slope is walkable, so the ground itself never makes a stuck spot; only box
 
 Pine Ridge's ground is `shaped()` in `src/forest.ts`: rolling hills, the ridge, the edge hills, pads levelled under each structure, then the river.
 The river is defined in `src/creek.ts`, and everything reads it from there: the line it follows (`creekZ`), its bed (`riverBed`), its water level (`riverSurface`), its width (`riverHalf`) and the ground it cuts (`riverGround`).
-Inside the walls the bed and both banks are the same at x and -x, so the mirrored duel stays even.
-The water still only ever falls toward +x: a surface that falls while the bed does not means the pools stand a little shallower downstream, about 0.8 m at the west end and 0.35 m at the east.
+The water only ever falls toward +x, and the bed is laid under it as `riverSurface(x) - riverDepth(x)` with `riverDepth` the same at x and -x.
+So what a player meets is mirrored: the depth, the banks above the waterline and the shore are the same on both sides of the duel, and a crouched player in a pool has the same cover on either side; only the absolute height of the bed differs, by under half a metre end to end.
+Near the river (`riverGround`) every grid point a shoreline cell reads comes from the cut, never from the old hollows under it, which is what keeps the shore symmetric.
+The pools are about 0.75 m deep and the bars and island arms about 0.25 to 0.3 m.
 It steps down over two rock bars a side and runs fast through the gorges beside the stand and the bastion.
 In the middle an island carries the centre pickup and splits the river into two shallow arms, the easy way across; the downstream bars are shallow fords too.
+The island's sides fall over about 5 m, more than two ground cells, so its waterline crosses a gentle slope instead of stepping along the grid.
 No water a player can stand in is deeper than `EYE_CROUCH - 0.2`, so there is no swimming and nothing is blocked: a player can wade across anywhere.
 Past the walls the valley climbs toward where the river comes from and bends away where it goes, so neither end is ever seen to stop.
+There the banks lie back and the ground paint keeps the slopes green, since a player looks straight at them from inside the walls.
 
 `src/creekwater.ts` lays the water on that ground as rows across the river: each row's level is `riverSurface`, and it reaches as far to each side as water stands over the ground without a dry gap from the channel.
 The ground paint, the footsteps (`FOREST_MATERIAL` in `src/mapsurface.ts`), the splashes and the creek sound all read the same field.
 Trees, rocks, logs, bushes and thickets drawn in the water are carried up the nearer bank in `buildForest()`; their claims stay where they were drawn, so nothing else in the forest moves.
-`test/river.test.ts` checks the water is one connected surface that never climbs, the symmetry, the depth, the fords and the dry props, and `test/escape.pineridge.test.ts` searches the valley for stuck spots, bodies under the ground and bodies out of bounds.
+`test/river.test.ts` checks the water is one connected surface that never climbs, the symmetry, the depth, the fords and the dry props, and `test/escape.pineridge.test.ts` searches the whole river band to the end (`exploreWithin` in `test/escape.ts`) for stuck spots, bodies under the ground and bodies out of bounds.
 
 ## The test loop
 

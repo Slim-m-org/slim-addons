@@ -5,7 +5,7 @@ import { creekOf } from '../src/creekwater.ts';
 import { STAND_H } from '../src/consts.ts';
 import { worldOf } from '../src/maps.ts';
 import { overlapping } from '../src/physics.ts';
-import { canWalkAway, explore, sample } from './escape.ts';
+import { canWalkAway, exploreWithin, sample } from './escape.ts';
 
 const w = worldOf(1);
 const t = w.terrain!;
@@ -20,8 +20,13 @@ for (let x = -96; x <= 96; x += 6) {
     if (!overlapping(w, x, t.height(x, z) + 0.02, z, STAND_H)) seeds.push([x, z, t.height(x, z)]);
   }
 }
-// Spots by the water are tried first; the open woods beyond are another test's business.
-const spots = explore(w, { seeds, cap: 9000, budgetMs: 60000, urgent: (s) => Math.abs(s.z - creekZ(s.x)) < 14 });
+// The river and its banks out to the furthest seed; the open woods beyond are another test's business.
+const band = (s: { x: number; z: number }): boolean => Math.abs(s.x) < HALF && Math.abs(s.z - creekZ(s.x)) < 3 * riverHalf(s.x) + 3;
+const { spots, drained } = exploreWithin(w, { seeds, cap: 60000, budgetMs: 240000, within: band });
+
+test('Pine Ridge river: the search of the river band ran to the end', () => {
+  assert.ok(drained, `cut short after ${spots.length} spots`);
+});
 
 test('Pine Ridge river: the search reached the water along its whole length', () => {
   const wet = spots.filter((s) => creek.wet(s.x, s.z));

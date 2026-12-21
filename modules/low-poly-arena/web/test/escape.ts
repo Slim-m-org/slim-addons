@@ -57,11 +57,18 @@ export interface ExploreOptions {
   yaws?: number;
   // Spots worth trying first: where something is likely to go wrong.
   urgent?: (s: Spot) => boolean;
+  // Spots outside this are never searched from, so a search of one part of a big map can finish.
+  within?: (s: Spot) => boolean;
 }
 
 // Every spot a body can end up standing on, trying every move from every spot already found, the likeliest places first.
 export function explore(w: World, o: ExploreOptions): Spot[] {
   return search(w, o, false).spots;
+}
+
+// Every spot reachable inside `within`; `drained` says nothing was cut short.
+export function exploreWithin(w: World, o: ExploreOptions & { within: (s: Spot) => boolean }): { spots: Spot[]; drained: boolean } {
+  return search(w, o, false);
 }
 
 // Every raised spot (a ledge, a floor, a crate top) reachable from the seeds, without walking the open ground between them; `drained` says nothing was cut short.
@@ -77,7 +84,7 @@ function search(w: World, o: ExploreOptions, raisedOnly: boolean): { spots: Spot
   const cold: Spot[] = [];
   const add = (s: Spot): void => {
     const k = key(s.x, s.y, s.z);
-    if (seen.has(k)) return;
+    if (seen.has(k) || o.within?.(s) === false) return;
     seen.set(k, s);
     (o.urgent?.(s) || s.y > 0.65 ? hot : cold).push(s);
   };

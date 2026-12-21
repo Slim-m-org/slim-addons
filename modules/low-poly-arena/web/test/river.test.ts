@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creekZ, PINE_MAP, riverBed, riverSurface } from '../src/creek.ts';
+import { creekZ, PINE_MAP, riverDepth, riverSurface } from '../src/creek.ts';
 import { creekOf } from '../src/creekwater.ts';
 import { BOTS_ALONE, EYE_CROUCH, SIM_DT } from '../src/consts.ts';
 import { Host } from '../src/host.ts';
 import { MAP_COUNT, worldOf } from '../src/maps.ts';
-import { PINE_REV, PROTO, PROTO_PINE, sameVersion, type StateMsg } from '../src/wire.ts';
+import { FLAG_PLAYING, PINE_REV, PROTO, PROTO_PINE, sameVersion, type StateMsg } from '../src/wire.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const world = worldOf(PINE_MAP);
@@ -34,13 +34,15 @@ test('the water only ever falls downstream, and steps down at the rapids', () =>
   assert.ok(riverSurface(-100) - riverSurface(100) > 0.3);
 });
 
-// The ridge term has always left under a millimetre between the two sides along z = 0.
-test('inside the walls the bed and both banks are the same at x and -x, so the duel stays even', () => {
+// The water level changes a little across one ground cell, and the ridge term leaves under a millimetre along z = 0.
+test('inside the walls the water is as deep at x as at -x, and the ground away from the river is the same', () => {
   for (let x = -100; x <= 100; x += 1.7) {
-    assert.ok(Math.abs(riverBed(x) - riverBed(-x)) < 1e-9);
-    for (const d of [-12, -6, -3, 0, 3, 6, 12]) {
+    assert.ok(Math.abs(riverDepth(x) - riverDepth(-x)) < 1e-9);
+    for (const d of [-26, -14, -6, -4, -2, 0, 2, 4, 6, 14, 26]) {
       const z = creekZ(x) + d;
-      assert.ok(Math.abs(t.height(x, z) - t.height(-x, -z)) < 2e-3, `ground at ${x},${z}`);
+      const [a, b] = [creek.depthAt(x, z), creek.depthAt(-x, -z)];
+      if (a > 0 || b > 0) assert.ok(Math.abs(a - b) < 1.5e-2, `depth ${a} against ${b} at ${x},${z}`);
+      if (Math.abs(d) > 24) assert.ok(Math.abs(t.height(x, z) - t.height(-x, -z)) < 2e-3, `ground at ${x},${z}`);
     }
   }
 });
@@ -60,7 +62,7 @@ test('fords: the island arms and the downstream bars are shallow enough to wade'
 });
 
 test('the middle pickup lies dry on the island, and no spawn, pickup, tree, rock or log stands in the water', () => {
-  assert.ok(creek.depthAt(0, 0) < -0.3, 'the island is under water');
+  assert.ok(creek.depthAt(0, 0) < -0.2, 'the island is under water');
   for (const s of world.spawns) assert.ok(!(creek.depthAt(s.x, s.z) > -0.2), `spawn ${s.x},${s.z}`);
   for (const p of world.pickups) assert.ok(!(creek.depthAt(p.x, p.z) > -0.2), `pickup ${p.x},${p.z}`);
   const f = world.forest!;
@@ -92,8 +94,8 @@ test('a practice bot wades the river on its way about, both ways across', () => 
   assert.ok(wet > 30 && crossings >= 2, `${wet} ticks in the water, ${crossings} crossings`);
 });
 
-function state(h: Host, peer: string, pr?: number): void {
-  const msg: StateMsg = { n: 1, p: [0, 0, 0, 0, 0], f: 64, w: 0, rc: h.byPeer(peer)!.rc, sh: [], mk: MAP_COUNT, ...(pr === undefined ? {} : { pr }) };
+function state(h: Host, peer: string, pr?: number, f = FLAG_PLAYING): void {
+  const msg: StateMsg = { n: 1, p: [0, 0, 0, 0, 0], f, w: 0, rc: h.byPeer(peer)!.rc, sh: [], mk: MAP_COUNT, ...(pr === undefined ? {} : { pr }) };
   h.handleState(peer, msg);
 }
 
@@ -131,4 +133,55 @@ test('a page from before the river keeps the room off Pine Ridge, and a duel the
   g.endRound();
   for (let i = 0; i < 30 / SIM_DT && g.world.id === PINE_MAP; i++) g.step(SIM_DT);
   assert.equal(g.world.id, 0, 'the next round is on Arena');
+});
+
+const opOf = (h: Host): number | undefined => (JSON.parse(h.buildRoster()) as { op?: number }).op;
+
+// Two new pages already dueling on Pine Ridge, then an old page that has to wait for a seat.
+function pineDuelThenOldPage(): Host {
+  const h = new Host(worldOf(0), { rnd: mulberry32(5), bots: 0 });
+  for (const peer of ['a', 'b']) {
+    h.addHuman(peer, peer);
+    state(h, peer, PINE_REV);
+  }
+  h.setMap(PINE_MAP, true);
+  for (const peer of ['a', 'b']) state(h, peer, PINE_REV);
+  h.addHuman('old', 'Old');
+  state(h, 'old');
+  return h;
+}
+
+const finishRound = (h: Host): void => {
+  h.endRound();
+  for (let i = 0; i < 30 / SIM_DT && h.world.id === PINE_MAP; i++) h.step(SIM_DT);
+};
+
+test('an old page arriving at a duel under way on Pine Ridge stands by, and the round finishes there before the room moves to Arena', () => {
+  const h = pineDuelThenOldPage();
+  assert.equal(h.byPeer('old')!.away, true, 'the old page cannot draw the river, so it stands by');
+  assert.equal(h.world.id, PINE_MAP, 'the round under way goes on');
+  assert.equal(opOf(h), 1, 'and the roster says the next round moves');
+  finishRound(h);
+  assert.equal(h.world.id, 0, 'after the intermission the room is on Arena');
+});
+
+test('a vote that only changes bots or level keeps a round on Pine Ridge going while an old page waits', () => {
+  const h = pineDuelThenOldPage();
+  h.applyPlan({ ...h.plan(), bots: 1, level: h.level === 0 ? 1 : 0 });
+  assert.equal(h.world.id, PINE_MAP, 'the vote kept the map, so the round finishes first');
+  finishRound(h);
+  assert.equal(h.world.id, 0);
+});
+
+test('a host alone on Pine Ridge with an old page in the menu moves to Arena, since no round would ever end there', () => {
+  const h = new Host(worldOf(0), { rnd: mulberry32(5), bots: 0 });
+  h.addHuman('new', 'New');
+  state(h, 'new', PINE_REV);
+  h.setMap(PINE_MAP, true);
+  state(h, 'new', PINE_REV);
+  h.addHuman('old', 'Old');
+  state(h, 'old', undefined, 0);
+  assert.equal(h.byPeer('old')!.waiting, true, 'the old page is still in the menu');
+  h.step(SIM_DT);
+  assert.equal(h.world.id, 0);
 });

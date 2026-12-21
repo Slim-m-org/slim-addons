@@ -7,7 +7,7 @@ import { mulberry32 } from '../../../../../web-shared/src/util.ts';
 import type { World } from '../world.ts';
 import { GeoBuilder } from './geo.ts';
 import { dress } from './surface.ts';
-import { creekZ } from '../creek.ts';
+import { creekZ, valleyOpen } from '../creek.ts';
 import { creekOf, type CreekWater } from '../creekwater.ts';
 import { Water, streamGeometry } from './water.ts';
 import { birch, blob, pine, snag, soften } from './trees.ts';
@@ -91,7 +91,9 @@ function addGround(g: GeoBuilder, t: Terrain, creek: CreekWater): BufferGeometry
     const [, up] = t.normal(x, z);
     const col = lush.clone().lerp(dry, wave(x, z) * 0.6);
     col.lerp(needles, Math.max(0, wave(x * 2.3 + 40, z * 2.1) - 0.62) * 1.3);
-    col.lerp(soil, Math.min(0.85, Math.max(0, 0.93 - up) * 7));
+    // Where the valley leaves the map its slopes are seen head on, so they stay green rather than bare soil.
+    const ends = valleyOpen(x, z) * smooth01((Math.abs(x) - 92) / 12);
+    col.lerp(soil, Math.min(0.85 * (1 - 0.8 * ends), Math.max(0, 0.93 - up) * 7));
     const d = creek.depthAt(x, z);
     if (Number.isNaN(d)) return col.lerp(gravel, 0.7 * (1 - smooth01((Math.abs(z - creekZ(x)) - 1.5) / 2)));
     if (d < -3) return col;

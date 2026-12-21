@@ -1,4 +1,4 @@
-import { creekZ, riverGround, riverSurface, valleyOpen } from './creek.ts';
+import { creekZ, riverGround, riverSurface, SHORE_TOP, valleyOpen } from './creek.ts';
 import { addCover, BASTION, COVER_PADS, HOLLOWS, STAND, THICKET_H, THICKET_R, thicketBushes, thicketSpots, trenchDrop, type Thicket } from './forestcover.ts';
 import { SHOTGUN, SNIPER } from './combat.ts';
 import { Terrain } from './terrain.ts';
@@ -123,20 +123,20 @@ export function buildForest(): World {
   claim(BASTION.x, BASTION.z, 4.4);
   claim(BASTION.x, BASTION.z + 6, 3.8);
   const free = (x: number, z: number, r: number): boolean => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r) && Math.hypot(x, z) > r * 2;
-  const dry = (x: number, z: number, r: number): boolean => {
+  const dry = (x: number, z: number, r: number, above: number): boolean => {
     for (let k = 0; k < 9; k++) {
       const [px, pz] = k === 8 ? [x, z] : [x + Math.cos(k * 0.785) * (r + 0.5), z + Math.sin(k * 0.785) * (r + 0.5)];
       // Past the walls the valley is not mirrored, so the twin is tested too.
-      for (const s of [1, -1]) if (Math.abs(pz * s - creekZ(px * s)) < 20 && ground(px * s, pz * s) < riverSurface(px * s) + 0.2) return false;
+      for (const s of [1, -1]) if (Math.abs(pz * s - creekZ(px * s)) < 20 && ground(px * s, pz * s) < riverSurface(px * s) + above) return false;
     }
     return true;
   };
   // Anything that would stand in the river is carried up the nearer bank, past whatever is already there.
-  const ashore = (x: number, z: number, r: number): [number, number] => {
+  const ashore = (x: number, z: number, r: number, above = 0.2): [number, number] => {
     const side = z >= creekZ(x) ? 1 : -1;
     for (let step = 0; step < 60; step++) {
       const pz = z + side * step * 0.5;
-      if (dry(x, pz, r) && (step === 0 || free(x, pz, r))) return [x, pz];
+      if (dry(x, pz, r, above) && (step === 0 || free(x, pz, r))) return [x, pz];
     }
     return [x, z];
   };
@@ -214,7 +214,8 @@ export function buildForest(): World {
   for (const [sx, sz] of thicketSpots()) {
     if (!free(sx, sz, THICKET_R)) continue;
     claim(sx, sz, THICKET_R);
-    const [x, z] = ashore(sx, sz, THICKET_R);
+    // A thicket is cover, so it stands above the bank that follows the water, where its twin stands at the same height.
+    const [x, z] = ashore(sx, sz, THICKET_R, SHORE_TOP);
     for (const s of [1, -1]) props.thickets.push({ x: x * s, y: ground(x * s, z * s), z: z * s, r: THICKET_R, h: THICKET_H });
     for (const b of thicketBushes({ x, y: 0, z, r: THICKET_R, h: THICKET_H }, rnd)) {
       for (const s of [1, -1]) props.bushes.push({ x: b.x * s, y: ground(b.x * s, b.z * s), z: b.z * s, s: b.s, turn: b.turn, tone: b.tone });
