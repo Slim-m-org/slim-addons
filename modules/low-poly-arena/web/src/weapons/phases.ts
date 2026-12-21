@@ -5,22 +5,25 @@ import type { ReloadPlan, WeaponSpec, Cue } from './spec.ts';
 // The magazine comes out over outStart..outEnd, stays away, goes back over inStart..inEnd, and the bolt is worked over pull*.
 export const MAG = { outStart: 0.14, outEnd: 0.32, inStart: 0.5, inEnd: 0.68, pullStart: 0.8, pullPeak: 0.87, pullHold: 0.89, pullEnd: 0.95 } as const;
 
-// The action is worked after the last round goes in.
-export const SHELLS = { pullStart: 0.8, pullPeak: 0.92 } as const;
+// The forend stroke that ends a one-at-a-time reload takes this long and finishes as the reload does.
+export const PUMP_LEN = 0.15;
 
 // The pulled-back action after a shot rises over the first part of its cycle and is home by the last.
 export const CYCLE = { start: 0.32, top: 0.5, hold: 0.58, end: 0.8 } as const;
 
-// When each of n rounds is heard going in, and then the pump: the moment the sim credits it, never later than the reload ends. `scale` stretches the reload as the sim does.
-export function shellTimes(shellSecs: number, secs: number, n: number, scale = 1): { rounds: number[]; pump: number } {
-  const rounds = Array.from({ length: n }, (_, k) => Math.min((SHELL_LEAD + (k + 1) * shellSecs) * scale, secs));
-  return { rounds, pump: Math.max((rounds[n - 1] ?? 0) + 0.04, SHELLS.pullPeak * secs) };
+// When each of n rounds is heard going in, and the forend stroke that follows. A round goes in at the moment the sim credits it, and the last one just ahead of the stroke, which ends as the reload does. `scale` stretches the reload as the sim does.
+export function shellTimes(shellSecs: number, secs: number, n: number, scale = 1): { rounds: number[]; strokeFrom: number; pump: number } {
+  const len = PUMP_LEN * scale;
+  const strokeFrom = Math.max(0, secs - len);
+  const rounds = Array.from({ length: n }, (_, k) => Math.min((SHELL_LEAD + (k + 1) * shellSecs) * scale, strokeFrom));
+  if (n > 0) rounds[n - 1] = strokeFrom;
+  return { rounds, strokeFrom, pump: strokeFrom + len / 2 };
 }
 
 // The same, as the fraction of the reload gone.
-export function shellFracs(shellSecs: number, secs: number, n: number): { rounds: number[]; pump: number } {
+export function shellFracs(shellSecs: number, secs: number, n: number): { rounds: number[]; strokeFrom: number; pump: number } {
   const t = shellTimes(shellSecs, secs, n);
-  return { rounds: t.rounds.map((x) => x / secs), pump: Math.min(1, t.pump / secs) };
+  return { rounds: t.rounds.map((x) => x / secs), strokeFrom: t.strokeFrom / secs, pump: t.pump / secs };
 }
 
 // Seconds after a shot when the worked action is at its furthest, which is when it is heard.

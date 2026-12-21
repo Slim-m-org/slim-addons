@@ -1,5 +1,7 @@
 // Source text with every comment, string and regex literal blanked, and the code inside template placeholders kept, so a source-reading gate sees only code.
 const IDENT = /[A-Za-z0-9_$]/;
+// After one of these a slash starts a regex; after any other word it divides.
+const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'instanceof', 'yield', 'await']);
 
 export function scrub(src: string): string {
   const out: string[] = [];
@@ -8,10 +10,20 @@ export function scrub(src: string): string {
   const stack: number[] = [];
   let depth = 0;
   let prev = '';
+  const done = (): string => out.join('');
+  const regexAllowed = (): boolean => {
+    const text = done();
+    const tail = text.trimEnd();
+    if (tail.endsWith('++') || tail.endsWith('--')) return false;
+    if (IDENT.test(prev)) return BEFORE_REGEX.has(/[A-Za-z0-9_$]+$/.exec(tail)?.[0] ?? '');
+    return !(prev === ')' || prev === ']' || prev === '}' || prev === "'" || prev === '"' || prev === '`');
+  };
   let i = 0;
-  const template = (): void => {
-    out.push('`');
-    i++;
+  const template = (open: boolean): void => {
+    if (open) {
+      out.push('`');
+      i++;
+    }
     while (i < src.length) {
       const c = src[i];
       if (c === '\\') { out.push(blank(src.slice(i, i + 2))); i += 2; continue; }
@@ -46,8 +58,8 @@ export function scrub(src: string): string {
       i = j + 1;
       prev = c;
     } else if (c === '`') {
-      template();
-    } else if (c === '/' && !(IDENT.test(prev) || prev === ')' || prev === ']' || prev === '}' || prev === "'" || prev === '"' || prev === '`')) {
+      template(true);
+    } else if (c === '/' && regexAllowed()) {
       let j = i + 1;
       let inClass = false;
       while (j < src.length && src[j] !== '\n') {
@@ -71,7 +83,7 @@ export function scrub(src: string): string {
           stack.pop();
           out.push('}');
           i++;
-          template();
+          template(false);
           continue;
         }
       }

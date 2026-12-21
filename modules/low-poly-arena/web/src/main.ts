@@ -831,7 +831,7 @@ function frame(nowMs: number): void {
   r.render(
     { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll, fov: fovNow, baseFov: baseFov() },
     views, session.time, dt, session.pickupMask,
-    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
+    { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, have: me.mag[me.weapon], shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
   ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);

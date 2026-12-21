@@ -104,7 +104,7 @@ export class LocalPlayer {
   private burstLeft = 0;
   private aimedFor = 0;
   private aimClock = 0;
-  // The steadiness the picture shows: it follows the real one at a bounded pace and holds while the scope comes down, so the view never snaps.
+  // The steadiness the picture shows: the real one while aiming, then eased away while the scope comes down so the view does not snap.
   private shownSteady = 0;
   private pressedMs = -1e9;
   // How long the current reload has run.
@@ -119,16 +119,25 @@ export class LocalPlayer {
 
   // `alpha` is how far between the last tick and the next the picture is; a shot is read at the tick itself.
   viewYaw(alpha = 1): number {
-    return this.yaw + this.punchY + this.sway(alpha)[0];
+    return this.yaw + this.punchY + this.sway(alpha, this.shownSteady)[0];
   }
 
   viewPitch(alpha = 1): number {
-    return clamp(this.pitch + this.punchP + this.sway(alpha)[1], -1.55, 1.55);
+    return clamp(this.pitch + this.punchP + this.sway(alpha, this.shownSteady)[1], -1.55, 1.55);
   }
 
-  private sway(alpha: number): [number, number] {
+  // Where a shot leaves: the real steadiness, never the eased one the picture shows after the scope comes down.
+  private shotYaw(): number {
+    return this.yaw + this.punchY + this.sway(1, this.steadiness())[0];
+  }
+
+  private shotPitch(): number {
+    return clamp(this.pitch + this.punchP + this.sway(1, this.steadiness())[1], -1.55, 1.55);
+  }
+
+  private sway(alpha: number, steady: number): [number, number] {
     const w = WEAPONS[this.weapon];
-    return w.breath ? breathSway(w, this.aim, this.shownSteady, this.aimClock - (1 - alpha) * SIM_DT) : [0, 0];
+    return w.breath ? breathSway(w, this.aim, steady, this.aimClock - (1 - alpha) * SIM_DT) : [0, 0];
   }
 
   eye(): [number, number, number] {
@@ -239,17 +248,17 @@ export class LocalPlayer {
     res.shots.push({
       n: ++this.shotN & 0xffffff, w,
       o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-      yaw: Math.round(wrapAngle(this.viewYaw()) * SHOT_ANGLE),
-      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0), -1.55, 1.55) * SHOT_ANGLE),
+      yaw: Math.round(wrapAngle(this.shotYaw()) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.shotPitch() + (this.sight?.pitch ?? 0), -1.55, 1.55) * SHOT_ANGLE),
       seed: Math.floor(rnd() * 0xffffffff),
       at: seenAt,
     });
   }
 
-  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
   private followSteady(aiming: boolean, dt: number): void {
     if (this.aim <= 0) this.shownSteady = 0;
-    else if (aiming) this.shownSteady += clamp(this.steadiness() - this.shownSteady, -STEADY_PACE * dt, STEADY_PACE * dt);
+    else if (aiming) this.shownSteady = this.steadiness();
+    else this.shownSteady += clamp(this.steadiness() - this.shownSteady, -STEADY_PACE * dt, STEADY_PACE * dt);
   }
 
   // 1 when a scoped weapon is held still, 0 when it is drifting.
@@ -257,6 +266,7 @@ export class LocalPlayer {
     return breathSteady(this.aimedFor);
   }
 
+  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
   private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
     const handling = kickScale(w, this.burst, sinceLast);
@@ -324,8 +334,8 @@ export class LocalPlayer {
       n: ++this.shotN & 0xffffff,
       w: this.weapon,
       o: [Math.round(o[0] * 100), Math.round(o[1] * 100), Math.round(o[2] * 100)],
-      yaw: Math.round(wrapAngle(this.viewYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
-      pitch: Math.round(clamp(this.viewPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
+      yaw: Math.round(wrapAngle(this.shotYaw() + Math.cos(turn) * miss) * SHOT_ANGLE),
+      pitch: Math.round(clamp(this.shotPitch() + (this.sight?.pitch ?? 0) + Math.sin(turn) * miss, -1.55, 1.55) * SHOT_ANGLE),
       seed: Math.floor(rnd() * 0xffffffff),
       at: seenAt,
     });

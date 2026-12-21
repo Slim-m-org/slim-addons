@@ -23,19 +23,30 @@ function sources(dir: string): string[] {
 
 // Where weapon numbers are the subject: the table, the specs and the recorded clips keyed by them.
 const REGISTRY = /(?:^|\/)(combat\.ts|weapons\/[a-z]+\.ts|sound\/clips\.ts)$/;
-const NAME = String.raw`(?:(?:\w+\.)(?:weapon|w)|\b(?:weapon|weaponId|wi|held))`;
+// Whole words only: `kitePath` and `heldMs` are not weapons, and `q.w` is whatever q says it is.
+const WORD = String.raw`(?:weapons?|weaponId|wi|held|loadout|kit|primar(?:y|ies)|secondar(?:y|ies))`;
+const CLAIM = String.raw`(?:claim|rec|shot|kill|feed)\.w`;
+const NAME = String.raw`(?:\w+\.weapon|${CLAIM}|\b(?:weapon|weaponId|wi|held)\b)`;
 const CMP = String.raw`(?:===|!==|==|!=)`;
 const TABLES = 'WEAPONS|SPECS|HIP|AIM_Z|HEAVY|SHOT_GAIN|CYCLES|CYCLE_SECS|GUN_MAKERS';
+// A name that is a weapon, a set of them, or ends in one in camel or snake case.
+const WEAPONISH = /^(?:weapons?|weaponId|wi|held|loadout|kit|primar(?:y|ies)|secondar(?:y|ies)|\w*[a-z](?:Weapons?|Loadout|Kit)|\w*_(?:WEAPONS?|LOADOUT|KIT|CRATE)|(?:WEAPONS?|PRIMARIES|SECONDARIES)_\w+)$/i;
 const RAW: RegExp[] = [
-  new RegExp(String.raw`\b${NAME}\s*${CMP}\s*\d+\b`),
-  new RegExp(String.raw`\b\d+\s*${CMP}\s*${NAME}\b`),
+  new RegExp(String.raw`${NAME}\s*${CMP}\s*\d+\b`),
+  new RegExp(String.raw`\b\d+\s*${CMP}\s*${NAME}`),
   new RegExp(String.raw`\b(?:${TABLES})\[\s*\d+\s*\]`),
-  new RegExp(String.raw`\b(?:weapon|loadout|kit)\s*:\s*\d+\b`),
-  new RegExp(String.raw`\[\s*\d+(?:\s*,\s*\d+)*\s*\]\s*\.includes\(`),
-  new RegExp(String.raw`\.(?:includes|has|indexOf)\(\s*\d+\s*\)`),
-  new RegExp(String.raw`\b\w*(?:weapon|Weapon|WEAPON|loadout|Loadout|LOADOUT|kit|Kit|PRIMAR|SECONDAR|CRATE)\w*\b[^=;\n]*=\s*(?:new Set\()?\[\s*\d`),
-  new RegExp(String.raw`\b(?:weapon|loadout|held)\w*\s*=\s*\d+\b`),
+  new RegExp(String.raw`\b${WORD}\s*:\s*\d+\b`),
+  new RegExp(String.raw`\b\w*${WORD}\.(?:includes|has|indexOf)\(\s*\d+\s*\)`),
+  new RegExp(String.raw`\[\s*\d+(?:\s*,\s*\d+)*\s*\]\s*\.includes\(\s*${NAME}\s*\)`),
+  new RegExp(String.raw`\b(?:weapon|weaponId|held)\s*=\s*\d+\b`),
 ];
+
+// A numeric array or set assigned to a name that says it holds weapons.
+function weaponLists(code: string): string[] {
+  const found: string[] = [];
+  for (const m of code.matchAll(/(?:^|[\s;{(])(?:this\.)?([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:new Set\()?\[\s*-?\d/g)) if (WEAPONISH.test(m[1])) found.push(`${m[1]} holds numbers`);
+  return found;
+}
 
 // A `case N:` under a switch whose subject names a weapon.
 function switchCases(code: string): string[] {
@@ -54,7 +65,7 @@ function switchCases(code: string): string[] {
 export function rawWeaponUses(text: string): string[] {
   const code = scrub(text);
   const lines = code.split('\n').flatMap((line, i) => (RAW.some((re) => re.test(line)) ? [`${i + 1}: ${line.trim()}`] : []));
-  return [...lines, ...switchCases(code).map((c) => `switch ${c}`)];
+  return [...lines, ...weaponLists(code), ...switchCases(code).map((c) => `switch ${c}`)];
 }
 
 test('no consumer names a weapon by its raw number', () => {
@@ -66,10 +77,10 @@ test('the gate sees every way of writing a raw weapon number, and nothing a comm
   const caught = [
     'if (weapon === 4) go();', 'if (4 === weapon) go();', 'if (claim.w != 3) go();', 'if (rec.w == 7) go();',
     'const a = WEAPONS[3];', 'x.weapon = 2; const y = { weapon: 5 };', 'const keepWeapons = new Set([1, 2]);', 'const loadout = [0, 1];',
-    'if ([1, 2].includes(w)) go();', 'if (ids.has(4)) go();', 'switch (weapon) { case 3: go(); }', 'const t = `${weapon === 3 ? 1 : 2}`;',
+    'if ([1, 2].includes(weapon)) go();', 'if (weapons.has(4)) go();', 'if (loadout.includes(3)) go();', 'if (4 === rec.w) go();', 'if (me.weapon == 3) go();', 'function f(held = 0) {}', 'switch (weapon) { case 3: go(); }', 'const t = `${weapon === 3 ? 1 : 2}`;',
   ];
   for (const c of caught) assert.ok(rawWeaponUses(c).length > 0, c);
-  const clean = ["// weapon === 4", "const s = 'weapon === 4';", "const s = `weapon === 4`;", 'const r = /weapon === 4/;', '/* WEAPONS[3] */', 'switch (kind) { case 3: go(); }', 'if (weapon === SNIPER) go();', 'if (count === 3) go();'];
+  const clean = ["// weapon === 4", "const s = 'weapon === 4';", "const s = `weapon === 4`;", 'const r = /weapon === 4/;', '/* WEAPONS[3] */', 'switch (kind) { case 3: go(); }', 'if (weapon === SNIPER) go();', 'if (count === 3) go();', 'if (q.w === 1) go();', 'if (keys.has(0)) go();', 'if ([0, 1].includes(team)) go();', 'const kitePath = [1, 2];', 'const heldMs = 5;', 'if (held === SNIPER) go();'];
   for (const c of clean) assert.deepEqual(rawWeaponUses(c), [], c);
 });
 

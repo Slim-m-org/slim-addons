@@ -7,7 +7,7 @@ import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
 import { render, SOUNDS } from '../src/sound/bank.ts';
 import { onsetOf } from '../src/sound/onset.ts';
 import { Pending } from '../src/sound/pending.ts';
-import { actionAt, drawCue, MAG, reloadCues, shotCues, SHELLS } from '../src/weapons/phases.ts';
+import { actionAt, drawCue, MAG, reloadCues, shotCues, PUMP_LEN, shellFracs } from '../src/weapons/phases.ts';
 import { SPECS } from '../src/weapons/specs.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
@@ -79,7 +79,7 @@ test('every reload sound falls inside the reload, in order, at the gun part that
       let last = 0;
       for (const c of cues) {
         // A one-at-a-time reload that is capped has its last rounds credited as it ends.
-        const ok = w.shell ? c.at >= last && c.at <= secs + 0.05 : c.at > last && c.at + 0.05 <= secs;
+        const ok = w.shell ? c.at >= last && c.at <= secs : c.at > last && c.at + 0.05 <= secs;
         assert.ok(ok, `${w.name} ${c.sound} at ${c.at} of ${secs}`);
         last = c.at;
       }
@@ -216,7 +216,7 @@ test('a sound that has played out leaves the list on its own', () => {
   assert.equal(p.size, 0);
 });
 
-test('each shell is heard once the sim has credited it, and the pump comes after the last', () => {
+test('each shell is heard at the sim credit, the last just ahead of a forend stroke that ends with the reload', () => {
   for (const i of GUNS) {
     const w = WEAPONS[i];
     if (!w.shell) continue;
@@ -225,12 +225,29 @@ test('each shell is heard once the sim has credited it, and the pump comes after
       const secs = reloadSeconds(w, have);
       const cues = reloadCues(SPECS[i].reload, secs, n, w.shell);
       assert.equal(cues.length, n + 1);
-      cues.slice(0, n).forEach((c, k) => {
-        const done = c.at >= secs - 1e-9;
-        assert.ok(done || loadedBy(w, have, c.at + 1e-6) >= k + 1, `${w.name} round ${k + 1} of ${n} heard at ${c.at}`);
-        assert.ok(c.at <= secs + 1e-9, `${w.name} round ${k + 1} no later than the end`);
+      const last = cues[n - 1].at;
+      assert.ok(Math.abs(last - (secs - PUMP_LEN)) < 1e-9, `${w.name} last round of ${n} at ${last} of ${secs}`);
+      cues.slice(0, n - 1).forEach((c, k) => {
+        const credit = SHELL_LEAD + (k + 1) * w.shell!;
+        assert.ok(c.at >= credit - 1e-9 && loadedBy(w, have, c.at + 1e-6) >= k + 1, `${w.name} round ${k + 1} of ${n} at ${c.at}, credited at ${credit}`);
+        assert.ok(c.at <= last, `${w.name} round ${k + 1} before the last`);
       });
-      assert.ok(cues[n].at > cues[n - 1].at && cues[n].at <= secs + 0.05, `${w.name} pump at ${cues[n].at}`);
+      const pump = cues[n].at;
+      assert.ok(pump > last && pump + PUMP_LEN / 2 <= secs + 1e-9, `${w.name} pump at ${pump} of ${secs}`);
+    }
+  }
+});
+
+test('the view model strokes the forend inside the reload and shows as many rounds as the cues', () => {
+  for (const i of GUNS) {
+    const w = WEAPONS[i];
+    if (!w.shell) continue;
+    for (let have = 0; have < w.mag; have++) {
+      for (let n = 1; n <= w.mag - have; n++) {
+        const f = shellFracs(w.shell, reloadSeconds(w, have), n);
+        assert.equal(f.rounds.length, n);
+        assert.ok(f.strokeFrom < f.pump && f.pump < 1, `${w.name} have ${have} shells ${n}`);
+      }
     }
   }
 });
@@ -260,4 +277,17 @@ test('every weapon has sane stats', () => {
     if (!w.melee && w.mag > 1 || w.reserve > 0) assert.ok(w.reload > 0, `${w.name} reloads`);
     if (w.zoom.length) assert.ok(w.zoom.every((z) => z > 1), `${w.name} zooms in`);
   }
+});
+
+test('with few rounds in reserve the loading hand rises at the one round that goes in, by the length of the reload that is under way', () => {
+  const STILL: VmState = { speed: 0, onGround: true, weapon: 1, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, sliding: false, climbing: false, aim: 0, walked: 0, sunlit: 1, motion: 1 };
+  const w = WEAPONS[1];
+  const have = 3;
+  const at = shellFracs(w.shell!, reloadSeconds(w, have), 1).rounds[0];
+  const handAt = (r: number): number => {
+    const vm = new ViewModel();
+    vm.update(1 / 60, { ...STILL, reloadFrac: r, have, shells: 1 }, new Quaternion());
+    return (vm as unknown as { left: { position: { y: number } } }).left.position.y;
+  };
+  assert.ok(handAt(at) - handAt(at - 0.12) > 0.03, `${handAt(at)} ${handAt(at - 0.12)}`);
 });

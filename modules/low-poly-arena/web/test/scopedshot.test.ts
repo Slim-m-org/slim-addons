@@ -100,17 +100,16 @@ test('a quick tap off and on of the scope restarts the steadiness as it always d
   assert.equal(p.steadiness(), 0);
 });
 
-test('the picture does not jump when the scope is let go and taken up again', () => {
+test('while aiming the shown steadiness is the real one, and a tap-cycling sniper fires with the real one', () => {
   const { p, now, rnd } = scoped(SNIPER, 4);
   let t = now;
-  let [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
-  let worst = 0;
-  for (let i = 0; i < 60; i++, t += SIM_DT * 1000) {
+  for (let i = 0; i < 12; i++, t += SIM_DT * 1000) {
     p.step(world, { ...idle, aim: i < 3 || i > 6 }, t, SIM_DT, rnd, 0);
-    worst = Math.max(worst, deg(Math.abs(p.viewYaw() - yaw)), deg(Math.abs(p.viewPitch() - pitch)));
-    [yaw, pitch] = [p.viewYaw(), p.viewPitch()];
   }
-  assert.ok(worst < 0.2, `${worst} degrees in one tick`);
+  const fresh = scoped(SNIPER, 12 * SIM_DT - 5 * SIM_DT);
+  assert.ok(Math.abs(p.steadiness() - fresh.p.steadiness()) < 1e-9, `${p.steadiness()} against ${fresh.p.steadiness()}`);
+  assert.ok(p.steadiness() < scoped(SNIPER, 4).p.steadiness());
+  assert.ok(miss(p, t, rnd) < 0.002);
 });
 
 test('the tracer leaves the hip muzzle, the line of sight, and halfway between at half aim', () => {

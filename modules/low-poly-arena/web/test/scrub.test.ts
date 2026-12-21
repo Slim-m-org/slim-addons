@@ -42,3 +42,20 @@ test('an escaped quote does not end a string', () => {
 test('lines stay where they were', () => {
   assert.equal(scrub('a\n/* x\ny */\nb').split('\n').length, 4);
 });
+
+test('text after a placeholder is not eaten, and the next code is kept', () => {
+  assert.ok(has('`x ${n}`; weapon === 4;', 'weapon === 4'));
+  assert.ok(has('`${a}${b}`; weapon === 4;', 'weapon === 4'));
+  assert.ok(has('`a ${`b`} c`; weapon === 4;', 'weapon === 4'));
+  assert.ok(!has('`x ${n} weapon === 9 tail`;', 'weapon === 9'));
+  assert.ok(!has('`a ${`b weapon === 9`} c weapon === 8`;', 'weapon === 8'));
+});
+
+test('a slash after a keyword starts a regex, and after a name or an increment it divides', () => {
+  for (const kw of ['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do']) {
+    assert.ok(has(`${kw} /'/; weapon === 4;`, 'weapon === 4'), kw);
+  }
+  assert.ok(has("const q = a++ / 2; const r = '/'; weapon === 4;", 'weapon === 4'));
+  assert.ok(has("const q = i-- / 2 + 'x'; weapon === 4;", 'weapon === 4'));
+  assert.ok(has("const q = total / count; const s = 'it\\'s'; weapon === 4;", 'weapon === 4'));
+});
