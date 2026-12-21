@@ -177,7 +177,129 @@ function shut(world: World, near: Neighbours, x: number, y: number, z: number, n
     const open = Math.min(1, Math.max(0, 0.35 + 0.65 * facing));
     wall += (1 - d / REACH) ** 2 * open;
   }
-  return 1 - (1 - floor * 0.8) * (1 - Math.min(1, wall) * 0.6);
+  return 1 - (1 - floor * 0.95) * (1 - Math.min(1, wall) * 0.6);
+}
+
+// Width of the soft contact band on the floor around a box, and how far above the floor it is laid.
+const BAND_W = 0.95;
+const STRIP_LIFT = 0.006;
+const FLOOR_CELL = 4;
+
+// The painted floor triangles (not the dark plate under them), found again by position so a strip can start from the colour it lies on.
+class FloorColours {
+  private readonly cells = new Map<number, number[]>();
+
+  constructor(private readonly pos: Float32Array, private readonly col: Float32Array) {
+    for (let i = 0; i < pos.length; i += 9) {
+      if (Math.max(pos[i + 1], pos[i + 4], pos[i + 7]) > 0.05 || Math.min(pos[i + 1], pos[i + 4], pos[i + 7]) < -0.005) continue;
+      const ux = pos[i + 3] - pos[i];
+      const uz = pos[i + 5] - pos[i + 2];
+      const vx = pos[i + 6] - pos[i];
+      const vz = pos[i + 8] - pos[i + 2];
+      if (uz * vx - ux * vz <= 0) continue;
+      const x0 = Math.floor(Math.min(pos[i], pos[i + 3], pos[i + 6]) / FLOOR_CELL);
+      const x1 = Math.floor(Math.max(pos[i], pos[i + 3], pos[i + 6]) / FLOOR_CELL);
+      const z0 = Math.floor(Math.min(pos[i + 2], pos[i + 5], pos[i + 8]) / FLOOR_CELL);
+      const z1 = Math.floor(Math.max(pos[i + 2], pos[i + 5], pos[i + 8]) / FLOOR_CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+        const key = cx * 100003 + cz;
+        const list = this.cells.get(key);
+        if (list) list.push(i);
+        else this.cells.set(key, [i]);
+      }
+    }
+  }
+
+  // The colour of the floor at a point, or null where there is none.
+  at(x: number, z: number): number[] | null {
+    const list = this.cells.get(Math.floor(x / FLOOR_CELL) * 100003 + Math.floor(z / FLOOR_CELL));
+    if (!list) return null;
+    const { pos, col } = this;
+    let best: number[] | null = null;
+    let area = 0;
+    for (const i of list) {
+      const ax = pos[i];
+      const az = pos[i + 2];
+      const ux = pos[i + 3] - ax;
+      const uz = pos[i + 5] - az;
+      const vx = pos[i + 6] - ax;
+      const vz = pos[i + 8] - az;
+      const det = ux * vz - uz * vx;
+      const a = ((x - ax) * vz - (z - az) * vx) / det;
+      const b = (ux * (z - az) - uz * (x - ax)) / det;
+      if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue;
+      // Painted lines and cracks lie on the tiles, so the biggest triangle is the floor itself.
+      if (Math.abs(det) <= area) continue;
+      area = Math.abs(det);
+      const w = 1 - a - b;
+      best = [0, 1, 2].map((k) => col[i + k] * w + col[i + 3 + k] * a + col[i + 6 + k] * b);
+    }
+    return best;
+  }
+}
+
+// A soft dark band on the floor around the foot of each box, laid just above the floor: the floor tiles are too coarse to carry it.
+export function addContact(source: BufferGeometry, world: World, finish: Required<Finish>): PaintResult {
+  const none = { geometry: source, added: 0 };
+  if (finish.ao <= 0 || world.terrain) return none;
+  const pos0 = source.getAttribute('position').array as Float32Array;
+  const col0 = source.getAttribute('color').array as Float32Array;
+  const floor = new FloorColours(pos0, col0);
+  const near = new Neighbours(world);
+  const out: number[] = [];
+  const colours: number[] = [];
+  const blocked = (x: number, z: number): boolean => near.near(x, z).some((b) => b.y0 < 0.3 && b.y1 > 0.3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+  const inside = (x: number, z: number): boolean => Math.abs(x) < world.half + 0.5 && Math.abs(z) < world.half + 0.5;
+  const dark = (x: number, z: number, c: number[]): number[] => {
+    const k = Math.max(0.3, 1 - finish.ao * (1.0 + 0.6 * shut(world, near, x, STRIP_LIFT + 0.05, z, 0, 1, 0)));
+    return c.map((v) => v * k);
+  };
+  const tri = (a: number[], b: number[], c: number[]): void => {
+    const flip = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0;
+    for (const v of flip ? [a, c, b] : [a, b, c]) {
+      out.push(v[0], STRIP_LIFT, v[1]);
+      colours.push(v[2], v[3], v[4]);
+    }
+  };
+  for (const b of world.boxes) {
+    if (b.hidden || b.ramp || b.open || b.pane || b.people || b.y0 > 0.1 || b.y1 < 0.6 || b.x1 - b.x0 < 0.3 || b.z1 - b.z0 < 0.3) continue;
+    const w = BAND_W;
+    const corners: Array<[number, number, number, number]> = [[b.x0, b.z0, -1, -1], [b.x1, b.z0, 1, -1], [b.x1, b.z1, 1, 1], [b.x0, b.z1, -1, 1]];
+    for (let s = 0; s < 4; s++) {
+      const [ax, az, adx, adz] = corners[s];
+      const [bx, bz, bdx, bdz] = corners[(s + 1) % 4];
+      const mx = (ax + bx) / 2 + ((adx + bdx) / 2) * w * 0.5;
+      const mz = (az + bz) / 2 + ((adz + bdz) / 2) * w * 0.5;
+      if (!inside(mx, mz) || blocked(mx, mz)) continue;
+      const seen = [floor.at(ax + adx * 0.12, az + adz * 0.12), floor.at(bx + bdx * 0.12, bz + bdz * 0.12), floor.at(ax + adx * w, az + adz * w), floor.at(bx + bdx * w, bz + bdz * w)];
+      const any = seen.find((c) => c !== null);
+      if (!any) continue;
+      const [innerA, innerB, outerA, outerB] = seen.map((c) => c ?? any);
+      const ia = [ax, az, ...dark(ax + adx * 0.1, az + adz * 0.1, innerA)];
+      const ib = [bx, bz, ...dark(bx + bdx * 0.1, bz + bdz * 0.1, innerB)];
+      const oa = [ax + adx * w, az + adz * w, ...outerA];
+      const ob = [bx + bdx * w, bz + bdz * w, ...outerB];
+      tri(ia, ib, ob);
+      tri(ia, ob, oa);
+    }
+  }
+  if (out.length === 0) return none;
+  const n = pos0.length + out.length;
+  const pos = new Float32Array(n);
+  const nor = new Float32Array(n);
+  const col = new Float32Array(n);
+  pos.set(pos0);
+  nor.set(source.getAttribute('normal').array as Float32Array);
+  col.set(col0);
+  pos.set(out, pos0.length);
+  col.set(colours, pos0.length);
+  for (let i = pos0.length + 1; i < n; i += 3) nor[i] = 1;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new BufferAttribute(nor, 3));
+  geometry.setAttribute('color', new BufferAttribute(col, 3));
+  geometry.computeBoundingSphere();
+  return { geometry, added: out.length / 9 };
 }
 
 export interface PaintResult { geometry: BufferGeometry; added: number }
@@ -199,11 +321,12 @@ export function paintGeometry(source: BufferGeometry, world: World, finish: Requ
     let g = col[i * 3 + 1];
     let b = col[i * 3 + 2];
     const h = y - groundAt(world, x, z);
-    if (finish.grime > 0 && ny < 0.6 && h < 0.7) {
-      const dirt = finish.grime * (1 - smooth(0, 0.7, h)) * (0.55 + 0.9 * noise(x, y, z, 0.9, seed + 1));
+    if (finish.grime > 0 && ny < 0.6 && h < 1.1) {
+      const reach = 0.45 + 0.65 * noise(x, y, z, 1.7, seed + 4);
+      const dirt = finish.grime * (1 - smooth(0, reach, h)) * (0.6 + 0.8 * noise(x, y, z, 0.8, seed + 1));
       const lum = 0.3 * r + 0.59 * g + 0.11 * b;
       const grey = Math.min(1, dirt * 0.8);
-      const dark = 1 - 0.45 * dirt;
+      const dark = 1 - 0.6 * dirt;
       r = (r + (lum - r) * grey) * dark;
       g = (g + (lum - g) * grey) * dark * 0.99;
       b = (b + (lum - b) * grey) * dark * 0.95;

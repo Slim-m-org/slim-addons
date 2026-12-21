@@ -7,6 +7,8 @@ import { join } from 'node:path';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launchChrome({ port = 9333, size = '1280,720', extra = [] } = {}) {
+  // A browser left over from an earlier run on this port would be talked to instead of the new one, with the wrong graphics flags.
+  if (await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.ok, () => false)) throw new Error(`a browser is already listening on port ${port}`);
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'lpa-chrome-'));
   const proc = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${size}`,
@@ -14,7 +16,7 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     ...extra, 'about:blank',
-  ], { stdio: 'ignore' });
+  ], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 60; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/version`);
@@ -26,8 +28,10 @@ export async function launchChrome({ port = 9333, size = '1280,720', extra = [] 
     port,
     pid: proc.pid,
     async close() {
-      proc.kill('SIGTERM');
-      await sleep(300);
+      for (const signal of ['SIGTERM', 'SIGKILL']) {
+        try { process.kill(-proc.pid, signal); } catch { /* already gone */ }
+        await sleep(signal === 'SIGTERM' ? 600 : 100);
+      }
       rmSync(dir, { recursive: true, force: true });
     },
   };

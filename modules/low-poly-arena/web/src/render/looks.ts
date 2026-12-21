@@ -46,7 +46,7 @@ export interface Finish {
   night?: boolean;
 }
 
-export const FINISH: Required<Finish> = { ao: 0.58, grime: 0.3, wear: 1.2, tint: 0.07, detail: 0.22, grain: 0.5, night: false };
+export const FINISH: Required<Finish> = { ao: 0.7, grime: 0.55, wear: 1.32, tint: 0.09, detail: 0.28, grain: 0.5, night: false };
 
 export const finishOf = (look: Look): Required<Finish> => ({ ...FINISH, ...look.finish });
 
@@ -66,12 +66,12 @@ export const LOOKS: Look[] = [
   },
   {
     sunAt: [-30, 38, 20], sun: [0.9, 1.2, 2.1], zenith: [0.006, 0.014, 0.05], horizon: [0.05, 0.085, 0.17], glow: [0.1, 0.16, 0.3], bounce: [0.5, 0.62, 0.9],
-    cover: 0.7, haze: 0.012, hazeFall: 0.05, exposure: 1.05, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1, shafts: 0, snow: true, finish: { ao: 0.3, grime: 0.18, detail: 0.14, night: true },
+    cover: 0.7, haze: 0.012, hazeFall: 0.05, exposure: 1.05, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1, shafts: 0, snow: true, finish: { ao: 0.38, grime: 0.3, detail: 0.18, night: true },
   },
   {
     // A truly dark night over a fogbound town: the moon a smear behind the clock tower, a few lamps, and fog lighter than anything standing in it.
     sunAt: [-12, 30, -40], sun: [0.42, 0.52, 0.8], zenith: [0.004, 0.007, 0.02], horizon: [0.06, 0.075, 0.11], glow: [0.12, 0.15, 0.24], bounce: [0.2, 0.23, 0.32],
-    cover: 0.85, haze: 0.03, hazeFall: 0.1, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0, finish: { ao: 0.3, grime: 0.18, detail: 0.14, night: true },
+    cover: 0.85, haze: 0.03, hazeFall: 0.1, exposure: 1.0, hillsFrom: 70, hillsLevel: -0.1, hillsTall: 1.2, shafts: 0, finish: { ao: 0.38, grime: 0.3, detail: 0.18, night: true },
   },
   {
     // Late afternoon over a quarry: a warm, fairly high sun from the south-west, so both sites get light and long but not blinding shadows.

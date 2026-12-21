@@ -4,7 +4,7 @@ import { instanceOf, MAP_COUNT } from '../src/maps.ts';
 import { LOOKS, finishOf } from '../src/render/looks.ts';
 import { MapMaterials } from '../src/render/materials.ts';
 import { buildMap } from '../src/render/mapmesh.ts';
-import { paintGeometry } from '../src/render/paint.ts';
+import { addContact, paintGeometry } from '../src/render/paint.ts';
 import { buildYardMesh } from '../src/render/yardmesh.ts';
 
 const YARD = 2;
@@ -33,7 +33,9 @@ for (let id = 0; id < MAP_COUNT; id++) {
     const raw = id === YARD ? buildYardMesh(world) : buildMap(world);
     const start = performance.now();
     const finish = finishOf(LOOKS[id]);
-    const dull = paintGeometry(raw.dull, world, finish, id);
+    const body = paintGeometry(raw.dull, world, finish, id);
+    const contact = addContact(body.geometry, world, finish);
+    const dull = { geometry: contact.geometry, added: body.added + contact.added };
     const metal = paintGeometry(raw.metal, world, finish, id + 50);
     const ms = performance.now() - start;
     const got = { dull: tris(dull.geometry), metal: tris(metal.geometry), glow: tris(raw.glow) };

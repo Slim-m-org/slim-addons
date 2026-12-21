@@ -1,7 +1,8 @@
 // Every map from three views at Low and High: pixel statistics against the committed ones, draw calls, triangles and console errors.
-// UPDATE=1 records the statistics. GPU=1 draws with the graphics card and has a golden set of its own. MAPS=0,5 and QUALITIES=0,2 narrow the run.
+// The renderer string is printed and, with UPDATE=1, saved beside the goldens. UPDATE=1 records the statistics. GPU=1 draws with the graphics card and has a golden set of its own. MAPS=0,5 and QUALITIES=0,2 narrow the run.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { SHOTS, errorsOf, expectStats, frames, pixelStats, ready, rig, sleep, waitFor, BACKEND } from './lib.mjs';
+import { join } from 'node:path';
+import { SHOTS, errorsOf, expectStats, frames, pixelStats, ready, rig, sleep, waitFor, BACKEND, GOLDEN } from './lib.mjs';
 
 const VIEWS = {
   0: { overview: [[0, 44, 52], [0, 0, 4]], eye: [[17, 1.7, -17], [0, 1.4, 0]], corner: [[-3, 1.7, -24], [-6, 0.4, -31.9]] },
@@ -21,12 +22,22 @@ const aim = (from, to) => ({ x: from[0], y: from[1], z: from[2], yaw: Math.atan2
 mkdirSync(`${SHOTS}/${tag}`, { recursive: true });
 const r = await rig({ port: Number(process.env.PORT ?? 9511) });
 const results = {};
+let renderer = '';
 const problems = [];
 try {
   for (const id of maps) {
     const page = await r.open(`look${id}`, 'u1', 'Ada', { width: 1280, height: 720 });
     await page.eval('navigator.getGamepads = () => []');
     await ready(page);
+    if (!renderer) {
+      renderer = await page.eval(`(() => { const gl = document.createElement('canvas').getContext('webgl2'); const e = gl && gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`);
+      console.log('renderer', renderer);
+      if (process.env.GPU && /swiftshader/i.test(renderer)) problems.push('GPU=1 fell back to the software renderer');
+      if (process.env.UPDATE) {
+        mkdirSync(GOLDEN, { recursive: true });
+        writeFileSync(join(GOLDEN, 'renderer.json'), `${JSON.stringify({ renderer }, null, 1)}\n`);
+      }
+    }
     if (MODE_OF[id] !== undefined) await page.eval(`__arena.session().setOption('mode', ${MODE_OF[id]})`);
     await page.eval(`__arena.session().setOption('map', ${id}); __arena.session().setOption('bots', 0)`);
     if (!(await waitFor(page, `__arena.session().world.id === ${id}`, 15000))) problems.push(`map ${id}: the session never moved to it`);
@@ -59,7 +70,7 @@ try {
     await page.close();
   }
 } finally {
-  writeFileSync(`${SHOTS}/${tag}/stats.json`, JSON.stringify({ backend: BACKEND, results }, null, 1));
+  writeFileSync(`${SHOTS}/${tag}/stats.json`, JSON.stringify({ backend: BACKEND, renderer, results }, null, 1));
   await r.close();
 }
 for (const p of problems) console.log('FAIL', p);
