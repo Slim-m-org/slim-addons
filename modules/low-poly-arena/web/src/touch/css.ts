@@ -63,7 +63,7 @@ html.touch #vote p:not(:first-child){display:none}
 html.touch #feed .fi:nth-last-child(n+3){display:none}
 html.touch #zipHint{bottom:calc(150px + env(safe-area-inset-bottom))}
 html.touch #notice{bottom:calc(50% + 14px)}
-html.touch #medal{top:64%;padding:4px 14px}
+html.touch #medal{top:64%;bottom:auto;padding:4px 14px}
 html.touch .svt-story{bottom:calc(50% + 36px)}
 html.touch #vote{padding:6px 10px}
 html.touch #vote p:not(:first-child){display:none}

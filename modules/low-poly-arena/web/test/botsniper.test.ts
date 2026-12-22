@@ -44,3 +44,37 @@ test('the scope only steadies a bot at scoping range, up close it aims like a ri
   assert.equal(rms(SNIPER, 8), rms(0, 8));
   assert.ok(rms(SNIPER, 40) < rms(0, 40) * 0.6);
 });
+
+interface Inner { resampleError(me: object, d: number, s: number): void; errYaw: number; onTarget: number; reactLeft: number; sees(): boolean; pickTarget(me: object, others: object[]): void }
+const inner = (seed = 7): Inner => new BotBrain(worldOf(0), navOf(0), mulberry32(seed), 0.5, 0, LEVEL_EASY) as unknown as Inner;
+const self = (weapon: number): object => ({ x: 0, y: 0, z: 0, crouch: false, hp: 100, weapon, mag: 5 });
+const prey = { slot: 3, x: 0, y: 0, z: -40, crouch: false };
+
+test('a scoped bot aims worse on a new target and settles within a few seconds', () => {
+  const rms = (seen: number): number => {
+    const b = inner();
+    b.onTarget = seen;
+    let sum = 0;
+    for (let i = 0; i < 200; i++) {
+      b.resampleError(self(SNIPER), 40, 0);
+      sum += b.errYaw ** 2;
+    }
+    return Math.sqrt(sum / 200);
+  };
+  assert.ok(rms(0) > rms(8) * 1.5, `${rms(0)} then ${rms(8)}`);
+});
+
+test('picking a new target restarts the settling, and a sniper in hand waits before its first shot on any map', () => {
+  const b = inner();
+  b.sees = () => true;
+  b.onTarget = 9;
+  b.pickTarget(self(SNIPER), [prey]);
+  assert.equal(b.onTarget, 0);
+  const wait = (weapon: number): number => {
+    const c = inner();
+    c.sees = () => true;
+    c.pickTarget(self(weapon), [prey]);
+    return c.reactLeft;
+  };
+  assert.ok(wait(SNIPER) - wait(0) > 1, `${wait(SNIPER)} against ${wait(0)}`);
+});

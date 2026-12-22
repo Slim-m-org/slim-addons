@@ -34,7 +34,8 @@ export const SLOTS_CSS = `
 #vote{background:rgba(8,12,24,.78);border:1px solid var(--line);border-radius:var(--r);box-shadow:none}
 #zipHint{background:none;border:0;bottom:150px;text-shadow:var(--hud-shadow)}
 #streaks{bottom:18px}
-#armor{left:22px;bottom:104px}
+#armor{left:22px;bottom:104px;color:var(--text);text-shadow:var(--hud-shadow)}
+.hud:has(#death:not(.hidden)) #medal{visibility:hidden}
 .hud #streaks .chip{background:rgba(8,12,24,.6);padding:5px 8px;border-radius:var(--r-sm)}
 body:has(#overlay:not(.hidden)) :is(#topcol,#cornerL,#cornerR,#feed,#notice,#death,#medal,#zipHint,#streaks,#armor,.svt-prompt,#leftcol>:not(#vote)){visibility:hidden}
 #radar,#radar+b,#ladderhud{order:1}

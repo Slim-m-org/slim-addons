@@ -273,3 +273,33 @@ test('a bot with an empty rifle takes the longer reload too', () => {
   assert.ok(Math.abs(secs(0) - reloadFor(WEAPONS[RIFLE], 0)) < 1e-6);
   assert.ok(Math.abs(secs(9) - reloadSeconds(WEAPONS[RIFLE], 9)) < 1e-6);
 });
+
+test('a weapon handed over or armed under a held trigger starts with the barrels slow, like a reload', () => {
+  const w = WEAPONS[SPINDLE];
+  for (const swap of ['give', 'arm'] as const) {
+    const g = gunner(SPINDLE);
+    g.run({ fire: true }, 4);
+    const from = g.fired.length;
+    if (swap === 'give') g.p.give(SPINDLE);
+    else g.p.arm([SPINDLE]);
+    g.run({ fire: true }, 3);
+    const first = g.fired.slice(from, from + 3);
+    assert.ok(first.length === 3 && first[1].t - first[0].t > w.interval * 2, `${swap}: the barrels start slow`);
+  }
+});
+
+test('each gun settles its punch at its own recover rate', () => {
+  const left = (gun: number): number => {
+    const g = gunner(gun);
+    g.run({ fire: true }, SIM_DT);
+    g.run({}, 0.6);
+    const punch = (): number => Math.abs((g.p as unknown as { punchP: number }).punchP);
+    const before = punch();
+    g.run({}, 0.2);
+    return punch() / before;
+  };
+  for (const gun of [PISTOL, MARKSMAN, SNIPER]) {
+    const want = Math.exp(-(WEAPONS[gun].recover ?? 7) * 0.2);
+    assert.ok(Math.abs(left(gun) - want) < 0.03, `${WEAPONS[gun].name}: ${left(gun)} against ${want}`);
+  }
+});

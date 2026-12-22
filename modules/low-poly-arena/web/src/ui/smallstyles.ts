@@ -88,7 +88,7 @@ const HUD = `
 .hud:has(#vote:not(.hidden)) #death{bottom:auto;top:calc(50% + 14px)}
 .hud:has(#vote:not(.hidden)):has(:is(#score,#end):not(.hidden)) :is(#topcol,#eschint){display:none}
 .hud:has(#vote:not(.hidden)) :is(#score,#end){top:auto;bottom:6px;transform:translateX(-50%);max-height:calc(100vh - 90px)}
-.hud:has(#death:not(.hidden)) :is(#medal,#armor){display:none}
+.hud:has(#death:not(.hidden)) :is(#medal,#armor,#radar){display:none}
 .hud:has(#death:not(.hidden)) #notice{bottom:auto;top:calc(50% + 14px)}
 #zipHint{top:calc(50% + 14px);bottom:auto;padding:0;font-size:13px}
 #streaks{bottom:10px;gap:5px;max-width:none}
@@ -135,6 +135,9 @@ const HUD = `
 .svt-detail{font-size:12px;line-height:1.25}
 .svt-team{font-size:12px;gap:0}
 .svt-team div{min-width:96px}
+.svt-team small{display:none}
+.svt-team span:first-child{max-width:64px;overflow:hidden;text-overflow:ellipsis}
+.hud:has(#vote:not(.hidden)) .svt-team{display:none}
 .svt-pts b{font-size:16px;margin-right:4px}
 .svt-pts .perks{gap:4px;margin-top:1px}
 .svt-prompt{top:calc(50% + 16px);width:max-content;max-width:calc(100vw - 20px);white-space:normal;font-size:13px;padding:4px 8px}
@@ -175,8 +178,8 @@ const TOUCH = `
 #streaks .chip .chipname{font-size:12px}
 #armor{left:var(--tl);top:98px;bottom:auto}
 #radar{width:72px!important;height:72px!important}
-#vote{position:absolute;left:106px;top:-52px;width:164px;padding:3px 8px}
-.hud:has(#vote:not(.hidden)) :is(#streaks,.svt-prompt){display:none}
+#leftcol #vote{position:absolute;left:106px;top:-52px;width:164px;padding:3px 8px}
+.hud:has(#vote:not(.hidden)) #streaks{display:none}
 #notice{left:118px;right:82px;top:110px;bottom:auto;width:auto;max-width:none;transform:none;font-size:12px}
 #ladderhud{width:104px}
 .svt-wave,.svt-status{white-space:normal}
@@ -194,7 +197,7 @@ const TOUCH_SHORTEST = `
 #streaks .chip.ready{flex:1 1 0;white-space:normal;padding:2px 4px}
 #streaks .chip .chipname{font-size:11px;line-height:1.1}
 .hud:has(#vote:not(.hidden)) #topcol{display:none}
-#vote{top:-101px;left:94px;width:146px}
+#leftcol #vote{top:-101px;left:94px;width:146px}
 #vitals,#armor{width:88px}
 #notice,#radar,.svt-team,#ladderhud{display:none}
 .svt-prompt,.bz-prompt,#zipHint{font-size:12px;line-height:1.2;padding:2px 6px}
@@ -204,7 +207,7 @@ const TOUCH_TALL = `
 #topcol{left:12px;right:12px;top:68px}
 #cornerR{top:120px}
 #leftcol{left:auto;right:12px;top:120px;align-items:flex-end}
-#vote{position:static;top:auto}
+#leftcol #vote{position:static;top:auto}
 #armor{top:154px}
 #streaks,.bz-prompt,.bz-buybtn,.svt-prompt,#zipHint{left:12px;top:180px;max-width:calc(100vw - 24px)}
 #notice{left:12px;right:12px;top:calc(50% + 14px)}
@@ -214,13 +217,13 @@ const at = (query: string, state: string, css: string): string => `@media ${quer
 const MOUSE = 'html:not(.touch) body';
 const PAD = 'html.touch body';
 const SMALL = '(max-width:860px),(max-height:420px)';
-const ZIP = 'html.touch:has(#zipHint:not(.hidden)) #streaks,html.touch:has(#vote:not(.hidden)) #zipHint{display:none!important}\n';
+const ZIP = 'html.touch:has(#zipHint:not(.hidden)) #streaks,html.touch:has(#vote:not(.hidden)) :is(#zipHint,.svt-prompt){display:none!important}\n';
 const PAD_WIDE = '(max-width:600px) and (min-aspect-ratio:1/1),(max-height:319px) and (min-aspect-ratio:1/1)';
 const PAD_TALL = '(max-height:560px) and (max-aspect-ratio:1/1)';
 
 export const SMALL_CSS = [
   at('(max-width:640px),(max-height:420px)', 'html body', MENU),
-  at('(max-width:640px),(max-height:420px)', 'html body', LISTS),
+  at('(max-width:640px),(max-height:520px)', 'html body', LISTS),
   at('(max-width:480px)', 'html body', '#board table{font-size:12px}\n#board th,#board td{padding:3px 5px}\n#board td:first-child{max-width:110px}\n#board table:not(.night) :is(th,td):nth-child(n+6){display:none}\n#score .gun,#end .gun,.sv .over :is(th,td):is(:nth-child(3),:nth-child(5)){display:none}'),
   at('(max-width:340px)', 'html body', '#board td:first-child{max-width:96px}\n#board table:not(.night) :is(th,td):nth-child(n+5){display:none}'),
   at(SMALL, MOUSE, HUD),
@@ -229,6 +232,7 @@ export const SMALL_CSS = [
   at('(max-width:340px)', MOUSE, '#streaks{bottom:78px}\n#feed{width:140px;top:74px}\n#wname,#ammo.blade #wname{font-size:11px}\n#ladderhud{width:130px}\n.bz-top{gap:4px}\n.bz-team{min-width:46px}'),
   at('(min-width:861px) and (max-width:1000px)', MOUSE, '.hud:has(#vote:not(.hidden)) :is(#score,#end){top:auto;bottom:6px;transform:translateX(-50%)}\n.hud:has(#death:not(.hidden)) #medal{display:none}\n.hud:has(#vote:not(.hidden)) #death{top:58%}'),
   at('(min-height:421px) and (max-height:640px) and (min-aspect-ratio:1/1)', 'html body', '#medal{top:auto;bottom:calc(50% + 24px)}'),
+  at('(min-height:421px) and (max-height:640px) and (min-aspect-ratio:1/1)', MOUSE, '#medal{background:none;border:0;padding:0}'),
   at(PAD_WIDE, PAD, HUD + TOUCH.trim()),
   at(PAD_TALL, PAD, HUD + TOUCH.trim() + TOUCH_TALL),
   `@media ${PAD_WIDE},${PAD_TALL}{\n${ZIP}}\n`,
@@ -240,7 +244,7 @@ const ROW_PX = 17;
 
 // How many players a score list has room for; the big window shows them all.
 export function rowsThatFit(width: number, height: number, headPx: number, teamRows: number): number {
-  if (width > 640 && height > 420) return Infinity;
+  if (width > 640 && height > 520) return Infinity;
   return Math.max(1, Math.floor((height - 12 - 14 - headPx) / ROW_PX) - 1 - teamRows);
 }
 

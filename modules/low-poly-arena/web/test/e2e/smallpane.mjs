@@ -161,6 +161,9 @@ try {
       await look(p, 'touch-hud', `${rope(false)} ${FEED} const st = streakHud.setStreaks.bind(streakHud); streakHud.setStreaks = () => st(true, 3, 3, 50); ${NOTICE}`);
       await look(p, 'touch-rope', rope(true));
       await look(p, 'touch-vote', VOTE);
+      await p.eval('__arena.overlay(true)');
+      await sleep(300);
+      await look(p, 'touch-pause-vote');
       await p.close();
     }
     const p = await r.open(`pane-${t}night`, 'u1', 'Ada', { touch });
