@@ -53,6 +53,8 @@ export function friendlyBye(reason: unknown): string {
   return byeText(rawBye(reason));
 }
 
+const UNREACHABLE = 'Could not reach the game server.';
+
 export interface NetConfig {
   maxFrame: number;
   sendBudgetPerSec: number;
@@ -70,6 +72,10 @@ export interface NetConfig {
 const RESUME_WINDOW_MS = 28000;
 // A resumed socket that says nothing this long is closed, so the retry path runs.
 const RESUME_ANSWER_MS = 10000;
+// A loaded page can miss the relay's hello window; the ticket outlives it, so the first socket may be redone.
+const FIRST_TRIES = 3;
+const FIRST_WINDOW_MS = 100000;
+const FIRST_RETRY_MS = 1000;
 const MEMBER_MAX = 128;
 const DEFAULT_MAX_IN_FRAME = 256 * 1024;
 const DEFAULT_MAX_PLAYERS = 12;
@@ -112,6 +118,9 @@ export class Net implements Transport {
   private readonly pings = new Map<number, number>();
   private dropAt = 0;
   private closedForGood = false;
+  private welcomed = false;
+  private tries = 1;
+  private startedAt = 0;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private answerTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,6 +141,7 @@ export class Net implements Transport {
   }
 
   connect(): void {
+    this.startedAt = this.clock();
     this.open(false);
     this.pingTimer = setInterval(() => this.sendPing(), 2000);
   }
@@ -191,7 +201,8 @@ export class Net implements Transport {
     if (this.closedForGood) return;
     if (this.status === 'closed') return;
     if (!this.resume) {
-      this.fail('Could not reach the game server.');
+      if (!this.welcomed && this.retryFirst()) return;
+      this.fail(UNREACHABLE);
       return;
     }
     if (this.status !== 'reconnecting') {
@@ -203,6 +214,13 @@ export class Net implements Transport {
       return;
     }
     this.retryTimer = setTimeout(() => this.open(true), 1000);
+  }
+
+  private retryFirst(): boolean {
+    if (this.tries >= FIRST_TRIES || this.clock() - this.startedAt > FIRST_WINDOW_MS) return false;
+    this.tries++;
+    this.retryTimer = setTimeout(() => this.open(false), FIRST_RETRY_MS);
+    return true;
   }
 
   private fail(text: string): void {
@@ -263,6 +281,15 @@ export class Net implements Transport {
       case 'stored': this.h.onStored?.(o.ok === true); break;
       case 'bye': {
         this.clearAnswer();
+        if (!this.welcomed && o.reason === 'too_slow') {
+          this.ws?.close();
+          break;
+        }
+        if (!this.welcomed && this.tries > 1 && o.reason === 'bad_ticket') {
+          this.fail(UNREACHABLE);
+          this.ws?.close();
+          break;
+        }
         this.closedForGood = true;
         this.set('closed', (this.cfg.byeText ?? rawBye)(o.reason));
         this.ws?.close();
@@ -281,6 +308,7 @@ export class Net implements Transport {
       const peer = parsePeer(p, this.cfg);
       if (peer) peers.push(peer);
     }
+    this.welcomed = true;
     const resume = str(o.resume, 256);
     if (resume) this.resume = resume;
     const fallback = this.cfg.defaultMaxPlayers ?? DEFAULT_MAX_PLAYERS;

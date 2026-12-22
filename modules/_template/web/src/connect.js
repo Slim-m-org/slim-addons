@@ -5,6 +5,9 @@
 
 const RETRY_MS = 1000;
 const SEAT_KEPT_MS = 28000;
+// A loaded page can miss the relay's hello window; the ticket outlives it, so the first socket may be redone.
+const FIRST_TRIES = 3;
+const FIRST_WINDOW_MS = 100000;
 
 const ENDINGS = {
   replaced: 'This is open in another window.',
@@ -28,6 +31,8 @@ export function connect({ onFrame, onDrop, onEnd }) {
   let resume = null;
   let droppedAt = 0;
   let over = false;
+  let tries = 1;
+  const startedAt = Date.now();
 
   function end(reason) {
     over = true;
@@ -44,11 +49,17 @@ export function connect({ onFrame, onDrop, onEnd }) {
         resume = frame.resume;
         droppedAt = 0;
       }
+      if (!resume && frame.t === 'bye' && frame.reason === 'too_slow') return ws.close();
       if (frame.t === 'bye') return end(frame.reason);
       onFrame(frame);
     };
     ws.onclose = () => {
       if (over) return;
+      if (!resume && tries < FIRST_TRIES && Date.now() - startedAt <= FIRST_WINDOW_MS) {
+        tries++;
+        setTimeout(open, RETRY_MS);
+        return;
+      }
       onDrop();
       droppedAt ||= Date.now();
       if (!resume || Date.now() - droppedAt > SEAT_KEPT_MS) return end();
