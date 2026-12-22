@@ -40,7 +40,7 @@ body:has(#overlay:not(.hidden)) :is(#topcol,#cornerL,#cornerR,#feed,#notice,#dea
 #radar,#radar+b,#ladderhud{order:1}
 body:has(:is(#score,#end):not(.hidden)) :is(#radar,#radar+b,#ladderhud,#zipHint,#medal,#notice,#streaks,#armor,#feed,#eschint){visibility:hidden}
 body:has(#death:not(.hidden)) #zipHint{visibility:hidden}
-html.touch #armor{left:var(--tl);top:calc(98px + env(safe-area-inset-top));bottom:auto;padding:0;line-height:1}
+html.touch #armor{left:var(--tl);top:calc(104px + env(safe-area-inset-top));bottom:auto;padding:0;line-height:1}
 html.touch #armor .bar{height:4px;margin-top:2px}
 html.touch #eschint{display:none!important}
 `;
