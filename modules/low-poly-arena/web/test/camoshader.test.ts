@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MeshStandardMaterial, Quaternion, ShaderLib, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { Color, MeshStandardMaterial, Quaternion, ShaderLib, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { CAMOS } from '../src/camo.ts';
 import { applyCamo, detailCamo, shapeMaterials } from '../src/render/camo.ts';
 import { CAMO_FACES, CAMO_GRAIN, CAMO_PIXELS, camoUniforms, edgeDistances, patchCamo, setCamoLook } from '../src/render/camoshader.ts';
@@ -98,4 +98,15 @@ test('the shader patch finds every hook it needs in the standard material', () =
   for (const hook of ['vCamoPos = position', 'camoIndex(vCamoPos)', 'roughnessFactor = mix(camoRough', 'metalnessFactor = mix(0.04', 'normal = normalize(normal - normalMatrix']) {
     assert.ok(shader.vertexShader.includes(hook) || shader.fragmentShader.includes(hook), hook);
   }
+});
+
+test('a camo hands its own colours to the shader, and the gun materials all carry the finish', () => {
+  const u = camoUniforms();
+  for (const c of CAMOS) {
+    setCamoLook(u, c.id, CAMO_GRAIN);
+    for (let i = 0; i < 4; i++) assert.equal(u.uCamoPalette.value[i].getHex(), new Color(c.colors[Math.min(i, c.colors.length - 1)]).getHex(), `${c.name} colour ${i}`);
+  }
+  const { materials } = new ViewModel() as unknown as { materials: MeshStandardMaterial[] };
+  const keys = materials.map((m) => m.customProgramCacheKey());
+  assert.equal(keys.filter((k) => k === 'gun-camo').length, 4);
 });

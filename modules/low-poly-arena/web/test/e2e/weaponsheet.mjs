@@ -2,7 +2,7 @@
 // GPU=1 ~/.slimm-scratch/tools/gpu.sh node test/e2e/weaponsheet.mjs; SHEET_OUT picks the folder, PARTS=checks,held,optics,camo picks the parts; checks alone is the quick run that fails on a broken shader or an unwired sight.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { SHOTS, errorsOf, rig, sleep } from './lib.mjs';
+import { SHOTS, errorsOf, pixelStats, rig, sleep } from './lib.mjs';
 
 const OUT = process.env.SHEET_OUT ?? `${SHOTS}/weaponsheet`;
 const PARTS = (process.env.PARTS ?? 'checks,held,optics,camo').split(',');
@@ -46,6 +46,16 @@ try {
     for (const c of CAMOS) { await a.eval(`__arena.renderer().vm.setCamo(${c})`); await sleep(120); }
     const errors = a.logs.filter((l) => /Shader Error|VALIDATE_STATUS|useProgram: program not valid/.test(l.text));
     check(errors.length === 0, `every camo's shader compiles ${JSON.stringify(errors).slice(0, 600)}`);
+    await a.eval('__arena.setQuality(1)');
+    const tint = async (camo) => {
+      await a.eval(`__arena.renderer().vm.setCamo(${camo})`);
+      await hold(0, 0, 900);
+      const { gun } = await pixelStats(a, { gun: [0.6, 0.7, 0.8, 0.97] }, process.env.DBG ? `${OUT}/tint-${camo}.png` : null);
+      return gun.rgb;
+    };
+    const [plain, lemon, midnight] = [await tint(0), await tint(13), await tint(20)];
+    check((lemon[0] - lemon[2]) - (plain[0] - plain[2]) > 0.1, `the held gun at Medium is drawn yellow in Lemon: ${JSON.stringify([plain, lemon])}`);
+    check((midnight[2] - midnight[0]) - (plain[2] - plain[0]) > 0.02, `and bluish in Midnight: ${JSON.stringify([plain, midnight])}`);
     await a.eval('__arena.renderer().vm.setCamo(0)');
 
     const reflex = () => a.eval(`(() => { const e = document.querySelector('#reflex'); return !e || e.classList.contains('hidden') ? 0 : Number(e.style.opacity); })()`);
