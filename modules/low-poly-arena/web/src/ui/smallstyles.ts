@@ -32,7 +32,7 @@ const MENU = `
 `;
 
 const LISTS = `
-#score,#end{width:calc(100vw - 12px);max-height:calc(100vh - 12px);overflow:hidden;padding:6px 8px}
+#score,#end{width:min(620px,calc(100vw - 12px));max-height:calc(100vh - 12px);overflow:hidden;padding:6px 8px}
 #end h2{font-size:16px}
 #end p{margin:0 0 4px;font-size:12px}
 #score table,#end table{font-size:12px}
@@ -134,9 +134,9 @@ const HUD = `
 .svt-status .bar{width:120px;margin-top:2px}
 .svt-detail{font-size:12px;line-height:1.25}
 .svt-team{font-size:12px;gap:0}
-.svt-team div{min-width:96px}
+.svt-team div{min-width:0;gap:4px}
 .svt-team small{display:none}
-.svt-team span:first-child{max-width:64px;overflow:hidden;text-overflow:ellipsis}
+.svt-team span:first-child{max-width:44px;overflow:hidden;text-overflow:ellipsis}
 .hud:has(#vote:not(.hidden)) .svt-team{display:none}
 .svt-pts b{font-size:16px;margin-right:4px}
 .svt-pts .perks{gap:4px;margin-top:1px}
@@ -203,27 +203,17 @@ const TOUCH_SHORTEST = `
 .svt-prompt,.bz-prompt,#zipHint{font-size:12px;line-height:1.2;padding:2px 6px}
 `;
 
-const TOUCH_TALL = `
-#topcol{left:12px;right:12px;top:68px}
-#cornerR{top:120px}
-#leftcol{left:auto;right:12px;top:120px;align-items:flex-end}
-#leftcol #vote{position:static;top:auto}
-#armor{top:154px}
-#streaks,.bz-prompt,.bz-buybtn,.svt-prompt,#zipHint{left:12px;top:180px;max-width:calc(100vw - 24px)}
-#notice{left:12px;right:12px;top:calc(50% + 14px)}
-`;
-
 const at = (query: string, state: string, css: string): string => `@media ${query}{\n${under(state, css)}\n}\n`;
 const MOUSE = 'html:not(.touch) body';
 const PAD = 'html.touch body';
-const SMALL = '(max-width:860px),(max-height:420px)';
+const SMALL = '(max-width:860px),(max-height:560px)';
 const ZIP = 'html.touch:has(#zipHint:not(.hidden)) #streaks,html.touch:has(#vote:not(.hidden)) :is(#zipHint,.svt-prompt){display:none!important}\n';
+// Wide only: a phone held upright gets the game turned sideways, never an upright layout.
 const PAD_WIDE = '(max-width:600px) and (min-aspect-ratio:1/1),(max-height:319px) and (min-aspect-ratio:1/1)';
-const PAD_TALL = '(max-height:560px) and (max-aspect-ratio:1/1)';
 
 export const SMALL_CSS = [
   at('(max-width:640px),(max-height:420px)', 'html body', MENU),
-  at('(max-width:640px),(max-height:520px)', 'html body', LISTS),
+  at('(max-width:640px),(max-height:640px)', 'html body', LISTS),
   at('(max-width:480px)', 'html body', '#board table{font-size:12px}\n#board th,#board td{padding:3px 5px}\n#board td:first-child{max-width:110px}\n#board table:not(.night) :is(th,td):nth-child(n+6){display:none}\n#score .gun,#end .gun,.sv .over :is(th,td):is(:nth-child(3),:nth-child(5)){display:none}'),
   at('(max-width:340px)', 'html body', '#board td:first-child{max-width:96px}\n#board table:not(.night) :is(th,td):nth-child(n+5){display:none}'),
   at(SMALL, MOUSE, HUD),
@@ -231,12 +221,11 @@ export const SMALL_CSS = [
   at('(max-height:280px)', MOUSE, SHORTEST),
   at('(max-width:340px)', MOUSE, '#streaks{bottom:78px}\n#feed{width:140px;top:74px}\n#wname,#ammo.blade #wname{font-size:11px}\n#ladderhud{width:130px}\n.bz-top{gap:4px}\n.bz-team{min-width:46px}'),
   at('(min-width:861px) and (max-width:1000px)', MOUSE, '.hud:has(#vote:not(.hidden)) :is(#score,#end){top:auto;bottom:6px;transform:translateX(-50%)}\n.hud:has(#death:not(.hidden)) #medal{display:none}\n.hud:has(#vote:not(.hidden)) #death{top:58%}'),
-  at('(min-height:421px) and (max-height:640px) and (min-aspect-ratio:1/1)', 'html body', '#medal{top:auto;bottom:calc(50% + 24px)}'),
+  at('(min-height:421px) and (max-height:640px) and (min-aspect-ratio:1/1)', 'html body', '#medal{top:auto;bottom:calc(50% + 21px)}'),
   at('(min-height:421px) and (max-height:640px) and (min-aspect-ratio:1/1)', MOUSE, '#medal{background:none;border:0;padding:0}'),
   at(PAD_WIDE, PAD, HUD + TOUCH.trim()),
-  at(PAD_TALL, PAD, HUD + TOUCH.trim() + TOUCH_TALL),
-  `@media ${PAD_WIDE},${PAD_TALL}{\n${ZIP}}\n`,
-  at(`${PAD_TALL} and (max-width:340px)`, PAD, '#touch{--sp-k:.74!important}\n#touch .sp-btn:not(.main){font-size:10px}'),
+  `@media ${PAD_WIDE}{\n${ZIP}}\n`,
+  'html.touch:has(#zipHint:not(.hidden)) #medal{display:none!important}\n',
   at('(max-height:280px)', PAD, TOUCH_SHORTEST),
 ].join('');
 
@@ -244,7 +233,7 @@ const ROW_PX = 17;
 
 // How many players a score list has room for; the big window shows them all.
 export function rowsThatFit(width: number, height: number, headPx: number, teamRows: number): number {
-  if (width > 640 && height > 520) return Infinity;
+  if (width > 640 && height > 640) return Infinity;
   return Math.max(1, Math.floor((height - 12 - 14 - headPx) / ROW_PX) - 1 - teamRows);
 }
 

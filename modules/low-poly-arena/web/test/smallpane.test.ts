@@ -40,11 +40,19 @@ test('on touch a vote hides the use prompt, which sits outside the hud', () => {
   assert.ok(!rules().some((l) => /\.hud:has\(#vote:not\(\.hidden\)\) :is\(#streaks,\.svt-prompt\)/.test(l)));
 });
 
-test('a score list is cut to the room it has in every window up to 520 px high', () => {
+test('a score list is cut to the room it has in every window up to 640 px high, and is never wider than the big one', () => {
   assert.ok(rowsThatFit(700, 450, 0, 0) < Infinity);
   assert.ok(rowsThatFit(1280, 430, 0, 0) < Infinity);
-  assert.equal(rowsThatFit(700, 521, 0, 0), Infinity);
-  assert.ok(SMALL_CSS.includes('@media (max-width:640px),(max-height:520px){\nhtml body #score'));
+  assert.ok(rowsThatFit(700, 560, 0, 0) < Infinity);
+  assert.equal(rowsThatFit(700, 641, 0, 0), Infinity);
+  assert.ok(SMALL_CSS.includes('@media (max-width:640px),(max-height:640px){\nhtml body #score'));
+  assert.ok(rules().some((l) => l.includes('#score') && l.includes('width:min(620px,')));
+});
+
+test('there is no upright layout for touch, as a phone held upright gets the game turned', () => {
+  const touchBlocks = SMALL_CSS.split('@media ').filter((b) => b.includes('html.touch body #topcol'));
+  assert.ok(touchBlocks.length > 0);
+  assert.ok(touchBlocks.every((b) => !b.split('{')[0].includes('max-aspect-ratio')));
 });
 
 test('the medal on the mouse keeps its plain look and the team list drops its numbers in a small pane', () => {

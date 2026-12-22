@@ -861,7 +861,7 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
   gear.setGrenades(me.hand.count, live, me.hand.busy ? Math.max(0, 1 - me.hand.cookMs / FUSE_MS) : -1);
   const riding = me.rope.active;
   const grab = live && !riding && ZipRide.reach(session.world, me.body, me.yaw) !== null;
-  gear.setHint('X', riding ? (touchPad?.mode.on ? 'Jump to leap off, tap here to let go' : 'Space jumps off, X lets go') : grab ? 'Ride the zipline' : null);
+  gear.setHint('X', riding ? (touchPad?.mode.on ? 'Jump leaps off, tap lets go' : 'Space jumps off, X lets go') : grab ? 'Ride the zipline' : null);
   audio.zipRide(riding && live, speed);
   const threats: Threat[] = [];
   const eye = me.eye();

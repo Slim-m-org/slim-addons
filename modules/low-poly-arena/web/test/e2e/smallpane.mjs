@@ -74,6 +74,8 @@ async function look(p, screen, setup, sizes = SIZES) {
   if (setup) await p.eval(`(() => { const { ui, streakHud, bomb, survival, gear } = __arena.parts(); ${setup} })()`);
   for (const size of sizes) {
     const [width, height] = size.split('x').map(Number);
+    // Upright has no touch layout: a phone gets the game turned sideways.
+    if (screen.startsWith('touch-') && height > width) continue;
     await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await sleep(350);
     const file = `${OUT}/${screen}-${size}.png`;
@@ -90,9 +92,9 @@ const click = (p, text) => p.eval(`[...document.querySelectorAll('#card button')
 // Bots are held still, so a screen stays as it was set.
 const calm = (p) => p.eval(`(() => { const h = ${S}.host; for (const e of h.ents.values()) if (e.brain) e.brain.think = () => ({ input: { fwd: 0, side: 0, yaw: 0, jump: false, sprint: false, crouch: false }, pitch: 0, fire: false, weapon: 0, reload: false, target: -1, lob: null, zip: false }); })()`);
 const FEED = "for (let i = 0; i < 5; i++) ui.addFeed({ killer: 'Ada', victim: ['Marlow', 'Juniper', 'Bramble'][i % 3], head: i % 2 === 0, weapon: 0, metres: 30, mine: i === 0, killerSlot: 0, victimSlot: i + 1 });";
-const NOTICE = "ui.showNotice('Radar ready: press 3'); ui.showNotice = () => {};  const n = document.querySelector('#notice'); ui.praise('Headshot', '+100'); setInterval(() => ui.praise('Headshot', '+100'), 1200); setInterval(() => { n.textContent = 'Radar ready: press 3'; n.classList.add('on'); }, 50);";
+const notice = (text) => `ui.showNotice('${text}'); ui.showNotice = () => {};  const n = document.querySelector('#notice'); ui.praise('Headshot', '+100'); setInterval(() => ui.praise('Headshot', '+100'), 1200); setInterval(() => { n.textContent = '${text}'; n.classList.add('on'); }, 50);`;
 // The offer to ride a rope depends on where the player spawned, so each screen says whether it is there.
-const rope = (on) => `gear.hintAs ??= gear.setHint.bind(gear); gear.setHint = () => gear.hintAs('X', ${on ? "'Space jumps off, X lets go'" : 'null'});`;
+const rope = (on, text = 'Space jumps off, X lets go') => `gear.hintAs ??= gear.setHint.bind(gear); gear.setHint = () => gear.hintAs('X', ${on ? `'${text}'` : 'null'});`;
 const VOTE = `const b = { id: 9, by: 1, plan: { mode: 4, map: 5, bots: 1, level: 1 }, left: 20000, yes: [1], no: [], need: 2 }; const up = ui.vote.update.bind(ui.vote); ui.vote.update = (v) => up({ ...v, ballot: b, leftMs: 20000, name: 'Bramble' });`;
 
 try {
@@ -127,7 +129,7 @@ try {
     await play(p);
     await calm(p);
     await look(p, 'hud-plain', rope(false));
-    await look(p, 'hud-full', `setInterval(() => { document.querySelector('#feed').textContent = ''; ${FEED} }, 3000); ${FEED} const st = streakHud.setStreaks.bind(streakHud); streakHud.setStreaks = () => st(true, 3, 3, 50); ${rope(true)} const dr = streakHud.drawRadar.bind(streakHud); streakHud.drawRadar = (on, l, ...a) => dr(true, 20, ...a); ${NOTICE}`);
+    await look(p, 'hud-full', `setInterval(() => { document.querySelector('#feed').textContent = ''; ${FEED} }, 3000); ${FEED} const st = streakHud.setStreaks.bind(streakHud); streakHud.setStreaks = () => st(true, 3, 3, 50); ${rope(true)} const dr = streakHud.drawRadar.bind(streakHud); streakHud.drawRadar = (on, l, ...a) => dr(true, 20, ...a); ${notice('Radar ready: press 3')}`);
     await look(p, 'hud-vote', VOTE);
     await look(p, 'death', "const f = ui.setDeath.bind(ui); window.undeath = () => { ui.setDeath = f; }; ui.setDeath = () => f('Bramble the Unlikely', 3);");
     await p.eval('window.undeath(); __arena.showScore(true)');
@@ -158,8 +160,8 @@ try {
       await look(p, 'touch-menu');
       await play(p);
       await calm(p);
-      await look(p, 'touch-hud', `${rope(false)} ${FEED} const st = streakHud.setStreaks.bind(streakHud); streakHud.setStreaks = () => st(true, 3, 3, 50); ${NOTICE}`);
-      await look(p, 'touch-rope', rope(true));
+      await look(p, 'touch-hud', `${rope(false)} ${FEED} const st = streakHud.setStreaks.bind(streakHud); streakHud.setStreaks = () => st(true, 3, 3, 50); ${notice('Radar sweep ready: tap it')}`);
+      await look(p, 'touch-rope', rope(true, 'Jump leaps off, tap lets go'));
       await look(p, 'touch-vote', VOTE);
       await p.eval('__arena.overlay(true)');
       await sleep(300);

@@ -56,7 +56,22 @@ try {
     const [plain, lemon, midnight] = [await tint(0), await tint(13), await tint(20)];
     check((lemon[0] - lemon[2]) - (plain[0] - plain[2]) > 0.1, `the held gun at Medium is drawn yellow in Lemon: ${JSON.stringify([plain, lemon])}`);
     check((midnight[2] - midnight[0]) - (plain[2] - plain[0]) > 0.02, `and bluish in Midnight: ${JSON.stringify([plain, midnight])}`);
-    await a.eval('__arena.renderer().vm.setCamo(0)');
+    // The paint under the finish has the same colours, so the finish is switched off alone: 0.033 when drawn, 0.006 from its sheen only.
+    const crop = async (name, on) => {
+      await a.eval(`__arena.renderer().vm.camoLook.uCamoOn.value = ${on}`);
+      await sleep(400);
+      const file = `${OUT}/finish-${name}.png`;
+      await a.shot(file);
+      execFileSync('magick', [file, '-crop', '288x146+576+378', '+repage', file]);
+      return file;
+    };
+    const change = (x, y) => Number(execFileSync('magick', [x, y, '-metric', 'MAE', '-compare', '-format', '%[distortion]', 'info:']).toString());
+    await a.eval('__arena.renderer().vm.setCamo(13)');
+    await hold(0, 0, 900);
+    const [on, again, off] = [await crop('on', 1), await crop('again', 1), await crop('off', 0)];
+    const [still, finish] = [change(on, again), change(again, off)];
+    check(finish > 0.015 && finish > still * 3, `the finish itself is drawn: ${finish} against ${still} between two equal pictures`);
+    await a.eval('__arena.renderer().vm.camoLook.uCamoOn.value = 1; __arena.renderer().vm.setCamo(0)');
 
     const reflex = () => a.eval(`(() => { const e = document.querySelector('#reflex'); return !e || e.classList.contains('hidden') ? 0 : Number(e.style.opacity); })()`);
     const seen = [];
