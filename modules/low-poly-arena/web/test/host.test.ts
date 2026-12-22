@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host, type HostEnt } from '../src/host.ts';
 import { MAX_HP, PROTECT_MS, RESPAWN_MS, SCORE_LIMIT, SIM_DT } from '../src/consts.ts';
-import { eyeHeight, SHOT_ANGLE } from '../src/combat.ts';
+import { eyeHeight, SHOT_ANGLE, WEAPONS } from '../src/combat.ts';
+
+const BODY = WEAPONS[0].damage;
+const HEAD = WEAPONS[0].damage * WEAPONS[0].headMul;
 import { FLAG_WATCH, parseState, parseRoster, parseWorld, type ShotClaim, type StateMsg } from '../src/wire.ts';
 import { world } from './room.ts';
 
@@ -56,10 +59,10 @@ test('a valid claim hurts the target, a head shot hurts more', () => {
   const b = place(h, 'b', 28, 0, 19);
   h.buildSnapshot();
   send(h, 'a', [claim(a, 28, 1.0, 19, 1)]);
-  assert.equal(b.hp, MAX_HP - 14);
+  assert.equal(b.hp, MAX_HP - BODY);
   advance(h, 200);
   send(h, 'a', [claim(a, 28, 1.62, 19, 2)]);
-  assert.equal(b.hp, MAX_HP - 14 - 28);
+  assert.equal(b.hp, MAX_HP - BODY - HEAD);
 });
 
 test('shots faster than the weapon allows are dropped, but a late bunch of honest ones is not', () => {
@@ -93,7 +96,7 @@ test('a repeated shot number is ignored', () => {
   send(h, 'a', [claim(a, 28, 1, 19, 1)]);
   advance(h, 300);
   send(h, 'a', [claim(a, 28, 1, 19, 1)]);
-  assert.equal(b.hp, MAX_HP - 14);
+  assert.equal(b.hp, MAX_HP - BODY);
 });
 
 test('cover stops a claimed shot', () => {
@@ -133,7 +136,7 @@ test('a target that just moved is hit where the shooter saw it', () => {
   assert.equal(b.hp, MAX_HP, 'nobody stands there now');
   h.t += 200;
   send(h, 'a', [{ ...claim(a, 28, 1, 19, 2), at: seen }]);
-  assert.equal(b.hp, MAX_HP - 14);
+  assert.equal(b.hp, MAX_HP - BODY);
 });
 
 test('a dead shooter and a target under spawn protection are harmless and unharmed', () => {

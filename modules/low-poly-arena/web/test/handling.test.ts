@@ -5,7 +5,7 @@ import { SIM_DT } from '../src/consts.ts';
 import { LocalPlayer, type PlayerInput } from '../src/player.ts';
 import { WEAPON_LINES } from '../src/ui/start.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
-import { ideal } from './balance.ts';
+import { ttk } from './balancetable.ts';
 import { world } from './room.ts';
 
 const PRIMARIES = [0, SMG, TRIAD, MARKSMAN, SPINDLE, LMG];
@@ -83,7 +83,7 @@ test('every main gun has its job in one line on the start screen', () => {
 });
 
 test('the crossbow kills in under a second and a half with two body hits', () => {
-  assert.ok(ideal(13, false) < 1.5, `${ideal(13, false)}`);
+  assert.ok(ttk(13, 10, 'body') < 1.5, `${ttk(13, 10, 'body')}`);
 });
 
 // Ammo: what a magazine and a full load give, in seconds of fire and in kills at 70% of shots landing.

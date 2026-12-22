@@ -14,11 +14,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cross i:nth-child(2){left:-1px;top:var(--gap,6px);width:2px;height:8px}
 #cross i:nth-child(3){left:calc(-8px - var(--gap,6px));top:-1px;width:8px;height:2px}
 #cross i:nth-child(4){left:var(--gap,6px);top:-1px;width:8px;height:2px}
-#scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0,transparent 41vmin,rgba(0,0,0,.55) 42vmin,#05070a 43.5vmin)}
-#scope i{position:absolute;background:rgba(0,0,0,.85)}
-#scope i:nth-child(1){left:calc(50% - 43vmin);top:calc(50% - .5px);width:86vmin;height:1px}
-#scope i:nth-child(2){top:calc(50% - 43vmin);left:calc(50% - .5px);height:86vmin;width:1px}
-#scope span{position:absolute;left:calc(50% + 26vmin);top:calc(50% + 26vmin);font:500 13px var(--mono);color:rgba(0,0,0,.75)}
+#scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0,transparent 42.6vmin,#05070a 43vmin)}
+#scope svg{position:absolute;left:50%;top:50%;width:86vmin;height:86vmin;transform:translate(-50%,-50%)}
+#scope span{position:absolute;left:calc(50% + 28vmin);top:calc(50% + 5vmin);font:500 13px var(--mono);color:rgba(255,255,255,.8);text-shadow:0 0 3px #000,0 1px 2px #000}
+#reflex{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none}
+#reflex svg{display:block}
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,40,30,0) 45%,rgba(255,40,30,.55) 100%);opacity:0;transition:opacity .5s}
 #vig.on{opacity:1;transition:none}
 #prot{position:absolute;inset:0;box-shadow:inset 0 0 90px 10px rgba(88,180,216,.35);opacity:0;transition:opacity .3s}

@@ -12,7 +12,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.42 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.105, -0.36], aimZ: -0.15, heavy: 1, look: look.RIFLE },
+    view: { hip: [0.1, -0.105, -0.36], aimZ: -0.15, heavy: 1, optic: 'dot', look: look.RIFLE },
   },
   {
     id: 1, cls: 'shotgun', bot: { fireWithin: 11 }, voice: { kind: 'gun', secs: 1.3, crack: 2.4, body: [3.4, 700, 0.11], thump: [4.6, 88, 0.24], tail: [2.2, 850, 0.4], drive: 2.8, peak: 1, action: false, more: 'scatter' },
@@ -20,7 +20,7 @@ export const SPECS: WeaponSpec[] = [
     action: { sound: 'pump', gain: 0.4, cycle: 0.5 },
     reload: { kind: 'shells', insert: 'shell', finish: 'pump' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.37], aimZ: -0.16, heavy: 4.4, flash: 2.1, look: look.PUMP },
+    view: { hip: [0.1, -0.1, -0.37], aimZ: -0.16, heavy: 4.4, flash: 2.1, optic: 'irons', look: look.PUMP },
   },
   {
     id: 2, cls: 'sniper', bot: { closeBelow: 14 }, voice: { kind: 'gun', secs: 1.6, crack: 2.6, body: [2.4, 950, 0.09], thump: [2.5, 112, 0.16], tail: [1.2, 1500, 0.34], drive: 2.2, peak: 0.98, action: false },
@@ -29,7 +29,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.8 },
     reload: { kind: 'mag', rack: 'bolt' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.105, -0.12, -0.36], aimZ: -0.14, heavy: 2.6, look: look.BOLT_SNIPER },
+    view: { hip: [0.105, -0.12, -0.36], aimZ: -0.14, heavy: 2.6, optic: 'sniper', look: look.BOLT_SNIPER },
   },
   {
     id: 3, cls: 'pistol', noCrate: true, voice: { kind: 'gun', secs: 0.5, crack: 1.9, body: [1.9, 1500, 0.035], thump: [1.3, 210, 0.045], tail: [0.5, 2300, 0.07], drive: 1.8, peak: 0.85, action: true },
@@ -37,7 +37,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.3 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.09, -0.1, -0.32], aimZ: -0.14, heavy: 1.5, flash: 0.8, look: look.PISTOL },
+    view: { hip: [0.09, -0.1, -0.32], aimZ: -0.14, heavy: 1.5, flash: 0.8, optic: 'irons', look: look.PISTOL },
   },
   {
     id: 4, cls: 'smg', voice: { kind: 'gun', takes: 4, secs: 0.32, crack: 1.2, body: [1.3, 1800, 0.026], thump: [0.9, 240, 0.03], tail: [0.35, 2600, 0.05], drive: 1.6, peak: 0.8, action: false },
@@ -45,7 +45,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.35 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.34], aimZ: -0.15, heavy: 0.8, flash: 0.7, look: look.SMG },
+    view: { hip: [0.1, -0.1, -0.34], aimZ: -0.15, heavy: 0.8, flash: 0.7, optic: 'dot', look: look.SMG },
   },
   {
     id: 5, cls: 'marksman', voice: { kind: 'gun', secs: 1.1, crack: 2.2, body: [2.2, 1000, 0.07], thump: [2.1, 130, 0.12], tail: [0.9, 1700, 0.24], drive: 2.1, peak: 0.95, action: false },
@@ -53,7 +53,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.5 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.105, -0.115, -0.36], aimZ: -0.15, heavy: 2.1, look: look.MARKSMAN },
+    view: { hip: [0.105, -0.115, -0.36], aimZ: -0.15, heavy: 2.1, optic: 'scope', look: look.MARKSMAN },
   },
   {
     id: 6, cls: 'lmg', voice: { kind: 'gun', secs: 0.7, crack: 1.7, body: [2.4, 700, 0.07], thump: [2.6, 98, 0.1], tail: [1, 1200, 0.15], drive: 2, peak: 0.95, action: false },
@@ -61,35 +61,35 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.5 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'rack', gain: 0.3 },
-    view: { hip: [0.105, -0.12, -0.38], aimZ: -0.15, heavy: 1.4, flash: 1.2, look: look.LMG },
+    view: { hip: [0.105, -0.12, -0.38], aimZ: -0.15, heavy: 1.4, flash: 1.2, optic: 'irons', look: look.LMG },
   },
   {
     id: 7, cls: 'knife', bot: { fireWithin: 2 }, voice: { kind: 'blade' },
     mix: { gain: 0.85, near: 3, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 3, look: look.KNIFE },
+    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 3, optic: 'none', look: look.KNIFE },
   },
   {
     id: 8, cls: 'internal', noCrate: true, voice: { kind: 'gun', secs: 0.26, crack: 1, body: [1, 2300, 0.02], thump: [0.7, 300, 0.022], tail: [0.2, 3000, 0.04], drive: 1.5, peak: 0.7, action: false },
     mix: { gain: 0.66, near: 7, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
+    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, optic: 'none', look: look.KNIFE },
   },
   {
     id: 9, cls: 'knife', noCrate: true, voice: { kind: 'blade' },
     mix: { gain: 0.9, near: 3, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
+    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, optic: 'none', look: look.KNIFE },
   },
   {
     id: 10, cls: 'knife', noCrate: true, voice: { kind: 'blade' },
     mix: { gain: 0.95, near: 7, echo: 0.4 },
     reload: null,
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, look: look.KNIFE },
+    view: { hip: [0.1, -0.1, -0.3], aimZ: -0.2, heavy: 1, optic: 'none', look: look.KNIFE },
   },
   {
     id: 11, cls: 'carbine', voice: { kind: 'gun', takes: 4, secs: 0.34, crack: 1.7, body: [1.5, 1450, 0.03], thump: [1.2, 205, 0.04], tail: [0.5, 2200, 0.07], drive: 1.7, peak: 0.82, action: false },
@@ -97,14 +97,14 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.42 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.35], aimZ: -0.15, heavy: 1.1, look: look.BURST_CARBINE },
+    view: { hip: [0.1, -0.1, -0.35], aimZ: -0.15, heavy: 1.1, optic: 'dot', look: look.BURST_CARBINE },
   },
   {
     id: 12, cls: 'revolver', voice: { kind: 'gun', secs: 1.5, crack: 2.8, body: [3, 600, 0.12], thump: [4, 82, 0.26], tail: [1.9, 780, 0.46], drive: 2.6, peak: 1, action: false, more: 'ring' },
     mix: { gain: 0.92, near: 14, echo: 0.6 },
     reload: { kind: 'mag', rack: false, loose: 3 },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.095, -0.09, -0.33], aimZ: -0.24, heavy: 3.8, look: look.HAND_CANNON },
+    view: { hip: [0.095, -0.09, -0.33], aimZ: -0.24, heavy: 3.8, optic: 'irons', look: look.HAND_CANNON },
   },
   {
     id: 13, cls: 'crossbow', voice: { kind: 'crossbow' },
@@ -112,7 +112,7 @@ export const SPECS: WeaponSpec[] = [
     action: { sound: 'rack', gain: 0.3, cycle: 0.7 },
     reload: { kind: 'cock', cockAt: 0.3, loadAt: 0.7 },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.1, -0.34], aimZ: -0.15, heavy: 1.3, flash: 0, look: look.CROSSBOW },
+    view: { hip: [0.1, -0.1, -0.34], aimZ: -0.15, heavy: 1.3, flash: 0, optic: 'scope', look: look.CROSSBOW },
   },
   {
     id: 14, cls: 'chaingun', voice: { kind: 'gun', takes: 4, secs: 0.2, crack: 1.1, body: [1.2, 1300, 0.02], thump: [0.8, 175, 0.026], tail: [0.25, 2000, 0.04], drive: 1.7, peak: 0.85, action: false },
@@ -120,7 +120,7 @@ export const SPECS: WeaponSpec[] = [
     reload: { kind: 'mag', rack: false },
     draw: { sound: 'rack', gain: 0.3 },
     spools: true,
-    view: { hip: [0.105, -0.125, -0.38], aimZ: -0.16, heavy: 0.7, look: look.CHAINGUN },
+    view: { hip: [0.105, -0.125, -0.38], aimZ: -0.16, heavy: 0.7, optic: 'holo', look: look.CHAINGUN },
   },
   {
     id: 15, cls: 'shotgun', killPay: 600, voice: { kind: 'gun', secs: 0.9, crack: 2, body: [2.6, 800, 0.08], thump: [2.8, 105, 0.12], tail: [1.1, 1300, 0.16], drive: 2.2, peak: 0.95, action: false },
@@ -128,7 +128,7 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.5 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.105, -0.115, -0.36], aimZ: -0.16, heavy: 2.4, flash: 1.9, look: look.AUTO_SHOTGUN },
+    view: { hip: [0.105, -0.115, -0.36], aimZ: -0.16, heavy: 2.4, flash: 1.9, optic: 'irons', look: look.AUTO_SHOTGUN },
   },
   {
     id: 16, cls: 'heavy', voice: { kind: 'gun', secs: 1.4, crack: 2.6, body: [2, 1900, 0.07], thump: [3, 92, 0.2], tail: [1.6, 2600, 0.36], drive: 2.3, peak: 1, action: false, more: 'ring' },
@@ -136,14 +136,14 @@ export const SPECS: WeaponSpec[] = [
     brass: { at: 0.5 },
     reload: { kind: 'mag', rack: false },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.105, -0.12, -0.34], aimZ: -0.14, heavy: 2.8, flash: 1.6, look: look.HEAVY_RIFLE },
+    view: { hip: [0.105, -0.12, -0.34], aimZ: -0.14, heavy: 2.8, flash: 1.6, optic: 'scope', look: look.HEAVY_RIFLE },
   },
   {
     id: 17, cls: 'energy', voice: { kind: 'gun', takes: 4, secs: 0.26, crack: 1.5, body: [1.2, 2200, 0.026], thump: [1.2, 190, 0.034], tail: [0.4, 3000, 0.05], drive: 1.7, peak: 0.84, action: false },
     mix: { gain: 0.68, near: 7, echo: 0.4 },
     reload: { kind: 'mag', rack: 'rack' },
     draw: { sound: 'swap', gain: 0.3 },
-    view: { hip: [0.1, -0.11, -0.34], aimZ: -0.15, heavy: 0.8, flash: 0.7, look: look.ENERGY_RIFLE },
+    view: { hip: [0.1, -0.11, -0.34], aimZ: -0.15, heavy: 0.8, flash: 0.7, optic: 'dot', look: look.ENERGY_RIFLE },
   },
 
 ];

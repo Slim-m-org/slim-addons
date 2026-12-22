@@ -1,5 +1,5 @@
 import { SIM_DT } from './consts.ts';
-import { BLADE, breathSteady, breathSway, eyeHeight, kickScale, loadedBy, looseness, MELEE, reloadSeconds, RIFLE, SHOT_ANGLE, shotGap, SHOTGUN, STAB, type WeaponDef, WEAPONS } from './combat.ts';
+import { BLADE, breathSteady, breathSway, eyeHeight, kickScale, loadedBy, looseness, MELEE, reloadFor, RIFLE, SHOT_ANGLE, shotGap, SHOTGUN, STAB, type WeaponDef, WEAPONS } from './combat.ts';
 import { GrenadeHand } from './grenadehand.ts';
 import type { GrenadeThrow } from './grenades.ts';
 import { BLADE_PACE, lungeOf, LUNGE_CONE, LUNGE_SEEK, Melee } from './melee.ts';
@@ -9,6 +9,7 @@ import { clamp } from '../../../../web-shared/src/util.ts';
 import type { ShotClaim } from './wire.ts';
 import type { World } from './world.ts';
 import { ZipRide, type ZipNews } from './zipline.ts';
+import { patternPause, recoilStep, recoverRate } from './weapons/recoil.ts';
 
 export interface PlayerInput {
   fwd: number;
@@ -65,7 +66,10 @@ export class LocalPlayer {
   punchY = 0;
   private kickP = 0;
   private kickY = 0;
+  // Shots of the trigger pull under way, which a spinning or steadying gun winds up by.
   private burst = 0;
+  // Where the next shot is on the weapon's recoil pattern; it outlives a release, so quick taps climb it too.
+  private patternAt = 0;
   // Where the camera really was when it was last drawn, so a shot leaves from under the crosshair.
   sight: { x: number; y: number; z: number; pitch: number } | null = null;
   readonly hand = new GrenadeHand();
@@ -154,7 +158,7 @@ export class LocalPlayer {
     this.punchY = 0;
     this.kickP = 0;
     this.kickY = 0;
-    this.burst = 0;
+    this.calmDown();
     this.burstLeft = 0;
     this.readyAtMs = 0;
     this.sight = null;
@@ -170,6 +174,7 @@ export class LocalPlayer {
   equip(loadout: number[]): void {
     this.loadout = loadout;
     this.weapon = loadout[0];
+    this.calmDown();
     this.alive = false;
     this.placed = false;
     this.aim = 0;
@@ -185,6 +190,7 @@ export class LocalPlayer {
   arm(loadout: number[]): void {
     this.loadout = loadout;
     this.weapon = loadout[0];
+    this.calmDown();
     this.aim = 0;
   }
 
@@ -192,6 +198,7 @@ export class LocalPlayer {
   give(weapon: number): void {
     this.loadout = [weapon];
     this.weapon = weapon;
+    this.calmDown();
     this.aim = 0;
     this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     this.refill();
@@ -256,12 +263,13 @@ export class LocalPlayer {
     return breathSteady(this.aimedFor);
   }
 
-  // Climbs a little more with each shot of a burst and wanders to one side and back, so it can be learned.
+  // The weapon's own pattern for the first shots of a held trigger, so it can be learned, then a cone.
   private kick(w: WeaponDef, rnd: () => number, sinceLast: number): void {
     const steady = (1 - 0.3 * this.aim) * (this.body.crouch && this.body.onGround ? 0.8 : 1) * (Math.PI / 180);
     const handling = kickScale(w, this.burst, sinceLast);
-    this.kickP += Math.min(w.kick + w.climb * this.burst, w.kick * 2) * steady * handling * (0.9 + rnd() * 0.2);
-    this.kickY += w.sway * steady * handling * (Math.sin(this.burst * 0.55 + 0.4) + (rnd() - 0.5) * 0.8);
+    const [up, side] = recoilStep(w, this.patternAt++, rnd);
+    this.kickP += up * steady * handling;
+    this.kickY += side * steady * handling;
     this.burst++;
   }
 
@@ -271,8 +279,9 @@ export class LocalPlayer {
     this.punchY += this.kickY * push;
     this.kickP -= this.kickP * push;
     this.kickY -= this.kickY * push;
-    const settling = nowMs - this.lastFireMs > WEAPONS[this.weapon].interval * 1000 + 40 || WEAPONS[this.weapon].interval > 0.5;
-    const ease = Math.exp(-(settling ? 7 : 1.2) * dt);
+    const w = WEAPONS[this.weapon];
+    const settling = nowMs - this.lastFireMs > w.interval * 1000 + 40 || w.interval > 0.5;
+    const ease = Math.exp(-(settling ? recoverRate(w) : 1.2) * dt);
     this.punchP *= ease;
     this.punchY *= ease;
   }
@@ -307,8 +316,15 @@ export class LocalPlayer {
     res.reloadCut = true;
   }
 
+  // A reload or another weapon in hand starts the wind-up and the recoil pattern over.
+  private calmDown(): void {
+    this.burst = 0;
+    this.patternAt = 0;
+  }
+
   private fireOne(w: WeaponDef, nowMs: number, rnd: () => number, seenAt: number, res: StepResult): void {
     const sinceLast = (nowMs - this.lastFireMs) / 1000;
+    if (sinceLast > patternPause(w)) this.patternAt = 0;
     this.lastFireMs = nowMs;
     this.mag[this.weapon]--;
     const second = this.burstLeft > 0;
@@ -317,7 +333,7 @@ export class LocalPlayer {
     this.readyAtMs = nowMs + shotGap(w, this.burst, this.burstLeft) * 1000;
     this.pressedMs = -1e9;
     const o = this.muzzleLine();
-    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround) * Math.PI) / 180;
+    const loose = (looseness(w, this.aim, Math.hypot(this.body.vx, this.body.vz), this.body.onGround, this.body.crouch) * Math.PI) / 180;
     const turn = rnd() * Math.PI * 2;
     const miss = Math.sqrt(rnd()) * loose;
     res.shots.push({
@@ -372,6 +388,7 @@ export class LocalPlayer {
     if (this.melee.step(fresh, !this.hand.busy && this.switchLeft === 0, dt, kind || MELEE)) this.strike(res, nowMs, rnd, seenAt, kind);
     if (!handsFull && input.weapon >= 0 && input.weapon !== this.weapon && this.loadout.includes(input.weapon)) {
       this.weapon = input.weapon;
+      this.calmDown();
       this.reloadLeft = 0;
       this.switchLeft = WEAPONS[this.weapon].draw ?? 0.35;
     }
@@ -386,11 +403,12 @@ export class LocalPlayer {
         this.reloadLeft = 0;
       }
     } else if (!handsFull && (input.reload || this.mag[this.weapon] === 0) && this.mag[this.weapon] < w.mag && this.reserve[this.weapon] > 0 && this.switchLeft === 0) {
-      this.reloadLen = reloadSeconds(w, this.mag[this.weapon]) * this.reloadScale;
+      this.reloadLen = reloadFor(w, this.mag[this.weapon]) * this.reloadScale;
       this.reloadLeft = this.reloadLen;
       this.reloadedFor = 0;
       this.reloads = (this.reloads + 1) & 255;
       this.burstLeft = 0;
+      this.calmDown();
       res.reloadStarted = true;
     }
     this.cutReloadShort(w, input, res);

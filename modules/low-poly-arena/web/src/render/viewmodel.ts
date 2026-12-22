@@ -4,11 +4,12 @@ import {
 } from 'three';
 import { GeoBuilder } from './geo.ts';
 import { NadeView, type NadeVm } from './nadeview.ts';
-import { applyCamo } from './camo.ts';
+import { applyCamo, detailCamo } from './camo.ts';
+import { CAMO_FACES, camoUniforms, type CamoDetail, patchCamo, setCamoLook } from './camoshader.ts';
 import type { Gun } from './guns.ts';
 import { GUN_MAKERS } from './guns2.ts';
 import { BLADE, reloadSeconds, RIFLE, SHOTGUN, SNIPER, SPINDLE, WEAPONS } from '../combat.ts';
-import { CYCLE, MAG, shellFracs } from '../weapons/phases.ts';
+import { CYCLE, magPhases, shellFracs } from '../weapons/phases.ts';
 import { SPECS } from '../weapons/specs.ts';
 import { add, clipSeconds, idle, isInspect, REST, sample, shudder, type Clip, type Pose } from './meleepose.ts';
 import { glowTexture } from './sprites.ts';
@@ -91,6 +92,9 @@ export class ViewModel {
   private readonly left: Group;
   private readonly right: Group;
   private readonly materials: MeshStandardMaterial[];
+  private readonly camoLook = camoUniforms();
+  private camo = 0;
+  private detail: CamoDetail = CAMO_FACES;
   private t = 0;
   private sunPower = 1;
   private lit = 1;
@@ -125,6 +129,7 @@ export class ViewModel {
     const accent = std(0.5, 0.2);
     body.name = 'gun-body';
     accent.name = 'gun-accent';
+    for (const m of [dull, metal, body, accent]) patchCamo(m, this.camoLook);
     this.materials = [dull, metal, cloth, body, accent];
     const glow = new MeshBasicMaterial({ vertexColors: true });
     this.scene.add(this.probe, this.sun, this.sun.target, this.rig);
@@ -185,14 +190,36 @@ export class ViewModel {
     this.probe.intensity = 0.25;
   }
 
-  // Paints every weapon in the hand; 0 takes it off.
+  // The camo on every weapon that comes to hand; 0 takes it off.
   setCamo(id: number): void {
-    for (const g of this.guns) applyCamo(g.group, id);
+    this.camo = id;
+    this.dress();
+  }
+
+  // How much of the camo's finish is drawn, by the quality setting.
+  setDetail(detail: CamoDetail): void {
+    this.detail = detail;
+    this.dress();
+  }
+
+  // Only the gun in hand is painted, so a choice costs one gun's work and not all of theirs.
+  private dress(): void {
+    const { group } = this.guns[this.weapon];
+    applyCamo(group, this.camo);
+    if (this.detail !== CAMO_FACES) detailCamo(group);
+    setCamoLook(this.camoLook, this.camo, this.detail);
+  }
+
+  // How far the gun's own sight stands off the middle of the screen, in metres in front of the eye; endless while no gun is up.
+  get sightOff(): number {
+    if (!this.holder.visible) return Infinity;
+    return Math.hypot(this.holder.position.x, this.holder.position.y + this.guns[this.weapon].sight * SCALE);
   }
 
   private select(w: number): void {
     this.weapon = w;
     this.guns.forEach((g, i) => (g.group.visible = i === w));
+    this.dress();
     this.flash.position.set(0, 0.008, this.guns[w].muzzle - 0.03);
   }
 
@@ -359,12 +386,13 @@ export class ViewModel {
     let pull = 0;
     if (CYCLES[this.weapon] && this.pump < 1) pull = hump(this.pump, CYCLE.start, CYCLE.top, CYCLE.hold, CYCLE.end);
     if (r > 0 && gun.mag) {
-      const out = hump(r, MAG.outStart, MAG.outEnd, MAG.inStart, MAG.inEnd);
+      const p = magPhases(WEAPONS[this.weapon], have);
+      const out = hump(r, p.outStart, p.outEnd, p.inStart, p.inEnd);
       gun.mag.position.set(0, -0.34 * out, 0.05 * out);
-      gun.mag.visible = r < MAG.outEnd || r > MAG.inStart;
-      const reach = hump(r, 0.04, 0.16, 0.72, 0.84);
+      gun.mag.visible = r < p.outEnd || r > p.inStart;
+      const reach = hump(r, 0.04, p.outStart + 0.02, p.inEnd + 0.04, Math.min(0.97, p.inEnd + 0.16));
       this.left.position.set(l[0] * (1 - reach) - 0.005, l[1] + (-0.12 - l[1]) * reach - 0.3 * out, l[2] + (-0.1 - l[2]) * reach + 0.06 * out);
-      pull = Math.max(pull, hump(r, MAG.pullStart, MAG.pullPeak, MAG.pullHold, MAG.pullEnd));
+      pull = Math.max(pull, hump(r, p.pullStart, p.pullPeak, p.pullHold, p.pullEnd));
     } else if (r > 0) {
       const { load, reach, stroke } = this.handLoad(r, have, shells);
       this.left.position.set(l[0], l[1] + (-0.1 + load * 0.045 - l[1]) * reach, l[2] + (-0.06 - l[2]) * reach);

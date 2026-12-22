@@ -25,6 +25,7 @@ html.touch #streaks .chip{min-height:44px;min-width:0;padding:4px 8px;display:fl
 html.touch #feed{top:calc(60px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:240px}
 html.touch #streaks{top:calc(56px + env(safe-area-inset-top));bottom:auto}
 html.touch #notice{bottom:calc(150px + env(safe-area-inset-bottom))}
+html.touch #zipHint{bottom:calc(182px + env(safe-area-inset-bottom))}
 html.touch #card .ui-btn,html.touch #card .opt,html.touch #card summary,html.touch #card select.ui-select{min-height:44px}
 html.touch #play{position:sticky;top:0;z-index:3}
 html.touch .set{grid-template-columns:104px 1fr 44px;margin:8px 0}
@@ -44,11 +45,27 @@ html.touch .pick.fold{margin:0;border-bottom:1px solid var(--border)}
 html.touch .pick.fold:not(.shut){padding-bottom:12px}
 @media(orientation:portrait){
 html.touch #topcol{top:calc(100px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}
+html.touch #armor{top:calc(60px + env(safe-area-inset-top))}
 html.touch #leftcol{top:calc(160px + env(safe-area-inset-top))}
 html.touch #cornerR{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;bottom:calc(284px + env(safe-area-inset-bottom));align-items:flex-end}
 html.touch #feed{top:calc(400px + env(safe-area-inset-top));width:200px}
-html.touch #streaks{top:calc(110px + env(safe-area-inset-top));flex-direction:column;align-items:flex-start}
-html.touch #notice{bottom:calc(380px + env(safe-area-inset-bottom))}
+html.touch #streaks{top:calc(146px + env(safe-area-inset-top));flex-direction:column;align-items:flex-start}
+html.touch #notice{bottom:calc(50% + 30px)}
+html.touch #zipHint{bottom:calc(360px + env(safe-area-inset-bottom))}
 html.touch .svt-story{left:var(--tl);transform:none;bottom:calc(290px + env(safe-area-inset-bottom));max-width:calc(100vw - 160px);text-align:left}
+html.touch:where(:has(#streaks:not(.hidden))) #leftcol{top:calc(250px + env(safe-area-inset-top))}
+html.touch #feed .fi:nth-last-child(n+3){display:none}
+html.touch .svt-prompt,html.touch .bz-prompt{top:calc(50% + 18px);bottom:auto}
+html.touch .bz-top{margin-top:14px}
+html.touch #vote p:not(:first-child){display:none}
+}
+@media(orientation:landscape) and (max-height:430px){
+html.touch #feed .fi:nth-last-child(n+3){display:none}
+html.touch #zipHint{bottom:calc(150px + env(safe-area-inset-bottom))}
+html.touch #notice{bottom:calc(50% + 14px)}
+html.touch #medal{top:64%;bottom:auto;padding:4px 14px}
+html.touch .svt-story{bottom:calc(50% + 36px)}
+html.touch #vote{padding:6px 10px}
+html.touch #vote p:not(:first-child){display:none}
 }
 `;

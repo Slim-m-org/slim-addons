@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3, type Group, type Mesh } from 'three';
+import { MeshBasicMaterial, MeshStandardMaterial, Quaternion, Raycaster, Vector3, type Group, type Mesh } from 'three';
 import { SENTRY_GUN, SNIPER, WEAPONS, MELEE, STAB, SHELL_LEAD, loadedBy, reloadSeconds } from '../src/combat.ts';
+import { shapeMaterials } from '../src/render/camo.ts';
 import { GUN_MAKERS } from '../src/render/guns2.ts';
 import { ViewModel, type VmState } from '../src/render/viewmodel.ts';
 import { render, SOUNDS } from '../src/sound/bank.ts';
 import { onsetOf } from '../src/sound/onset.ts';
 import { Pending } from '../src/sound/pending.ts';
-import { actionAt, drawCue, MAG, reloadCues, shotCues, PUMP_LEN, shellFracs } from '../src/weapons/phases.ts';
+import { actionAt, drawCue, MAG, magPhases, reloadCues, shotCues, PUMP_LEN, shellFracs, tactical } from '../src/weapons/phases.ts';
 import { SPECS } from '../src/weapons/specs.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
@@ -101,15 +102,15 @@ test('magazine sounds land on the magazine leaving, seating and the bolt', () =>
 
 test('the sounds follow what the view model does on the reload', () => {
   const STILL: VmState = { speed: 0, onGround: true, weapon: 0, reloadFrac: 0, dyaw: 0, dpitch: 0, alive: true, sprinting: false, sliding: false, climbing: false, aim: 0, walked: 0, sunlit: 1, motion: 1 };
-  for (const i of GUNS.filter((g) => SPECS[g].reload?.kind === 'mag' && SPECS[g].view.look.parts.some((p) => p.part === 'magazine' && p.kind !== 'rounds'))) {
+  for (const i of GUNS.filter((g) => SPECS[g].reload?.kind === 'mag' && SPECS[g].view.look.parts.some((p) => p.part === 'magazine' && p.kind !== 'rounds'))) for (const have of [0, WEAPONS[i].mag - 4]) {
     const vm = new ViewModel();
     const inner = vm as unknown as { guns: Array<{ mag: Group; action: Group | null; travel: number }> };
     const at = (frac: number): { mag: number; bolt: number } => {
-      vm.update(1 / 60, { ...STILL, weapon: i, reloadFrac: frac }, new Quaternion());
+      vm.update(1 / 60, { ...STILL, weapon: i, reloadFrac: frac, have }, new Quaternion());
       return { mag: inner.guns[i].mag.position.y, bolt: inner.guns[i].action?.position.z ?? 0 };
     };
     const plan = SPECS[i].reload;
-    const cues = reloadCues(plan, 1, 0);
+    const cues = reloadCues(plan, 1, 0, 0, 1, magPhases(WEAPONS[i], have));
     for (const f of [0.01, 0.05, 0.1]) at(f);
     const out = cues.find((c) => c.sound === 'magOut')!.at;
     for (let f = 0.1; f < out; f += 0.01) at(f);
@@ -117,7 +118,7 @@ test('the sounds follow what the view model does on the reload', () => {
     const seat = cues.find((c) => c.sound === 'magIn')!.at;
     for (let f = out; f < seat - 0.03; f += 0.01) at(f);
     assert.ok(at(seat).mag > -0.1, `${WEAPONS[i].name} has the magazine back as it is heard going in`);
-    if (inner.guns[i].action && plan?.kind === 'mag' && plan.rack) {
+    if (inner.guns[i].action && plan?.kind === 'mag' && plan.rack && !tactical(WEAPONS[i], have)) {
       const rack = cues.find((c) => c.sound === plan.rack)!.at;
       for (let f = seat; f < rack - 0.02; f += 0.01) at(f);
       assert.ok(at(rack).bolt > inner.guns[i].travel * 0.9, `${WEAPONS[i].name} has the bolt back as it is heard`);
@@ -334,4 +335,17 @@ test('the forend travels out and home inside the reload, and is still at the end
   assert.ok(Math.abs(slide(strokeFrom - 0.02)) < 1e-6, 'home before the stroke');
   assert.ok(slide(strokeFrom + (1 - strokeFrom) / 2) > 0.02, 'drawn back mid stroke');
   assert.ok(Math.abs(slide(0.999)) < 0.01, 'home as the reload ends');
+});
+
+test('a scope is closed by glass at both ends, so nothing shows through its missing inside', () => {
+  for (const [i, spec] of SPECS.entries()) {
+    const part = spec.view.look.parts.find((p) => p.part === 'sight' && p.kind === 'scope');
+    if (part?.part !== 'sight' || part.kind !== 'scope') continue;
+    const gun = GUN_MAKERS[i](shapeMaterials());
+    gun.group.updateMatrixWorld(true);
+    for (const [z, dir] of [[1, -1], [-2, 1]]) {
+      const hits = new Raycaster(new Vector3(0.002, part.y + 0.003, z), new Vector3(0, 0, dir)).intersectObject(gun.group, true);
+      assert.ok(hits.length > 0, `${WEAPONS[i].name} from ${dir < 0 ? 'behind' : 'the front'}`);
+    }
+  }
 });

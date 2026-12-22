@@ -1,7 +1,7 @@
 import '../../../../web-shared/src/hostvisible.js';
 import { Vector3 } from 'three';
 import { Audio3, type Spot } from './audio.ts';
-import { HUSH, lineOfSight, looseness, MARKSMAN, reloadSeconds, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
+import { HUSH, lineOfSight, looseness, MARKSMAN, reloadFor, STAB, pelletDirs, raycastWorld, SENTRY_GUN, SHOT_ANGLE, SHOTGUN, SNIPER, strikeDirs, WEAPONS } from './combat.ts';
 import { CamoControl } from './camocontrol.ts';
 import { isWhatsNewOpen, startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { Career } from './career.ts';
@@ -55,6 +55,8 @@ import type { ViewEnt } from './interp.ts';
 import type { ShotRec } from './wire.ts';
 import { SurvivalClient } from './survival/client.ts';
 import { BombClient } from './bomb/client.ts';
+import { SPECS } from './weapons/specs.ts';
+import { opticColor, reflexAlpha } from './ui/reticle.ts';
 
 interface Params { ticket: string; socket: string; theme: string; solo: boolean; test: boolean }
 
@@ -262,7 +264,7 @@ const fx: SessionFx = {
     const me = session.me;
     const w = WEAPONS[me.weapon];
     const room = w.mag - me.mag[me.weapon];
-    audio.reload(me.weapon, reloadSeconds(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale);
+    audio.reload(me.weapon, reloadFor(w, me.mag[me.weapon]) * me.reloadScale, me.infiniteAmmo ? room : Math.min(room, me.reserve[me.weapon]), me.reloadScale, me.mag[me.weapon]);
   },
   reloadCut: () => audio.cancelReload(),
   landed: (force) => {
@@ -801,7 +803,9 @@ function frame(nowMs: number): void {
   }
   if (!me.alive) audio.silenceGun();
   const gun = WEAPONS[me.weapon];
-  const sniping = me.weapon === SNIPER && me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const optic = SPECS[me.weapon].view.optic;
+  const sighting = me.alive && me.placed && !cameraOverride && me.switchLeft === 0;
+  const sniping = (optic === 'scope' || optic === 'sniper') && sighting;
   const scoped = sniping && me.aim > 0.85;
   const scopeFade = sniping ? clamp((me.aim - 0.55) / 0.3, 0, 1) : 0;
   const zoom = gun.zoom[Math.min(zoomStep, gun.zoom.length - 1)] ?? 1;
@@ -815,7 +819,8 @@ function frame(nowMs: number): void {
     name: (by >= 0 && session.scoreboard().find((row) => row.slot === by)?.name) || 'Somebody', now: { mode: session.mode, map: session.world.id, bots: session.bots, level: session.level },
   });
   ui.setKit(session.kit, session.usesKits);
-  ui.setScope(scopeFade > 0, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
+  ui.setScope(scopeFade > 0 && (optic === 'scope' || optic === 'sniper') ? optic : null, zoom, scoped || !me.placed || (me.weapon === SNIPER && me.alive) || (me.aim > 0.5 && me.alive), scopeFade);
+  ui.setReflex(optic === 'dot' || optic === 'holo' ? optic : null, opticColor(SPECS[me.weapon]), sighting && me.aim > 0 && !me.hand.busy ? reflexAlpha(r.vm.sightOff) : 0);
   const nearX = clamp(me.body.x, -100, 100);
   audio.ambience(session.world.id, started, session.world.terrain ? [nearX, groundAt(session.world, nearX, creekZ(nearX)), creekZ(nearX)] : null, dt);
 
@@ -838,7 +843,7 @@ function frame(nowMs: number): void {
     { speed, onGround: me.body.onGround, weapon: me.weapon, reloadFrac: me.reloading ? 1 - me.reloadLeft / me.reloadLen : 0, have: me.mag[me.weapon], shells: me.infiniteAmmo ? w.mag - me.mag[me.weapon] : Math.min(w.mag - me.mag[me.weapon], me.reserve[me.weapon]), dyaw: lastDyaw, dpitch: lastDpitch, alive: me.alive, sprinting, aim: me.aim, sliding: body.sliding, climbing: body.climbing, walked: me.walked, sunlit, motion: settings.motion, nade: me.hand.busy ? { phase: me.hand.phase, t: me.hand.t, cook: me.hand.cookMs } : undefined },
     me.alive && me.placed && !scoped && !cameraOverride,
   );
-  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround), fovNow);
+  ui.setSpread(w.spreadDeg + looseness(w, me.aim, speed, me.body.onGround, me.body.crouch), fovNow);
   updateHud(w.name);
   bomb.frameUpdate({ views, eye: { x: cam.x, z: cam.z, yaw: cam.yaw }, project: (x, y, z) => r.project(x, y, z), playing: started && !ui.overlayVisible(), showBoard: showScore && session.match.phase === 0 });
   updateStreakHud(cam.yaw, nowMs);
@@ -856,7 +861,7 @@ function updateGear(camYaw: number, speed: number, dt: number): void {
   gear.setGrenades(me.hand.count, live, me.hand.busy ? Math.max(0, 1 - me.hand.cookMs / FUSE_MS) : -1);
   const riding = me.rope.active;
   const grab = live && !riding && ZipRide.reach(session.world, me.body, me.yaw) !== null;
-  gear.setHint('X', riding ? 'Space jumps off, X lets go' : grab ? 'Ride the zipline' : null);
+  gear.setHint('X', riding ? (touchPad?.mode.on ? 'Jump leaps off, tap lets go' : 'Space jumps off, X lets go') : grab ? 'Ride the zipline' : null);
   audio.zipRide(riding && live, speed);
   const threats: Threat[] = [];
   const eye = me.eye();
@@ -972,7 +977,7 @@ function updateStreakHud(yaw: number, nowMs: number): void {
   readyBefore = ready;
   for (let kind = 0; kind < REWARD_NAMES.length; kind++) {
     if (fresh & (1 << kind)) {
-      ui.showNotice(`${REWARD_NAMES[kind]} ready: press ${3 + kind}`);
+      ui.showNotice(touchPad?.mode.on ? `${REWARD_NAMES[kind]} ready: tap it` : `${REWARD_NAMES[kind]} ready: press ${3 + kind}`);
       audio.own('streak', 0.4);
     }
   }
@@ -1031,6 +1036,7 @@ function exposeTestHooks(): void {
       renderer?.freezeClock(on);
     },
     session: () => session,
+    parts: () => ({ ui, streakHud, bomb, survival, gear }),
     stations: () => STATIONS,
     net: () => net,
     renderer: () => renderer,

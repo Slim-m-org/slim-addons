@@ -2,7 +2,7 @@ import { EARN_AT, REWARD_NAMES } from '../streaks.ts';
 
 const SIZE = 148;
 const CSS = `
-#radar{width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
+#radar{position:static;width:${SIZE}px;height:${SIZE}px;border-radius:50%;box-shadow:0 0 0 2px rgba(88,180,216,.5),0 6px 18px rgba(0,0,0,.45)}
 #radar+b{margin-top:-6px;width:${SIZE}px;text-align:center;font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
 #streaks{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch;width:max-content;max-width:calc(100vw - 520px)}
 #streaks .chip{flex:0 0 auto;min-width:64px;white-space:nowrap;padding:5px 8px;text-align:center;font-size:12px;opacity:.55}

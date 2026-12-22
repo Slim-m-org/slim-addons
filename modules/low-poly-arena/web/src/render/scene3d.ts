@@ -27,6 +27,7 @@ import { RayLight, SOLID_LAYER } from './rtpass.ts';
 import { rtState } from './rtshared.ts';
 import { Sky } from './sky.ts';
 import { air, dress, setAir } from './surface.ts';
+import { CAMO_FACES, CAMO_GRAIN, CAMO_PIXELS, type CamoDetail } from './camoshader.ts';
 import { ViewModel, type VmState } from './viewmodel.ts';
 import type { WaterLevel } from './water.ts';
 
@@ -44,15 +45,17 @@ export interface QualityLevel {
   traced?: boolean;
   // Triplanar detail on the map's surfaces.
   detail: boolean;
+  // How much of a camo's finish the held gun shows.
+  camo: CamoDetail;
   label: string;
 }
 
 export const QUALITY: QualityLevel[] = [
-  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, detail: false, label: 'Low' },
-  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, detail: true, label: 'Medium' },
-  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, detail: true, label: 'High' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, detail: true, label: 'Ultra' },
-  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, detail: true, label: 'Ray traced' },
+  { scale: 0.75, shadows: 0, shadowReach: 0, particles: 0.4, grass: 0, grassReach: 0, post: { occlusion: 0, bloom: false, shafts: false, samples: 2 }, water: { detail: 0, ripples: 4, steps: 0, traced: false }, detail: false, camo: CAMO_FACES, label: 'Low' },
+  { scale: 1, shadows: 2048, shadowReach: 40, particles: 0.7, grass: 0.12, grassReach: 35, post: { occlusion: 0, bloom: true, shafts: false, samples: 4 }, water: { detail: 1, ripples: 8, steps: 0, traced: false }, detail: true, camo: CAMO_PIXELS, label: 'Medium' },
+  { scale: 1, shadows: 4096, shadowReach: 55, particles: 1, grass: 0.45, grassReach: 60, post: { occlusion: 9, bloom: true, shafts: true, samples: 4 }, water: { detail: 2, ripples: 8, steps: 14, traced: false }, detail: true, camo: CAMO_GRAIN, label: 'High' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: false }, detail: true, camo: CAMO_GRAIN, label: 'Ultra' },
+  { scale: 2, shadows: 8192, shadowReach: 85, particles: 1, grass: 1, grassReach: 110, post: { occlusion: 16, bloom: true, shafts: true, samples: 2 }, water: { detail: 2, ripples: 16, steps: 26, traced: true }, traced: true, detail: true, camo: CAMO_GRAIN, label: 'Ray traced' },
 ];
 
 export const TRACED_LEVEL = QUALITY.length - 1;
@@ -262,6 +265,7 @@ export class Renderer3D {
     }
     this.setTracedCasting();
     this.mats?.setDetail(q.detail);
+    this.vm.setDetail(q.camo);
     this.post.traced = traced;
     if (this.forest) {
       this.forest.water.setLevel(q.water);

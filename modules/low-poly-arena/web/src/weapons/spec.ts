@@ -46,7 +46,10 @@ export interface WeaponSpec {
   draw: { sound: 'swap' | 'rack'; gain: number };
   // The pitch climbs as it spools up.
   spools?: boolean;
-  view: { hip: V3; aimZ: number; heavy: number; flash?: number; look: GunLook };
+  view: { hip: V3; aimZ: number; heavy: number; flash?: number; optic: Optic; look: GunLook };
 }
+
+// What the eye looks through when aimed: the gun's own iron sights, a reflex dot, a holographic ring, a low magnified scope, or a sniper scope.
+export type Optic = 'none' | 'irons' | 'dot' | 'holo' | 'scope' | 'sniper';
 
 export interface Cue { sound: string; at: number; gain: number }

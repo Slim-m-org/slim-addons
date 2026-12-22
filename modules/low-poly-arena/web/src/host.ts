@@ -2,7 +2,7 @@ import { Ballots, type Plan } from './ballot.ts';
 import { BotBrain, type Other } from './bot.ts';
 import { LEVEL_NORMAL, profileOf } from './botlevel.ts';
 import { Bombs } from './bombs.ts';
-import { BLADE, cadence, damageAt, eyeHeight, lineOfSight, loadedBy, MELEE, MELEE_KINDS, pelletDirs, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
+import { BLADE, cadence, damageAt, partMul, eyeHeight, lineOfSight, loadedBy, MELEE, MELEE_KINDS, pelletDirs, reloadFor, reloadSeconds, raycastWorld, SHOT_ANGLE, shotGap, SNIPER, STAB, strikeDirs, WEAPONS } from './combat.ts';
 import { BACKSTAB_DAMAGE, swingTarget } from './meleehit.ts';
 import {
   BOT_FILL_TOTAL, BOT_NAMES, BOTS_ALONE, BOTS_FILL, BOTS_OFF, DUEL_SEATS, FRAME_BUDGET, HISTORY_MS, INTERMISSION_MS, MAP_COOLDOWN_MS, COUNT_MAX, ROUND_MAX, MAX_HP, MAX_HUMANS, MAX_SLOTS, PICKUP_RADIUS,
@@ -760,6 +760,7 @@ export class Host {
       let best = limit;
       let bestEnt: HostEnt | null = null;
       let bestHead = false;
+      let bestLimb = false;
       let bestSentry: Sentry | null = null;
       for (const { e, pose } of w.melee ? [] : targets) {
         const hit = rayEntity(o[0], o[1], o[2], d[0], d[1], d[2], pose);
@@ -767,6 +768,7 @@ export class Host {
           best = hit.t;
           bestEnt = e;
           bestHead = hit.head;
+          bestLimb = hit.limb;
         }
       }
       const post = this.streaks.rayHit(o[0], o[1], o[2], d[0], d[1], d[2], shooter.slot);
@@ -787,7 +789,7 @@ export class Host {
       }
       else if (bestEnt) {
         const cur = dmg.get(bestEnt.slot) ?? { dmg: 0, head: false };
-        cur.dmg = w.melee ? Math.max(cur.dmg, damageAt(w, best)) : cur.dmg + damageAt(w, best) * (bestHead ? w.headMul : 1);
+        cur.dmg = w.melee ? Math.max(cur.dmg, damageAt(w, best)) : cur.dmg + damageAt(w, best) * partMul(w, bestHead ? 'head' : bestLimb ? 'limb' : 'body');
         cur.head = cur.head || bestHead;
         dmg.set(bestEnt.slot, cur);
       }
@@ -954,12 +956,14 @@ export class Host {
     e.yaw = out.input.yaw;
     e.pitch = out.pitch;
     if (out.weapon !== e.weapon && this.t > e.lastFire[e.weapon] + 300 && this.loadoutOf(e).includes(out.weapon)) e.weapon = out.weapon;
+    // Its scope catches the light from the moment it has somebody in it, well before the shot.
+    e.scoped = e.weapon === SNIPER && out.target >= 0;
     const w = WEAPONS[e.weapon];
     if (e.reloadUntil[e.weapon] > 0 && this.t >= e.reloadUntil[e.weapon]) {
       e.mag[e.weapon] = w.mag;
       e.reloadUntil[e.weapon] = 0;
     }
-    if (out.reload && e.reloadUntil[e.weapon] === 0 && !w.melee) e.reloadUntil[e.weapon] = this.t + reloadSeconds(w, e.mag[e.weapon]) * 1000;
+    if (out.reload && e.reloadUntil[e.weapon] === 0 && !w.melee) e.reloadUntil[e.weapon] = this.t + reloadFor(w, e.mag[e.weapon]) * 1000;
     e.reloading = e.reloadUntil[e.weapon] > 0;
     const unlimited = w.melee || this.rules.infiniteAmmo;
     if (!out.fire || this.phase !== 0 || (!unlimited && e.mag[e.weapon] <= 0) || e.reloading) return;
@@ -968,7 +972,6 @@ export class Host {
     if (!unlimited) e.mag[e.weapon]--;
     const eye: [number, number, number] = [e.body.x, e.body.y + eyeHeight(e.body.crouch), e.body.z];
     const seed = Math.floor(this.rnd() * 0xffffffff);
-    e.scoped = e.weapon === SNIPER;
     this.shots.push({ slot: e.slot, w: e.weapon, o: [Math.round(eye[0] * 100), Math.round(eye[1] * 100), Math.round(eye[2] * 100)], yaw: Math.round(wrapAngle(e.yaw) * SHOT_ANGLE), pitch: Math.round(e.pitch * SHOT_ANGLE), seed });
     this.resolveShot(e, eye, e.yaw, e.pitch, seed, e.weapon, this.t);
   }

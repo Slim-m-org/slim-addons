@@ -17,7 +17,7 @@ export const STRIDE = 1.42;
 
 export interface Stance { crouch: number; slide: number; air: number; run: number }
 export interface Pose extends Stance { x: number; y: number; z: number; yaw: number; pitch: number; speed: number; phase: number }
-export interface EntityHit { t: number; head: boolean }
+export interface EntityHit { t: number; head: boolean; limb: boolean }
 
 export const UPRIGHT: Stance = { crouch: 0, slide: 0, air: 0, run: 0 };
 
@@ -105,7 +105,8 @@ export function rayEntity(ox: number, oy: number, oz: number, dx: number, dy: nu
   const ty = o[1] - hip;
   const t = [o[0], cl * ty + sl * o[2], -sl * ty + cl * o[2]];
   const e = [d[0], cl * d[1] + sl * d[2], -sl * d[1] + cl * d[2]];
-  let body = rayBox(t[0], t[1], t[2], e[0], e[1], e[2], -0.23, -0.04, -0.16, 0.23, 0.57, 0.18);
+  const body = rayBox(t[0], t[1], t[2], e[0], e[1], e[2], -0.23, -0.04, -0.16, 0.23, 0.57, 0.18);
+  let legs = Infinity;
 
   for (const side of [1, -1]) {
     const [a, bend] = legAngles(p, side, stride, p.phase, on);
@@ -113,8 +114,9 @@ export function rayEntity(ox: number, oy: number, oz: number, dx: number, dy: nu
     const x = 0.1 * side;
     const knee = [x, hip - THIGH * Math.cos(a), -THIGH * Math.sin(a)];
     const foot = [x, knee[1] - SHIN * Math.cos(b), knee[2] - SHIN * Math.sin(b)];
-    body = Math.min(body, rayCapsule(o, d, [x, hip, 0], knee, LEG_R), rayCapsule(o, d, knee, foot, LEG_R));
+    legs = Math.min(legs, rayCapsule(o, d, [x, hip, 0], knee, LEG_R), rayCapsule(o, d, knee, foot, LEG_R));
   }
-  if (head === Infinity && body === Infinity) return null;
-  return head <= body ? { t: head, head: true } : { t: body, head: false };
+  const first = Math.min(head, body, legs);
+  if (first === Infinity) return null;
+  return { t: first, head: head === first, limb: head !== first && body !== first };
 }
