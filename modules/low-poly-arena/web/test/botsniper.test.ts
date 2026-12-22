@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LEVEL_EASY, LEVEL_HARD, LEVEL_LABELS, LEVEL_NORMAL } from '../src/botlevel.ts';
 import { deadWithin, sightings } from './botduel.ts';
+import { BotBrain } from '../src/bot.ts';
+import { SNIPER } from '../src/combat.ts';
+import { navOf, worldOf } from '../src/maps.ts';
+import { mulberry32 } from '../../../../web-shared/src/util.ts';
 
 const PINE = { map: 1, from: 40, to: 110 };
 // The most often a person may be dead two seconds after a sniper bot first sees them: standing still, and on the move.
@@ -23,4 +27,20 @@ test('its scope glints well before the first shot, and its later shots are aimed
   assert.ok(glints.every((s) => s.died > s.glint + 1), 'at least a second of warning');
   const later = seen.flatMap((s) => s.hits.slice(1));
   assert.ok(later.length > 20 && later.filter(Boolean).length / later.length > 0.25, `${later.filter(Boolean).length} of ${later.length} later shots hit`);
+});
+
+test('the scope only steadies a bot at scoping range, up close it aims like a rifle bot', () => {
+  const world = worldOf(0);
+  const rms = (weapon: number, dist: number): number => {
+    const brain = new BotBrain(world, navOf(0), mulberry32(7), 0.5, 0, LEVEL_EASY) as unknown as { resampleError(me: object, d: number, s: number): void; errYaw: number };
+    const me = { x: 0, y: 0, z: 0, crouch: false, hp: 100, weapon, mag: 5 };
+    let sum = 0;
+    for (let i = 0; i < 200; i++) {
+      brain.resampleError(me, dist, 0);
+      sum += brain.errYaw ** 2;
+    }
+    return Math.sqrt(sum / 200);
+  };
+  assert.equal(rms(SNIPER, 8), rms(0, 8));
+  assert.ok(rms(SNIPER, 40) < rms(0, 40) * 0.6);
 });

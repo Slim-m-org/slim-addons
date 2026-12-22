@@ -34,6 +34,8 @@ const BOT_RATE = 1.8;
 const SCOPED = 0.2;
 const UNSETTLED = 1.5;
 const SETTLE_S = 3;
+// Closer than this a sniper bot does not use its scope.
+const SCOPE_RANGE = 14;
 
 interface Track { x: number; z: number; speed: number }
 
@@ -172,7 +174,7 @@ export class BotBrain {
       wantYaw = Math.atan2(-dx, -dz) + this.errYaw;
       wantPitch = Math.atan2(aimY - eyeY, dist) + this.errPitch + this.recoil * DEG;
       const [main, close] = this.world.loadout;
-      const sniping = main === SNIPER && dist >= 14;
+      const sniping = main === SNIPER && dist >= SCOPE_RANGE;
       if (!me.fixed) weapon = dist < (SPECS[main].bot?.closeBelow ?? BOT_CLOSE) ? close : main;
       const err = Math.abs(wrapAngle(wantYaw - this.yaw));
       const aligned = err < (sniping ? 0.3 : 2.5 + (1 - this.rank) * 3) * DEG;
@@ -309,7 +311,7 @@ export class BotBrain {
   private resampleError(me: SelfView, dist: number, tspeed: number): void {
     const p = this.profile;
     this.errLeft = 0.25 + this.rnd() * 0.25;
-    const scoped = me.weapon === SNIPER ? SCOPED * (1 + (p.scopeError * UNSETTLED) * Math.exp(-this.onTarget / SETTLE_S)) : 1;
+    const scoped = me.weapon === SNIPER && dist >= SCOPE_RANGE ? SCOPED * (1 + (p.scopeError * UNSETTLED) * Math.exp(-this.onTarget / SETTLE_S)) : 1;
     const base = p.sigma + p.perRange * (dist / 20) + p.perTargetSpeed * tspeed + p.perOwnSpeed * Math.min(this.mySpeed, 8);
     const sigma = base * (1.25 - 0.5 * this.rank) * scoped * DEG;
     const bell = (): number => (this.rnd() + this.rnd() + this.rnd() - 1.5) * 1.15;
