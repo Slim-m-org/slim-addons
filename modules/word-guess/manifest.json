@@ -2,10 +2,16 @@
   "schema": 1,
   "id": "word-guess",
   "name": "Word Guess",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "summary": "One five-letter word a day, the same for everyone, each on their own private board, with a spoiler-free result to post.",
   "description": "Launch it from the apps menu. There is one word a day, the same for everyone in the space, and everyone plays it on their own board, on their own time: your board is private to you, and nobody else sees your letters. Launching shows an empty board with the guess field on it: type a five-letter word to start today's puzzle, or press my board to get back to yours, finished or not. The tiles colour in: green for a letter in the right place, amber for one that belongs somewhere else, an outlined dark tile for one that is not in the word. Six tries a day, then it tells you the answer. Share posts your tries and the tiles as plain text without the word. Practice starts a random board that is not scored, kept for you like the day's. Your guesses are kept in the module's own database (data.store) so a board cannot be replayed, and sharing posts as you (message.post); an admin approves both at install. It needs a server that supports add-on API 2, which adds private scenes.",
   "changelog": [
+    {
+      "version": "0.2.5",
+      "changes": [
+        "Practice brings back the board you were playing when you press it. New practice deals another."
+      ]
+    },
     {
       "version": "0.2.4",
       "changes": [
@@ -68,8 +74,8 @@
   },
   "artifact": {
     "kind": "wasm",
-    "path": "modules/word-guess/0.2.4/module.wasm",
-    "sha256": "a4dce7675b42f0fe14cef77b2a73acd45e2273becc6fa662d496560797a4817c"
+    "path": "modules/word-guess/0.2.5/module.wasm",
+    "sha256": "4c52aa0a5e4cbbf3493cb301e848ad495fd0d1a16b215f6e4349e81d46295708"
   },
   "permissions": [
     {
