@@ -2,7 +2,7 @@
 export const SLOTS_CSS = `
 :root{--hud-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.75)}
 .hud [data-slot]{pointer-events:none;text-shadow:var(--hud-shadow)}
-#topcol{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 700px)}
+#topcol{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:max(300px,calc(100vw - 700px))}
 #topcol>*{max-width:100%}
 #leftcol{position:absolute;left:22px;top:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-width:340px}
 #cornerL{position:absolute;left:22px;bottom:18px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
@@ -36,6 +36,11 @@ export const SLOTS_CSS = `
 #streaks{bottom:18px}
 #armor{left:22px;bottom:104px}
 .hud #streaks .chip{background:rgba(8,12,24,.6);padding:5px 8px;border-radius:var(--r-sm)}
-body:has(#overlay:not(.hidden)) :is(#topcol,#cornerL,#cornerR,#feed,#notice,#death,.svt-prompt,#leftcol>:not(#vote)){visibility:hidden}
+body:has(#overlay:not(.hidden)) :is(#topcol,#cornerL,#cornerR,#feed,#notice,#death,#medal,#zipHint,#streaks,#armor,.svt-prompt,#leftcol>:not(#vote)){visibility:hidden}
+#radar,#radar+b,#ladderhud{order:1}
+body:has(:is(#score,#end):not(.hidden)) :is(#radar,#radar+b,#ladderhud,#zipHint,#medal,#notice,#streaks,#armor,#feed,#eschint){visibility:hidden}
+body:has(#death:not(.hidden)) #zipHint{visibility:hidden}
+html.touch #armor{left:var(--tl);top:calc(98px + env(safe-area-inset-top));bottom:auto;padding:0;line-height:1}
+html.touch #armor .bar{height:4px;margin-top:2px}
 html.touch #eschint{display:none!important}
 `;

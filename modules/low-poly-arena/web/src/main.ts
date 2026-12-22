@@ -1036,6 +1036,7 @@ function exposeTestHooks(): void {
       renderer?.freezeClock(on);
     },
     session: () => session,
+    parts: () => ({ ui, streakHud, bomb, survival, gear }),
     stations: () => STATIONS,
     net: () => net,
     renderer: () => renderer,

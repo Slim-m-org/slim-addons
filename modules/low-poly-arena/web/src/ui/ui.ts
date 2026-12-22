@@ -18,6 +18,7 @@ import { SLIM_UI_CSS } from '../../../../../web-shared/src/slim-ui.css.js';
 import { START_CSS } from './startstyles.ts';
 import { CSS } from './styles.ts';
 import { SLOTS_CSS } from './slots.ts';
+import { cutRows, rowsThatFit, SMALL_CSS } from './smallstyles.ts';
 import { ladderWeaponName } from './ladderhud.ts';
 import type { Tag } from './nametags.ts';
 import { drawMark, teamGroups, teamMark } from './teamhud.ts';
@@ -36,6 +37,9 @@ function setText(e: HTMLElement, text: string): void {
   if (e.textContent !== text) e.textContent = text;
 }
 
+
+// What a vote takes from the list under it in a small pane.
+const VOTE_PX = 84;
 
 export class Ui {
   readonly root = el('div', 'app');
@@ -74,6 +78,8 @@ export class Ui {
   private readonly rl = el('div');
   private readonly clock = el('div', 'clock');
   private readonly lead = el('div', 'lead');
+  private readonly leadText = el('span');
+  private readonly goal = el('span', '', 'goal');
   private readonly feed = el('div', 'feed');
   private readonly notice = el('div', 'notice');
   private readonly death = el('div', 'death', 'hidden');
@@ -104,7 +110,7 @@ export class Ui {
     this.start = new StartScreen({ option: onOption, kit: onKit, suggest: onSuggest });
     this.vote = new VoteHud(onVote, (text) => this.showNotice(text));
     const style = document.createElement('style');
-    style.textContent = SLIM_UI_CSS + CSS + START_CSS + CAMO_CSS + VOTE_CSS + SLOTS_CSS;
+    style.textContent = SLIM_UI_CSS + CSS + START_CSS + CAMO_CSS + VOTE_CSS + SLOTS_CSS + SMALL_CSS;
     document.head.appendChild(style);
     if (theme === 'light') document.documentElement.classList.add('light');
     parent.appendChild(this.root);
@@ -120,6 +126,7 @@ export class Ui {
     rlWrap.appendChild(this.rl);
     ammo.append(this.wname, this.ammonum, rlWrap);
     const match = el('div', 'match');
+    this.lead.append(this.leadText, this.goal);
     match.append(this.clock, this.lead);
     this.topCol.append(match, this.banner);
     this.cornerL.append(vitals);
@@ -404,8 +411,8 @@ export class Ui {
   setMatch(clockMs: number, lead: string, alone: boolean, goal: string): void {
     const s = Math.ceil(clockMs / 1000);
     setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    if (alone) setText(this.lead, 'Waiting for another player');
-    else setText(this.lead, `${lead}  -  ${goal}`);
+    setText(this.leadText, alone ? 'Waiting for another player' : lead);
+    setText(this.goal, alone ? '' : `  -  ${goal}`);
   }
 
   addFeed(f: FeedEntry): void {
@@ -480,7 +487,7 @@ export class Ui {
     const groups = teamGroups(rows, scores);
     const ladder = rows.some((r) => r.level >= 0);
     const head = el('tr');
-    for (const h of ladder ? ['Player', 'Level', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', '', h));
+    for (const h of ladder ? ['Player', 'Level', 'Weapon', 'Kills', 'Deaths'] : ['Player', 'Kills', 'Deaths']) head.appendChild(el('th', '', h === 'Weapon' ? 'gun' : '', h));
     t.appendChild(head);
     for (const g of groups ?? [{ team: -1, score: 0, rows }]) {
       if (g.team >= 0) t.appendChild(this.teamRow(g.team, g.score, ladder ? 5 : 3));
@@ -488,6 +495,10 @@ export class Ui {
     }
     into.textContent = '';
     into.appendChild(t);
+  }
+
+  private fitted(rows: ScoreRow[], most: number, headPx: number, scores: number[]): ScoreRow[] {
+    return cutRows(rows, Math.min(most, rowsThatFit(window.innerWidth, window.innerHeight, headPx + (this.vote.root.classList.contains('hidden') ? 0 : VOTE_PX), teamGroups(rows, scores)?.length ?? 0)));
   }
 
   private teamRow(team: number, score: number, span: number): HTMLElement {
@@ -505,7 +516,7 @@ export class Ui {
     if (r.bot) name.appendChild(el('span', '', 'tag', 'BOT'));
     if (r.watching) name.appendChild(el('span', '', 'tag', 'JOINING'));
     if (r.queued) name.appendChild(el('span', '', 'tag', 'NEXT UP'));
-    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`), el('td', '', '', ladderWeaponName(this.ladder, r.level)));
+    if (ladder) tr.append(name, el('td', '', '', `${r.level + 1}`), el('td', '', 'gun', ladderWeaponName(this.ladder, r.level)));
     else tr.append(name);
     tr.append(el('td', '', '', String(r.kills)), el('td', '', '', String(r.deaths)));
     return tr;
@@ -513,7 +524,7 @@ export class Ui {
 
   setScoreboard(rows: ScoreRow[], visible: boolean, scores: number[] = []): void {
     this.score.classList.toggle('hidden', !visible);
-    if (visible) this.table(rows.slice(0, 16), this.score, scores);
+    if (visible) this.table(this.fitted(rows, 16, 0, scores), this.score, scores);
   }
 
   // `team` is the winning team's name in a team game; with none it is a draw there.
@@ -523,7 +534,7 @@ export class Ui {
     this.end.textContent = '';
     const body = el('div');
     this.end.append(el('h2', '', '', draw ? 'Draw' : winner ? `${winner} wins` : 'Round over'), el('p', '', '', `Next round in ${secs}`), body);
-    this.table(rows.slice(0, 14), body, scores);
+    this.table(this.fitted(rows, 14, 46, scores), body, scores);
   }
 
   setPerf(text: string, visible: boolean, stress: boolean): void {
