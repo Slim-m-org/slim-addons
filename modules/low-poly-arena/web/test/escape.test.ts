@@ -14,7 +14,7 @@ const MAPS = [
 for (const m of MAPS) {
   const w = worldOf(m.id);
   const seeds: Array<[number, number, number?]> = w.spawns.map((s) => [s.x, s.z, s.y]);
-  const spots = explore(w, { seeds: seeds.length ? seeds : [[0, 0]], cap: m.cap, budgetMs: 150000 });
+  const spots = explore(w, { seeds: seeds.length ? seeds : [[0, 0]], cap: m.cap });
   const out = (s: Spot): boolean => Math.abs(s.x) > m.edge || Math.abs(s.z) > m.edge;
 
   test(`${m.name}: nobody gets out over the wall or onto what is not meant to be stood on`, () => {

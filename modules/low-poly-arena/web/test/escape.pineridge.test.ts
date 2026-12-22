@@ -22,7 +22,7 @@ for (let x = -96; x <= 96; x += 6) {
 }
 // The river and its banks out to the furthest seed; the open woods beyond are another test's business.
 const band = (s: { x: number; z: number }): boolean => Math.abs(s.x) < HALF && Math.abs(s.z - creekZ(s.x)) < 3 * riverHalf(s.x) + 3;
-const { spots, drained } = exploreWithin(w, { seeds, cap: 60000, budgetMs: 240000, within: band });
+const { spots, drained } = exploreWithin(w, { seeds, cap: 17000, within: band });
 
 test('Pine Ridge river: the search of the river band ran to the end', () => {
   assert.ok(drained, `cut short after ${spots.length} spots`);

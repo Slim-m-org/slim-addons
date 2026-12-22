@@ -23,7 +23,7 @@ const MAPS = [
 for (const m of MAPS.filter((x) => x.id !== 3)) {
   activateLayout(m.id);
   const w = buildStation({ open: true, id: m.id });
-  const spots = explore(w, { seeds: HALL_SPAWNS.map(([x, z]) => [x, z] as [number, number]), cap: CAP, budgetMs: 150000 });
+  const spots = explore(w, { seeds: HALL_SPAWNS.map(([x, z]) => [x, z] as [number, number]), cap: CAP });
 
   test(`${m.name}: with every gate open nobody leaves, climbs a roof or stands where it was not meant`, () => {
     activateLayout(m.id);
