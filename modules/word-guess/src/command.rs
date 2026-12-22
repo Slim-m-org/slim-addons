@@ -55,7 +55,8 @@ fn play<H: Host>(host: &H, input: &str, run: &Run) -> String {
         match name {
             "play today" | "today" | "my board" => daily_board(host, day, &player, None),
             "share" => share(host, day, &player),
-            "practice" | "new practice" => new_practice(host, &player, practice_seed(run)),
+            "practice" => resume_practice(host, &player, practice_seed(run)),
+            "new practice" => new_practice(host, &player, practice_seed(run)),
             _ => return render_landing(day),
         }
     };
@@ -160,6 +161,15 @@ fn practice_answer(seed: u64) -> &'static str {
 fn new_practice<H: Host>(host: &H, player: &str, seed: u64) -> Result<String, String> {
     Plays::new(host).save_practice(player, &Stored { seed, ..Stored::default() })?;
     Ok(practice_scene(&Game::new(practice_answer(seed))))
+}
+
+/// The unfinished practice board the player left, or a new one when there is none.
+fn resume_practice<H: Host>(host: &H, player: &str, seed: u64) -> Result<String, String> {
+    let stored = Plays::new(host).load_practice(player)?;
+    if stored.seed == 0 || stored.done {
+        return new_practice(host, player, seed);
+    }
+    Ok(practice_scene(&Game::with_guesses(practice_answer(stored.seed), stored.guesses.iter().map(String::as_str))))
 }
 
 fn practice_guess<H: Host>(host: &H, player: &str, word: &str) -> Result<String, String> {
@@ -367,10 +377,35 @@ mod tests {
     }
 
     #[test]
+    fn practice_picks_the_unfinished_board_back_up_and_new_practice_deals_another() {
+        let host = FakeHost::default();
+        act(&host, "practice", "ann", NOON);
+        act(&host, "pguess:crane", "ann", NOON);
+        act(&host, "close", "ann", NOON);
+        let back = act(&host, "practice", "ann", NOON);
+        assert_eq!(letters(&back), "CRANE");
+        assert_eq!(back["private"], true);
+        let fresh = act(&host, "new practice", "ann", NOON);
+        assert_eq!(letters(&fresh), "");
+    }
+
+    #[test]
+    fn practice_after_a_finished_board_deals_a_new_one() {
+        let host = FakeHost::default();
+        act(&host, "practice", "ann", NOON);
+        let seed = Plays::new(&host).load_practice("ann").unwrap().seed;
+        let answer = practice_answer(seed);
+        let won = act(&host, &format!("pguess:{answer}"), "ann", NOON);
+        assert!(won["status"].as_str().unwrap().starts_with("got it"), "{}", won["status"]);
+        let next = act(&host, "practice", "ann", NOON);
+        assert_eq!(letters(&next), "");
+    }
+
+    #[test]
     fn practice_boards_differ_between_launches_and_between_players() {
         let host = FakeHost::default();
         let seed_of = |caller: &str, entropy: &str| {
-            let input = json!({"action": "practice"}).to_string();
+            let input = json!({"action": "new practice"}).to_string();
             apply(&host, "wordguess", &input, &Run { caller, now_ms: NOON, entropy }).unwrap();
             Plays::new(&host).load_practice(caller).unwrap().seed
         };
