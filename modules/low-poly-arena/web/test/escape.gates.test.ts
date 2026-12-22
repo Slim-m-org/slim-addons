@@ -11,7 +11,7 @@ for (const [name, doors] of [['none', 0], ['the depot and the terrace', 92]] as 
     activateLayout(SQUARE.id);
     const shut = buildStation({ id: SQUARE.id });
     shut.live!.apply(doors, shut.live!.boards.map(() => 4));
-    const bad = explore(shut, { seeds: SQUARE.hallSpawns.map(([x, z]) => [x, z] as [number, number]), cap: 3500, budgetMs: 100000 }).filter((s) => Math.abs(s.x) > 30.9 || Math.abs(s.z) > 18.9 || !areaOpen(areaAt(s.x, s.z), doors));
+    const bad = explore(shut, { seeds: SQUARE.hallSpawns.map(([x, z]) => [x, z] as [number, number]), cap: 3500 }).filter((s) => Math.abs(s.x) > 30.9 || Math.abs(s.z) > 18.9 || !areaOpen(areaAt(s.x, s.z), doors));
     assert.equal(bad.length, 0, `${bad.length} spots, first at ${JSON.stringify(bad[0])}`);
   });
 }

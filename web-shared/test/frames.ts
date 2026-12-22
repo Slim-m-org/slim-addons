@@ -225,10 +225,14 @@ function phaseLostResume(make: Make, usage: Usage, log: string[]): void {
 
 function phaseNoResume(make: Make, usage: Usage, log: string[]): void {
   log.push('== no resume');
-  const { net, sockets } = build(make, usage.handlers, usage.filterFrames, log);
+  const { net, sockets, step } = build(make, usage.handlers, usage.filterFrames, log);
   net.connect();
   sockets[0].onopen?.();
   sockets[0].close();
+  for (const next of [1, 2]) {
+    step(1000);
+    sockets[next].close();
+  }
   stats(net, log);
   net.close();
 }

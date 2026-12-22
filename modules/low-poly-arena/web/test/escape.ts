@@ -52,8 +52,6 @@ const nearGeometry = (w: World, s: Spot): boolean => w.query(s.x - 2, s.z - 2, s
 export interface ExploreOptions {
   seeds: Array<[number, number, number?]>;
   cap?: number;
-  // Wall-clock budget in milliseconds, so a big map still ends.
-  budgetMs?: number;
   yaws?: number;
   // Spots worth trying first: where something is likely to go wrong.
   urgent?: (s: Spot) => boolean;
@@ -78,7 +76,6 @@ export function exploreRaised(w: World, o: ExploreOptions): { spots: Spot[]; dra
 
 function search(w: World, o: ExploreOptions, raisedOnly: boolean): { spots: Spot[]; drained: boolean } {
   const cap = o.cap ?? 60000;
-  const stop = Date.now() + (o.budgetMs ?? 40000);
   const seen = new Map<string, Spot>();
   const hot: Spot[] = [];
   const cold: Spot[] = [];
@@ -91,10 +88,8 @@ function search(w: World, o: ExploreOptions, raisedOnly: boolean): { spots: Spot
   for (const [x, z, y] of o.seeds) add({ x, y: y ?? 0, z });
   const n = o.yaws ?? 8;
   const yaws = Array.from({ length: n }, (_, i) => (i * 2 * Math.PI) / n);
-  let tick = 0;
   const left = (): boolean => hot.length > 0 || (!raisedOnly && cold.length > 0);
   while (left() && seen.size < cap) {
-    if ((tick++ & 15) === 0 && Date.now() > stop) break;
     const at = (hot.pop() ?? cold.pop()) as Spot;
     const found: Spot[] = [];
     const near = nearGeometry(w, at) || at.y > 0.65;

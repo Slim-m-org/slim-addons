@@ -471,6 +471,14 @@
     },
     {
      "as": "a1",
+     "do": "practice",
+     "expect": {
+      "status": "practice - 1 of 6 tries used",
+      "input": true
+     }
+    },
+    {
+     "as": "a1",
      "do": "new practice",
      "expect": {
       "status": "practice - 0 of 6 tries used"

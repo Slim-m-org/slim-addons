@@ -154,11 +154,74 @@ test('a resumed socket that answers in time is left alone', (t) => {
   s.net.close();
 });
 
-test('failing before the first welcome is a plain failure, not a reconnect', (t) => {
+test('a socket that closes before the first welcome is tried again with the same ticket', (t) => {
   const s = setup(t);
   s.net.connect();
   s.sockets[0].close();
+  assert.equal(s.net.status, 'connecting');
+  s.tick(1000);
+  assert.equal(s.sockets.length, 2);
+  s.sockets[1].open();
+  assert.deepEqual(JSON.parse(s.sockets[1].sent[0]), { t: 'hello', v: 1, ticket: 'TICKET' });
+  s.sockets[1].feed(welcome);
+  assert.equal(s.net.status, 'online');
+  s.net.close();
+});
+
+test('a too_slow bye before the first welcome is tried again', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].feed({ t: 'bye', reason: 'too_slow' });
+  assert.notEqual(s.net.status, 'closed');
+  s.tick(1000);
+  assert.equal(s.sockets.length, 2);
+  s.sockets[1].open();
+  s.sockets[1].feed(welcome);
+  assert.equal(s.net.status, 'online');
+  s.net.close();
+});
+
+test('three failures before the first welcome end in a plain failure', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  for (let i = 0; i < 3; i++) {
+    s.sockets[i].close();
+    s.tick(1000);
+  }
+  assert.equal(s.sockets.length, 3);
   assert.deepEqual(s.statuses.at(-1), ['closed', 'Could not reach the game server.']);
+  s.net.close();
+});
+
+test('no retry starts more than 100 seconds after connect', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.tick(101000);
+  s.sockets[0].close();
+  assert.deepEqual(s.statuses.at(-1), ['closed', 'Could not reach the game server.']);
+  assert.equal(s.sockets.length, 1);
+  s.net.close();
+});
+
+test('a retry answered with bad_ticket says the server could not be reached', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].close();
+  s.tick(1000);
+  s.sockets[1].feed({ t: 'bye', reason: 'bad_ticket' });
+  assert.deepEqual(s.statuses.at(-1), ['closed', 'Could not reach the game server.']);
+  s.net.close();
+});
+
+test('a too_slow bye after a welcome stays final', (t) => {
+  const s = setup(t);
+  s.net.connect();
+  s.sockets[0].open();
+  s.sockets[0].feed(welcome);
+  s.sockets[0].feed({ t: 'bye', reason: 'too_slow' });
+  assert.equal(s.net.status, 'closed');
+  s.tick(5000);
+  assert.equal(s.sockets.length, 1);
   s.net.close();
 });
 

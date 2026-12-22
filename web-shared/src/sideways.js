@@ -50,19 +50,20 @@ function runTurned() {
   probe.style.cssText = `position:fixed;visibility:hidden;pointer-events:none;${SIDES.map((s) => `padding-${s}:env(safe-area-inset-${s},0px)`).join(';')}`;
   const ask = doc.createElement('div');
   ask.textContent = 'Turn your phone sideways to play';
-  ask.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0f1113;color:#ecedef;font:600 20px/1.3 system-ui,sans-serif';
+  ask.style.cssText = 'position:fixed;inset:0;z-index:2147483647;touch-action:none;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0f1113;color:#ecedef;font:600 20px/1.3 system-ui,sans-serif';
   doc.body.hidden = true;
   root.style.cssText = 'overflow:hidden;background:#0f1113;touch-action:none;overscroll-behavior:none';
   root.append(probe, frame, ask);
 
   let up = false;
   let still = false;
+  const askToTurn = (on) => { ask.style.display = on && innerHeight > innerWidth ? 'flex' : 'none'; };
   const place = () => {
     const at = placeFrame(innerWidth, innerHeight, still);
     frame.style.width = `${at.width}px`;
     frame.style.height = `${at.height}px`;
     frame.style.transform = at.transform;
-    ask.style.display = still && innerHeight > innerWidth ? 'flex' : 'none';
+    askToTurn(still);
     frame.contentWindow?.postMessage({ type: SAFE, insets: turnInsets(readInsets(probe), at.turned) }, '*');
   };
 
@@ -70,9 +71,12 @@ function runTurned() {
     if (up) return;
     removeEventListener('message', hear);
     removeEventListener('resize', place);
-    for (const e of [probe, frame, ask]) e.remove();
+    for (const e of [probe, frame]) e.remove();
     root.removeAttribute('style');
     doc.body.hidden = false;
+    // Without the turned frame the game is still not for an upright phone.
+    addEventListener('resize', () => askToTurn(true));
+    askToTurn(true);
     runHere();
   };
 

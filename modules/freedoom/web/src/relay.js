@@ -7,6 +7,9 @@ const MAX_FRAME = 4096;
 const RETRY_MS = 1000;
 const SEAT_KEPT_MS = 28000;
 const ANSWER_MS = 10000;
+// A loaded page can miss the relay's hello window; the ticket outlives it, so the first socket may be redone.
+const FIRST_TRIES = 3;
+const FIRST_WINDOW_MS = 100000;
 
 const ENDINGS = {
   replaced: 'This is open in another window.',
@@ -49,6 +52,9 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   let nextId = 1;
   let limits = null;
   let welcomed = false;
+  let everWelcomed = false;
+  let tries = 1;
+  const startedAt = Date.now();
   /** @type {{ ticket?: string, resume?: string }} */
   let opening = { ticket };
 
@@ -118,6 +124,7 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
   function receive(frame) {
     if (frame.t === 'welcome') {
       welcomed = true;
+      everWelcomed = true;
       api.epoch++;
       droppedAt = 0;
       resume = frame.resume;
@@ -157,6 +164,10 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
         return;
       }
       if (frame?.t === 'bye') {
+        if (!everWelcomed && frame.reason === 'too_slow') {
+          ws.close();
+          return;
+        }
         over = true;
         on.end?.(ENDINGS[frame.reason] ?? 'The connection was lost. Close this and open it again.');
         return;
@@ -167,6 +178,11 @@ export function openRelay({ hash, host, WebSocketImpl = globalThis.WebSocket, on
       welcomed = false;
       for (const id of [...asked.keys()]) settle(id)?.resolve(null);
       if (over) return;
+      if (!everWelcomed && tries < FIRST_TRIES && Date.now() - startedAt <= FIRST_WINDOW_MS) {
+        tries++;
+        setTimeout(open, RETRY_MS);
+        return;
+      }
       on.drop?.();
       droppedAt ||= Date.now();
       if (!resume || Date.now() - droppedAt > SEAT_KEPT_MS) {

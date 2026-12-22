@@ -138,3 +138,51 @@ test('other people in the room join, leave and talk without touching what this p
   assert.deepEqual(relay.peers.map((p) => p.id), ['p1']);
   assert.equal(relay.isHost, false);
 });
+
+async function firstSocketFails(how) {
+  const sockets = [];
+  class Counting extends FakeSocket {
+    constructor(url) {
+      super(url);
+      sockets.push(this);
+    }
+  }
+  const ended = [];
+  const relay = openRelay({ hash, host: '127.0.0.1:8787', WebSocketImpl: Counting, on: { end: (t) => ended.push(t) } });
+  await tick();
+  how(sockets[0]);
+  return { relay, sockets, ended };
+}
+
+test('a too_slow bye before the first welcome opens the socket again with the same ticket', async (t) => {
+  const { relay, sockets, ended } = await firstSocketFails((s) => s.say({ t: 'bye', reason: 'too_slow' }));
+  assert.deepEqual(ended, []);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(sockets.length, 2);
+  assert.deepEqual(sockets[1].sent[0], { t: 'hello', v: 1, ticket: 'abc' });
+  sockets[1].say({ t: 'welcome', v: 1, you: 'p1', host: 'p1', peers: [], resume: 'r' });
+  assert.equal(relay.ready, true);
+  relay.close();
+});
+
+test('a socket that closes before the first welcome is tried again, and three failures end the page', async () => {
+  const { relay, sockets, ended } = await firstSocketFails((s) => s.close());
+  for (let i = 1; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, 1100));
+    assert.equal(sockets.length, i + 1);
+    await tick();
+    sockets[i].close();
+  }
+  assert.equal(ended.length, 1);
+  relay.close();
+});
+
+test('a too_slow bye after a welcome stays final', async () => {
+  const { relay, sockets, ended } = await firstSocketFails((s) => {
+    s.say({ t: 'welcome', v: 1, you: 'p1', host: 'p1', peers: [], resume: 'r' });
+    s.say({ t: 'bye', reason: 'too_slow' });
+  });
+  assert.equal(ended.length, 1);
+  assert.equal(sockets.length, 1);
+  relay.close();
+});
