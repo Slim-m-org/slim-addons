@@ -80,7 +80,8 @@ jobs:
   web-apps:
     # A module's web app is one prebuilt page; this rebuilds it and runs the module's own tests, then the tests of web-shared/, which every app imports.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Each game suite runs in turn with no wall clock, and a slow runner stretches the sum past the old 15.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Require a node that runs the TypeScript tests
