@@ -14,6 +14,7 @@ import { KINDS, type RigKind } from './foekinds.ts';
 import { dressModel, piecesOf, shapeModel, type Role } from './foekit.ts';
 import { cycleOf, LegSolver } from './foelegs.ts';
 import { FoeMaterials } from './materials.ts';
+import { rtState } from './rtshared.ts';
 
 // Where the head box and the body box of the host sit relative to where the model's feet are: the model stands 1.2 units, scaled up.
 const SINK_AT = 1.0;
@@ -114,6 +115,7 @@ export class RiggedFoes {
   private readonly coloured = new Map<string, BufferGeometry>();
   private readonly mats: FoeMaterials;
   private frame = 0;
+  private traced = rtState.on;
   private clock = 0;
 
   constructor(night: boolean) {
@@ -220,6 +222,11 @@ export class RiggedFoes {
 
   update(views: FoeView[], dt: number): void {
     if (!this.ready) return;
+    // A pooled rig is out of the scene when the quality changes, so the renderer's own sweep misses its materials.
+    if (this.traced !== rtState.on) {
+      this.traced = rtState.on;
+      for (const m of this.mats.all) m.needsUpdate = true;
+    }
     this.frame++;
     this.clock += dt;
     const seen = new Set<number>();

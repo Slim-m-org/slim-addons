@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { after, test } from 'node:test';
-import { rmSync } from 'node:fs';
-import { build } from 'esbuild';
+import { test } from 'node:test';
 import { Scene, Vector3, type Object3D, type SkinnedMesh } from 'three';
-import type { RiggedFoes } from '../src/render/foerig.ts';
 import { FOES, ST_CHARGE, ST_CHASE, ST_DROP, ST_DYING, ST_RISE, ST_STAGGER, ST_STRIKE, ST_WALK } from '../src/survival/foes.ts';
 import type { FoeView } from '../src/survival/mirror.ts';
+import { bundled } from './riggedfoes.ts';
 
-// The page's loader turns the models into bytes, which node cannot import, so the real class is bundled the same way.
-const out = fileURLToPath(new URL(`../node_modules/.cache/foecull-${process.pid}.mjs`, import.meta.url));
-await build({ entryPoints: [fileURLToPath(new URL('../src/render/foerig.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', target: 'node22', outfile: out, loader: { '.glb': 'binary' }, external: ['three', 'three/*'], logLevel: 'silent' });
-after(() => rmSync(out, { force: true }));
-const { RiggedFoes: Rigs } = (await import(pathToFileURL(out).href)) as { RiggedFoes: typeof RiggedFoes };
+const { RiggedFoes: Rigs } = await bundled();
 const rigs = new Rigs(false);
 while (!rigs.ready) await new Promise((r) => setTimeout(r, 10));
 const scene = new Scene().add(rigs.group);

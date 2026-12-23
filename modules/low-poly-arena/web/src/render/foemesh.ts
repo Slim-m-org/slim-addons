@@ -88,7 +88,8 @@ export class FoeRenderer {
         before(shader, renderer);
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += ${RIM_COLOR} * pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.5) * 2.1;`);
       };
-      lit.customProgramCacheKey = (): string => 'foe-rim';
+      const dressed = lit.customProgramCacheKey.bind(lit);
+      lit.customProgramCacheKey = (): string => `foe-rim|${dressed()}`;
     }
     const eyes = layoutId() === SQUARE_MAP ? 3 : 2.6;
     const glowing = new MeshBasicMaterial({ vertexColors: true, color: new Color(eyes, eyes, eyes) });

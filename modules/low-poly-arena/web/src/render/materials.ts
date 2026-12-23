@@ -55,7 +55,8 @@ export class FoeMaterials {
       before(shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.34, 0.4, 0.52) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.2) * ${(0.55 * rim).toFixed(3)} + diffuseColor.rgb * ${(0.12 * rim).toFixed(3)} + vec3(0.02, 0.024, 0.034) * ${rim.toFixed(3)};`);
     };
-    this.skin.customProgramCacheKey = (): string => `foe-skin-rim-${rim}`;
+    const dressed = this.skin.customProgramCacheKey.bind(this.skin);
+    this.skin.customProgramCacheKey = (): string => `foe-skin-rim-${rim}|${dressed()}`;
   }
 
   get all(): Material[] {
