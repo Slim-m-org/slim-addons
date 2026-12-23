@@ -154,7 +154,8 @@ export class LegSolver {
   }
 
   private refresh(): void {
-    this.root.updateMatrixWorld(true);
+    // Parents too: place() converts through worldToLocal, which reads them fresh, and a new rig's are still unset.
+    this.root.updateWorldMatrix(true, true, true);
     this.inv.copy(this.root.matrixWorld).invert();
   }
 

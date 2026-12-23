@@ -28,6 +28,8 @@ const DRAG = [0, 0.8, 0.3, 1, 0.5];
 // Frostline is lit and snow-lit, so its foes need only a weak rim.
 const FROST_RIM = 0.35;
 const NIGHT_RIM = 0.75;
+// A lying or lunging body reaches this many times as far from the middle of the standing one.
+const REACH = 2.3;
 const NEAR = 16;
 const MID = 34;
 
@@ -132,8 +134,9 @@ export class RiggedFoes {
       g.scene.traverse((o) => {
         const m = o as SkinnedMesh;
         if (!m.isSkinnedMesh) return;
-        m.geometry.computeBoundingSphere();
-        m.geometry.boundingSphere!.radius = 2.4;
+        // three keeps a skinned mesh's sphere from the first pose it culls, so set one here that every pose fits; clones take it.
+        m.computeBoundingSphere();
+        m.boundingSphere!.radius *= REACH;
         colours = sortColours(m);
         geo = m.geometry;
       });
@@ -155,7 +158,6 @@ export class RiggedFoes {
       for (const [name, attr] of Object.entries(from.attributes)) if (name !== 'color') geo.setAttribute(name, attr);
       geo.setIndex(from.index);
       geo.setAttribute('color', new BufferAttribute(colourise(this.bodies[body].colours, cfg.palette, v, kind * 17 + body), 4, true));
-      geo.boundingSphere = from.boundingSphere;
       this.coloured.set(key, geo);
     }
     return geo;
