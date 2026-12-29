@@ -136,7 +136,7 @@
     "shared_data": true,
     "artifact": {
       "path": "modules/ridgeline-rally/0.3.3/app.html",
-      "sha256": "100f58f1c65eba9d73f93cf2b988bcf9baac13e38061ce4a77720fd1f3537da8"
+      "sha256": "1fdc03d3355fb28dd7a6d0b094e4d1024428c5dbbce330446dee514ff710b731"
     }
   },
   "permissions": [

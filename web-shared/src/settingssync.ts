@@ -35,7 +35,7 @@ export interface SettingsOptions<S> {
 
 // The server sends an object's keys back in its own order.
 const sorted = (_: string, v: unknown): unknown =>
-  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v;
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
 const canon = (v: unknown): string | undefined => JSON.stringify(v, sorted);
 const same = (a: unknown, b: unknown): boolean => canon(a) === canon(b);
 const defined = (o: object): object => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));

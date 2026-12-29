@@ -108,7 +108,7 @@
     "shared_data": false,
     "artifact": {
       "path": "modules/server-siege/0.2.3/app.html",
-      "sha256": "28ea2e4a4cc5e914b452447793951e4fdcb0e0e6af37e31f1602c92967d290e5"
+      "sha256": "ee78d53bb39d32d32ff44a8a052ed6d5222605ccb1d75f83a1d42b1271fc5ce5"
     }
   },
   "permissions": [
