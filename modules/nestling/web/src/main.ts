@@ -7,7 +7,7 @@ import type { Act } from './rules/game.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
-import { Prefs } from '../../../../web-shared/src/prefs.ts';
+import { createSettingsSync, netStorage } from '../../../../web-shared/src/settingssync.ts';
 import { listSaves, loadSave, recoverTable, sat, Saver, type SharedLike } from './save.ts';
 import { Session } from './session.ts';
 import { SLIM_UI_CSS } from '../../../../web-shared/src/slim-ui.css.js';
@@ -91,14 +91,16 @@ const session = new Session({
   saved: (t) => saver.changed(t),
 });
 
-const prefs = new Prefs<Settings>({
+const prefs = createSettingsSync<Settings>({
+  storage: netStorage(() => net),
+  clean: cleanSettings,
   read: () => ({ ...settings }),
   apply: (saved) => {
     Object.assign(settings, saved);
     applySettings();
+    prefsSheet.refresh();
   },
-  send: (value) => (net ? net.save(value) : false),
-}, cleanSettings);
+});
 
 function applySettings(): void {
   sound.set(settings.sfx, settings.music);
@@ -326,15 +328,12 @@ function startNet(): void {
   net = new Net(params.socket, params.ticket, {
     onWelcome: (w) => {
       session.onWelcome(w);
-      net?.load();
-      prefs.flush();
+      void prefs.connected();
       if (wasOnline) session.resync();
       wasOnline = true;
     },
     onFrame: (o) => store.receive(o),
     onDown: () => store.closed(),
-    onSaved: (d) => prefs.onSaved(d),
-    onStored: (ok) => prefs.onStored(ok),
     onJoin: (p) => session.onJoin(p),
     onLeave: (id) => session.onLeave(id),
     onHost: (id) => session.onHost(id),
@@ -347,9 +346,9 @@ function startNet(): void {
   net.connect();
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);
-    if (document.hidden) prefs.flush();
+    if (document.hidden) void prefs.flush();
   });
-  globalThis.addEventListener('pagehide', () => prefs.flush());
+  globalThis.addEventListener('pagehide', () => void prefs.flush());
 }
 
 // Escape closes the sheet on top and nothing else; the later in the page, the higher it sits.

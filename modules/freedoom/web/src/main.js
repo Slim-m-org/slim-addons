@@ -12,7 +12,8 @@ import { createPauseMenu } from './pausemenu.js';
 import { startWhatsNew } from '../../../../web-shared/src/whatsnew.ts';
 import { createAsk } from './progressask.js';
 import { announceEnd, createFailureNotice, createProgress } from './progress.js';
-import { createPrefsSync } from './prefsync.js';
+import { NOT_SAVED, createSettingsSync } from '../../../../web-shared/src/settingssync.ts';
+import { DEFAULTS, readPrefs } from './prefs.js';
 import { openRelay } from './relay.js';
 import { MISMATCH, createSaveStore } from './savestore.js';
 import { ago } from './slotinfo.js';
@@ -97,7 +98,22 @@ function applyPrefs(p) {
   audio.set({ volume: p.volume, music: p.music, sfx: p.sfx, muted: p.muted });
   input.setSensitivity(p.sens);
 }
-const sync = createPrefsSync({ relay, apply: (p) => applyPrefs(p) });
+const sync = createSettingsSync({
+  storage: {
+    load: (done) => relay.loadState().then((r) => done({ ok: r.ok, value: r.d })),
+    save: (value, done) => relay.save(value).then(done),
+  },
+  start: DEFAULTS,
+  clean: readPrefs,
+  onlyUp: ['reached'],
+  apply: (p) => applyPrefs(p),
+  refused: () => toast(NOT_SAVED),
+});
+
+function changePrefs(patch) {
+  sync.change(patch);
+  applyPrefs(sync.value);
+}
 
 const session = createSession({
   audio,
@@ -106,7 +122,7 @@ const session = createSession({
   hooks: {
     level(episode, map) {
       if (custom) return;
-      sync.change({ level: map, reached: Math.max(sync.prefs.reached, map) });
+      changePrefs({ level: map, reached: Math.max(sync.value.reached, map) });
     },
     autosaved(result, entry) {
       if (!result.ok) {
@@ -125,11 +141,11 @@ const selected = { level: null };
 
 function drawStart() {
   const list = levels();
-  const p = sync.prefs;
+  const p = sync.value;
   selected.level ??= list.find((l) => l.warp.at(-1) === p.level && !custom) ?? list[0];
   if (!list.includes(selected.level)) selected.level = list[0];
   renderSkills($('skills'), $('skill-name'), p.skill, (n) => {
-    sync.change({ skill: n });
+    changePrefs({ skill: n });
     drawStart();
   });
   renderLevels($('levels'), list, selected.level.name, (l) => {
@@ -190,7 +206,7 @@ function backToStart(sentence) {
 }
 
 /** `resume` is a level-start entry, `loadBytes` the bytes of a save of your own. Sound is already unlocked by the tap. */
-async function begin({ warp, skill = sync.prefs.skill, resume = null, loadBytes = null }) {
+async function begin({ warp, skill = sync.value.skill, resume = null, loadBytes = null }) {
   $('play').disabled = true;
   saves.guardStored(!progress.known && !resume);
   say($('start-status'), 'Starting');
@@ -209,7 +225,7 @@ async function begin({ warp, skill = sync.prefs.skill, resume = null, loadBytes 
     return;
   }
   mode = 'play';
-  applyPrefs(sync.prefs);
+  applyPrefs(sync.value);
   if (document.hidden) {
     hiddenPaused = true;
     audio.pause();
@@ -251,8 +267,8 @@ function showFatal(dead, tail) {
 }
 
 const pauseMenu = createPauseMenu({
-  getPrefs: () => sync.prefs,
-  setPrefs: (next) => sync.change(next),
+  getPrefs: () => sync.value,
+  setPrefs: (next) => changePrefs(next),
   levels,
   saves,
   session,
@@ -440,7 +456,7 @@ $('fatal-back').addEventListener('click', () => {
 });
 
 renderControls($('controls'));
-fillSelect($('np-skill'), SKILLS.map((label, i) => ({ value: i + 1, label: `${i + 1}: ${label}` })), sync.prefs.skill);
+fillSelect($('np-skill'), SKILLS.map((label, i) => ({ value: i + 1, label: `${i + 1}: ${label}` })), sync.value.skill);
 drawStart();
 prepare().then(() => {
   $('play').disabled = false;
@@ -452,4 +468,4 @@ prepare().then(() => {
   say($('start-status'), 'The game data could not be unpacked. Press Play to try again.', true);
 });
 
-globalThis.__freedoom = { session, audio, input, mode: () => mode, prefs: () => sync.prefs, sync, relay, saves, layout };
+globalThis.__freedoom = { session, audio, input, mode: () => mode, prefs: () => sync.value, sync, relay, saves, layout };

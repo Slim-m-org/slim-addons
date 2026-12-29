@@ -77,6 +77,8 @@ const FIRST_TRIES = 3;
 const FIRST_WINDOW_MS = 100000;
 const FIRST_RETRY_MS = 1000;
 const MEMBER_MAX = 128;
+// Past this an answer is not coming, and a request left waiting would take the next one's.
+const ASKED_MS = 10000;
 const DEFAULT_MAX_IN_FRAME = 256 * 1024;
 const DEFAULT_MAX_PLAYERS = 12;
 
@@ -116,6 +118,8 @@ export class Net implements Transport {
   private lastRefill = 0;
   private pingN = 0;
   private readonly pings = new Map<number, number>();
+  // What `load` and `save` still wait for; the server answers them in the order they were sent.
+  private asked: Array<{ load: boolean; at: number; done?: (answer: unknown) => void }> = [];
   private dropAt = 0;
   private closedForGood = false;
   private welcomed = false;
@@ -198,6 +202,7 @@ export class Net implements Transport {
     if (ws !== this.ws) return;
     this.clearAnswer();
     this.h.onDown?.();
+    for (const a of this.asked.splice(0)) a.done?.(a.load ? { ok: false } : false);
     if (this.closedForGood) return;
     if (this.status === 'closed') return;
     if (!this.resume) {
@@ -277,8 +282,8 @@ export class Net implements Transport {
         }
         break;
       }
-      case 'saved': this.h.onSaved?.(o.d); break;
-      case 'stored': this.h.onStored?.(o.ok === true); break;
+      case 'saved': this.onSavedFrame(o.d); break;
+      case 'stored': this.onStoredFrame(o.ok === true); break;
       case 'bye': {
         this.clearAnswer();
         if (!this.welcomed && o.reason === 'too_slow') {
@@ -361,12 +366,41 @@ export class Net implements Transport {
   }
 
   // Asks for what this player saved last time; a server without storage never answers.
-  load(): boolean {
-    return this.raw('{"t":"load"}');
+  load(done?: (answer: { ok: boolean; value?: unknown }) => void): boolean {
+    return this.ask('{"t":"load"}', true, done as (answer: unknown) => void);
   }
 
-  save(d: unknown): boolean {
-    return this.raw(JSON.stringify({ t: 'save', d }));
+  save(d: unknown, done?: (ok: boolean) => void): boolean {
+    return this.ask(JSON.stringify({ t: 'save', d }), false, done as (answer: unknown) => void);
+  }
+
+  private ask(frame: string, load: boolean, done?: (answer: unknown) => void): boolean {
+    const entry = { load, at: this.clock(), done };
+    // Listed before sending, so an answer can never come before what it answers.
+    this.asked = [...this.waiting(), entry];
+    if (this.raw(frame)) return true;
+    this.asked = this.asked.filter((a) => a !== entry);
+    done?.(load ? { ok: false } : false);
+    return false;
+  }
+
+  private waiting(): Net['asked'] {
+    return this.asked.filter((a) => this.clock() - a.at <= ASKED_MS);
+  }
+
+  private onSavedFrame(d: unknown): void {
+    this.asked = this.waiting();
+    const at = this.asked.findIndex((a) => a.load);
+    if (at >= 0) this.asked.splice(at, 1)[0].done?.({ ok: true, value: d ?? null });
+    this.h.onSaved?.(d);
+  }
+
+  // A `stored` also answers a load the server could not read.
+  private onStoredFrame(ok: boolean): void {
+    this.asked = this.waiting();
+    const a = this.asked.shift();
+    a?.done?.(a.load ? { ok: false } : ok);
+    this.h.onStored?.(ok);
   }
 
   // One frame of the store helper's; throws when it could not go, which the helper turns into an error.

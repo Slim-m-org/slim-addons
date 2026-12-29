@@ -78,8 +78,7 @@ const store = createStore((frame: unknown) => {
 });
 startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screen === 'start' });
 
-const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; });
-if (reduced) prefs.prefs = { ...DEFAULT_PREFS, shake: 0 };
+const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; }, reduced ? { ...DEFAULT_PREFS, shake: 0 } : DEFAULT_PREFS);
 
 function applyPrefs(): void {
   audio.setVolumes(prefs.prefs.sfx, prefs.prefs.music);
@@ -182,12 +181,11 @@ function startNet(): void {
     return;
   }
   net = new Net(params.socket, params.ticket, {
-    onWelcome: (w) => { session.onWelcome(w); if (net) prefs.attach(net); },
+    onWelcome: (w) => { session.onWelcome(w); if (net) void prefs.attach(net); },
     onJoin: (p) => { session.onJoin(p); audio.play('join'); uiDirty = true; },
     onLeave: (id) => { session.onLeave(id); uiDirty = true; },
     onHost: (id) => { session.onHost(id); uiDirty = true; },
     onMsg: (from, d) => session.onMsg(from, d),
-    onSaved: (d) => prefs.onSaved(d),
     onFrame: (o) => { store.receive(o); },
     onDown: () => store.closed(),
     onStatus: (s, d) => { netStatus = s; netDetail = d; uiDirty = true; },
@@ -197,9 +195,9 @@ function startNet(): void {
   document.addEventListener('visibilitychange', () => {
     net?.setYield(document.hidden);
     reportSeen();
-    if (document.hidden) prefs.flush();
+    if (document.hidden) void prefs.flush();
   });
-  globalThis.addEventListener('pagehide', () => prefs.flush());
+  globalThis.addEventListener('pagehide', () => void prefs.flush());
 }
 
 function reactToPhase(f: Frame | null): void {

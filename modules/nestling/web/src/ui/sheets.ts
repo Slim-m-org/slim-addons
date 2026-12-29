@@ -52,10 +52,14 @@ export class CardSheet {
   }
 }
 
-export function settingsSheet(s: Settings, change: () => void, cue: () => void): Sheet {
+export function settingsSheet(s: Settings, change: () => void, cue: () => void): Sheet & { refresh(): void } {
+  // The saved copy arrives after the sheet is built.
+  const shows: Array<() => void> = [];
   const slider = (label: string, key: 'sfx' | 'music'): HTMLElement => {
     const input = h('input', { attrs: { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': label } });
-    input.value = String(s[key]);
+    const show = (): void => { input.value = String(s[key]); };
+    show();
+    shows.push(show);
     input.addEventListener('input', () => {
       s[key] = Number(input.value);
       change();
@@ -65,7 +69,9 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
   };
   const toggle = (id: 'motion' | 'hints', label: string): HTMLElement => {
     const box = h('input', { attrs: { type: 'checkbox', id: `opt-${id}` } });
-    box.checked = s[id];
+    const show = (): void => { box.checked = s[id]; };
+    show();
+    shows.push(show);
     box.addEventListener('change', () => {
       s[id] = box.checked;
       change();
@@ -80,5 +86,5 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
     foot.style.justifyContent = 'space-between';
     foot.prepend(leaveButton());
   }
-  return sh;
+  return Object.assign(sh, { refresh: () => shows.forEach((show) => show()) });
 }

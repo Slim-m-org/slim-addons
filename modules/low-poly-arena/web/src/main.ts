@@ -16,7 +16,7 @@ import { Props } from './render/props.ts';
 import { REWARD_NAMES } from './streaks.ts';
 import { StreakHud } from './ui/streakhud.ts';
 import { cleanSettings, type Settings } from './prefs.ts';
-import { Prefs } from '../../../../web-shared/src/prefs.ts';
+import { createSettingsSync, netStorage } from '../../../../web-shared/src/settingssync.ts';
 import { watchVisibility } from './presence.ts';
 import { BOTS_ALONE, BYE_TEXT, INTERP_DELAY_MS } from './consts.ts';
 import { HeadMotion, type BodyNews } from './motion.ts';
@@ -151,7 +151,8 @@ const ui = new Ui(document.body, settings, params.theme, () => {
 function chooseKit(kit: Kit): void {
   [settings.primary, settings.secondary] = kit;
   session.setKit(kit);
-  prefs.changed();
+  // The two weapons are one choice, so both are saved even when only one differs.
+  prefs.update((s) => ({ ...s, primary: settings.primary, secondary: settings.secondary }));
 }
 
 const nightWatch = new NightWatch();
@@ -164,7 +165,9 @@ const killLine = new KillLine(ui.extras);
 const arcs = new DamageArcs(ui.extras);
 const feedback = new Feedback(ui.extras, ui.ammo);
 
-const prefs = new Prefs<Settings>({
+const prefs = createSettingsSync<Settings>({
+  storage: netStorage(() => net),
+  clean: cleanSettings,
   // A quality the game chose for itself is not the player's, so only a picked one is kept.
   read: () => ({ ...settings, quality: ui.qualityPicked ? settings.quality : undefined }),
   apply: (saved) => {
@@ -173,8 +176,7 @@ const prefs = new Prefs<Settings>({
     ui.syncSettings(saved.quality !== undefined);
     applySettings();
   },
-  send: (value) => net?.save(value) ?? false,
-}, cleanSettings);
+});
 
 function applySettings(): void {
   head.amount = settings.motion;
@@ -458,13 +460,10 @@ function startNet(): void {
   net = new Net(params.socket, params.ticket, {
     onWelcome: (w) => {
       session.onWelcome(w);
-      net?.load();
-      prefs.flush();
+      void prefs.connected();
     },
     onFrame: (o) => career.onFrame(o),
     onDown: () => career.onDown(),
-    onSaved: (d) => prefs.onSaved(d),
-    onStored: (ok) => prefs.onStored(ok),
     onJoin: (p) => session.onJoin(p),
     onLeave: (id) => session.onLeave(id),
     onHost: (id) => session.onHost(id),
@@ -478,7 +477,7 @@ function startNet(): void {
   net.connect();
   watchVisibility(document, session, net);
   const keep = (): void => {
-    prefs.flush();
+    void prefs.flush();
     career.save(performance.now(), true);
   };
   document.addEventListener('visibilitychange', () => {

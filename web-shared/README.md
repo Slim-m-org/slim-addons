@@ -15,7 +15,7 @@ src/slim-ui.css.js   the shared look: tokens and components that match the slim 
 src/util.ts          clamp, lerp, rounders, the seeded generator, shuffle, plural, cut (code points, no half emoji)
 src/dom.ts           h, svg, setText, toggle and syncList for the games that build their page by hand
 src/leavebutton.ts   the Leave game button
-src/prefs.ts         Prefs: keeps a settings object on the server through the save and stored frames
+src/settingssync.ts  createSettingsSync: keeps a game's saved settings, over the load and save frames or the key-value store
 src/prefsstore.ts    PrefsStore: the same for settings plus totals; a game adds its own way to count
 src/whatsnew.ts      startWhatsNew(): the "What's new" note a player sees once after an update, from the changelog the build bakes in
 src/sound.ts         Sound: the cue and chord-loop player; a game hands in its cues
@@ -32,6 +32,18 @@ Each game keeps its own in `src/netconfig.ts`: its frame limit and send budget f
 Only differences from the defaults are written down: a game that needs a smaller incoming frame cap, another default room size, a member id cut instead of dropped, its own bye wording, or the older UTF-16 length for the outgoing cap.
 
 `onSaved`, `onStored`, `onFrame` and `onDown` are optional handlers; a game passes the ones it uses.
+
+## Saved settings
+
+Every game keeps its settings through `createSettingsSync`, and none keeps a copy of that logic.
+The game gives it a storage (`netStorage` for the load and save frames, `keyStorage` for one key of the store), its own `clean`, and calls `connected()` on every welcome and `flush()` when the page is hidden.
+Nothing is written before the saved value has been read.
+A change made before that is replayed on top of what arrives, so only the changed value wins; a set of keys is one value.
+A load or save that fails or goes unanswered is tried again, more slowly each time up to half a minute.
+A save the player waited on reads the saved value again first, so another window's changes are kept; a save on hiding the page does not.
+A save whose answer was lost is recognised in the next read and not counted twice.
+`onlyUp` names numbers that only move forward.
+After three refused saves the player is told once, in the game's own notice style or through `refused`.
 
 ## Changing something here
 

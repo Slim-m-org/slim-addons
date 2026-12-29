@@ -30,14 +30,15 @@ export function clean(raw: unknown): { prefs: Partial<Prefs>; stats: Partial<Sta
 }
 
 export class PrefsStore extends SavedPrefs<Prefs, Stats> {
-  constructor(onChange: () => void) {
-    super(onChange, DEFAULT_PREFS, EMPTY_STATS, clean);
+  constructor(onChange: () => void, defaults: Prefs = DEFAULT_PREFS) {
+    super(onChange, defaults, EMPTY_STATS, clean);
   }
 
   addMatch(delta: Partial<Stats>): void {
-    const s = { ...this.stats };
-    for (const k of Object.keys(delta) as Array<keyof Stats>) s[k] += delta[k] ?? 0;
-    this.stats = s;
-    this.touch();
+    this.count((stats) => {
+      const s = { ...stats };
+      for (const k of Object.keys(delta) as Array<keyof Stats>) s[k] += delta[k] ?? 0;
+      return s;
+    });
   }
 }

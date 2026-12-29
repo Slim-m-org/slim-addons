@@ -7,7 +7,8 @@ import { Input, type Action, type Nav } from './input.ts';
 import { DRIFT_T3, LEGACY_TOP_SPEED, type Controls } from './kart.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
-import { Prefs, DEFAULTS, type Settings } from './prefs.ts';
+import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
+import { createSettingsSync, keyStorage } from '../../../../web-shared/src/settingssync.ts';
 import { watchVisibility } from './presence.ts';
 import { Scene3D } from './render/scene.ts';
 import { Session, type Fx, type KartView } from './session.ts';
@@ -93,10 +94,15 @@ function applySettings(): void {
   input.steerSpeed = settings.steer;
 }
 
-const prefs = new Prefs(kv, () => settings, (saved) => {
-  Object.assign(settings, saved);
-  applySettings();
-  if (saved.color !== undefined && saved.color >= 0) session.setColorPref(saved.color);
+const prefs = createSettingsSync<Settings>({
+  storage: keyStorage(kv, 'prefs'),
+  read: () => settings,
+  clean: cleanSettings,
+  apply: (saved) => {
+    Object.assign(settings, saved);
+    applySettings();
+    if (saved.color >= 0) session.setColorPref(saved.color);
+  },
 });
 
 const fx: Fx = {
@@ -455,7 +461,7 @@ function startNet(): void {
   net = new Net(params.socket, params.ticket, {
     onWelcome: (w) => {
       session.onWelcome(w);
-      void prefs.load();
+      void prefs.connected();
       void stats.load();
     },
     onFrame: (o) => { store.receive(o); },
@@ -471,9 +477,9 @@ function startNet(): void {
     },
   }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
-  watchVisibility(document, { flushForYield: () => { void prefs.save(); session.setHidden(true); }, resync: () => session.setHidden(false) }, net);
+  watchVisibility(document, { flushForYield: () => { void prefs.flush(); session.setHidden(true); }, resync: () => session.setHidden(false) }, net);
   const keep = (): void => {
-    void prefs.save();
+    void prefs.flush();
     void stats.flush(performance.now(), true);
   };
   window.addEventListener('pagehide', keep);

@@ -8,7 +8,7 @@ import { gameOutcome, tookPart } from './stats.ts';
 import { Net, type NetStatus } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
 import { cleanSettings, DEFAULTS, type Settings } from './prefs.ts';
-import { Prefs } from '../../../../web-shared/src/prefs.ts';
+import { createSettingsSync, netStorage } from '../../../../web-shared/src/settingssync.ts';
 import { Session } from './session.ts';
 import { mulberry32 } from '../../../../web-shared/src/util.ts';
 import { h, setText, toggle } from '../../../../web-shared/src/dom.ts';
@@ -75,16 +75,18 @@ const session = new Session({
 
 const career = new Career(() => net, (rows) => start.showBoard(rows));
 
-const prefs = new Prefs<Settings>({
+const prefs = createSettingsSync<Settings>({
+  storage: netStorage(() => net),
+  clean: cleanSettings,
   read: () => ({ ...settings }),
   apply: (saved) => {
     Object.assign(settings, saved);
     applySettings();
+    prefsSheet.refresh();
     Object.assign(play.brush, { color: settings.color, width: settings.width, custom: settings.custom });
     play.toolbar.refresh();
   },
-  send: (value) => (net ? net.save(value) : false),
-}, cleanSettings);
+});
 
 function applySettings(): void {
   sound.set(settings.sfx, settings.music);
@@ -275,15 +277,12 @@ function startNet(): void {
   net = new Net(params.socket, params.ticket, {
     onWelcome: (w) => {
       session.onWelcome(w);
-      net?.load();
-      prefs.flush();
+      void prefs.connected();
       if (wasOnline) session.resync();
       wasOnline = true;
     },
     onFrame: (o) => career.onFrame(o),
     onDown: () => career.onDown(),
-    onSaved: (d) => prefs.onSaved(d),
-    onStored: (ok) => prefs.onStored(ok),
     onJoin: (p) => session.onJoin(p),
     onLeave: (id) => session.onLeave(id),
     onHost: (id) => session.onHost(id),
@@ -295,7 +294,7 @@ function startNet(): void {
   }, (url) => new WebSocket(url) as never, () => performance.now(), NET_CONFIG);
   net.connect();
   const keep = (): void => {
-    prefs.flush();
+    void prefs.flush();
     career.save(performance.now(), true);
   };
   document.addEventListener('visibilitychange', () => {

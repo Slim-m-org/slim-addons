@@ -1,52 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addCareer, cleanCareer, emptyCareer, Stats, type CareerStore } from '../src/career.ts';
-import { cleanSettings, DEFAULTS, Prefs, type KeyValue, type Settings } from '../src/prefs.ts';
+import { cleanSettings } from '../src/prefs.ts';
 
 test('saved settings are checked one field at a time', () => {
   assert.deepEqual(cleanSettings(null), {});
   assert.deepEqual(cleanSettings({ fx: 9, music: -3, quality: 7, color: 99, shake: 'yes', mph: true, steer: 1.2 }), { fx: 1, music: 0, steer: 1.2, mph: true });
   assert.deepEqual(cleanSettings({ quality: 3, color: 4, shake: false }), { quality: 3, color: 4, shake: false });
   assert.deepEqual(cleanSettings({ fx: NaN }), {});
-});
-
-function memory(saved: unknown): KeyValue & { writes: unknown[] } {
-  const writes: unknown[] = [];
-  return {
-    writes,
-    get: async () => ({ value: saved }),
-    set: async (_k, v) => { writes.push(v); },
-  };
-}
-
-test('nothing is written before the saved copy has been read, then changes are saved', async () => {
-  const kv = memory({ fx: 0.3, quality: 1 });
-  const live: Settings = { ...DEFAULTS };
-  const prefs = new Prefs(() => kv, () => live, (s) => Object.assign(live, s));
-  live.fx = 0.99;
-  prefs.changed();
-  assert.equal(await prefs.save(), false, 'not ready yet');
-  assert.equal(kv.writes.length, 0);
-  await prefs.load();
-  assert.equal(live.fx, 0.99, 'a change made first is newer than the saved copy');
-  assert.equal(await prefs.save(), true);
-  assert.equal(kv.writes.length, 1);
-});
-
-test('the saved copy is applied when nothing was changed meanwhile', async () => {
-  const kv = memory({ fx: 0.3, quality: 1 });
-  const live: Settings = { ...DEFAULTS };
-  const prefs = new Prefs(() => kv, () => live, (s) => Object.assign(live, s));
-  await prefs.load();
-  assert.equal(live.fx, 0.3);
-  assert.equal(live.quality, 1);
-});
-
-test('a server without a store is left alone', async () => {
-  const live: Settings = { ...DEFAULTS };
-  const prefs = new Prefs(() => null, () => live, () => undefined);
-  await prefs.load();
-  assert.equal(await prefs.save(), false);
 });
 
 test('career totals are checked and added up', () => {
