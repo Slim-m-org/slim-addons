@@ -11,6 +11,7 @@ function visit(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let held: unknown = SAVED;
   let loads = 0;
+  let answering = false;
   const ws: WsLike & { say(o: unknown): void } = {
     onopen: null, onmessage: null, onclose: null, onerror: null,
     close: () => undefined,
@@ -18,7 +19,10 @@ function visit(t: TestContext) {
     send: (text) => {
       const f = JSON.parse(text) as { t: string; d?: unknown };
       if (f.t === 'hello') ws.say({ t: 'welcome', v: 1, you: 'a', host: 'a', peers: [{ id: 'a', name: 'Ann' }], resume: 'r', max_players: 8 });
-      if (f.t === 'load') loads++;
+      if (f.t === 'load') {
+        loads++;
+        if (answering) ws.say({ t: 'saved', d: held });
+      }
       if (f.t === 'save') { held = f.d; ws.say({ t: 'stored', ok: true }); }
     },
   };
@@ -29,7 +33,7 @@ function visit(t: TestContext) {
   }, () => ws, () => 0, NET_CONFIG);
   net.connect();
   t.after(() => net.close());
-  return { prefs, open: () => ws.onopen?.(), answer: () => { assert.equal(loads, 1); ws.say({ t: 'saved', d: held }); }, wait: () => t.mock.timers.tick(1500), held: () => held };
+  return { prefs, open: () => ws.onopen?.(), answer: () => { assert.equal(loads, 1); answering = true; ws.say({ t: 'saved', d: held }); }, wait: () => t.mock.timers.tick(1500), held: () => held };
 }
 
 test('control: a change made after the saved copy arrived keeps the other settings', (t) => {

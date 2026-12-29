@@ -29,9 +29,15 @@ export interface SettingsOptions<S> {
   encode?: (settings: S) => unknown;
   apply?: (settings: S) => void;
   refused?: () => void;
+  // Numbers that only move forward, such as the furthest level reached.
+  onlyUp?: Array<keyof S>;
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+// The server sends an object's keys back in its own order.
+const sorted = (_: string, v: unknown): unknown =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v;
+const canon = (v: unknown): string | undefined => JSON.stringify(v, sorted);
+const same = (a: unknown, b: unknown): boolean => canon(a) === canon(b);
 const defined = (o: object): object => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const backoff = (failed: number): number => Math.min(RETRY_CAP_MS, RETRY_MS * 2 ** failed);
 
@@ -91,7 +97,7 @@ export function keyStorage(store: () => KeyStore | null, key: string): SettingsS
 
 // Nothing is written until the saved value has been read. A change made before that is replayed on
 // top of what arrives, so only what was changed here wins.
-export function createSettingsSync<S extends object>({ storage, start, read, clean, encode = (s) => s, apply = () => undefined, refused = sayNotSaved }: SettingsOptions<S>) {
+export function createSettingsSync<S extends object>({ storage, start, read, clean, encode = (s) => s, apply = () => undefined, refused = sayNotSaved, onlyUp = [] }: SettingsOptions<S>) {
   let base = { ...(start ?? read?.()) } as S;
   let current = base;
   let queue: Array<{ id: number; change: (s: S) => S }> = [];
@@ -99,16 +105,18 @@ export function createSettingsSync<S extends object>({ storage, start, read, cle
   let sentId = 0;
   let keptId = 0;
   let inFlight = 0;
+  // Saves nothing has confirmed; one whose answer was lost shows up in a later load.
+  let unsure: Array<{ upTo: number; text: string | undefined }> = [];
   let loaded = false;
-  let loading: Promise<void> | null = null;
+  let reading: Array<(ok: boolean) => void> | null = null;
   let loadFailures = 0;
   let saveFailures = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function later(ms: number): void {
+  function later(ms: number, send: () => unknown = readThenSend): void {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flush, ms);
+    saveTimer = setTimeout(send, ms);
   }
 
   function update(change: (s: S) => S): void {
@@ -117,57 +125,94 @@ export function createSettingsSync<S extends object>({ storage, start, read, cle
     later(SAVE_AFTER_MS);
   }
 
-  function change(patch: Partial<S>): void {
-    const moved = Object.entries(patch).filter(([key, value]) => !same(current[key as keyof S], value));
-    if (moved.length) update((s) => ({ ...s, ...Object.fromEntries(moved) }));
+  function patched(s: S, moved: Array<[string, unknown]>): S {
+    const next = { ...s } as Record<string, unknown>;
+    for (const [key, value] of moved) next[key] = onlyUp.includes(key as keyof S) ? Math.max(next[key] as number, value as number) : value;
+    return next as S;
   }
 
-  function arrived(answer: Loaded): void {
-    if (!answer.ok) {
-      loadTimer = setTimeout(connected, backoff(loadFailures++));
-      return;
+  function change(patch: Partial<S>): void {
+    const moved = Object.entries(patch).filter(([key, value]) => !same(current[key as keyof S], value));
+    if (moved.length) update((s) => patched(s, moved));
+  }
+
+  function keep(upTo: number): void {
+    keptId = upTo;
+    queue = queue.filter((q) => q.id > upTo);
+    unsure = unsure.filter((u) => u.upTo > upTo);
+  }
+
+  // What was saved replaces what is known here, and what is still unsaved goes on top.
+  function take(value: unknown): void {
+    if (value !== null && value !== undefined) {
+      const arrivedAs = canon(value);
+      const landed = Math.max(keptId, ...unsure.filter((u) => u.text === arrivedAs).map((u) => u.upTo));
+      if (landed > keptId) keep(landed);
+      base = { ...base, ...defined(clean(value)) };
     }
-    loadFailures = 0;
-    if (answer.value !== null && answer.value !== undefined) base = { ...base, ...defined(clean(answer.value)) };
     const before = current;
     current = queue.reduce((s, q) => q.change(s), base);
     const first = !loaded;
     loaded = true;
     if (first || !same(before, current)) apply(defined(current) as S);
-    if (queue.length) later(0);
+  }
+
+  // One read at a time; whoever asks meanwhile gets the same answer.
+  function fetch(then: (ok: boolean) => void): void {
+    if (reading) {
+      reading.push(then);
+      return;
+    }
+    reading = [then];
+    within<Loaded>((done) => storage.load(done), { ok: false }, (answer) => {
+      const waiting = reading ?? [];
+      reading = null;
+      if (answer.ok) take(answer.value);
+      for (const tell of waiting) tell(answer.ok);
+    });
   }
 
   // To run on every connection.
   function connected(): Promise<void> {
     clearTimeout(loadTimer);
-    if (loading) return loading;
-    let answered = false;
-    const reading = new Promise<void>((resolve) => {
-      within<Loaded>((done) => storage.load(done), { ok: false }, (answer) => {
-        answered = true;
-        loading = null;
-        arrived(answer);
+    return new Promise<void>((resolve) => {
+      fetch((ok) => {
+        if (!ok) loadTimer = setTimeout(connected, backoff(loadFailures++));
+        else {
+          loadFailures = 0;
+          if (queue.length) later(0, flush);
+        }
         resolve();
       });
     });
-    if (!answered) loading = reading;
-    return reading;
+  }
+
+  function failed(): void {
+    if (++saveFailures === TELL_AFTER) refused();
+    later(backoff(saveFailures - 1));
+  }
+
+  // Another window may have saved since, so the changes are laid on a fresh read before writing.
+  function readThenSend(): void {
+    if (!loaded || lastId <= keptId) return;
+    fetch((ok) => {
+      if (ok) void flush();
+      else failed();
+    });
   }
 
   function settle(upTo: number, sent: S, ok: boolean): void {
     inFlight--;
-    if (upTo > keptId && ok) {
-      keptId = upTo;
-      base = sent;
-      queue = queue.filter((q) => q.id > upTo);
-    }
     if (ok) {
+      if (upTo > keptId) {
+        base = sent;
+        keep(upTo);
+      }
       saveFailures = 0;
       if (queue.length && !inFlight) later(SAVE_AFTER_MS);
     } else if (upTo > keptId) {
       sentId = keptId;
-      if (++saveFailures === TELL_AFTER) refused();
-      later(backoff(saveFailures - 1));
+      failed();
     }
   }
 
@@ -179,8 +224,11 @@ export function createSettingsSync<S extends object>({ storage, start, read, cle
     sentId = upTo;
     inFlight++;
     const sent = current;
+    const value = encode(sent);
+    const text = canon(value);
+    if (!unsure.some((u) => u.upTo === upTo && u.text === text)) unsure.push({ upTo, text });
     return new Promise<void>((resolve) => {
-      within<boolean>((done) => storage.save(encode(sent), done), false, (ok) => {
+      within<boolean>((done) => storage.save(value, done), false, (ok) => {
         settle(upTo, sent, ok);
         resolve();
       });

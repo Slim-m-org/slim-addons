@@ -105,6 +105,7 @@ const sync = createSettingsSync({
   },
   start: DEFAULTS,
   clean: readPrefs,
+  onlyUp: ['reached'],
   apply: (p) => applyPrefs(p),
   refused: () => toast(NOT_SAVED),
 });

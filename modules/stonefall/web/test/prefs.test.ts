@@ -16,7 +16,8 @@ function fake(initial: Record<string, unknown> = {}): { api: StoreApi; saved: Re
     get: async (k) => ({ value: saved[k] ?? null, version: 1 }),
     set: async (k, v) => { saved[k] = v; return 2; },
     shared: {
-      update: async (k, change) => { board[k] = change(board[k] ?? null); return board[k]; },
+      get: async (k) => ({ value: board[k] ?? null, version: 1 }),
+      update: async (k, change) => { board[k] = change(board[k] ?? null); return { value: board[k], version: 2 }; },
       list: async () => [],
     },
   };
@@ -37,7 +38,8 @@ test('saved settings are checked field by field and clamped', () => {
 });
 
 test('what the server returns is loaded, and nothing is written until it has answered', async () => {
-  const { api, saved } = fake({ prefs: { sfx: 0.2 }, stats: { lines: 12 }, best: { coop: 900 } });
+  const { api, saved } = fake({ prefs: { sfx: 0.2 }, stats: { lines: 12 } });
+  await api.shared.update('best', () => ({ coop: 900 }));
   const p = new PrefsStore(() => undefined);
   p.set({ shake: 0.5 });
   await p.flush();

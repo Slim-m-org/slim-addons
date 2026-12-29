@@ -375,10 +375,13 @@ export class Net implements Transport {
   }
 
   private ask(frame: string, load: boolean, done?: (answer: unknown) => void): boolean {
-    const sent = this.raw(frame);
-    if (!sent) done?.(load ? { ok: false } : false);
-    else this.asked = [...this.waiting(), { load, at: this.clock(), done }];
-    return sent;
+    const entry = { load, at: this.clock(), done };
+    // Listed before sending, so an answer can never come before what it answers.
+    this.asked = [...this.waiting(), entry];
+    if (this.raw(frame)) return true;
+    this.asked = this.asked.filter((a) => a !== entry);
+    done?.(load ? { ok: false } : false);
+    return false;
   }
 
   private waiting(): Net['asked'] {

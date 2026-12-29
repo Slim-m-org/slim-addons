@@ -157,3 +157,34 @@ test('dragging a slider saves once, with the last value', async (t) => {
   await wait(5000);
   assert.deepEqual(state.saves, [{ ...SAVED, volume: 0.5 }]);
 });
+
+test('of two saves without an answer, the one that arrived is not replayed and the later one still is', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let held: unknown = { count: 40 };
+  const answers: Array<(ok: boolean) => void> = [];
+  const sync = createSettingsSync<{ count: number }>({
+    storage: { load: (done) => done({ ok: true, value: held }), save: (_, done) => { answers.push(done); } },
+    start: { count: 0 },
+    clean: (v) => v as { count: number },
+  });
+  sync.connected();
+  sync.update((s) => ({ count: s.count + 1 }));
+  sync.flush();
+  sync.update((s) => ({ count: s.count + 1 }));
+  sync.flush();
+  held = { count: 41 };
+  for (const answer of answers) answer(false);
+  sync.connected();
+  assert.equal(sync.value.count, 42);
+  held = { count: 42 };
+  sync.connected();
+  assert.equal(sync.value.count, 42);
+  assert.equal(sync.pending, false);
+});
+
+test('what only moves forward is not pulled back by a page that knew less', (t) => {
+  const { sync } = rig(t, { held: { ...SAVED, skill: 7 }, onlyUp: ['skill'] });
+  sync.change({ skill: 4 });
+  sync.connected();
+  assert.equal(sync.value.skill, 7);
+});

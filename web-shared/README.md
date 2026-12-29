@@ -40,6 +40,9 @@ The game gives it a storage (`netStorage` for the load and save frames, `keyStor
 Nothing is written before the saved value has been read.
 A change made before that is replayed on top of what arrives, so only the changed value wins; a set of keys is one value.
 A load or save that fails or goes unanswered is tried again, more slowly each time up to half a minute.
+A save the player waited on reads the saved value again first, so another window's changes are kept; a save on hiding the page does not.
+A save whose answer was lost is recognised in the next read and not counted twice.
+`onlyUp` names numbers that only move forward.
 After three refused saves the player is told once, in the game's own notice style or through `refused`.
 
 ## Changing something here

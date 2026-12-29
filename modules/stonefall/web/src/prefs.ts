@@ -37,7 +37,8 @@ export interface StoreApi {
   get(key: string): Promise<{ value: unknown; version: number }>;
   set(key: string, value: unknown): Promise<number>;
   shared: {
-    update(key: string, change: (old: unknown) => unknown): Promise<unknown>;
+    get(key: string): Promise<{ value: unknown }>;
+    update(key: string, change: (old: unknown) => unknown): Promise<{ value: unknown }>;
     list(opts?: { key?: string }): Promise<Array<{ key: string; value: unknown; name: string; mine: boolean }>>;
   };
   limits: { shared?: boolean } | null;
@@ -121,7 +122,7 @@ export class PrefsStore extends SavedPrefs<Prefs, Stats> {
     this.api = store;
     return super.attach({
       load: (done) => {
-        Promise.all([store.get('prefs'), store.get('stats'), store.get('best')]).then(([p, s, b]) => {
+        Promise.all([store.get('prefs'), store.get('stats'), store.shared.get('best')]).then(([p, s, b]) => {
           this.best = cleanBest(b.value);
           done({ ok: true, value: { prefs: p.value, stats: s.value } });
           this.onChange();
@@ -137,34 +138,29 @@ export class PrefsStore extends SavedPrefs<Prefs, Stats> {
     this.count((s) => plus(s, delta));
   }
 
-  // A better result goes to the space's board; a worse one changes nothing.
+  // A better result goes to the space's board; a worse one changes nothing. The player's own best is their row there.
   async record(mode: number, value: number, won: boolean): Promise<void> {
-    const b = { ...this.best };
-    if (mode === C.MODE_RACE && value > 0 && (b.race === 0 || value < b.race)) b.race = value;
-    if (mode === C.MODE_TIMED && value > b.timed) b.timed = value;
-    if (mode === C.MODE_COOP && value > b.coop) b.coop = value;
-    if (mode === C.MODE_VERSUS) {
-      b.matches++;
-      if (won) b.wins++;
-    }
+    const add = (old: Best): Best => {
+      const b = { ...old };
+      if (mode === C.MODE_RACE && value > 0 && (b.race === 0 || value < b.race)) b.race = value;
+      if (mode === C.MODE_TIMED && value > b.timed) b.timed = value;
+      if (mode === C.MODE_COOP && value > b.coop) b.coop = value;
+      if (mode === C.MODE_VERSUS) {
+        b.matches++;
+        if (won) b.wins++;
+      }
+      return b;
+    };
+    const b = add(this.best);
     if (JSON.stringify(b) === JSON.stringify(this.best)) return;
     this.best = b;
     this.onChange();
     try {
-      await this.api?.shared.update('best', (old) => merge(cleanBest(old), b));
+      const written = await this.api?.shared.update('best', (old) => add(cleanBest(old)));
+      if (written) this.best = cleanBest(written.value);
+      this.onChange();
     } catch {
       // The board is a nicety; the page keeps working without it.
     }
   }
-}
-
-// What is already on the board wins for a time or score only when this one is better.
-function merge(old: Best, mine: Best): Best {
-  return {
-    race: old.race === 0 || (mine.race > 0 && mine.race < old.race) ? mine.race : old.race,
-    timed: Math.max(old.timed, mine.timed),
-    coop: Math.max(old.coop, mine.coop),
-    wins: Math.max(old.wins, mine.wins),
-    matches: Math.max(old.matches, mine.matches),
-  };
 }

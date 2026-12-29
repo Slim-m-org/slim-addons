@@ -48,7 +48,7 @@ function world(t: TestContext) {
     t.after(() => net.close());
     return { store, drop: () => { live.onclose?.(); for (let i = 0; i < 20; i++) t.mock.timers.tick(500); live.onopen?.(); } };
   };
-  return { page, loads: () => loads, held: () => held as { p: P; t: S }, mute: (on: boolean) => { lossy = on; }, tick: (ms: number) => t.mock.timers.tick(ms) };
+  return { page, loads: () => loads, held: () => held as { p: P; t: S }, mute: (on: boolean) => { lossy = on; }, tick: (ms: number) => { for (let i = 0; i < ms; i += 500) t.mock.timers.tick(500); } };
 }
 
 test('control: one game is counted once', (t) => {
