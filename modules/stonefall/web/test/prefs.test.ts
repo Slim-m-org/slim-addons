@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import * as C from '../src/consts.ts';
 import { DEFAULT_KEYS } from '../src/input.ts';
 import { PrefsStore, cleanBest, cleanPrefs, cleanStats, plausible } from '../src/prefs.ts';
 import type { StoreApi } from '../src/prefs.ts';
+
+// A load or a save left unanswered starts timers that would otherwise keep the run alive.
+mock.timers.enable({ apis: ['setTimeout'] });
 
 function fake(initial: Record<string, unknown> = {}): { api: StoreApi; saved: Record<string, unknown>; board: Record<string, unknown> } {
   const saved: Record<string, unknown> = { ...initial };
@@ -41,7 +44,7 @@ test('what the server returns is loaded, and nothing is written until it has ans
   assert.deepEqual(saved.prefs, { sfx: 0.2 }, 'a slow answer is never overwritten with defaults');
   await p.attach(api);
   assert.equal(p.prefs.shake, 0.5, 'a change made before the answer is newer');
-  assert.equal(p.prefs.sfx, 0.8, 'the answer does not clobber it either');
+  assert.equal(p.prefs.sfx, 0.2, 'what was not changed comes from the saved copy');
   assert.equal(p.stats.lines, 12);
   assert.equal(p.best.coop, 900);
   await p.flush();

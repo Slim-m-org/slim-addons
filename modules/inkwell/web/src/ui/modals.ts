@@ -24,10 +24,14 @@ export function howToPlay(): ReturnType<typeof sheet> {
     h('p', { text: 'The page is a game among friends: the host is trusted to run the match.' }));
 }
 
-export function settingsSheet(s: Settings, change: () => void, cue: () => void): ReturnType<typeof sheet> {
+export function settingsSheet(s: Settings, change: () => void, cue: () => void): ReturnType<typeof sheet> & { refresh(): void } {
+  // The saved copy arrives after the sheet is built.
+  const shows: Array<() => void> = [];
   const slider = (label: string, key: 'sfx' | 'music'): HTMLElement => {
     const input = h('input', { attrs: { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': label } });
-    input.value = String(s[key]);
+    const show = (): void => { input.value = String(s[key]); };
+    show();
+    shows.push(show);
     input.addEventListener('input', () => {
       s[key] = Number(input.value);
       change();
@@ -36,7 +40,9 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
     return h('div', { class: 'ui-slider' }, h('span', { text: label }), input);
   };
   const motion = h('input', { attrs: { type: 'checkbox', id: 'motion' } });
-  motion.checked = s.motion;
+  const showMotion = (): void => { motion.checked = s.motion; };
+  showMotion();
+  shows.push(showMotion);
   motion.addEventListener('change', () => {
     s.motion = motion.checked;
     change();
@@ -48,5 +54,5 @@ export function settingsSheet(s: Settings, change: () => void, cue: () => void):
   foot.style.display = 'flex';
   foot.style.justifyContent = 'space-between';
   foot.prepend(leaveButton());
-  return sh;
+  return Object.assign(sh, { refresh: () => shows.forEach((show) => show()) });
 }

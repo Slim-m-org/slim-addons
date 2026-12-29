@@ -15,7 +15,7 @@ import type { InputHooks } from './input.ts';
 import type { Layout } from './layout.ts';
 import { Net } from '../../../../web-shared/src/net.ts';
 import { NET_CONFIG } from './netconfig.ts';
-import { PrefsStore } from './prefs.ts';
+import { DEFAULT_PREFS, PrefsStore } from './prefs.ts';
 import type { StoreApi } from './prefs.ts';
 import { Renderer } from './render.ts';
 import type { MainModel, RenderModel } from './render.ts';
@@ -86,8 +86,7 @@ const store = createStore((frame: unknown) => {
 startWhatsNew({ store: () => (store.limits ? (store as unknown as SeenStore) : null), atMenu: () => screen === 'start' });
 
 const fx = new Fx({ sound: (n, a, b) => { if (!quiet) audio.play(n, a, b); } }, () => C.ROWS);
-const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; });
-if (reduced) prefs.prefs = { ...prefs.prefs, shake: 0 };
+const prefs = new PrefsStore(() => { applyPrefs(); uiDirty = true; }, reduced ? { ...DEFAULT_PREFS, shake: 0 } : DEFAULT_PREFS);
 
 const session = new Session({
   send: (to, json) => (net ? net.send(to, json) : false),

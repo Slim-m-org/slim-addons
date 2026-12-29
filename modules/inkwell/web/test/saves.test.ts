@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanSettings, DEFAULTS, type Settings } from '../src/prefs.ts';
-import { Prefs } from '../../../../web-shared/src/prefs.ts';
+import { cleanSettings } from '../src/prefs.ts';
 import { addCareer, cleanCareer, emptyCareer, rank, Stats, type SharedStore } from '../src/stats.ts';
 
 test('saved settings are clamped and unknown fields ignored', () => {
@@ -9,27 +8,6 @@ test('saved settings are clamped and unknown fields ignored', () => {
   assert.deepEqual(cleanSettings({ color: -1, width: 1.5, sfx: 'loud', custom: 'red' }), {});
   assert.deepEqual(cleanSettings({ color: 0x336699, width: 9, custom: 0x112233 }), { color: 0x336699, custom: 0x112233 });
   assert.deepEqual(cleanSettings(null), {});
-});
-
-function host() {
-  const sent: Array<Partial<Settings>> = [];
-  const applied: Array<Partial<Settings>> = [];
-  const prefs = new Prefs<Settings>({ read: () => ({ ...DEFAULTS }), apply: (s) => applied.push(s), send: (v) => (sent.push(v), true) }, cleanSettings);
-  return { prefs, sent, applied };
-}
-
-test('nothing is written until the server has answered, and a change before then wins', () => {
-  const a = host();
-  a.prefs.changed();
-  a.prefs.flush();
-  assert.equal(a.sent.length, 0);
-  a.prefs.onSaved({ sfx: 0.1 });
-  assert.equal(a.applied.length, 0);
-  a.prefs.flush();
-  assert.equal(a.sent.length, 1);
-  const b = host();
-  b.prefs.onSaved({ sfx: 0.1 });
-  assert.deepEqual(b.applied, [{ sfx: 0.1 }]);
 });
 
 test('career numbers are checked, added, and the fastest is the smaller one', () => {

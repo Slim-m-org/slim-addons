@@ -30,13 +30,11 @@ export function clean(raw: unknown): { prefs: Partial<Prefs>; stats: Partial<Sta
 }
 
 export class PrefsStore extends SavedPrefs<Prefs, Stats> {
-  constructor(onChange: () => void) {
-    super(onChange, DEFAULT_PREFS, EMPTY_STATS, clean);
+  constructor(onChange: () => void, defaults: Prefs = DEFAULT_PREFS) {
+    super(onChange, defaults, EMPTY_STATS, clean);
   }
 
   addGame(won: boolean, wave: number, kills: number): void {
-    const s = this.stats;
-    this.stats = { games: s.games + 1, wins: s.wins + (won ? 1 : 0), best: Math.max(s.best, wave), kills: s.kills + kills };
-    this.touch();
+    this.count((s) => ({ games: s.games + 1, wins: s.wins + (won ? 1 : 0), best: Math.max(s.best, wave), kills: s.kills + kills }));
   }
 }
